@@ -368,6 +368,11 @@ export function actingArmyRules(loaded: LoadedCatalogue, catalogueId: string, ar
  * the same moment twice.
  */
 function partOfPrinted(loaded: LoadedCatalogue, id: string, printed: ReadonlySet<string>) {
+  const parent = vsRecordFactsOf(loaded, `ability:${id}`)?.partOf
+  return parent ? parent !== id && printed.has(parent) : legacyPartOfPrinted(loaded, id, printed)
+}
+
+function legacyPartOfPrinted(loaded: LoadedCatalogue, id: string, printed: ReadonlySet<string>) {
   const facts = vsRecordFactsOf(loaded, `ability:${id}`)
   const timings = facts?.reminder?.timings ?? []
   if (!timings.length) return false

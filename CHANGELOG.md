@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.3 (2026-12-31)
+
+### Patch Changes
+
+- d69bf1f: [battles] Keep each battlefield’s printed layout letter when a battle offers only some of the layouts.
+
 ## 1.8.2 (2026-12-31)
 
 ### Patch Changes

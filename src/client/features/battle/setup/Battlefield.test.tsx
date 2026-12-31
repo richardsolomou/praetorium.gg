@@ -114,3 +114,43 @@ it('offers a chosen layout again with the deployment a layout revision moved it 
     container.remove()
   }
 })
+
+it('keeps the printed letter when only Layout C is available', async () => {
+  const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log([ALICE, roster('A')], [BOB, roster('B')])), ALICE)
+  view.settings.limit = 2000
+  for (const player of view.players) player.disposition = 'disruption'
+  const matchupId = 'disruption-vs-disruption'
+  const layouts = [1, 2, 3].map((variant) => ({
+    ...layout,
+    matchupId,
+    variant,
+    id: `layout-${variant}`,
+    name: `Terrain ${variant}`,
+    deploymentId: `deployment-${variant}`,
+  }))
+  const client = new QueryClient()
+  client.setQueryData(
+    deploymentsQuery().queryKey,
+    layouts.map((entry) => ({ ...deployment, id: entry.deploymentId, name: 'Search and Destroy' })),
+  )
+  client.setQueryData(terrainReferencesQuery([matchupId]).queryKey, { layouts, templates: [] })
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <Battlefield view={view} send={vi.fn()} pending={false} allowedIds={['deployment-3']} />
+        </QueryClientProvider>,
+      )
+    })
+    expect(container.querySelector('button[aria-label^="Enlarge terrain layout C:"]')).not.toBeNull()
+    expect(container.querySelector('button[aria-label="Select layout C: Search and Destroy"]')).not.toBeNull()
+    expect(container.querySelectorAll('button[aria-label^="Enlarge terrain layout"]')).toHaveLength(1)
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+  }
+})

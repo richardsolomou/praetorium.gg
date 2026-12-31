@@ -63,6 +63,8 @@ export type CombatRule = {
    * reads it.
    */
   summaryVsDataId?: string
+  /** The core ability the rule is, by VS Data ID, as `stealth`; no key of combat, and missing from a battle frozen before it. */
+  coreAbility?: string
   /** The unit's own option menu record, when its combat key uses a different ID. */
   choiceRuleRecord?: string
   /** Menus this rule's named activations can reach, from its typed picks. */
@@ -231,6 +233,8 @@ export type CombatRuleEffect = {
   unitStat?: { kind: 'movement' | 'leadership' | 'objective-control' | 'toughness' | 'wounds'; add?: number; set?: number }
   /** The named ability the effect gives the unit, as Stealth, which a datasheet lists beside what it changes. */
   ability?: string
+  /** The core ability its cover comes from, by VS Data ID (`givesStealth`). */
+  coverFrom?: { kind: 'core-ability'; id: string }
   /** Options of the unit's other rules this makes active together, as an enhancement that makes two Doctrina Imperatives active. */
   activates?: string[]
   /** Holds for the unit whose rule it is, not one it leads. */
@@ -267,6 +271,7 @@ export type ActiveCombatRule = {
   name: string
   /** Keeps the rule apart from a namesake that is another record or none. */
   vsDataId?: string
+  coreAbility?: string
   customAbility?: string
   source?: string
   appliedAs?: readonly string[]
@@ -327,6 +332,7 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
                 {
                   name: rule.name,
                   ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+                  ...(rule.coreAbility ? { coreAbility: rule.coreAbility } : {}),
                   ...(rule.customAbility ? { customAbility: rule.customAbility } : {}),
                   source: rule.source,
                   appliedAs: rule.appliedAs,
@@ -1039,6 +1045,21 @@ export function snapShootingOf(attacker: {
 
 export const STEALTH = /^stealth$/i
 
+type CoverRule = Pick<ActiveCombatRule, 'name' | 'coreAbility'>
+
+/**
+ * The one fallback to names: cover that says no `coverFrom`, under a rule with no `coreAbility`, as a freeze or a release made before
+ * either field, is Stealth's where the effect's label or the rule's name is, as every reader took it then.
+ */
+const namedStealth = (effect: CombatRuleEffect, rule: CoverRule) => STEALTH.test(effect.ability ?? '') || STEALTH.test(rule.name)
+
+/** Whether the effect's cover is Stealth's, the unit's own or one a rule gives it, which [Ignores Cover] leaves in place (Core Rules 24.18). */
+export function givesStealth(effect: CombatRuleEffect, rule: CoverRule) {
+  if (!effect.options?.cover) return false
+  const from = effect.coverFrom?.id ?? rule.coreAbility
+  return from === undefined ? namedStealth(effect, rule) : from === 'stealth'
+}
+
 export function combatRuleOptions(
   rules: readonly ActiveCombatRule[],
   role: CombatRuleEffect['role'],
@@ -1058,8 +1079,7 @@ export function combatRuleOptions(
       }
       if (effect.options.cover) {
         result.cover = true
-        // Stealth, the unit's own or one a rule gives it, is cover that [Ignores Cover] leaves in place (Core Rules 24.18).
-        if (STEALTH.test(effect.ability ?? '') || STEALTH.test(rule.name)) result.stealth = true
+        if (givesStealth(effect, rule)) result.stealth = true
       }
       for (const field of ['hitModifier', 'woundModifier'] as const) result[field] = (result[field] ?? 0) + (effect.options[field] ?? 0)
       result.positiveWoundModifier = (result.positiveWoundModifier ?? 0) + Math.max(0, effect.options.woundModifier ?? 0)

@@ -25,6 +25,7 @@ import {
 } from './vsDataEffectBlocks'
 import {
   TURN,
+  reminderEventTimingOf,
   reminderTimingOf,
   reserveMomentOf,
   duringTiming,
@@ -46,7 +47,7 @@ const MOVEMENT = {
  * (`statesElsewhere`).
  */
 const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges', 'coreStratagems'] as const
-export const STATE_NO_EFFECT = new Set<string>(['references', 'reminder', 'combat'])
+export const STATE_NO_EFFECT = new Set<string>(['references', 'partOf', 'reminder', 'combat'])
 const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting'])
 
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
@@ -220,8 +221,8 @@ function overwatchHitsOf(entries: z.infer<typeof coreStratagemsSchema>): Overwat
 
 type BlockRead<Name extends (typeof EFFECT_BLOCKS)[number]> = ReturnType<typeof blockOf<Name>>
 
-/** Read only for a rule with no reminder of its own. */
-const impliedTimings = (blocks: Readonly<Record<string, unknown>>, movement: NonNullable<BlockRead<'movement'>>) => {
+/** Older releases without a reminder block still offer the alerts they used to suggest. */
+const legacyReminderTimings = (blocks: Readonly<Record<string, unknown>>, movement: NonNullable<BlockRead<'movement'>>) => {
   const battleShock = blockOf(blocks, 'battleShock')
   const cpGain = blockOf(blocks, 'cpGain')
   return uniqueBy(
@@ -466,7 +467,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const statedDuration = firstAttack?.kind === 'after-destroyed' ? firstAttack.lasts : targeting?.[0]?.lasts
   const duration = stratagemCombat?.duration ?? (statedCombat ? statedDuration : undefined)
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
-  const implied = impliedTimings(blocks, movement)
+  const boundaries = reminder?.timings?.map(reminderTimingOf) ?? []
+  const timings = reminder?.events
+    ? uniqueBy([...boundaries, ...reminder.events.map(reminderEventTimingOf)], (timing) => JSON.stringify(timing)).slice(
+        0,
+        REMINDER_TIMINGS_MAX,
+      )
+    : reminder
+      ? boundaries
+      : legacyReminderTimings(blocks, movement)
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
   const combat = blockOf(blocks, 'combat')
@@ -482,8 +491,10 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
   // A held-back block or an unknown field (`unread`) may do anything.
   const unreadEffects =
-    Array.isArray(blocks.unread) || EFFECT_BLOCKS.some((block) => block !== 'combat' && isUnresolvedBlock(blocks[block]))
+    Array.isArray(blocks.unread) ||
+    EFFECT_BLOCKS.some((block) => block !== 'combat' && block !== 'partOf' && isUnresolvedBlock(blocks[block]))
   const references = blockOf(blocks, 'references')
+  const partOf = blockOf(blocks, 'partOf')
   const picked: PickedGrant[] = [
     ...(grants?.abilities ?? []).map((grant) => ({ ...grant, given: grant.ability })),
     ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword), core: undefined })),
@@ -557,16 +568,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? { uncalculated: true }
       : {}),
     ...(overwatchHits.length ? { overwatchHits } : {}),
-    ...(reminder
+    ...(reminder || timings.length
       ? {
           reminder: {
-            timings: reminder.timings.map(reminderTimingOf),
-            ...(reminder.whileDestroyed ? { whileDestroyed: true } : {}),
+            timings,
+            ...(reminder?.whileDestroyed ? { whileDestroyed: true } : {}),
           },
         }
-      : implied.length
-        ? { reminder: { timings: implied } }
-        : {}),
+      : {}),
     ...cpGainFactsOf(blocks.cpGain, blockOf(blocks, 'cpGain')),
     ...(embarking ? { embarking } : {}),
     ...rosterFactsOf(blockOf(blocks, 'roster')),
@@ -584,6 +593,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
     ...(options ? optionFactsOf(options, blocks.optionRuleRecords) : {}),
     ...(references ? { references } : {}),
+    ...(partOf ? { partOf } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
@@ -606,7 +616,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 }
 
 /**
- * Fact kinds whose effect is wholly outside a fight; `references` and `reminder` state no effect,
+ * Fact kinds whose effect is wholly outside a fight; record links and `reminder` state no effect,
  * so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
@@ -634,6 +644,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
 ])
 const NO_EFFECT = new Set<keyof TextFacts>([
   'references',
+  'partOf',
   'reminder',
   'combat',
   'noCombat',

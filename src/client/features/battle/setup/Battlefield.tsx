@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isKotcLimit } from '../../../../core/battle'
 import { groupBy } from '../../../../core/collections'
+import { terrainLayoutLabel } from '../../../../contracts/terrainReference'
 import type { BattleView } from '../../../../core/battleView'
 import { deploymentsQuery, terrainReferencesQuery } from '../../../queries'
 import { battleMatchupIds } from '../battlefieldLayout'
@@ -127,7 +128,7 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
             {row.map(({ terrain, deployment }, index) => {
               const selected = sameMissionId(view.settings.terrainLayoutId, terrain.id) && sameMissionId(view.deploymentId, deployment.id)
               // The Colosseum and Combat Patrol name their own battlefields, Combat Patrol's lettered already.
-              const label = kotc ? null : String.fromCharCode(65 + index)
+              const label = kotc ? null : terrainLayoutLabel(terrain.variant, index)
               return (
                 <article
                   key={terrain.id}

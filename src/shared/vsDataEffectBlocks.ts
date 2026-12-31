@@ -143,12 +143,16 @@ const effectSchema = z.strictObject({
    */
   attackerKeywords: selectors.optional(),
   ability: z.string().min(1).optional(),
+  /** The core ability a ranged defender's cover comes from, as Stealth's, which [Ignores Cover] leaves in place. */
+  coverFrom: z.strictObject({ kind: z.literal('core-ability'), id: z.string().min(1) }).optional(),
   activates: z.array(z.string().min(1)).min(1).optional(),
   bearerOnly: flag,
   wounds: z.int().optional(),
   regainWounds: z.union([z.int().min(1), diceSchema]).optional(),
 })
 export type VsDataEffect = z.infer<typeof effectSchema>
+const sourcedCover = ({ coverFrom, role, attacks, rolls }: VsDataEffect) =>
+  !coverFrom || (role === 'defender' && attacks.join() === 'ranged' && rolls?.cover === true)
 
 const conditionSchema = z.union([
   z.strictObject({
@@ -207,7 +211,7 @@ export const choiceSchema = z.strictObject({
   armyWide: flag,
   selected: keyword.optional(),
   conditions: z.array(conditionSchema),
-  effects: z.array(effectSchema),
+  effects: z.array(effectSchema.refine(sourcedCover)),
 })
 const choicesSchema = z.strictObject({ choices: z.array(choiceSchema), default: z.int().min(0) })
 const readingSchema = z.strictObject({
@@ -374,7 +378,31 @@ const embarkingSchema = z.union([
 ])
 export const duringSchema = z.strictObject({ phase: anyPhase, turn: turnSchema })
 const windowSchema = duringSchema.extend({ start: flag, end: flag })
-const reminderSchema = z.strictObject({ timings: z.array(timingSchema), whileDestroyed: flag })
+export const reminderEventSchema = z
+  .strictObject({
+    at: z.enum([
+      'battle-shock-step',
+      'after-shooting',
+      'after-fighting',
+      'after-fight-attacks',
+      'after-charge-move',
+      'after-normal-move',
+      'after-advance-move',
+      'after-fall-back-move',
+      'pile-in',
+      'consolidation',
+      'set-up-using-deep-strike',
+    ]),
+    turn: turnSchema.optional(),
+  })
+  .refine(({ at, turn }) => at !== 'battle-shock-step' || turn !== undefined)
+const reminderSchema = z
+  .strictObject({
+    timings: z.array(timingSchema).optional(),
+    events: z.array(reminderEventSchema).min(1).optional(),
+    whileDestroyed: flag,
+  })
+  .refine(({ timings, events }) => timings !== undefined || events !== undefined)
 /**
  * Each moment is spelled one way: a phase moment names one phase and its turn, a turn moment its
  * turn, and a battle round's moment neither.
@@ -1059,6 +1087,10 @@ export const vsDataEffectBlocksSchema = z.object({
   attachment: orUnresolved(attachmentSchema).optional(),
   options: orUnresolved(optionsSchema).optional(),
   references: z.array(z.string().min(1)).optional(),
+  partOf: z
+    .string()
+    .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/)
+    .optional(),
   /** Null where VS Data states the rule takes no part in combat. */
   combat: orUnresolved(combatSchema).nullable().optional(),
 })
@@ -1120,5 +1152,6 @@ export const EFFECT_BLOCKS = [
   'attachment',
   'options',
   'references',
+  'partOf',
   'combat',
 ] as const satisfies readonly (keyof VsDataEffectBlocks)[]
