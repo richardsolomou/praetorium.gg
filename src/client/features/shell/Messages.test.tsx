@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { toast } from 'sonner'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useCountedSheet } from '../../components/openSheets'
 import { Messages } from './Messages'
 
@@ -14,7 +14,11 @@ function Sheet({ open }: { open: boolean }) {
 }
 
 const root = createRoot(document.body.appendChild(document.createElement('div')))
-afterEach(() => act(async () => root.unmount()))
+beforeEach(() => void vi.useFakeTimers())
+afterEach(async () => {
+  await act(async () => root.render(null))
+  vi.useRealTimers()
+})
 const show = (sheet: boolean, phone = true) =>
   act(async () =>
     root.render(
@@ -24,22 +28,41 @@ const show = (sheet: boolean, phone = true) =>
       </>,
     ),
   )
-/** Sonner draws a message a moment after it is told. */
-const settled = (work: () => void) =>
+const pass = (ms: number) =>
   act(async () => {
-    work()
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await vi.advanceTimersByTimeAsync(ms)
   })
+const say = async (message: string) => {
+  toast(message, { duration: 10_000 })
+  await pass(100)
+}
+const shown = () => [...document.querySelectorAll('[data-sonner-toast]')].map((each) => each.textContent)
 const at = () => document.querySelector('[data-sonner-toaster]')?.getAttribute('data-y-position')
 
 it('shows a phone’s messages at the top while a sheet is open, and at the foot of the page otherwise', async () => {
-  await show(false)
-  await settled(() => toast('On the page'))
-  expect(at()).toBe('bottom')
   await show(true)
+  await say('Over the sheet')
   expect(at()).toBe('top')
+  await pass(11_000)
   await show(false)
-  expect(at()).toBe('bottom')
+  await say('On the page')
+  expect([shown(), at()]).toEqual([['On the page'], 'bottom'])
+  await pass(11_000)
   await show(false, false)
+  await say('On a computer')
   expect(at()).toBe('top')
+  await pass(11_000)
+})
+
+it('leaves a message where it appeared as a sheet opens, so its time never starts again', async () => {
+  await show(false)
+  await say('On the page')
+  await pass(9_000)
+  await show(true)
+  expect(at()).toBe('bottom')
+  await pass(2_000)
+  expect(shown()).toEqual([])
+  await say('Over the sheet')
+  expect(at()).toBe('top')
+  await pass(11_000)
 })
