@@ -217,7 +217,7 @@ describe('a fielded Detachment rule’s alert', () => {
     it('asks only at the moment VS Data types for the departure, though the rule never names Strategic Reserves', () => {
       const typed = (enters: object) => ({ ...textFactsOfVsData({ reserves: { enters } }), reminder: { timings: [timing, arrival] } })
       const [only] = enhanced(typed({ to: 'unit', when: [{ at: 'turn-end', turn: 'opponent' }], returns: 'next-movement' }))
-      expect(only?.toReserves).toEqual({ timings: [{ moment: 'turn-end', turn: 'opponent-turn' }] })
+      expect(only?.toReserves).toEqual({ timings: [{ moment: 'turn-end', phase: null, turn: 'opponent-turn' }] })
       expect(enhanced(typed({ to: 'unit', when: [{ at: 'phase-end', phase: 'command', turn: 'own' }], returns: 'same-phase' }))).toEqual([])
     })
 
