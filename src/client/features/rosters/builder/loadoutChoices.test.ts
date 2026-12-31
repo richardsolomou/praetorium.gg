@@ -657,6 +657,8 @@ describe('the Overlord’s slot', () => {
         ['Voidscythe', [[OVERLORD_CHOICE, `${OVERLORD}resurrection-orb-and-voidscythe`]]],
       ],
     ])
+    // A weapon held with the Orb is still held, so its card is marked as picked.
+    expect(slot!.held?.count).toBe(1)
     expect(slot!.orb).toEqual({ taken: true, points: 15, steps: [[OVERLORD_CHOICE, `${OVERLORD}staff-of-light`]] })
   })
 

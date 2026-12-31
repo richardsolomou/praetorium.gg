@@ -575,7 +575,9 @@ export function weaponSlots(
             .filter((pair) => pair !== paired.equipped)
             .map(({ weapon, withOrb }) => offer(box.groups[0]!, paired.hasOrb ? withOrb : weapon, undefined, weapon))
         : box.groups.flatMap((group) => untaken(group))
-      const shown = (option: LoadoutOption) => (paired?.equipped?.withOrb === option ? paired.equipped.weapon : option)
+      const shown = (option: LoadoutOption) =>
+        // Named by its weapon alone, and counted by the pair that holds it.
+        paired?.equipped?.withOrb === option ? { ...paired.equipped.weapon, count: option.count } : option
       const taken = takenAll(box.groups)
       const from = slots.length
       if (standing.count === 0 && box.replacedBy.length) {
