@@ -1,5 +1,7 @@
 name: Stored rules readers
 
+# Use a backup taken after the typed writers are deployed. A verdict covers that backup alone.
+# Device-only battle logs, unsent commands and cached sealed lists can still carry legacy transport text.
 on:
   workflow_dispatch:
 
@@ -58,7 +60,7 @@ jobs:
           if ! results="$(
             exec 2> /dev/null
             pnpm exec tsx scripts/storedRulesAudit.ts --query |
-            docker exec -i "$CONTAINER" psql -U postgres -d praetorium -qAt -v ON_ERROR_STOP=1 |
+            docker exec -i "$CONTAINER" psql -U postgres -d praetorium -qAt -v ON_ERROR_STOP=1 -v FETCH_COUNT=100 |
             pnpm exec tsx scripts/storedRulesAudit.ts
           )"; then
             echo "::error::The stored rules audit could not finish"

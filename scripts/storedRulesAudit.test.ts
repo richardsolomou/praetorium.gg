@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ALICE, builtRoster, log } from '../src/core/battle.fixtures'
 import { NO_READING } from '../src/core/combatReading'
-import type { CombatRule } from '../src/core/combatRules'
+import { combatRuleChoices, type CombatRule } from '../src/core/combatRules'
 import type { FrozenCombat } from '../src/core/commands'
 import { textToken } from '../src/core/sourceText'
 import { printedTransport } from '../src/core/storedTransportText'
-import { auditStoredRules } from './storedRulesAudit'
+import { auditStoredRules, storedRuleLines } from './storedRulesAudit'
 
 const rule: CombatRule = {
   id: 'rule',
@@ -53,11 +53,17 @@ describe('stored rules audit', () => {
   })
 
   it('ignores a shadowed cache, unreachable table entries, tokens, blanks and typed combat readings', async () => {
-    const inline = freeze({ ...rule, description: token }, { ...rule, description: ' ' }, { ...rule, reading: NO_READING })
+    const inline = freeze({ ...rule, description: `**Effect:** ${token}` }, { ...rule, description: ' ' }, { ...rule, reading: NO_READING })
     inline.table.push(JSON.stringify(rule))
     inline.units['0:apart'] = projection([rule])
     inline.unavailable = ['0:apart']
     expect(await audit(battleRow(attach(inline), freeze(rule)))).toBe(expected('not needed', 'not needed'))
+  })
+
+  it('finds prose in a rule with a token in a different section', async () => {
+    const mixed = { ...rule, description: `**When:** ${token}\n\n**Effect:** ${rule.description}` }
+    expect(combatRuleChoices(mixed).some(({ effects }) => effects.some(({ options }) => options?.hitModifier === 1))).toBe(true)
+    expect(await audit(battleRow(attach(freeze(mixed))))).toBe(expected('needed', 'not needed'))
   })
 
   it('does not count a stale combat freeze on a sealed roster that would be rebuilt when fielded', async () => {
@@ -88,5 +94,20 @@ describe('stored rules audit', () => {
 
   it('fails an incomplete input even after finding both dependencies', async () => {
     await expect(auditStoredRules([battleRow(attach(freeze(rule), capacity))])).rejects.toThrow('Incomplete')
+  })
+
+  it('skips commands and sealed rosters the app cannot read', async () => {
+    const command = attach(freeze(rule), capacity)
+    command.roster.built.limit = -1
+    const sealed = JSON.stringify(['sealed', JSON.stringify(command.roster)])
+    const note = JSON.stringify(['battle', JSON.stringify({ kind: 'add-note', text: 'attach-roster' }), null])
+    expect(await audit(battleRow(command), sealed, note)).toBe(expected('not needed', 'not needed'))
+  })
+
+  it('preserves separators inside JSON when reading rows split across chunks', async () => {
+    const command = attach(undefined, capacity)
+    command.roster.text = 'Test\u2028squad\u2029'
+    const input = `${battleRow(command)}\n"end"\n`
+    expect(await auditStoredRules(storedRuleLines([input.slice(0, 40), input.slice(40)]))).toBe(expected('not needed', 'needed'))
   })
 })

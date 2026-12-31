@@ -24,6 +24,7 @@ runs:
         NONEMPTY_TABLES: ${{ inputs.nonempty-tables }}
       run: |
         set -euo pipefail
+        trap 'rm -f -- "$DUMP"' EXIT
         mapfile -t tables <<< "$TABLES"
         read -r -a nonempty <<< "$NONEMPTY_TABLES"
         # pg_restore with no --table would restore every table, players' secrets included.
@@ -38,12 +39,15 @@ runs:
         sql "ALTER SYSTEM SET log_min_messages = panic" > /dev/null
         sql "ALTER SYSTEM SET log_min_error_statement = panic" > /dev/null
         [[ "$(sql "SELECT pg_reload_conf()")" == t ]]
-        [[ "$(sql "SHOW log_min_messages")" == panic && "$(sql "SHOW log_min_error_statement")" == panic ]] ||
-          { echo "::error::Could not silence restore errors"; exit 1; }
+        # PostgreSQL applies the reload asynchronously.
+        for attempt in {1..20}; do
+          [[ "$(sql "SELECT current_setting('log_min_messages') = 'panic' AND current_setting('log_min_error_statement') = 'panic'")" == t ]] && break
+          (( attempt < 20 )) || { echo "::error::Could not silence restore errors"; exit 1; }
+          sleep 0.25
+        done
         gunzip -c "$DUMP" 2> /dev/null |
           docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error "${restore[@]}" > /dev/null 2>&1 ||
           { echo "::error::The selected tables could not be restored"; exit 1; }
-        rm "$DUMP"
         for table in "${tables[@]}"; do
           [[ "$(sql "SELECT to_regclass('public.$table') IS NOT NULL")" == t ]] || { echo "::error::The backup has no $table table"; exit 1; }
         done
