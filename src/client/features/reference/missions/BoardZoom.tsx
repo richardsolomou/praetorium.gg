@@ -86,6 +86,19 @@ export function BoardZoom({ bar, touch, children }: { bar?: ReactNode; touch?: B
     return () => element.removeEventListener('wheel', onWheel)
   })
 
+  const draggable = Boolean(touch) || view.scale > 1
+  useEffect(() => {
+    const element = frame.current
+    if (!element || !draggable) return
+    // An iPhone swipes back or forward a page from the screen's edge whatever `touch-action` says, unless the touch itself is refused,
+    // which needs a non-passive listener. A refused touch never clicks, so what is pressed on the board keeps its own.
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.cancelable && !(event.target as Element).closest('button, a')) event.preventDefault()
+    }
+    element.addEventListener('touchstart', onTouchStart, { passive: false })
+    return () => element.removeEventListener('touchstart', onTouchStart)
+  }, [draggable])
+
   // Turning a phone or narrowing the window leaves an offset that could hold the board outside its frame.
   const refit = useEffectEvent(() => setView((current) => (current.scale === 1 ? current : fit(current))))
   useEffect(() => {
@@ -100,7 +113,7 @@ export function BoardZoom({ bar, touch, children }: { bar?: ReactNode; touch?: B
       // Dragging a unit down the board must not swipe the sheet it is in away.
       data-base-ui-swipe-ignore
       className={touch ? 'relative min-h-0 flex-1 overflow-hidden bg-sunken' : 'relative overflow-hidden rounded-lg'}
-      style={{ touchAction: touch || view.scale > 1 ? 'none' : 'pan-x pan-y' }}
+      style={{ touchAction: draggable ? 'none' : 'pan-x pan-y' }}
       onPointerDown={(event) => {
         if (!touch && event.pointerType === 'mouse' && view.scale === 1) return
         if (touch && !pointers.current.size)
