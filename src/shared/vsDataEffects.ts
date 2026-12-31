@@ -328,10 +328,16 @@ function weaponGrantFactsOf(
   }
 }
 
+/**
+ * A gain `outsideLimit` is recorded by its side as exempt, so it is neither asked about nor claimed
+ * under the round's limit. The battle never asks about `cpInstead`'s condition, so a gain is 1 CP, as
+ * VS Data allows; an exempt gain of more is the side's to record.
+ */
 function cpGainFactsOf(
   block: unknown,
   cpGain: BlockRead<'cpGain'>,
 ): Pick<TextFacts, 'cpGain' | 'cpGainEvent' | 'cpGainClaim' | 'cpGainTerms'> {
+  if (cpGain?.outsideLimit) return {}
   const cpTerms = cpGain && claimTermsOf(cpGain)
   return {
     ...(cpGain && 'timing' in cpGain
@@ -402,6 +408,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
+  const embarking = blockOf(blocks, 'embarking')
   const invulnerableSave = blockOf(blocks, 'invulnerableSave')
   const reminder = blockOf(blocks, 'reminder')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
@@ -526,6 +533,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         ? { reminder: { timings: implied } }
         : {}),
     ...cpGainFactsOf(blocks.cpGain, blockOf(blocks, 'cpGain')),
+    ...(embarking ? { embarking } : {}),
     ...rosterFactsOf(blockOf(blocks, 'roster')),
     ...movementFactsOf(movement),
     ...(attachment?.units
@@ -573,6 +581,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGainEvent',
   'cpGainClaim',
   'cpGainTerms',
+  'embarking',
   'reserveSelectors',
   'reserveExemption',
   'departure',
@@ -602,7 +611,8 @@ const NO_EFFECT = new Set<keyof TextFacts>([
 ])
 /**
  * VS Data's fixed reason for a `cpGain` exempt from the 1 CP a battle round, as Code Chivalric's,
- * which the side records as exempt and never as a claim.
+ * which the side records as exempt and never as a claim. Delete it once the pinned VS Data release
+ * types `cpGain.outsideLimit`, which every release from rules-mfm-1-7-v1.12.0 does.
  */
 const CP_GAIN_LIMIT_EXCEPTION = 'The CP is an exception to the limit of 1CP per battle round.'
 

@@ -83,7 +83,7 @@ export type Side = {
   dueCpGains: DueCpGain[]
   /** Claimed by name whenever the event happens, under the round's 1 CP limit. */
   eventCpGains: EventCpGain[]
-  /** Decided by a roll, an event or a choice, and claimed by name under the round's 1 CP limit. */
+  /** Decided by a roll, an event or a choice, and claimed under the round's 1 CP limit. */
   claimCpGains: ClaimCpGain[]
   primary: number
   finalPrimary: number

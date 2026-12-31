@@ -92,9 +92,9 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster, recordsOf = he
       const { cpGain: gain, cpGainClaim: claim, cpGainTerms: terms } = facts[record] ?? {}
       if ((!gain && !claim) || seen.has(record)) continue
       seen.add(record)
-      if (claim) claims.push({ ability: name, ...(terms ? { terms } : {}) })
+      if (claim) claims.push({ ability: name, rule: record, ...(terms ? { terms } : {}) })
       if (!gain) continue
-      gains.push({ ability: name.slice(0, ROSTER_NAME_MAX_LENGTH), ...gain })
+      gains.push({ ability: name.slice(0, ROSTER_NAME_MAX_LENGTH), rule: record, ...gain })
       if (gain.condition === 'warlord' && kind === 'faction') warlordArmyRules.push(reminderKey({ kind, name }))
     }
     if (gains.length || claims.length)
@@ -106,16 +106,16 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster, recordsOf = he
 /** By each rule's own ID, from the Detachments the list buys (`boughtDetachmentIds`). */
 function* detachmentRules(loaded: LoadedCatalogue, roster: Pick<GainRoster, 'catalogueId' | 'detachmentIds'>) {
   for (const id of boughtDetachmentIds(loaded, roster.catalogueId, roster.detachmentIds)) {
-    for (const { name, facts } of vsDetachmentRules(loaded, roster.catalogueId, id) ?? []) {
+    for (const { id: rule, name, facts } of vsDetachmentRules(loaded, roster.catalogueId, id) ?? []) {
       const ability = name.slice(0, ROSTER_NAME_MAX_LENGTH).trim()
-      if (ability) yield { ability, facts }
+      if (ability) yield { ability, rule: `ability:${rule}`, facts }
     }
   }
 }
 
 /**
  * Gains each time an event happens, as Heroes of Legend's for completing an Oath's Deed, one per
- * rule; one at a fixed moment has no holder to reach that moment with, so it is claimed by name
+ * rule; one at a fixed moment has no holder to reach that moment with, so it is claimed
  * (`detachmentClaimCpGains`).
  */
 export function detachmentEventCpGains(
@@ -123,22 +123,22 @@ export function detachmentEventCpGains(
   roster: Pick<GainRoster, 'catalogueId' | 'detachmentIds'>,
 ): FrozenEventCpGain[] {
   const gains: FrozenEventCpGain[] = []
-  for (const { ability, facts } of detachmentRules(loaded, roster)) {
+  for (const { ability, rule, facts } of detachmentRules(loaded, roster)) {
     const gain = facts?.cpGainEvent
-    if (gain && !gains.some((held) => held.ability === ability)) gains.push({ ability, ...gain })
+    if (gain && !gains.some((held) => held.rule === rule)) gains.push({ ability, rule, ...gain })
   }
   return gains.slice(0, EVENT_CP_GAINS_MAX)
 }
 
 /** Those at a fixed moment are among them, as no unit holds them to be asked about at. */
 const detachmentClaimCpGains = (loaded: LoadedCatalogue, roster: Pick<GainRoster, 'catalogueId' | 'detachmentIds'>) =>
-  [...detachmentRules(loaded, roster)].flatMap(({ ability, facts }) =>
+  [...detachmentRules(loaded, roster)].flatMap(({ ability, rule, facts }) =>
     facts?.cpGainClaim || facts?.cpGain
-      ? [{ ability, ...(facts.cpGainTerms || facts.cpGain ? { terms: facts.cpGainTerms ?? facts.cpGain } : {}) }]
+      ? [{ ability, rule, ...(facts.cpGainTerms || facts.cpGain ? { terms: facts.cpGainTerms ?? facts.cpGain } : {}) }]
       : [],
   )
 
-/** The Detachments' rules first, then the picks' in list order, one per name. */
+/** The Detachments' rules first, then the picks' in list order, one per rule a player tells apart (`mergedClaims`). */
 function claimCpGains(detachmentClaims: readonly FrozenClaimCpGain[], picks: ReadonlyMap<number, PickCpGains>): FrozenClaimCpGain[] {
   const byPick = [...picks].toSorted(([left], [right]) => left - right).flatMap(([, held]) => held.claims)
   const named = [...detachmentClaims, ...byPick].map((claim) => ({

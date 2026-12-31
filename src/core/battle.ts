@@ -73,7 +73,14 @@ import {
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
 import { flooredPicks } from './printedDefaults'
-import type { CpGainCondition, FrozenClaimCpGain, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
+import {
+  type CpGainCondition,
+  type CpRule,
+  type FrozenClaimCpGain,
+  type FrozenCpGain,
+  type FrozenEventCpGain,
+  sameCpRule,
+} from './abilityCp'
 import { type SplitsUnit, type UnitSplit, unitsAfterSplit, unitSplitRefusal } from './unitSplit'
 import { type Stratagem, isNewOrders, NEW_ORDERS, newOrdersRefusal, stratagemRefusal, applyStratagemUse } from './battleStratagems'
 import {
@@ -109,7 +116,7 @@ import {
   reachMoment,
   dueAbilityCpGains,
   eventAbilityCpGains,
-  claimAbilityCpGains,
+  heldClaimCpGains,
 } from './battleCp'
 
 export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
@@ -365,6 +372,8 @@ export type SubmittedUnit = {
   embarksWithBodyguard?: boolean
   /** The space each model takes in a transport it rides by `embarksWithBodyguard`, when its ability fixes one. */
   embarkedSpace?: number
+  /** Its own models of these VS Data IDs can embark wherever the rest of the unit can (`OwnUnitEmbarking`). */
+  embarksWithOwnUnit?: OwnUnitEmbarking
   /** The CP its abilities gain at a fixed moment, which its side is prompted to claim; absent from older logs. */
   cpGains?: FrozenCpGain[]
 }
@@ -384,6 +393,13 @@ export type GrantPick = {
 /** `joins` is part of the unit without being its Leader or Support. */
 export const JOIN_ROLES = ['leader', 'support', 'joins'] as const
 export type JoinRole = (typeof JOIN_ROLES)[number]
+
+/**
+ * Models of a unit that ride a TRANSPORT wherever the rest of it can, as a Kill Team's Gravis Veterans: by VS Data model ID, on the
+ * model lines that keep it; `keywords` are those the rest of the unit rides by, and `space` the places each takes where its rule sets
+ * them.
+ */
+export type OwnUnitEmbarking = { models: string[]; keywords: string[]; space?: number }
 
 export type KindLine = { name: string; models: number; wargear: { name: string; count: number }[] }
 
@@ -649,8 +665,11 @@ export type Command =
    * an Attacker left out is named.
    */
   | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId; missions?: 'dealt' | 'later' }
-  /** `ability` and `claim` name the rule a gain came from; `exempt` marks a gain outside the 1 CP a battle round beyond Core CP. */
-  | ({ kind: 'adjust-cp'; delta: number; ability?: string; claim?: string; exempt?: true } & OnBehalfOf & Missed)
+  /**
+   * `ability` and `claim` name the rule a gain came from, and `rule` its VS Data record where the client knew it; `exempt` marks a gain
+   * outside the 1 CP a battle round beyond Core CP.
+   */
+  | ({ kind: 'adjust-cp'; delta: number; ability?: string; claim?: string; rule?: string; exempt?: true } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
   | { kind: 'correct-player'; playerId: PlayerId; resource: 'cp' | 'primary' | 'secondary'; delta: number }
@@ -997,7 +1016,7 @@ export type BattleState = {
   dealtFrom?: BattleMoment
 }
 
-export type ReachedCpGain = { side: number; playerId: PlayerId; unitKey: string; ability: string; condition?: CpGainCondition }
+export type ReachedCpGain = CpRule & { side: number; playerId: PlayerId; unitKey: string; condition?: CpGainCondition }
 
 /** A list fielded before choices started on their printed default keeps the cheapest of each it never made. */
 export const fieldedPicks = (built: Pick<BuiltRoster, 'picks' | 'printedDefaults'>) =>
@@ -1470,6 +1489,9 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         if (command.delta < 1 || command.delta > MAX_EXEMPT_CP)
           return refuse('invalid-amount', `exempt command point gains are 1 to ${MAX_EXEMPT_CP} CP`)
       }
+      // A record says which of the named rules, never a rule on its own.
+      if (command.rule !== undefined && named === undefined)
+        return refuse('invalid-amount', 'a command point is claimed from a named ability')
       // An `ability` must still be due; a `claim` holds while the side's lists hold the rule.
       if (named !== undefined) {
         if (command.ability !== undefined && command.claim !== undefined)
@@ -1478,10 +1500,12 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
         const capped = bonusCpRefusal(player, state.round, 1)
         if (capped) return capped
-        const held = (gain: { ability: string }) => gain.ability === named
+        // The name too, as the report credits the name the command gives.
+        const held = (gain: CpRule) =>
+          gain.ability === named && sameCpRule(gain, { ability: named, ...(command.rule ? { rule: command.rule } : {}) })
         const due =
           command.claim !== undefined
-            ? claimAbilityCpGains(state, player.side).some(held)
+            ? heldClaimCpGains(state, player.side).some(held)
             : dueAbilityCpGains(state, player.side).some(held) || eventAbilityCpGains(state, player.side).some(held)
         if (!due) return refuse('ability-not-due', 'that ability gains no command point now')
       }

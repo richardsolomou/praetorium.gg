@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { EllipsisVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cpGainTermsWords } from '../../../core/abilityCp'
+import { type CpRule, cpGainTermsWords } from '../../../core/abilityCp'
 import { MAX_EXEMPT_CP } from '../../../core/battle'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, MenuSection } from '../../components/Menu'
 import { cn } from '@/lib/utils'
@@ -196,7 +196,7 @@ export const SidePanel = memo(function SidePanel({
 
 /**
  * The gains a rule exempts from the one-a-round limit stay open once the round's CP is gained; one the
- * battle can't track, or that a roll or choice decides, is claimed by name so the report credits it.
+ * battle can't track, or that a roll or choice decides, is claimed so the report credits it.
  */
 export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 'pending' | 'send'> & { className?: string }) {
   const exempt = EXEMPT_CP_STEPS.map((delta) => (
@@ -211,13 +211,20 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
   const events = side.eventCpGains
   const claims = side.claimCpGains
   const named = events.length > 0 || claims.length > 0
-  const claim = (name: string, field: 'ability' | 'claim', hint?: string, terms?: string) => (
+  // Two rules can share a name (`mergedClaims`), so a row is its record's, else its name's, as a list frozen before records.
+  const claim = ({ ability: name, rule }: CpRule, field: 'ability' | 'claim', hint?: string, terms?: string) => (
     <DropdownMenuItem
-      key={name}
+      key={rule ?? name}
       disabled={pending || !side.canGainCp}
       title={!side.canGainCp ? 'This side already gained its additional CP this round' : hint}
       onClick={() =>
-        send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ...(field === 'claim' ? { claim: name } : { ability: name }) })
+        send({
+          kind: 'adjust-cp',
+          delta: 1,
+          playerId: side.captain.id,
+          ...(field === 'claim' ? { claim: name } : { ability: name }),
+          ...(rule ? { rule } : {}),
+        })
       }
     >
       <span className="min-w-0">
@@ -248,7 +255,7 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
               {events.length ? (
                 <MenuSection label="Detachment rules">
                   {events.map((gain) =>
-                    claim(gain.ability, 'ability', gain.conditional ? 'Only some of these events gain the CP: check the rule' : undefined),
+                    claim(gain, 'ability', gain.conditional ? 'Only some of these events gain the CP: check the rule' : undefined),
                   )}
                 </MenuSection>
               ) : null}
@@ -256,7 +263,7 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
                 <MenuSection label="Roll, event or choice">
                   {claims.map((gain) =>
                     claim(
-                      gain.ability,
+                      gain,
                       'claim',
                       'Check the rule: a roll, an event or a choice decides this CP',
                       gain.terms && cpGainTermsWords(gain.terms),
