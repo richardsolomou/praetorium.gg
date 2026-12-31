@@ -386,10 +386,17 @@ export const ManualModifiers = memo(function ManualModifiers({
 
 /**
  * Nearest first, with the chosen distance kept when the weapons change; `limit` is where the target can no
- * longer be targeted.
+ * longer be targeted. A Conversion weapon adds the distance its variant states.
  */
-function rangeSteps(used: readonly { weapon: { range?: number } | null }[], chosen: number | undefined, limit: number | undefined) {
-  const ranges = used.flatMap(({ weapon }) => (weapon?.range ? [Math.floor(weapon.range / 2), weapon.range] : []))
+function rangeSteps(
+  used: readonly { weapon: { range?: number; conversionAt?: { beyondInches: number } } | null }[],
+  chosen: number | undefined,
+  limit: number | undefined,
+) {
+  const ranges = used.flatMap(({ weapon }) => [
+    ...(weapon?.range ? [Math.floor(weapon.range / 2), weapon.range] : []),
+    ...(weapon?.conversionAt ? [weapon.conversionAt.beyondInches] : []),
+  ])
   // A limit no weapon outreaches is no distance anything changes at.
   const limits = limit && ranges.some((range) => range > limit) ? [limit] : []
   const steps = [...new Set([...ranges, ...limits, ...(chosen ? [chosen] : [])])].filter((inches) => inches > 0).toSorted((a, b) => a - b)

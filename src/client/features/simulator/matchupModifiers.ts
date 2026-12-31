@@ -27,11 +27,13 @@ import { PHASE_TITLES } from './CombatControls'
 
 export type CombatMatchupView = ReturnType<typeof combatMatchup>
 
+// A Conversion weapon's better Critical Hit starts at its own distance, which need not be half its Range, so the roll it is given counts too.
 const rangeReach = (input: CombatInput) =>
   JSON.stringify(
     input.weapons.map((weapon) => [
       inRange(weapon, input.options),
       halfRangeMatters({ ...input, weapons: [weapon] }) && atHalfRange(weapon, input.options),
+      weapon.conversion ? weapon[weapon.conversion] : null,
     ]),
   )
 export type PhaseScope = CombatPhase | 'all'

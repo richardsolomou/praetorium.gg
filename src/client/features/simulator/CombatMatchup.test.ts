@@ -236,6 +236,33 @@ it.each([
   },
 )
 
+it("counts a distance that crosses a Conversion weapon's own distance, not only its half range", () => {
+  const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
+  const attacker: CombatantSnapshot = {
+    ...unit,
+    sheet: datasheetFixture({
+      profiles: [
+        ...unit.sheet.profiles,
+        {
+          id: 'beam',
+          name: 'Beam',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: values({ Range: '30"', A: '3', BS: '3+', S: '8', AP: '-2', D: '2', Keywords: 'Conversion' }),
+          conversion: { beyondInches: 18, criticalHit: 4, successfulRequired: true },
+        },
+      ],
+    }),
+    carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Beam', count: 1, profileIds: ['beam'] }] }],
+  }
+  const matchup = combatMatchup(attacker, unit, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
+  const { noEffect } = matchupModifiers(matchup, {}, matchup.request({}))
+  expect(noEffect('ranged', 'attack', 'distance', 18)).toBeUndefined()
+  expect(noEffect('ranged', 'attack', 'distance', 19)).toBe(
+    'Every included weapon reaches this far, and none has Rapid Fire, Melta or Conversion within it.',
+  )
+})
+
 it('gives an attached unit one set of single-die re-rolls however many members field the rule', () => {
   const rules = [
     {
