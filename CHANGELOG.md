@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.7.2 (2026-12-31)
+
+### Patch Changes
+
+- 679a191: [battles] Two CP rules sharing a name, as Feeder Tendrils on a Lictor and a Macro Organism, each show their own terms.
+
 ## 1.7.1 (2026-12-31)
 
 ### Patch Changes
