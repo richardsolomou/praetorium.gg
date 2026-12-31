@@ -382,6 +382,11 @@ describe('automatic combat loadouts', () => {
       '➤ Smash hammer HUNTER:Monster/Vehicle',
     ])
   })
+  it('fires a Hunter mode at the targets VS Data types for it, though its name prints none', () => {
+    const profiles = [gun('➤ Melta rifle'), { ...gun('➤ Melta rifle - Hunter'), onlyAgainst: ['MONSTER', 'VEHICLE'] }]
+    const against = (target: string[]) => selected(plan(profiles, armed('Melta rifle'), { target }))
+    expect([against(['Infantry']), against(['Vehicle'])]).toEqual([[['➤ Melta rifle', 1]], [['➤ Melta rifle - Hunter', 1]]])
+  })
   it('limits assault shooting to assault weapons', () => {
     const profiles = [gun('Rifle'), gun('Bolter', 1, 'Assault'), gun('Sidearm', 1, 'Pistol')]
     const carriers = armed('Rifle', 'Bolter', 'Sidearm')

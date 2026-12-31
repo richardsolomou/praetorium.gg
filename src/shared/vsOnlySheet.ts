@@ -223,7 +223,10 @@ function vsUnitSheet(
   const core = (unit.data.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
     const name = !typed.models && coreName(typed)
     if (name) typedCore.add(name.toLowerCase())
-    return name && !recorded.has(name.toLowerCase()) ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core' }] : []
+    // The typed ability goes with its row, so combat reads its values rather than the name (`feelNoPainRoll`).
+    return name && !recorded.has(name.toLowerCase())
+      ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core', core: typed }]
+      : []
   })
   // A record standing for a core ability the unit types prints among those, since one printed with
   // the unit's own would be left out beside the attachments that name the units it joins.

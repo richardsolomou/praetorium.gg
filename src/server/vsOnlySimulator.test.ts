@@ -9,7 +9,9 @@ import { combatLoadoutSpace } from '../shared/combatLoadouts'
 import { combatUnitsFor } from '../shared/combatUnits'
 import { datasheetReminderAbilities } from '../shared/reminderAbilities'
 import { rosterCombatant } from '../shared/rosterCombatRules'
+import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { vsReferenceUnitSheet } from '../shared/vsOnlySheet'
 import {
   characterRecord,
   gladiusTaskForce,
@@ -168,6 +170,15 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     // Eight Bolt Rifle shots hitting on 3+, wounding on 4+ and saved on 4+; four Chainsword attacks saved on 3+.
     expect(mean('ranged')).toBeCloseTo(4 / 3, 6)
     expect(mean('melee')).toBeCloseTo(4 / 9, 6)
+  })
+
+  // A battle freezes the sheet, so its defence reads the typed roll its row holds rather than the name it prints.
+  it('holds the Feel No Pain VS Data types for the unit on the row it prints', () => {
+    const unit = vsDefinitionsOf(loaded)!.get('unit', squad)!
+    const typed = { ability: 'feel-no-pain' as const, threshold: 5 }
+    const typing = { ...unit, data: { ...unit.data, coreAbilities: [typed] } }
+    const sheet = vsReferenceUnitSheet(loaded, list.catalogueId, intercessorSquad.entryId, typing)!
+    expect(sheet.abilities.find((ability) => ability.name === 'Feel No Pain 5+')).toMatchObject({ kind: 'core', core: typed })
   })
 
   it('searches its loadouts: one Intercessor in five may take the Grenade Launcher, and carries it', () => {

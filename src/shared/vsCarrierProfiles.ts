@@ -25,8 +25,8 @@ const LABELS = {
 } as const satisfies Partial<Record<keyof VsStatValues, string>>
 
 /**
- * Its skill is the one its phase uses, and its targets are named as `hunterTargets` reads them:
- * "Melta Rifle - Hunter" prints as "Melta Rifle HUNTER:Monster/Vehicle".
+ * Its skill is the one its phase uses, and combat reads its typed targets (`onlyAgainst`), which its
+ * name also prints: "Melta Rifle - Hunter" prints as "Melta Rifle HUNTER:Monster/Vehicle".
  */
 export const vsWeaponLineProfile = (line: WeaponLine): Datasheet['profiles'][number] => ({
   id: line.id,
@@ -40,10 +40,17 @@ export const vsWeaponLineProfile = (line: WeaponLine): Datasheet['profiles'][num
     return value && kind !== (line.melee ? 'ballistic-skill' : 'weapon-skill') ? [{ name: LABELS[kind], value }] : []
   }),
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
+  ...(line.onlyAgainst ? { onlyAgainst: line.onlyAgainst } : {}),
 })
 
 export const vsGivenWeaponProfile = (id: string, { weapon, profile }: NonNullable<TextFacts['givenWeapon']>, glossary: readonly string[]) =>
   vsWeaponLineProfile({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon })
+
+/**
+ * A profiles index a device saved before lines typed `unknownTargets` holds a Hunter mode with no
+ * targets by its name alone, as VS Data names the mode.
+ */
+const savedWithoutTargets = (line: WeaponLine) => !line.onlyAgainst && / - hunter$/i.test(line.name)
 
 /** In the order VS Data prints them. */
 function weaponLinesOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
@@ -61,9 +68,9 @@ const firingLines = (carriers: readonly CombatCarrier[], lines: readonly WeaponL
   }))
 
 /**
- * Leaves out a line a fight cannot read: a Hunter mode with no targets, as the Indomitors' Melta
- * Rifle's, and two of one wargear's lines in a phase named alike with the same targets, as a
- * Deathwing chainfist's.
+ * Leaves out a line a fight cannot read: a Hunter mode whose targets VS Data types a gap for, as the
+ * Indomitors' Melta Rifle's, and two of one wargear's lines in a phase named alike with the same
+ * targets, as a Deathwing chainfist's.
  */
 export function vsDataFiring(
   index: VsProfilesIndex | undefined,
@@ -76,7 +83,7 @@ export function vsDataFiring(
     JSON.stringify([line.wargear, line.melee, normalizedName(line.name), line.onlyAgainst?.toSorted() ?? []])
   const named = countBy(lines, alike)
   const readable = lines.filter(
-    (line) => (line.onlyAgainst || !/ - hunter$/i.test(line.name)) && (!line.wargear || named.get(alike(line)) === 1),
+    (line) => !line.unknownTargets && !savedWithoutTargets(line) && (!line.wargear || named.get(alike(line)) === 1),
   )
   return { weapons: readable.map(vsWeaponLineProfile), carriers: firingLines(carriers, readable) }
 }
