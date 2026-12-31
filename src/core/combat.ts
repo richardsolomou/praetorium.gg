@@ -11,11 +11,10 @@ export type CombatPhase = (typeof COMBAT_PHASES)[number]
 const diceSchema = z.object({ dice: z.int().min(0).max(10), sides: z.union([z.literal(3), z.literal(6)]), bonus: z.int().min(0).max(100) })
 const amountSchema = z.union([z.int().min(0).max(100), diceSchema])
 const rollTarget = z.int().min(2).max(6)
-/**
- * VS Data's `snap-shooting` record (15.09) states both, but a rules version compacts no core rule's detail, so they are held here; an
- * ability that hits on more gives its own roll.
- */
-export const SNAP_SHOOTING = { hitsOn: 6, range: 24 } as const
+/** Compact releases and frozen combat readings made before the Snap Shooting record was carried. */
+export const LEGACY_SNAP_SHOOTING = { hitsOn: 6, range: 24 } as const
+export const snapShootingProfileSchema = z.strictObject({ hitsOn: rollTarget, range: z.int().min(1).max(999) })
+export type SnapShootingProfile = z.infer<typeof snapShootingProfileSchema>
 const reroll = z.enum(['none', 'ones', 'failed'])
 const modifier = z.int().min(-100).max(100)
 const mortalWoundsSchema = z
@@ -179,11 +178,9 @@ export const combatSchema = z.object({
     indirectFire: z.enum(['direct', 'unobserved', 'spotted']).optional(),
     /** Plunging Fire (Core Rules 22.05) improves BS by 1. */
     plungingFire: z.boolean().optional(),
-    /**
-     * Only an unmodified Hit roll of this or more hits, never re-rolled nor a Critical Hit, against a target within
-     * `SNAP_SHOOTING.range`.
-     */
+    /** Only an unmodified Hit roll of this or more hits, never re-rolled nor a Critical Hit. */
     snapShooting: rollTarget.optional(),
+    snapShootingRange: snapShootingProfileSchema.shape.range.optional(),
     /** The farthest in inches a model can make ranged attacks from, by the target's own rule. */
     targetableWithin: z.int().min(1).max(200).optional(),
     halfRange: z.boolean(),
@@ -501,7 +498,11 @@ export const inRange = (weapon: Pick<CombatWeapon, 'range'>, options: CombatOpti
   options.phase !== 'ranged' ||
   options.distance === undefined ||
   options.distance <=
-    Math.min(weapon.range ?? Infinity, options.targetableWithin ?? Infinity, options.snapShooting ? SNAP_SHOOTING.range : Infinity)
+    Math.min(
+      weapon.range ?? Infinity,
+      options.targetableWithin ?? Infinity,
+      options.snapShooting ? (options.snapShootingRange ?? LEGACY_SNAP_SHOOTING.range) : Infinity,
+    )
 
 /** By a weapon, or by mortal wounds that come with attacks or apart. */
 export const reachesTarget = ({ weapons, mortalWounds = [], options }: CombatInput) =>

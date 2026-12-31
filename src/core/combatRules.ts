@@ -191,7 +191,15 @@ export type CombatRuleEffect = {
   options?: Partial<
     Pick<
       CombatOptions,
-      'hitModifier' | 'woundModifier' | 'hitReroll' | 'woundReroll' | 'cover' | 'singleRerolls' | 'snapShooting' | 'targetableWithin'
+      | 'hitModifier'
+      | 'woundModifier'
+      | 'hitReroll'
+      | 'woundReroll'
+      | 'cover'
+      | 'singleRerolls'
+      | 'snapShooting'
+      | 'snapShootingRange'
+      | 'targetableWithin'
     >
   >
   feelNoPain?: number
@@ -1013,14 +1021,20 @@ export const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
   !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
 
 /** Where one of its members' active rules has it shoot so. */
-export function snapShootingRoll(attacker: {
+export function snapShootingOf(attacker: {
   rules?: readonly ActiveCombatRule[]
   companions?: readonly { rules?: readonly ActiveCombatRule[] }[]
 }) {
-  const rolls = [attacker, ...(attacker.companions ?? [])].flatMap(({ rules = [] }) =>
-    rules.flatMap(({ effects }) => effects.flatMap((effect) => (effect.role === 'attacker' ? (effect.options?.snapShooting ?? []) : []))),
+  const profiles = [attacker, ...(attacker.companions ?? [])].flatMap(({ rules = [] }) =>
+    rules.flatMap(({ effects }) =>
+      effects.flatMap(({ role, options }) =>
+        role === 'attacker' && options?.snapShooting
+          ? [{ snapShooting: options.snapShooting, snapShootingRange: options.snapShootingRange }]
+          : [],
+      ),
+    ),
   )
-  return rolls.length ? Math.min(...rolls) : undefined
+  return profiles.toSorted((a, b) => a.snapShooting - b.snapShooting)[0]
 }
 
 export const STEALTH = /^stealth$/i

@@ -4,6 +4,7 @@ import type { CombatTarget } from '../core/combatRules'
 import { REMINDER_TIMINGS_MAX } from '../core/reminders'
 import type { CpGainTerms } from '../core/abilityCp'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
+import { snapShootingProfileSchema } from '../core/combat'
 import type { CharacteristicChange, PickedGrant, TextFacts, WrittenAbilityGrant, OverwatchHit } from '../core/textFacts'
 import type { EnemyEffect } from '../core/enemyEffects'
 import { titleCaseAbility } from './catalogueAbilityGrants'
@@ -445,6 +446,17 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const targeting = blockOf(blocks, 'targeting')
   const extraAttacks = blockOf(blocks, 'extraAttacks')
   const stratagemTarget = stratagemTargetOf(blocks)
+  const snapShootingProfile =
+    blocks.snapShootingProfile === undefined ? undefined : snapShootingProfileSchema.safeParse(blocks.snapShootingProfile).data
+  const snapShootingRule =
+    blocks.snapShootingRule === undefined
+      ? undefined
+      : blocks.snapShootingRule === 'core-rule:snap-shooting' &&
+          extraAttacks?.some(
+            (entry) => entry.kind === 'reaction' && entry.attack === 'shoot' && entry.to === 'unit' && entry.after === 'stratagem-used',
+          )
+        ? blocks.snapShootingRule
+        : null
   // One rule states one of the two, never beside a combat block of its own.
   const statedCombat = blocks.combat
     ? null
@@ -582,6 +594,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(unreadEffects ? { unreadEffects: true } : {}),
     ...(blocks.combat === undefined && ELSEWHERE.some((block) => blockOf(blocks, block)) ? { statesElsewhere: true } : {}),
     ...(stratagemTarget && actsOnItsTarget(blocks) ? { stratagemTarget } : {}),
+    ...(snapShootingRule !== undefined ? { snapShootingRule } : {}),
+    ...(snapShootingProfile ? { snapShootingProfile } : {}),
     ...(stratagemCombat || duration ? { stratagemCombat: { ...stratagemCombat, ...(duration ? { duration } : {}) } } : {}),
     // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the empty
     // reading beside it is not one the simulator failed to calculate.
@@ -638,6 +652,8 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'statesElsewhere',
   'stratagemTarget',
   'stratagemCombat',
+  'snapShootingRule',
+  'snapShootingProfile',
 ])
 /**
  * VS Data's fixed reason for a `cpGain` exempt from the 1 CP a battle round, as Code Chivalric's,
