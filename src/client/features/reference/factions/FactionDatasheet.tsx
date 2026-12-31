@@ -42,7 +42,7 @@ import type { RuleSummary } from '../../../../contracts/rules'
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { DatasheetUnit, datasheetUnit, unitOptions, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { unitComposition, unitLoadout } from '../../../../shared/vsDataUnitLines'
-import { InvulnerableSaves, shownSaves, unitModels } from '../../../components/InvulnerableSaves'
+import { InvulnerableSaveRows, InvulnerableSaves, shownSaves, unitModels } from '../../../components/InvulnerableSaves'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { groupBy } from '../../../../core/collections'
 import { formatList } from '../../../../core/text'
@@ -148,11 +148,14 @@ export function FactionDatasheet() {
                   omit={NON_STATLINE_KINDS}
                   keywordRules={sheet.keywordRules}
                   anchorIds={unitAnchorIds}
+                  renderFoot={
+                    saves.length
+                      ? (columns) => <InvulnerableSaveRows saves={saves} models={unitModels(sheet)} look="page" columns={columns} />
+                      : undefined
+                  }
                 />
               ) : null}
-              {saves.length ? (
-                <InvulnerableSaves saves={saves} models={unitModels(sheet)} look="page" underStrip={unit.length === 1} />
-              ) : null}
+              {saves.length && unit.length <= 1 ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} look="page" /> : null}
             </div>
           ) : null}
           <div className={DATASHEET_COLUMNS}>
@@ -689,10 +692,10 @@ function UnitCharacteristics({ profile, anchorIds = noAnchorIds }: { profile: Di
           // figures stay inside the page.
           <div
             key={value.name}
-            className="min-w-0 px-1 pt-2.5 pb-3 text-center max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)"
+            className="min-w-0 px-1 pt-2.5 pb-3 text-center max-sm:first:pr-0 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) max-sm:last:pl-0"
           >
             <p className="eyebrow">{value.name}</p>
-            <p className="figure mt-1 text-2xl leading-none font-semibold sm:text-3xl">{value.value}</p>
+            <p className="figure mt-1 text-2xl leading-none font-semibold max-[22rem]:text-xl sm:text-3xl">{value.value}</p>
           </div>
         ))}
       </div>

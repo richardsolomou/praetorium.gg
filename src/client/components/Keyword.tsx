@@ -37,6 +37,8 @@ export function Keyword({
   grantRecord,
   abilityId,
   grantedBy,
+  start,
+  end,
 }: {
   name: string
   /** What shows, where that isn't the name its rule is found by. */
@@ -61,10 +63,18 @@ export function Keyword({
   abilityId?: string
   /** As a Marker Drone grants MARKERLIGHT, read where the keyword has no rule. */
   grantedBy?: GrantingAbility
+  /** Marks held to the first and last word, as a button beside them could wrap and leave them on a line alone. */
+  start?: string
+  end?: string
 }) {
   const shown = conditionalName(label ?? name, condition)
   const rule = matchingRule(referenceName(name, condition), rules)
-  if (!rule && !note && !condition && !summaryKey && !record) return <span className={className}>{label ?? name}</span>
+  if (!rule && !note && !condition && !summaryKey && !record)
+    return (
+      <span className={className}>
+        <MarkedWords text={label ?? name} start={start} end={end} />
+      </span>
+    )
 
   return (
     <HoverTooltip
@@ -86,9 +96,33 @@ export function Keyword({
       }
       note={note}
     >
-      {shown}
+      <MarkedWords text={shown} start={start} end={end} />
     </HoverTooltip>
   )
+}
+
+function MarkedWords({ text, start, end }: { text: string; start?: string; end?: string }) {
+  if (!start && !end) return text
+  // A block of its own is left out of the underline.
+  const mark = (sign: string | undefined) =>
+    sign ? (
+      <span aria-hidden className="inline-block font-normal text-dim">
+        {sign}
+      </span>
+    ) : null
+  const words = text.split(' ')
+  return words.map((word, at) => (
+    // The words of one name keep their order, and two can read alike.
+    // oxlint-disable-next-line react/no-array-index-key
+    <Fragment key={at}>
+      {at ? ' ' : null}
+      <span className="whitespace-nowrap">
+        {at ? null : mark(start)}
+        {word}
+        {at === words.length - 1 ? mark(end) : null}
+      </span>
+    </Fragment>
+  ))
 }
 
 const referenceName = (name: string, condition: string | undefined) => (condition ? name.replace(/\*$/, '') : name)
@@ -221,6 +255,7 @@ export function KeywordList({
   added = nothingAdded,
   note,
   custom,
+  start,
   end,
 }: {
   value: string
@@ -230,24 +265,25 @@ export function KeywordList({
   added?: readonly string[]
   note?: string
   custom?: boolean
-  /** What closes the list, which never stands on a line without the keyword before it. */
+  /** What opens and closes the list. */
+  start: string
   end: string
 }) {
   return useProfileKeywords(value).map(({ key, label }, index, all) => (
     <Fragment key={label}>
       {index ? ' ' : null}
-      <span className="whitespace-nowrap">
-        <Keyword
-          name={label}
-          label={keywordCapitals(label)}
-          rules={rules}
-          className={className}
-          note={added.includes(label) ? note : undefined}
-          custom={custom}
-          summaryKey={key}
-        />
-        <span>{index < all.length - 1 ? ',' : end}</span>
-      </span>
+      {/* Whole on a line, but one longer than the line, as DEVASTATING WOUNDS: non-MONSTER/VEHICLE on a phone, wraps. */}
+      <Keyword
+        name={label}
+        label={keywordCapitals(label)}
+        rules={rules}
+        className={cn('inline-block max-w-full', className)}
+        note={added.includes(label) ? note : undefined}
+        custom={custom}
+        summaryKey={key}
+        start={index ? undefined : start}
+        end={index < all.length - 1 ? ',' : end}
+      />
     </Fragment>
   ))
 }

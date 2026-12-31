@@ -1,5 +1,7 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { saveLines, shownSaves } from './InvulnerableSaves'
+import { InvulnerableSaveRows, saveLines, shownSaves } from './InvulnerableSaves'
 
 const profile = (value: string, modifiers?: string[]) => ({
   id: 'paladin',
@@ -138,3 +140,35 @@ it('puts ranged and melee saves on one line, and a save with a condition on its 
 
 it('reads the catalogue’s ranged and melee saves as VS Data’s, so nothing moves when those load', () =>
   expect(lines([{ key: 'wych', value: '6+ (Ranged) / 4+ (Melee)' }], ['Wych'])).toEqual([[[], ['6+', '4+']]]))
+
+it('stands each save of a unit of several models in its table’s Save column', () => {
+  const saves = [
+    { key: 'ranged', value: '5+', scope: 'Against ranged attacks' },
+    { key: 'melee', value: '4+', scope: 'Against melee attacks' },
+    {
+      key: 'conditional',
+      model: 'Howling Banshee Exarch',
+      value: '3+',
+      summary: { blocks: [{ paragraph: [{ text: 'While leading a unit.' }] }], questions: [] },
+    },
+  ]
+  const rows = createElement(InvulnerableSaveRows, {
+    saves,
+    models: ['Howling Banshee', 'Howling Banshee Exarch'],
+    look: 'pane',
+    columns: ['movement', 'toughness', 'save', 'wounds', 'leadership', 'objective-control'],
+  })
+  const markup = renderToStaticMarkup(createElement('table', null, createElement('tbody', null, rows)))
+  const cells = markup
+    .split('<tr')
+    .slice(1)
+    .map((row) => [...row.matchAll(/<td(?: colSpan="(\d)")?/gi)].map((cell) => Number(cell[1] ?? 1)))
+  expect(cells).toEqual([
+    [2, 1, 3],
+    [2, 1, 3],
+    [2, 1, 3],
+    // The condition's own row, right under its save.
+    [7],
+  ])
+  expect(markup).toMatch(/Howling Banshee Exarch.*3\+.*While leading a unit\./)
+})

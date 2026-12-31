@@ -51,3 +51,36 @@ test('Eradicator Hunter profiles explain their Melta ability', async ({ page }) 
     await screenshot(page, `tooltip-${width}.png`)
   }
 })
+
+test('the smallest phone splits no weapon name and keeps every figure on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  // A long one-word name, a long conditional ability, and a unit of several models.
+  for (const sheet of [
+    'chaos-space-marines/datasheets/defiler',
+    'space-marines/datasheets/land-speeder',
+    'necrons/datasheets/the-silent-king',
+  ]) {
+    await page.goto(`/factions/${sheet}`)
+    await expect(page.locator('tr[id^="profile-"]').first()).toBeVisible()
+    const broken = await page.locator('main table').evaluateAll((tables) =>
+      tables.flatMap((table) => {
+        const range = document.createRange()
+        const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT)
+        const found: string[] = []
+        while (texts.nextNode()) {
+          const text = texts.currentNode as Text
+          for (const word of text.data.matchAll(/[^\s/-]+/g)) {
+            range.setStart(text, word.index)
+            range.setEnd(text, word.index + word[0].length)
+            const boxes = [...range.getClientRects()].filter((box) => box.width > 0)
+            if (new Set(boxes.map((box) => Math.round(box.top))).size > 1 || boxes.some((box) => box.right > window.innerWidth))
+              found.push(word[0])
+          }
+        }
+        return found
+      }),
+    )
+    expect(broken, sheet).toEqual([])
+    await screenshot(page, `smallest-phone-${sheet.split('/').at(-1)}.png`)
+  }
+})

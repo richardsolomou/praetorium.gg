@@ -53,7 +53,15 @@ export function PageHeader({
           <div className={cn('flex min-w-0 items-center gap-4', !mediaBeside && 'flex-wrap')}>
             {media}
             <div className="min-w-0">
-              <h1 className="font-display text-3xl leading-tight font-bold break-words normal-case sm:text-4xl">{title}</h1>
+              <h1
+                className={cn(
+                  'font-display text-3xl leading-tight font-bold break-words normal-case sm:text-4xl',
+                  // Technoarcheologist is wider than a small phone at the full size.
+                  typeof title === 'string' && /[^\s-]{14}/.test(title) && 'max-sm:text-2xl max-[22rem]:text-xl',
+                )}
+              >
+                {title}
+              </h1>
               {description ? (
                 <p className={cn('mt-1.5 max-w-2xl text-base text-dim', introduction && 'max-sm:hidden')}>{description}</p>
               ) : null}

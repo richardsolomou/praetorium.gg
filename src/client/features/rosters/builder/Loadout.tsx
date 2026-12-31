@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { DatasheetSaves } from '../../../components/InvulnerableSaves'
+import { UnitStats } from '../../../components/InvulnerableSaves'
 import { usePostHog } from '@posthog/react'
 import { cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { EditPencil } from './EditPencil'
@@ -20,7 +20,6 @@ import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery, type
 import { useSettled } from '../../../useSettled'
 import {
   distinctUnitLines,
-  UnitLines,
   WeaponControl,
   type WeaponMark,
   WeaponProfiles,
@@ -391,8 +390,7 @@ export function Loadout({
                     />
                   ) : profile ? (
                     <div>
-                      <UnitLines profile={profile} lines={lines} keywordRules={rules} />
-                      <DatasheetSaves sheet={{ ...sheet, id: unit.entryId }} underStrip={lines.length === 1} />
+                      <UnitStats sheet={{ ...sheet, id: unit.entryId }} profile={profile} lines={lines} keywordRules={rules} />
                     </div>
                   ) : null}
                   {customising && printedSheet && savesSheet ? (
