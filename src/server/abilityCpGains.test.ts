@@ -171,11 +171,16 @@ function captainAttach(held: Record<string, unknown>): Command {
 it('freezes the CP gain of an army rule a unit only VS Data defines prints, as its sheet shows it', () => {
   const command = captainAttach({ 'Transhuman Strategist': { timing: { at: 'round-start' }, condition: 'warlord' } })
   expect(reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units[0]?.cpGains).toEqual([
-    { ability: 'Transhuman Strategist', timing: { moment: 'round-start', phase: null, turn: 'either' }, condition: 'warlord' },
+    {
+      ability: 'Transhuman Strategist',
+      rule: 'ability:space-marines.transhuman-strategist',
+      timing: { moment: 'round-start', phase: null, turn: 'either' },
+      condition: 'warlord',
+    },
   ])
 })
 
-it('freezes a Detachment rule’s CP gain on an event by its ID, which its side claims by name within the round’s 1 CP', () => {
+it('freezes a Detachment rule’s CP gain on an event by its ID, which its side claims within the round’s 1 CP', () => {
   const attach = attached(withFrozenCpGains(fieldedList('Companions', 'companions', ['warrior', 'Warrior']), loadedRelease()))
   const claim: Command = { kind: 'adjust-cp', delta: 1, ability: 'Heroes of Legend' }
   const battle = (...after: [string, Command][]) => companionsBattle(attach, ...after)
@@ -183,7 +188,7 @@ it('freezes a Detachment rule’s CP gain on an event by its ID, which its side 
   const claimed = reduceBattle(PLAYERS, battle([ALICE, claim]))
 
   expect([eventAbilityCpGains(before, 0), eventAbilityCpGains(before, 1)]).toEqual([
-    [{ ability: 'Heroes of Legend', conditional: true }],
+    [{ ability: 'Heroes of Legend', rule: 'ability:host.test.oath', conditional: true }],
     [],
   ])
   expect([validate(before, ALICE, claim), validate(before, BOB, claim)]).toEqual([null, 'that ability gains no command point now'])
@@ -217,26 +222,41 @@ it('claims a gain VS Data types as it claimed it unresolved, with its terms, and
   })
   const state = reduceBattle(PLAYERS, companionsBattle(attach))
   const ends = { moment: 'phase-end', phase: 'command', turn: 'your-turn' }
+  const [fortune, uplink, leadership] = ['rolled-fortune', 'command-uplink', 'coordinated-leadership'].map(
+    (id) => `ability:space-marines.${id}`,
+  )
   expect(claimAbilityCpGains(state, 0)).toEqual([
-    { ability: 'Rolled Fortune' },
-    { ability: 'Command Uplink', terms: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
-    { ability: 'Coordinated Leadership', terms: { timing: ends, roll: { min: 4 } } },
+    { ability: 'Rolled Fortune', rule: fortune },
+    { ability: 'Command Uplink', rule: uplink, terms: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
+    { ability: 'Coordinated Leadership', rule: leadership, terms: { timing: ends, roll: { min: 4 } } },
   ])
-  expect(state.players[0]!.units[0]!.cpGains).toContainEqual({ ability: 'Coordinated Leadership', timing: ends, roll: { min: 4 } })
+  expect(state.players[0]!.units[0]!.cpGains).toContainEqual({
+    ability: 'Coordinated Leadership',
+    rule: leadership,
+    timing: ends,
+    roll: { min: 4 },
+  })
   expect(validate(state, ALICE, { kind: 'adjust-cp', delta: 1, claim: 'Command Uplink' })).toBeNull()
   // Terms a later version words leave the claim, never the list, out of reach of this one.
   const later = JSON.parse(JSON.stringify(attach).replaceAll('stratagem-target', 'a-later-event').replaceAll('"min":4', '"min":"later"'))
   const read = reduceBattle(PLAYERS, companionsBattle(commandSchema.parse(later)))
-  expect(claimAbilityCpGains(read, 0).slice(1)).toEqual([{ ability: 'Command Uplink' }, { ability: 'Coordinated Leadership' }])
-  expect(read.players[0]!.units[0]!.cpGains).toContainEqual({ ability: 'Coordinated Leadership', timing: ends })
+  expect(claimAbilityCpGains(read, 0).slice(1)).toEqual([
+    { ability: 'Command Uplink', rule: uplink },
+    { ability: 'Coordinated Leadership', rule: leadership },
+  ])
+  expect(read.players[0]!.units[0]!.cpGains).toContainEqual({ ability: 'Coordinated Leadership', rule: leadership, timing: ends })
 })
 
 // No unit holds a Detachment's rule, so none is asked about its moment.
-it('claims a Detachment rule’s gain at a fixed moment by name, as it claims one a choice decides', () => {
+it('claims a Detachment rule’s gain at a fixed moment by its record, as it claims one a choice decides', () => {
   const state = reduceBattle(PLAYERS, companionsBattle(companionsAttach(true)))
   expect(claimAbilityCpGains(state, 0)).toEqual([
-    { ability: 'Labyrinthine Cunning' },
-    { ability: 'Ceaseless Vigilance', terms: { timing: { moment: 'round-start', phase: null, turn: 'either' } } },
+    { ability: 'Labyrinthine Cunning', rule: 'ability:host.test.cunning' },
+    {
+      ability: 'Ceaseless Vigilance',
+      rule: 'ability:host.test.vigilance',
+      terms: { timing: { moment: 'round-start', phase: null, turn: 'either' } },
+    },
   ])
 })
 

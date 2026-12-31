@@ -73,7 +73,14 @@ import {
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
 import { flooredPicks } from './printedDefaults'
-import type { CpGainCondition, FrozenClaimCpGain, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
+import {
+  type CpGainCondition,
+  type CpRule,
+  type FrozenClaimCpGain,
+  type FrozenCpGain,
+  type FrozenEventCpGain,
+  sameCpRule,
+} from './abilityCp'
 import { type SplitsUnit, type UnitSplit, unitsAfterSplit, unitSplitRefusal } from './unitSplit'
 import { type Stratagem, isNewOrders, NEW_ORDERS, newOrdersRefusal, stratagemRefusal, applyStratagemUse } from './battleStratagems'
 import {
@@ -109,7 +116,7 @@ import {
   reachMoment,
   dueAbilityCpGains,
   eventAbilityCpGains,
-  claimAbilityCpGains,
+  heldClaimCpGains,
 } from './battleCp'
 
 export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
@@ -997,7 +1004,7 @@ export type BattleState = {
   dealtFrom?: BattleMoment
 }
 
-export type ReachedCpGain = { side: number; playerId: PlayerId; unitKey: string; ability: string; condition?: CpGainCondition }
+export type ReachedCpGain = CpRule & { side: number; playerId: PlayerId; unitKey: string; condition?: CpGainCondition }
 
 /** A list fielded before choices started on their printed default keeps the cheapest of each it never made. */
 export const fieldedPicks = (built: Pick<BuiltRoster, 'picks' | 'printedDefaults'>) =>
@@ -1478,10 +1485,10 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
         const capped = bonusCpRefusal(player, state.round, 1)
         if (capped) return capped
-        const held = (gain: { ability: string }) => gain.ability === named
+        const held = (gain: CpRule) => sameCpRule(gain, { ability: named, ...(command.rule ? { rule: command.rule } : {}) })
         const due =
           command.claim !== undefined
-            ? claimAbilityCpGains(state, player.side).some(held)
+            ? heldClaimCpGains(state, player.side).some(held)
             : dueAbilityCpGains(state, player.side).some(held) || eventAbilityCpGains(state, player.side).some(held)
         if (!due) return refuse('ability-not-due', 'that ability gains no command point now')
       }

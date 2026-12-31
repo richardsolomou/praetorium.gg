@@ -85,7 +85,18 @@ export function CpGainDialog({
               <DropdownMenuItem onClick={() => onSkip('battle')}>This battle</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button disabled={pending} onClick={() => send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ability: due.ability })}>
+          <Button
+            disabled={pending}
+            onClick={() =>
+              send({
+                kind: 'adjust-cp',
+                delta: 1,
+                playerId: side.captain.id,
+                ability: due.ability,
+                ...(due.rule ? { rule: due.rule } : {}),
+              })
+            }
+          >
             Gain 1 CP
           </Button>
         </DialogFooter>

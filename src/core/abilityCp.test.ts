@@ -241,6 +241,20 @@ describe('CP an ability gains at a fixed moment', () => {
     ])
   })
 
+  it('offers two rules of one name apart by record, and reads a claim without one by name', () => {
+    const [own, other] = ['ability:a.grand-strategist', 'ability:b.grand-strategist'].map((rule) => ({ ...strategist, rule }))
+    const both = reduceBattle(PLAYERS, duel([{ cpGains: [own!] }, { cpGains: [other!] }]))
+    const left = reduceBattle(PLAYERS, duel([{ cpGains: [own!] }, { cpGains: [other!] }], [{}], destroy))
+    const named = (rule?: string): Command => ({ ...claim('Grand Strategist'), ...(rule ? { rule } : {}) })
+
+    expect(dueAbilityCpGains(both, 0).map((gain) => gain.rule)).toEqual([own!.rule, other!.rule])
+    expect([named(own!.rule), named(other!.rule), named()].map((command) => validate(left, ALICE, command))).toEqual([
+      'that ability gains no command point now',
+      null,
+      null,
+    ])
+  })
+
   it('is withdrawn once a list replaced mid-battle leaves its holder without the ability', () => {
     const state = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], [ALICE, fielding('Necrons', [{}])]))
 
@@ -302,9 +316,24 @@ it('says when a claimed gain comes and what it needs', () => {
   expect(words.map(([terms]) => cpGainTermsWords(terms))).toEqual(words.map(([, said]) => said))
 })
 
-it('claims one name once, saying nothing of when where two rules of that name differ', () => {
+it('claims one name once where frozen before records, saying nothing of when where two rules of that name differ', () => {
   const kill = { event: 'enemy-unit-destroyed', subject: 'unit' } as const
   expect(
     mergedClaims([{ ability: 'A', terms: kill }, { ability: 'B', terms: kill }, { ability: 'A' }, { ability: 'B', terms: kill }]),
   ).toEqual([{ ability: 'A' }, { ability: 'B', terms: kill }])
+})
+
+it('keeps two records of one name apart where their terms differ, and shows those alike as one', () => {
+  const kill = { event: 'enemy-model-destroyed', subject: 'bearer' } as const
+  const near = { event: 'enemy-model-destroyed', subject: 'unit', conditional: true } as const
+  expect(
+    mergedClaims([
+      { ability: 'A', rule: 'ability:x.a', terms: kill },
+      { ability: 'A', rule: 'ability:y.a', terms: near },
+      { ability: 'A', rule: 'ability:z.a', terms: kill },
+    ]),
+  ).toEqual([
+    { ability: 'A', rule: 'ability:x.a', terms: kill },
+    { ability: 'A', rule: 'ability:y.a', terms: near },
+  ])
 })
