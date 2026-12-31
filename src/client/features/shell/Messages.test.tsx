@@ -19,17 +19,23 @@ const show = (sheet: boolean, phone = true) =>
       </>,
     ),
   )
+/** Sonner draws a message, and forgets a dismissed one, a moment after it is told. */
+const settled = (work: () => void) =>
+  act(async () => {
+    work()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  })
 const at = () => document.querySelector('[data-sonner-toaster]')?.getAttribute('data-y-position')
 
 it('shows a phone’s messages at the top while a sheet is open, and lets one shown there finish there', async () => {
   await show(false)
-  await act(async () => void toast('On the page', { id: 'page' }))
+  await settled(() => toast('On the page', { id: 'page' }))
   expect(at()).toBe('bottom')
   await show(true)
   expect(at()).toBe('top')
   await show(false)
   expect(at()).toBe('top')
-  await act(async () => void toast.dismiss('page'))
-  await act(async () => void toast('Back on the page'))
+  await settled(() => toast.dismiss('page'))
+  await settled(() => toast('Back on the page'))
   expect(at()).toBe('bottom')
 })
