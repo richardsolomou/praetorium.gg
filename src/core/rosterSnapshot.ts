@@ -3,6 +3,7 @@ import type { PrintedTransport } from './transport'
 import { attachmentRows } from './attachmentRows'
 import {
   customPointsBudget,
+  type EmbarksAs,
   type FormatRuleId,
   type GrantPick,
   type JoinRole,
@@ -78,6 +79,7 @@ type PricedRoster = {
     embarksWithBodyguard?: boolean
     embarkedSpace?: number
     embarksWithOwnUnit?: OwnUnitEmbarking
+    embarksAs?: readonly EmbarksAs[]
     transport?: boolean
   }[]
 }
@@ -244,6 +246,9 @@ export function frozenUnits(
               keywords: [...unit.embarksWithOwnUnit.keywords],
             },
           }
+        : {}),
+      ...(unit.embarksAs?.length
+        ? { embarksAs: unit.embarksAs.map((rule) => ({ ...rule, as: [...rule.as], within: [...rule.within] })) }
         : {}),
       ...(unit.transport ? { transport: true } : {}),
       ...(startsByPick.has(unit.key) ? { plannedStart: startsByPick.get(unit.key) } : {}),
