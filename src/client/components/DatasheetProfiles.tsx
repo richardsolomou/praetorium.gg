@@ -239,8 +239,11 @@ export function WeaponProfiles({
   })
 }
 
+/** A word such as Transdimensional is wider than a small phone's name column, so it hyphenates rather than cover the figures. */
+const LONG_WORDS = 'hyphens-auto break-words'
+
 /** A weapon's name beside its six figures, the widest being a range and a damage of D6+3. */
-const WEAPON_ROW = 'grid grid-cols-[minmax(0,1fr)_2.5rem_2.25rem_1.75rem_1.5rem_1.5rem_2.5rem] items-center gap-x-0.5'
+const WEAPON_ROW = 'grid grid-cols-[minmax(0,1fr)_2.25rem_2.5rem_1.75rem_1.5rem_1.5rem_2.5rem] items-center gap-x-0.5'
 
 /** Six even columns, the first starting on the card's own left edge as its heading and abilities do. */
 const WIDE_ROW = 'grid grid-cols-[3rem_repeat(5,minmax(0,1fr))] items-center [&>:first-child]:text-left'
@@ -293,7 +296,7 @@ function WeaponLines({
         return (
           <div key={weapon.id} className={`${wide ? WIDE_ROW : WEAPON_ROW} ${several ? 'mt-1 border-l-2 border-runner pl-2' : ''}`}>
             {wide ? null : (
-              <div className="min-w-0">
+              <div className={`min-w-0 ${LONG_WORDS}`}>
                 {several ? (
                   <h3 className="font-rules text-xs font-medium text-dim">
                     <BreakingName name={weaponProfileMode(weapon, profiles)} />
@@ -305,7 +308,7 @@ function WeaponLines({
               </div>
             )}
             {weaponFigures(weapon).map((value) => (
-              <p key={value.name} className="readout text-center text-sm text-bone">
+              <p key={value.name} className={`readout text-center text-bone ${wide ? 'text-sm' : 'text-xs sm:text-sm'}`}>
                 <span className="sr-only">{value.name} </span>
                 <span>
                   <ProfileValue value={value} />
@@ -512,8 +515,8 @@ export function characteristicProfileGroups(profiles: StructuredDatasheetProfile
 
 // One width for every weapon table, so ranged and melee figures line up; attacks and damage can be as wide as D6+3.
 const WEAPON_COLUMN: Partial<Record<DatasheetCharacteristicKind, string>> = {
-  range: 'w-11 sm:w-16',
-  attacks: 'w-9 sm:w-14',
+  range: 'w-10 sm:w-16',
+  attacks: 'w-12 sm:w-14',
   'ballistic-skill': 'w-8 sm:w-14',
   'weapon-skill': 'w-8 sm:w-14',
   strength: 'w-7 sm:w-14',
@@ -565,7 +568,7 @@ export function ProfileTable({
                 <th
                   key={key}
                   className={cn(
-                    'px-1 py-2 text-center last:pr-[max(--spacing(1),var(--phone-bleed,0px))] sm:px-2',
+                    'px-0.5 py-2 text-center last:pr-[max(--spacing(1),var(--phone-bleed,0px))] sm:px-2',
                     // One width for every weapon table, so ranged and melee figures line up.
                     weapon && WEAPON_COLUMN[datasheetCharacteristicKindOf(characteristic)],
                   )}
@@ -596,7 +599,14 @@ export function ProfileTable({
                 return (
                   <Fragment key={profile.id}>
                     <tr id={`profile-${profile.id}`} className={several || index ? 'border-t border-edge' : undefined}>
-                      <th className={cn('pt-2', abilities ? 'pb-0.5' : 'pb-2', several ? nested : 'bleed-px-3 font-semibold')}>
+                      <th
+                        className={cn(
+                          weapon && LONG_WORDS,
+                          'pt-2',
+                          abilities ? 'pb-0.5' : 'pb-2',
+                          several ? nested : 'bleed-px-3 font-semibold',
+                        )}
+                      >
                         <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
                         <BreakingName name={several ? weaponProfileMode(profile, group) : printedWeaponName(profile.name)} />
                       </th>
@@ -606,7 +616,7 @@ export function ProfileTable({
                           <td
                             key={column.key}
                             className={cn(
-                              statline ? STATLINE_FIGURES[statline] : 'readout px-1 whitespace-nowrap sm:px-2',
+                              statline ? STATLINE_FIGURES[statline] : 'readout px-0.5 text-xs whitespace-nowrap sm:px-2 sm:text-sm',
                               'pt-2 text-center text-bone last:pr-[max(--spacing(1),var(--phone-bleed,0px))]',
                               abilities ? 'pb-0.5' : 'pb-2',
                             )}

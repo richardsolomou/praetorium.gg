@@ -77,7 +77,8 @@ it('names both weapons of a card’s pair, one to shoot with and one to fight wi
       { id: 'ranged', name: ranged, type: 'Ranged Weapons', values: figures('BS') },
       { id: 'melee', name: melee, type: 'Melee Weapons', values: figures('WS') },
     ]
-    return renderToStaticMarkup(createElement(WeaponProfiles, { weapons, rules: [], inCard: true })).match(/<h3/g)?.length ?? 0
+    const markup = renderToStaticMarkup(createElement(WeaponProfiles, { weapons, rules: [], inCard: true }))
+    return [...markup.matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((heading) => heading[1])
   }
-  expect([card('Big Skorcha', 'Kustom Choppa'), card('Staff of light', 'Staff of light')]).toEqual([2, 0])
+  expect([card('Big Skorcha', 'Kustom Choppa'), card('Staff of light', 'Staff of light')]).toEqual([['Big Skorcha', 'Kustom Choppa'], []])
 })
