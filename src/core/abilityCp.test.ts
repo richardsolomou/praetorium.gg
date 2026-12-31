@@ -4,6 +4,7 @@ import { type BattleState, type Command, type PlayerId, reduceBattle, type Submi
 import { dueAbilityCpGains } from './battleCp'
 import { ALICE, BOB, CAROL, log, NAMES, PLAYERS, turns } from './battle.fixtures'
 import { battleReport } from './battleReport'
+import { commandSchema } from './commands'
 import { sameLoggedCommand } from './offlineBattle'
 
 const strategist: FrozenCpGain = {
@@ -398,4 +399,6 @@ it('matches a retry with a record to the claim an older server logged without it
       frozen([{ ability: 'Feeder Tendrils', rule: 'ability:x.feeder-tendrils' }]),
     ),
   ]).toEqual([true, true, false, false, true])
+  // This server's schema keeps the record, so it logs what the device sent.
+  expect(commandSchema.parse(withRule)).toEqual(withRule)
 })
