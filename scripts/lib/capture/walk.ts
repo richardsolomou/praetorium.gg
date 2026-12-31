@@ -20,7 +20,6 @@ const nameOf = (url: string) => url.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/
 test(script ? path.basename(script) : paths.join(' '), async ({ page, browser }, { project }) => {
   const pageErrors: string[] = []
   const seen = new Set<string>()
-  let networkChanged = false
   const report = (kind: string, at: Page | null, message: string) => {
     const line = `${project.name} ${kind} on ${at ? new URL(at.url()).pathname : 'a closed page'}: ${message}`
     if (!seen.has(line)) console.log(line)
@@ -31,13 +30,14 @@ test(script ? path.basename(script) : paths.join(' '), async ({ page, browser },
     context.on('weberror', (error) => {
       const line = report('page error', error.page(), error.error().message)
       pageErrors.push(line)
-      // Kept past the retry, which would otherwise pass over an error the page throws only sometimes.
-      if (!networkChanged) appendFileSync(path.join(directory, PAGE_ERRORS), `${line}\n`)
+      // Kept past the retry, which would otherwise pass over an error the page throws only sometimes. A module that never
+      // arrived is the interruption the retry is there for.
+      if (!error.error().message.startsWith('Failed to fetch dynamically imported module'))
+        appendFileSync(path.join(directory, PAGE_ERRORS), `${line}\n`)
     })
     context.on('console', (message) => {
       // A stack without a PostHog key logs this on most pages.
       if (message.type() !== 'error' || message.text().includes('You must initialize PostHog before calling')) return
-      networkChanged ||= message.text().includes('ERR_NETWORK_CHANGED')
       report('console error', message.page(), message.text())
     })
   }
