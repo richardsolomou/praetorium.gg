@@ -192,16 +192,17 @@ export async function seedCasualBattles({ createBattle, users }: PreviewSeeder) 
     ],
     tail: [{ kind: 'begin-battle', firstPlayerId: opponent }],
   })
+  // Four factions, since a screen naming only a side's first army looks right while allies share one.
   await createBattle({
     id: 'preview-casual-doubles',
     sides: [
       [
         [preview, 'preview-space-marines-gladius'],
-        [ally, 'preview-ally-space-marines'],
+        [ally, 'preview-ally-death-guard'],
       ],
       [
         [opponent, 'preview-opponent-tyranids'],
-        [rival, 'preview-rival-tyranids'],
+        [rival, 'preview-rival-world-eaters'],
       ],
     ],
     tail: [{ kind: 'set-setup-step', step: 2 }],
