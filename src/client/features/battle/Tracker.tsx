@@ -17,6 +17,7 @@ import { type Army, sideName, type Side, type SideMission, sides } from '../../s
 import type { UnitState } from '../../../core/battle'
 import type { BattleClock } from '../../../core/battleClock'
 import type { ReportEntry } from '../../../core/battleReport'
+import { playsStratagem } from '../../../core/sideStratagems'
 import type { ReservesMove } from '../../../core/battleStratagems'
 import { unitsInReserves, unitsOnTable } from '../../../core/battleUnits'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
@@ -751,7 +752,7 @@ function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | u
       reserves && recentUses
         ? side.armies
             // An ally's Detachment never moves the other ally's units.
-            .filter((army) => army.played && (!detachment || armyRulesRequest(army.roster).detachmentNames.join(' · ') === detachment))
+            .filter((army) => army.played && playsStratagem({ detachment }, armyRulesRequest(army.roster).detachmentNames))
             .map((army) => ({
               key: `stratagem-moves|${army.playerId}|${key}|${uses}`,
               scope: 'battle' as const,

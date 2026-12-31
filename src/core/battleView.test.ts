@@ -407,3 +407,21 @@ describe('wounds within a unit', () => {
     expect(aliceUnit(state)).toMatchObject({ alive: 5, damage: 0 })
   })
 })
+
+it('counts a Stratagem that moves units as just used only in its own turn and the next', () => {
+  const stratagem = { key: 'ingress', name: 'Rapid Ingress', cp: 0, limit: 'unlimited' as const, reserves: 'from-reserves' as const }
+  const used: [string, Command][] = [
+    [ALICE, builtRoster('Ultramarines', ['Intercessors'])],
+    [BOB, roster('Death Guard')],
+    [ALICE, { kind: 'set-prep', stratagems: [stratagem], secondaries: [], primary: null, secondaryMode: 'fixed' }],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    [ALICE, { kind: 'use-stratagem', key: 'ingress' }],
+  ]
+  // Each turn is six phases, and the other side settles it before the next begins.
+  const after = (count: number) =>
+    Array.from({ length: count }, (_, turn): [string, Command][] => [
+      ...turns(6, turn % 2 ? BOB : ALICE),
+      [turn % 2 ? ALICE : BOB, { kind: 'settle-opponent-turn' }],
+    ]).flat()
+  expect([0, 1, 2, 3].map((count) => aliceSide(fold(...used, ...after(count))).stratagems[0]?.recentUses)).toEqual([1, 1, 0, 0])
+})

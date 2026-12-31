@@ -56,6 +56,13 @@ import {
   type SavedMissionUnit,
 } from './missionSelections'
 
+/** In this turn or the one before it, which for the round's first side was the other side's, in the round before. */
+function usedSinceLastTurn(state: BattleState, use: { round: number; turn: string | null }) {
+  if (use.round === state.round) return true
+  const first = state.firstPlayerId !== null && sameSide(state, state.activePlayerId, state.firstPlayerId)
+  return first && use.round === state.round - 1 && !sameSide(state, use.turn, state.firstPlayerId!)
+}
+
 export type MissionSelectionView = Omit<SavedMissionSelection, 'units'> & {
   /** A device keeps battle screens across releases, and a unit on one saved before 2026-11-16 has no `joined`. */
   units: (Omit<SavedMissionUnit, 'joined'> &
@@ -176,7 +183,7 @@ export type BattleView = {
       detachment?: string
       reserves?: ReservesMove
       uses: number
-      /** Of one that moves units, how many of those uses came this battle round or in the turn before, whose moves may still be asked about. */
+      /** Of one that moves units, how many of those uses came in this turn or the one before, whose moves may still be asked about. */
       recentUses?: number
       refusal: string | null
       /** Why it cannot be played even for 0 CP, so a changed price is refused only for what it costs; absent from older servers. */
@@ -373,11 +380,7 @@ export function battleView(
           uses: resources.uses.filter((use) => use.key === stratagem.key).length,
           ...(stratagem.reserves
             ? {
-                recentUses: resources.uses.filter(
-                  (use) =>
-                    use.key === stratagem.key &&
-                    (use.round === state.round || (use.round === state.round - 1 && use.turn !== state.activePlayerId)),
-                ).length,
+                recentUses: resources.uses.filter((use) => use.key === stratagem.key && usedSinceLastTurn(state, use)).length,
               }
             : {}),
           refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),

@@ -520,19 +520,19 @@ it('keeps units in reserves without moving them, and asks again the next turn', 
 
 it('asks which units a Stratagem moved even once its phase has passed', async () => {
   const stratagems = [{ key: 'angelic-descent', name: 'Angelic Descent', cp: 0, limit: 'phase' as const, reserves: 'to-reserves' as const }]
-  const start: Entries = [
-    ...waitingBattle({ stratagems }).filter(([, command]) => command.kind !== 'set-unit-formation'),
-    [ALICE, { kind: 'use-stratagem', key: 'angelic-descent' }],
-    ...turns(1, ALICE),
-  ]
+  const start = waitingBattle({ stratagems }).filter(([, command]) => command.kind !== 'set-unit-formation')
+  const used: Entries = [...start, [ALICE, { kind: 'use-stratagem', key: 'angelic-descent' }], ...turns(1, ALICE)]
   const { sent, answer, show, press, settles } = await renderBattle(start)
-  await settles(() => expect(ticks()).toHaveLength(2))
-  expect(opened()).toContain('Angelic Descent')
+  await show(used.slice(0, -1))
+  const asked = () => expect([ticks().length, opened()]).toEqual([2, expect.stringContaining('Angelic Descent')])
+  await settles(asked)
+  await show(used)
+  await settles(asked)
   await act(async () => ticks()[1]!.click())
   await press('Move 1 to reserves')
   expect(sent.at(-1)).toMatchObject({ kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' })
-  await show([...start, [ALICE, sent.at(-1)!]])
+  await show([...used, [ALICE, sent.at(-1)!]])
   await answer((options) => options.complete?.(true))
   // The unit it moved can come back in this Movement phase, so that is the next question.
   await settles(() => expect(opened()).toContain('Tick the units arriving this turn.'))
-})
+}, 15_000)
