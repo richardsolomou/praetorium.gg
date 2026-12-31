@@ -574,6 +574,13 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 arrivesEarly: z.boolean().optional(),
                 embarksWithBodyguard: z.boolean().optional(),
                 embarkedSpace: z.number().int().positive().max(1_000).optional(),
+                embarksWithOwnUnit: z
+                  .object({
+                    models: z.array(z.string().max(200)).min(1).max(20),
+                    keywords: z.array(z.string().max(100)).max(60),
+                    space: z.number().int().positive().max(1_000).optional(),
+                  })
+                  .optional(),
                 transport: z.boolean().optional(),
                 transportRule: z.string().max(4_000).optional(),
                 transportAbility: z.string().max(200).optional(),

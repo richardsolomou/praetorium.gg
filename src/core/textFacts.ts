@@ -158,6 +158,11 @@ export type TextFacts = {
    */
   cpGainClaim?: true
   cpGainTerms?: CpGainTerms
+  /**
+   * By VS Data's `embarking`: the rule's model can embark within any TRANSPORT the unit it is attached to can, or the `models`
+   * of its own unit named can wherever the rest of that unit can, each taking `space` places where the rule sets it.
+   */
+  embarking?: { with: 'attached-unit'; space?: number } | { with: 'own-unit'; models: string[]; space?: number }
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
   /**

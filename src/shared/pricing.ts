@@ -24,7 +24,7 @@ import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { type BuiltUnit, type Selection } from '../core/roster'
 import { ARRIVAL_ROUNDS } from '../core/battleUnits'
 import type { TextFacts } from '../core/textFacts'
-import { countedEnhancements, holdsAutomatically, leadsByOwnRule, vsActingAbilities } from '../core/vsDataRoster'
+import { countedEnhancements, holdsAutomatically, leadsByOwnRule, vsActingAbilities, vsHeldAbilities } from '../core/vsDataRoster'
 import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { hasWarlordToggle, type UnitChoice } from '../core/unitChoices'
@@ -78,7 +78,7 @@ import { customPointsOf, isCustomPick } from '../core/customUnits'
 import { withCustomLines } from './customLines'
 import { vsLinesWounds } from './unitBattleDetails'
 import { isUpgrade, withoutUpgrade } from './mfm'
-import { deploymentRules } from './rosterDeployment'
+import { deploymentRules, type Embarking, ownUnitEmbarking } from './rosterDeployment'
 import { grantedDeployment } from '../core/deploymentAbility'
 import {
   type CheckedUnit,
@@ -784,6 +784,18 @@ type DetachmentSpecials = ReturnType<typeof detachmentSpecialsOf>
 
 const specialFactsOf = (loaded: LoadedCatalogue, vsDataId: string) => vsRecordFactsOf(loaded, `ability:${vsDataId}`)
 
+const typedEmbarking = new WeakMap<object, boolean>()
+/**
+ * What its abilities type, a removed one among them as a transport carries as printed; null for a
+ * release from before VS Data typed `embarking`, which `deploymentRules` reads by name.
+ */
+function embarkingOf(loaded: LoadedCatalogue, unit: PricedPick): Embarking[] | null {
+  const facts = loaded.vsRoster?.facts
+  if (!facts || !remember(typedEmbarking, facts, () => Object.values(facts).some((held) => held.embarking))) return null
+  const definitions = vsDefinitionsIn(loaded, unit.vs)
+  return [...(definitions ? vsHeldAbilities(definitions, unit.vs.unit) : [])].flatMap((id) => specialFactsOf(loaded, id)?.embarking ?? [])
+}
+
 const earlyArrivalOf = (facts: Pick<TextFacts, 'arrival'> | undefined) =>
   facts?.arrival?.fromRound && facts.arrival.fromRound < ARRIVAL_ROUNDS.first && !facts.arrival.timings ? [facts.arrival] : []
 
@@ -876,6 +888,15 @@ function fixedEnhancementsOf(
   })
 }
 
+/**
+ * Every model of the unit, so its lines keep their IDs, where one of its abilities lets some of them
+ * embark with the rest (`ownUnitEmbarking`).
+ */
+function ownRidersOf(loaded: LoadedCatalogue, definitions: NonNullable<ReturnType<typeof vsDefinitionsOf>>, unit: PricedPick) {
+  if (!embarkingOf(loaded, unit)?.some((entry) => entry.with === 'own-unit')) return undefined
+  return new Set(definitions.modelsOf(unit.vs.unit.unit).map((model) => model.id))
+}
+
 function builtLinesOf(
   loaded: LoadedCatalogue,
   unit: PricedPick,
@@ -886,7 +907,13 @@ function builtLinesOf(
   return remember(builtModelLines, unit.source, () => {
     const { carriers } = unit.vs
     const definitions = vsDefinitionsOf(loaded)
-    const sized = definitions ? transportSizedModels(definitions) : undefined
+    // A unit's models that ride with the rest of it are counted only on lines that keep their ID.
+    const riding = definitions && ownRidersOf(loaded, definitions, unit)
+    const sized = definitions
+      ? riding?.size
+        ? new Set([...transportSizedModels(definitions), ...riding])
+        : transportSizedModels(definitions)
+      : undefined
     const linesOn = (sheet: Datasheet | null, fielded: readonly CombatCarrier[] = carriers, named = false) =>
       modelLinesOf(fielded, held, unit.size.models, sheet, named, sized)
     // Models stand on VS Data's own lines, as the simulator defends them (`onVsLines`), or on a
@@ -928,17 +955,21 @@ function deploymentOf(
   abilityContext: Parameters<typeof contextualAbilityNamesIn>[3] & Parameters<typeof removedAbilitiesIn>[1],
 ) {
   const own = vsCoreAbilitiesOf(loaded, catalogueId, unit.entryId) ?? []
-  return deploymentRules(contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext), {
-    // A core ability its player took away deploys nothing; one another unit or a rule gives
-    // it still does.
-    own: own.filter(({ ability }) => !unit.vs.unit.without?.includes(`core-ability:${ability}`)),
-    granted: [
-      ...contextualAbilitiesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
-      ...vsEnhancementGrantsOf(loaded, unit.vs.unit),
-      ...vsWargearGrantsOf(loaded, unit.vs.unit),
-    ],
-    removed: removedAbilitiesIn(loaded, abilityContext),
-  })
+  return deploymentRules(
+    contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext),
+    {
+      // A core ability its player took away deploys nothing; one another unit or a rule gives
+      // it still does.
+      own: own.filter(({ ability }) => !unit.vs.unit.without?.includes(`core-ability:${ability}`)),
+      granted: [
+        ...contextualAbilitiesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
+        ...vsEnhancementGrantsOf(loaded, unit.vs.unit),
+        ...vsWargearGrantsOf(loaded, unit.vs.unit),
+      ],
+      removed: removedAbilitiesIn(loaded, abilityContext),
+    },
+    embarkingOf(loaded, unit),
+  )
 }
 
 function calculatePointsRoster(
@@ -1353,6 +1384,10 @@ function calculatePointsRoster(
       const wargear = unit.vs.wargear
       const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
       const { modelLines, wounds } = builtLinesOf(loaded, unit, catalogueId, data.units[unit.key]?.custom, held)
+      const unitEmbarking = vsDefinitions && embarkingOf(loaded, unit)
+      const embarksWithOwnUnit = unitEmbarking
+        ? ownUnitEmbarking(vsDefinitions, unit.vs.unit, unitKeywords, modelLines, unitEmbarking)
+        : undefined
       // Without the VS pick's allegiance, which the list writes on its own.
       const kindLines = mode === 'export' ? modelKindLinesOf(unit.vs.carriers, wargear, unit.size.models) : undefined
       return {
@@ -1373,6 +1408,7 @@ function calculatePointsRoster(
           resizable: unit.size.max > unit.size.min,
         },
         ...deployment,
+        ...(embarksWithOwnUnit ? { embarksWithOwnUnit } : {}),
         ...(grantPicks.length ? { grantPicks } : {}),
         ...(strategicReserveExempt ? { strategicReserveExempt: true } : {}),
         ...(arrivesEarly ? { arrivesEarly: true } : {}),
