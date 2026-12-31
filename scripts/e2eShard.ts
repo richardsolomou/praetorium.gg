@@ -31,7 +31,7 @@ export function specsOf(report: Report) {
 
 export const testTitles = (report: Report) => specsOf(report).map(({ title }) => title)
 
-function retrySummary(report: Report) {
+export function retrySummary(report: Report) {
   return specsOf(report).flatMap(({ title, spec }) =>
     (spec.tests ?? []).flatMap(({ status, results = [] }) => {
       if (results.length < 2 && status !== 'flaky') return []

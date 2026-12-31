@@ -1,9 +1,8 @@
-/**
- * Dispatch Mutation sweep with a full head SHA, a suite (unit or integration), and a JSON array of
- * {"file":"src/...ts","find":"unique source text","replace":"mutated text","tests":["src/...test.ts"]}.
- * Download the mutation-sweep-* artifacts to a scratch directory. On the tested head, capture them with
- * hedge proof run --kind mutation-sweep -- node scripts/mutationSweep.ts collect /path/to/shard-*.json
- */
+// Dispatch Mutation sweep with a full head SHA, a suite (unit or integration), and a JSON array of
+// {"file":"src/...ts","find":"unique source text","replace":"mutated text","tests":["src/...test.ts"]}.
+// Download the artifacts with `gh run download <run> --pattern 'mutation-sweep-*' --dir <directory>`.
+// On the tested head, capture them with
+// hedge proof run --kind mutation-sweep -- node scripts/mutationSweep.ts collect /path/to/mutation-sweep-*/shard-*.json
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, normalize } from 'node:path'
@@ -59,9 +58,13 @@ function prepare(mutant: Mutant) {
 function runTests(files: string[], directory: string) {
   const output = join(directory, 'test-report.json')
   rmSync(output, { force: true })
+  // GNU timeout signals the process group, including Vitest workers that pnpm spawned.
   const run = spawnSync(
-    'pnpm',
+    'timeout',
     [
+      '--signal=KILL',
+      '10m',
+      'pnpm',
       'exec',
       'vitest',
       'run',
@@ -73,7 +76,7 @@ function runTests(files: string[], directory: string) {
       join(import.meta.dirname, 'mutationSweepReporter.ts'),
       ...files,
     ],
-    { env: { ...process.env, TZ: 'UTC', MUTATION_SWEEP_REPORT: output }, stdio: 'inherit', timeout: 10 * 60_000, killSignal: 'SIGKILL' },
+    { env: { ...process.env, TZ: 'UTC', MUTATION_SWEEP_REPORT: output }, stdio: 'inherit' },
   )
   if (run.status !== 0 && run.status !== 1) return
   const report = read<SweepReport>(output)
@@ -121,6 +124,7 @@ else {
     console.log(JSON.stringify(Array.from({ length: shards }, (_, index) => index)))
   } else {
     if (sha() !== head) throw new Error(`The subject checkout must be at ${head}`)
+    execFileSync('git', ['diff', '--exit-code', '--quiet', 'HEAD', '--'])
     const directory = args[0]
     if (!directory) throw new Error('Supply the absolute directory for sweep results')
     const controlFile = join(directory, 'control.json')
