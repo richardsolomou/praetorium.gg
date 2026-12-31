@@ -360,26 +360,31 @@ describe('the abilities a Detachment VS Data defines grants', () => {
 
   it('counts a models’ grant for deployment where the list gives the whole unit its keyword', () =>
     expect(
-      contextualAbilityNamesIn(shelfGranting({ ability: 'Deep Strike', models: 'ACOLYTE', to: 'models' }), 'cat', 'patrol', {
-        selections: [
-          { id: 'cohort' },
-          {
-            id: 'patrol',
-            selections: [
-              { id: 'patrol-alpha', count: 1 },
-              { id: 'patrol-trooper', count: 4 },
-            ],
-          },
-        ],
-        unitSelectionIndex: 1,
-        // As pricing fields it, with ACOLYTE a Detachment gives the unit, which its catalogue tree doesn't hold.
-        unitKeywords: ['Skitarii', 'Infantry', 'Tech-Priest', 'Acolyte'],
-      }).includes('Deep Strike'),
+      contextualAbilityNamesIn(
+        shelfGranting({ ability: 'Deep Strike', core: { ability: 'deep-strike' }, models: 'ACOLYTE', to: 'models' }),
+        'cat',
+        'patrol',
+        {
+          selections: [
+            { id: 'cohort' },
+            {
+              id: 'patrol',
+              selections: [
+                { id: 'patrol-alpha', count: 1 },
+                { id: 'patrol-trooper', count: 4 },
+              ],
+            },
+          ],
+          unitSelectionIndex: 1,
+          // As pricing fields it, with ACOLYTE a Detachment gives the unit, which its catalogue tree doesn't hold.
+          unitKeywords: ['Skitarii', 'Infantry', 'Tech-Priest', 'Acolyte'],
+        },
+      ).includes('Deep Strike'),
     ).toBe(true))
 
   it('counts a models’ grant for deployment by the models a VS pick fields', () =>
     expect(
-      deploymentOf(shelfGranting({ ability: 'Deep Strike', models: 'TECH-PRIEST', to: 'models' }), [
+      deploymentOf(shelfGranting({ ability: 'Deep Strike', core: { ability: 'deep-strike' }, models: 'TECH-PRIEST', to: 'models' }), [
         { entryId: 'vs:host.maniples', vs: { models: { 'host.maniples.alpha': 1, 'host.maniples.trooper': 4 }, options: {} } },
         // A model the pick leaves out stands at its minimum.
         { entryId: 'vs:host.maniples', vs: { models: { 'host.maniples.alpha': 1 }, options: {} } },
@@ -391,8 +396,9 @@ describe('the abilities a Detachment VS Data defines grants', () => {
 
   it('counts for deployment the grant a unit only VS Data defines holds by its keywords', () =>
     expect(
-      deploymentOf(shelfGranting({ ability: 'Deep Strike', recipientKeywords: ['SKITARII INFANTRY'], to: 'unit' }), [
-        { entryId: 'vs:host.stalkers', vs: { models: { 'host.stalkers.stalker': 5 }, options: {} } },
-      ]),
+      deploymentOf(
+        shelfGranting({ ability: 'Deep Strike', core: { ability: 'deep-strike' }, recipientKeywords: ['SKITARII INFANTRY'], to: 'unit' }),
+        [{ entryId: 'vs:host.stalkers', vs: { models: { 'host.stalkers.stalker': 5 }, options: {} } }],
+      ),
     ).toEqual([['deep-strike']]))
 })

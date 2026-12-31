@@ -1,5 +1,5 @@
 import { groupBy } from './collections'
-import { capitalised, plainQuotes } from './text'
+import { capitalised } from './text'
 import { z } from 'zod'
 import type { Phase, StratagemWindow, TurnScope } from './battle'
 import type { ReservesMove, Stratagem } from './battleStratagems'
@@ -268,83 +268,6 @@ export function remindersForDetachments<Reminder extends { key: string }>(
     const [kind, ability = ''] = reminder.key.split(':')
     return kind !== 'detachment' || detachmentIds.includes(ability.split('/')[0] ?? '')
   })
-}
-
-export function suggestReminderWhileDestroyed(description: string): boolean {
-  return /\b(?:if|when|each time) (?:this model|this unit|the bearer) is destroyed\b/iu.test(description.replaceAll(/\s+/gu, ' '))
-}
-
-type Candidate = { index: number; timing: ReminderTiming }
-
-const phaseAt = (value: string): ReminderPhase | null => REMINDER_PHASES.find((phase) => phase === value.toLocaleLowerCase()) ?? null
-
-const turnAt = (value: string | undefined): TurnScope => {
-  const owner = plainQuotes(value?.toLocaleLowerCase() ?? '').trim()
-  if (owner.includes('opponent')) return 'opponent-turn'
-  if (owner.startsWith('your')) return 'your-turn'
-  return 'either'
-}
-
-/** Captured for `turnAt`. */
-const WHOSE = String.raw`(your opponent[’']s|the opponent[’']s|each player[’']s|either player[’']s|your|any|the)?`
-const PHASE = '(command|movement|shooting|charge|fight)'
-
-/** Leaves out duration and expiry clauses such as "until the start". */
-export function suggestReminderTimings(description: string): ReminderTiming[] {
-  const text = description.replaceAll(/\s+/gu, ' ')
-  const candidates: Candidate[] = []
-  const phasePattern = new RegExp(String.raw`\bat (?:the )?(start|end) of ${WHOSE}\s*${PHASE} phase\b`, 'giu')
-  const turnPattern = new RegExp(String.raw`\bat (?:the )?(start|end) of ${WHOSE}\s*turn\b`, 'giu')
-  const roundPattern = /\bat (?:the )?(start|end) of (?:the |each |every |a )?(first )?battle round\b/giu
-  const genericPhasePattern = /\bat (?:the )?(start|end) of (?:any|each|a|the) phase\b/giu
-  const broadPhasePattern = new RegExp(String.raw`\b(?:in|during) ${WHOSE}\s*(?:first |next )?${PHASE} phase\b`, 'giu')
-  const additionalPhasePattern = new RegExp(String.raw`\b(?:or|and) ${WHOSE}\s*${PHASE} phase\b`, 'giu')
-
-  for (const match of text.matchAll(phasePattern)) {
-    const phase = phaseAt(match[3] ?? '')
-    if (phase)
-      candidates.push({
-        index: match.index,
-        timing: { moment: match[1]?.toLocaleLowerCase() === 'end' ? 'phase-end' : 'phase-start', phase, turn: turnAt(match[2]) },
-      })
-  }
-  for (const match of text.matchAll(turnPattern)) {
-    candidates.push({
-      index: match.index,
-      timing: {
-        moment: match[1]?.toLocaleLowerCase() === 'end' ? 'turn-end' : 'turn-start',
-        phase: null,
-        turn: turnAt(match[2]),
-      },
-    })
-  }
-  for (const match of text.matchAll(roundPattern)) {
-    if (/\bdid not select $/iu.test(text.slice(0, match.index))) continue
-    candidates.push({
-      index: match.index,
-      timing: {
-        moment: match[1]?.toLocaleLowerCase() === 'end' ? 'round-end' : 'round-start',
-        phase: null,
-        turn: 'either',
-        ...(match[2] ? { firstRoundOnly: true } : {}),
-      },
-    })
-  }
-  for (const match of text.matchAll(genericPhasePattern)) {
-    candidates.push({
-      index: match.index,
-      timing: { moment: match[1]?.toLocaleLowerCase() === 'end' ? 'phase-end' : 'phase-start', phase: 'any', turn: 'either' },
-    })
-  }
-  for (const match of [...text.matchAll(broadPhasePattern), ...text.matchAll(additionalPhasePattern)]) {
-    const phase = phaseAt(match[2] ?? '')
-    if (phase) candidates.push({ index: match.index, timing: { moment: 'phase-start', phase, turn: turnAt(match[1]) } })
-  }
-  const unique = new Map<string, ReminderTiming>()
-  for (const candidate of candidates.toSorted((left, right) => left.index - right.index)) {
-    unique.set(JSON.stringify(candidate.timing), candidate.timing)
-  }
-  return [...unique.values()]
 }
 
 export function reminderDue(timing: ReminderTiming, moment: ReminderTiming, round?: number): boolean {

@@ -75,7 +75,9 @@ const releaseWith = (held: readonly string[] = []) =>
               contexts: { 'own.one.known': 0, 'own.many.known': 0 },
             },
           }),
-          rule(vanguard, 'Vanguard', { grants: { abilities: [{ ability: 'Infiltrators', to: 'unit', named: true }] } }),
+          rule(vanguard, 'Vanguard', {
+            grants: { abilities: [{ ability: 'Infiltrators', core: { ability: 'infiltrators' }, to: 'unit', named: true }] },
+          }),
           rule(strategist, 'Strategist', { cpGain: { timing: { at: 'round-start' } } }),
           ...held.map((name) => rule(embarkingId(name), name, {})),
         ],

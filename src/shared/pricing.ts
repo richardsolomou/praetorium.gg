@@ -78,7 +78,8 @@ import { customPointsOf, isCustomPick } from '../core/customUnits'
 import { withCustomLines } from './customLines'
 import { vsLinesWounds } from './unitBattleDetails'
 import { isUpgrade, withoutUpgrade } from './mfm'
-import { deploymentRules, grantedDeployment } from './rosterDeployment'
+import { deploymentRules } from './rosterDeployment'
+import { grantedDeployment } from '../core/deploymentAbility'
 import {
   type CheckedUnit,
   vsDataCheck,
@@ -926,21 +927,18 @@ function deploymentOf(
   catalogueId: string,
   abilityContext: Parameters<typeof contextualAbilityNamesIn>[3] & Parameters<typeof removedAbilitiesIn>[1],
 ) {
-  const own = vsCoreAbilitiesOf(loaded, catalogueId, unit.entryId)
-  return deploymentRules(
-    contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext),
-    own && {
-      // A core ability its player took away deploys nothing; one another unit or a rule gives
-      // it still does.
-      own: own.filter(({ ability }) => !unit.vs.unit.without?.includes(`core-ability:${ability}`)),
-      granted: [
-        ...contextualAbilitiesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
-        ...vsEnhancementGrantsOf(loaded, unit.vs.unit),
-        ...vsWargearGrantsOf(loaded, unit.vs.unit),
-      ],
-      removed: removedAbilitiesIn(loaded, abilityContext),
-    },
-  )
+  const own = vsCoreAbilitiesOf(loaded, catalogueId, unit.entryId) ?? []
+  return deploymentRules(contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext), {
+    // A core ability its player took away deploys nothing; one another unit or a rule gives
+    // it still does.
+    own: own.filter(({ ability }) => !unit.vs.unit.without?.includes(`core-ability:${ability}`)),
+    granted: [
+      ...contextualAbilitiesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
+      ...vsEnhancementGrantsOf(loaded, unit.vs.unit),
+      ...vsWargearGrantsOf(loaded, unit.vs.unit),
+    ],
+    removed: removedAbilitiesIn(loaded, abilityContext),
+  })
 }
 
 function calculatePointsRoster(
@@ -1219,7 +1217,7 @@ function calculatePointsRoster(
   const grantPicksFor = (keywords: readonly string[]): GrantPick[] =>
     uniqueBy(
       offeredPicks.flatMap(({ rule, grant }) => {
-        const [ability] = grantedDeployment({ name: grant.ability, ...(grant.core ? { core: grant.core } : {}) })
+        const ability = grantedDeployment(grant)
         if (!ability || (grant.recipients.length && !grant.recipients.some((selector) => matchesKeywordSelector(selector, keywords))))
           return []
         return [{ rule, ability, ...pickBounds(grant) }]

@@ -563,9 +563,12 @@ it('reads a grant VS Data types as a core ability, and refuses a value that core
   expect(vsDataEffectBlocksSchema.shape.grants.safeParse({ abilities: [valued] }).success).toBe(false)
 })
 
-it('leaves out a deployment ability VS Data grants conditionally, as after a return from Strategic Reserves', () => {
-  const facts = textFactsOfVsData({ grants: { abilities: [{ ability: 'Deep Strike', to: 'unit', conditional: true }] } })
-  expect(facts.abilityGrants!.grants).toEqual([])
+it('leaves out a deployment ability VS Data grants conditionally, as after a return from Strategic Reserves, by the core ability it types', () => {
+  const typed = { ability: 'Teleport Strike', to: 'unit', conditional: true, core: { ability: 'deep-strike' } }
+  const named = { ability: 'Deep Strike', to: 'unit', conditional: true }
+  expect(textFactsOfVsData({ grants: { abilities: [typed, named] } }).abilityGrants!.grants).toEqual([
+    { written: 'Deep Strike', recipient: 'unit', conditional: true },
+  ])
 })
 
 it('leaves out a grant only the units the player picks gain, and keeps the rest of the block', () => {
@@ -595,7 +598,13 @@ it('offers a grant only the units the player picks gain, for the units it names'
 })
 
 it('keeps a conditional grant whose condition is the unit it attaches to', () => {
-  const grant = { ability: 'Deep Strike', to: 'bearer', conditional: true, counterpart: ['WORLD EATERS POSSESSED'] }
+  const grant = {
+    ability: 'Deep Strike',
+    to: 'bearer',
+    conditional: true,
+    core: { ability: 'deep-strike' },
+    counterpart: ['WORLD EATERS POSSESSED'],
+  }
   const facts = textFactsOfVsData({ grants: { abilities: [grant] } })
   expect(facts.abilityGrants!.grants).toHaveLength(1)
 })

@@ -21,8 +21,6 @@ import {
   reminderTimingSchema,
   roundReminderMoment,
   type ReminderTiming,
-  suggestReminderTimings,
-  suggestReminderWhileDestroyed,
 } from './reminders'
 
 it('counts every configured alert timing on a unit', () => {
@@ -52,70 +50,6 @@ it('counts every configured alert timing on a unit', () => {
       [2, 2],
     ]),
   )
-})
-
-describe('suggestReminderTimings', () => {
-  const roundStart = { moment: 'round-start', phase: null, turn: 'either' }
-  const phaseStart = (phase: string, turn = 'your-turn') => ({ moment: 'phase-start', phase, turn })
-
-  it.each([
-    [
-      'both Battle Focus round boundaries',
-      'If your Army Faction is Asuryani, at the start of the battle round, you receive Battle Focus tokens. At the end of the battle round, all unspent tokens are lost.',
-      [roundStart, { moment: 'round-end', phase: null, turn: 'either' }],
-    ],
-    ['the start of each battle round', 'At the start of each battle round, select one unit.', [roundStart]],
-    ['the start of every battle round', 'At the start of every battle round, select one unit.', [roundStart]],
-    ['the start of a battle round', 'At the start of a battle round, select one unit.', [roundStart]],
-    ['nothing for a round expiry clause', 'This effect lasts until the end of the battle round.', []],
-    ['the start of your command phase', 'At the start of your Command phase, select one enemy unit.', [phaseStart('command')]],
-    [
-      'the start for an ability used during your shooting phase',
-      'In your Shooting phase, select one enemy unit within 18".',
-      [phaseStart('shooting')],
-    ],
-    [
-      'the end of your opponent’s turn',
-      'At the end of your opponent’s turn, place this unit into Strategic Reserves.',
-      [{ moment: 'turn-end', phase: null, turn: 'opponent-turn' }],
-    ],
-    [
-      'an activation before its expiry',
-      'At the end of your Movement phase, select one enemy unit. Until the start of your next Command phase, mark it.',
-      [{ moment: 'phase-end', phase: 'movement', turn: 'your-turn' }],
-    ],
-    ['nothing for event-driven prose', 'Each time a model in this unit makes an attack, re-roll the Hit roll.', []],
-    [
-      'an independent turn scope for every named phase',
-      'In your Shooting phase or the Fight phase, select one enemy unit.',
-      [phaseStart('shooting'), phaseStart('fight', 'either')],
-    ],
-    [
-      'either turn for each player’s phase',
-      "At the start of each player's Command phase, select one objective marker.",
-      [phaseStart('command', 'either')],
-    ],
-    [
-      'a first-round restriction for Singular Purpose',
-      'At the start of the first battle round, select one enemy unit.',
-      [{ ...roundStart, firstRoundOnly: true }],
-    ],
-    ['the start of any phase', 'At the start of any phase, you can use this ability.', [phaseStart('any', 'either')]],
-    ['the end of any phase', 'At the end of any phase, you can use this ability.', [{ moment: 'phase-end', phase: 'any', turn: 'either' }]],
-    [
-      'the end of each phase for Grotesque Regeneration',
-      'At the end of each phase, regain lost wounds.',
-      [{ moment: 'phase-end', phase: 'any', turn: 'either' }],
-    ],
-    [
-      'no trigger for a reference to an earlier round choice',
-      'At the start of your Command phase, select the Benediction you did not select at the start of the first battle round.',
-      [phaseStart('command')],
-    ],
-    ['nothing for a generic phase expiry', 'Until the end of any phase, this effect applies.', []],
-  ])('suggests %s', (_title, description, timings) => {
-    expect(suggestReminderTimings(description)).toEqual(timings)
-  })
 })
 
 describe('reminderDue', () => {
@@ -459,18 +393,6 @@ describe('round reminder timings', () => {
     ['fight', 1, 0, null],
   ] as const)('places the round boundary in the %s phase of side %i when side %i went first', (phase, active, first, moment) => {
     expect(roundReminderMoment(phase, active, first)?.moment ?? null).toBe(moment)
-  })
-})
-
-describe('suggestReminderWhileDestroyed', () => {
-  it('suggests retaining a resurrection reminder while destroyed', () => {
-    expect(suggestReminderWhileDestroyed('At the start of the battle round, if this model is destroyed, you can return it.')).toBe(true)
-  })
-
-  it('does not retain ordinary reminders just because they mention destruction', () => {
-    expect(suggestReminderWhileDestroyed('At the end of each phase, if this model has lost wounds but is not destroyed, heal it.')).toBe(
-      false,
-    )
   })
 })
 
