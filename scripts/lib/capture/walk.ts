@@ -1,9 +1,9 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { BrowserContext } from '@playwright/test'
 import { expect, screenHydrated, test, type Browser, type Locator, type Page } from '../../../e2e/test'
-import { capture, PAGE_ERRORS } from './options'
+import { capture, FAILURES, INTERRUPTED } from './options'
 import { viewers } from './viewers'
 
 /** Run once per screen size, each in a browser of its own; `shoot` pictures the page as it stands, or one part of it. */
@@ -17,23 +17,33 @@ const { paths, script, as, directory } = capture()
 
 const nameOf = (url: string) => url.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home'
 
-test(script ? path.basename(script) : paths.join(' '), async ({ page, browser }, { project }) => {
-  const pageErrors: string[] = []
+test(script ? path.basename(script) : paths.join(' '), async ({ page, browser }, { project, annotations }) => {
+  const suffix = `-${project.name}.png`
+  // A first attempt's pictures would pass for the retry's.
+  for (const file of readdirSync(directory)) if (file.endsWith(suffix)) rmSync(path.join(directory, file))
+
   const seen = new Set<string>()
-  const report = (kind: string, at: Page | null, message: string) => {
-    const line = `${project.name} ${kind} on ${at ? new URL(at.url()).pathname : 'a closed page'}: ${message}`
+  const report = (kind: string, at: Page | string | null, message: string) => {
+    const url = typeof at === 'string' ? at : at?.url()
+    const line = `${project.name} ${kind} on ${url ? new URL(url).pathname : 'a closed page'}: ${message}`
     if (!seen.has(line)) console.log(line)
     seen.add(line)
     return line
   }
-  /** Kept past the retry, which would otherwise pass over what goes wrong only sometimes. */
-  const keep = (line: string) => appendFileSync(path.join(directory, PAGE_ERRORS), `${line}\n`)
+  const fail = (...reported: Parameters<typeof report>) => appendFileSync(path.join(directory, FAILURES), `${report(...reported)}\n`)
+  const lostModules: string[] = []
   const watch = (context: BrowserContext) => {
     context.on('weberror', (error) => {
-      const line = report('page error', error.page(), error.error().message)
-      pageErrors.push(line)
-      // A module that never arrived is the interruption the retry is there for.
-      if (!error.error().message.startsWith('Failed to fetch dynamically imported module')) keep(line)
+      const { message } = error.error()
+      if (message.startsWith('Failed to fetch dynamically imported module')) lostModules.push(report('lost module', error.page(), message))
+      else fail('page error', error.page(), message)
+    })
+    context.on('response', (response) => {
+      if (response.status() < 400 || !response.request().isNavigationRequest() || response.frame().parentFrame()) return
+      fail('error answer', response.url(), `HTTP ${response.status()}`)
+    })
+    context.on('requestfailed', (request) => {
+      if (/ERR_(?:NETWORK_CHANGED|INTERNET_DISCONNECTED)/.test(request.failure()?.errorText ?? '')) annotations.push({ type: INTERRUPTED })
     })
     context.on('console', (message) => {
       // A stack without a PostHog key logs this on most pages.
@@ -48,7 +58,12 @@ test(script ? path.basename(script) : paths.join(' '), async ({ page, browser },
   const shoot = async (name: string, target: Page | Locator = page, style?: string) => {
     if (names.has(name)) throw new Error(`Two pictures are named ${name}`)
     names.add(name)
-    await target.screenshot({ path: path.join(directory, `${name}-${project.name}.png`), animations: 'disabled', style })
+    const shown = 'page' in target ? target.page() : target
+    // The server's own drawing looks finished before the screen holds its data or takes a press.
+    await screenHydrated(shown)
+    await target.screenshot({ path: path.join(directory, `${name}${suffix}`), animations: 'disabled', style })
+    // React hands an error to this screen without the browser hearing of it.
+    if (await shown.locator('[data-route-error]').first().isVisible()) fail('error screen', shown, `pictured in ${name}`)
   }
 
   if (as) await viewers[as](page)
@@ -58,14 +73,16 @@ test(script ? path.basename(script) : paths.join(' '), async ({ page, browser },
     await walk({ page, browser, shoot: (name, target) => shoot(name, target) })
   }
   for (const url of paths) {
-    const status = (await page.goto(url))?.status() ?? 0
-    if (status >= 400) keep(report('error answer', page, `HTTP ${status}`))
+    await page.goto(url)
     await screenHydrated(page)
     // Late data still draws after hydration, and a live battle never goes idle.
-    await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined)
+    await page
+      .waitForLoadState('networkidle', { timeout: 5_000 })
+      .catch(() => report('still loading', page, 'pictured after 5 seconds, so data may be missing'))
     // A new medal's toast covers whatever the page shows.
     await shoot(nameOf(url), page, '[data-sonner-toaster] { display: none !important; }')
-    expect.soft(status, `${url} answered`).toBeLessThan(400)
+    const asked = new URL(url, page.url()).pathname
+    if (new URL(page.url()).pathname !== asked) fail('another page', page, `${asked} leads here, so ask for this address instead`)
   }
-  expect(pageErrors, 'errors the pages threw').toEqual([])
+  expect(lostModules, 'modules that never arrived').toEqual([])
 })

@@ -50,17 +50,17 @@ async function stop(preview: LocalDevPreview) {
  * A checkout can change the lockfile under a running preview, whose dependency scan then fails and leaves pages loading forever.
  * pnpm's own copy can't show that: pnpm installs a changed lockfile before it runs any script, this one included.
  *
- * @returns whether the lockfile differs from the one an earlier start installed
+ * @returns whether the lockfile differs from the one the last start recorded, and that record, to write once no older stack runs
  */
 async function installPackages() {
   const record = path.join(worktree, 'node_modules/.praetorium-lockfile')
   const lockfile = hash('sha256', await readFile(path.join(worktree, 'pnpm-lock.yaml')))
   const before = await readFile(record, 'utf8').catch(() => undefined)
-  if (before === lockfile) return false
+  const remember = () => writeFile(record, lockfile)
+  if (before === lockfile) return { reinstalled: false, remember }
   console.log(before ? 'The lockfile changed; installing packages' : 'Installing packages')
   execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: worktree, stdio: 'inherit' })
-  await writeFile(record, lockfile)
-  return before !== undefined
+  return { reinstalled: before !== undefined, remember }
 }
 
 async function print(preview: LocalDevPreview) {
@@ -108,7 +108,7 @@ if (command === 'status') {
   if (existing) await stop(existing)
   console.log('Development server stopped for this worktree')
 } else {
-  const reinstalled = await installPackages()
+  const { reinstalled, remember } = await installPackages()
   if ((command === 'restart' || reinstalled) && existing) {
     assertSavedDevData(existing, {
       dataDir: environment.LOCAL_DATA_DIR ?? existing.dataDir,
@@ -120,6 +120,7 @@ if (command === 'status') {
     await stop(existing)
     existing = undefined
   }
+  await remember()
   if (existing) assertPreviewOverrides(existing, environment)
   else {
     const catalogueDirectory = environment.CATALOGUE_DIR ?? saved?.catalogueDir ?? path.join(worktree, 'catalogue-data')

@@ -6,5 +6,17 @@ export type Capture = { paths: string[]; script?: string; as?: Viewer; productio
 export const CAPTURE_VARIABLE = 'PRAETORIUM_CAPTURE'
 export const capture = () => JSON.parse(process.env[CAPTURE_VARIABLE]!) as Capture
 
-/** Beside the pictures, once a page has thrown or answered with an error. */
-export const PAGE_ERRORS = 'page-errors.txt'
+export const SIZES = [
+  [1440, 900],
+  [768, 1024],
+  [390, 844],
+  [360, 640],
+  [844, 390],
+] as const
+export const sizeName = ([width, height]: (typeof SIZES)[number]) => `${width}x${height}`
+
+/** Beside the pictures: what went wrong in any attempt, as a retry that passes would otherwise hide it. */
+export const FAILURES = 'failures.txt'
+
+/** Marks an attempt during which the computer's network changed, the one thing the retry is there for. */
+export const INTERRUPTED = 'interrupted'

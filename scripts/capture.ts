@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { hash } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { CAPTURE_VARIABLE, PAGE_ERRORS, VIEWERS, type Capture, type Viewer } from './lib/capture/options'
+import { CAPTURE_VARIABLE, FAILURES, SIZES, sizeName, VIEWERS, type Capture, type Viewer } from './lib/capture/options'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { CATALOGUE_STATES, preparedCatalogue } from './lib/cataloguePin'
-import { runningLocalDevPreview } from './localDevPreview'
+import { localDevPreviewFile, runningLocalDevPreview } from './localDevPreview'
 
 const USAGE = `Usage: just capture [--as ${VIEWERS.join('|')}] [--production] <path>... | --script <file.ts>`
 const worktree = realpathSync(path.join(import.meta.dirname, '..'))
@@ -49,24 +50,39 @@ function productionStack(): NodeJS.ProcessEnv {
   return {}
 }
 
-const git = (...args: string[]) => execFileSync('git', args, { cwd: worktree, encoding: 'utf8' }).trim()
+const git = (...args: string[]) => execFileSync('git', args, { cwd: worktree, encoding: 'utf8', maxBuffer: Infinity }).trim()
+const checkout = () => hash('sha256', [git('rev-parse', 'HEAD'), git('status', '--porcelain'), git('diff', 'HEAD')].join('\n'))
 
-function catalogue(directory: string) {
+async function catalogue(directory: string) {
   const { summaries } = JSON.parse(readFileSync(path.join(directory, 'revision.json'), 'utf8')) as { summaries: string }
-  return `${summaries.slice(0, 12)} (${CATALOGUE_STATES[preparedCatalogue(worktree, directory).state()]})`
+  return `${summaries.slice(0, 12)} (${CATALOGUE_STATES[await preparedCatalogue(worktree, directory).state()]})`
+}
+
+/** Vite reloads most code, but the running app keeps its catalogue and whatever else `globalSingleton` holds. */
+function developmentBuild(directory: string) {
+  const started = statSync(localDevPreviewFile(worktree)).mtimeMs
+  const kept = git('ls-files', 'src/server', 'src/core', 'src/shared', 'src/db', ':!*.test.ts').split('\n')
+  const newer = [...kept.map((file) => path.join(worktree, file)), directory, path.join(directory, 'revision.json')].find(
+    (file) => existsSync(file) && lstatSync(file).mtimeMs > started,
+  )
+  return newer
+    ? `development, started before ${path.relative(worktree, newer)} changed: just dev-restart if the server keeps it`
+    : 'development'
 }
 
 const { production, ...asked } = options()
 const stack = production ? productionStack() : await developmentStack()
+const catalogueDirectory = path.resolve(stack.CATALOGUE_DIR ?? catalogueDataDirectory())
 const commit = git('rev-parse', 'HEAD')
+const before = checkout()
 const started = new Date().toISOString().slice(0, 19).replaceAll(':', '')
 mkdirSync(path.join(worktree, 'data-dev/capture'), { recursive: true })
 const directory = mkdtempSync(path.join(worktree, 'data-dev/capture', `${started}-${commit.slice(0, 7)}-`))
 
 const facts = [
   `Commit: ${commit}${git('status', '--porcelain') ? ' with uncommitted changes' : ''}`,
-  `Catalogue: ${catalogue(path.resolve(stack.CATALOGUE_DIR ?? catalogueDataDirectory()))}`,
-  `Build: ${production ? 'production' : 'development'}`,
+  `Catalogue: ${await catalogue(catalogueDirectory)}`,
+  `Build: ${production ? 'production' : developmentBuild(catalogueDirectory)}`,
   `Seen by: ${asked.as ?? 'a visitor'}`,
   `Captured: ${asked.script ? path.relative(worktree, asked.script) : asked.paths.join(' ')}`,
 ].join('\n')
@@ -89,8 +105,14 @@ try {
   // Playwright has printed what failed.
   process.exitCode = 1
 }
-if (existsSync(path.join(directory, PAGE_ERRORS))) {
-  console.error('Failed: a page threw or answered with an error, listed above')
+const pictures = readdirSync(directory).filter((name) => name.endsWith('.png'))
+const failures = new Set(
+  existsSync(path.join(directory, FAILURES)) ? readFileSync(path.join(directory, FAILURES), 'utf8').trim().split('\n') : [],
+)
+for (const size of SIZES.map(sizeName)) if (!pictures.some((name) => name.endsWith(`-${size}.png`))) failures.add(`${size} has no picture`)
+if (checkout() !== before) failures.add(`the checkout changed during the capture, so the pictures may not show ${commit.slice(0, 9)}`)
+for (const file of pictures) console.log(path.join(directory, file))
+if (failures.size) {
+  console.error(`Failed:\n${[...failures].map((failure) => `- ${failure}`).join('\n')}`)
   process.exitCode = 1
 }
-for (const file of readdirSync(directory).filter((name) => name.endsWith('.png'))) console.log(path.join(directory, file))
