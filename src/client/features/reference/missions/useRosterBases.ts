@@ -64,7 +64,10 @@ export function useRosterBases({ catalogueId, detachmentIds, picks, units: price
         const vs = vsUnit(bookOf(unit.key), unit.entryId)
         const sheets = reads[read.indexOf(unit)]
         const host = attachmentHost(picks, unit.key)
-        const named = { pick: unit.key, name: unit.name, ...(host === unit.key ? {} : { host }) }
+        // Copies of a datasheet are numbered as the reserves plan and the battle number them.
+        const copies = priced.filter((other) => other.name === unit.name)
+        const name = copies.length > 1 ? `${unit.name} #${copies.indexOf(unit) + 1}` : unit.name
+        const named = { pick: unit.key, name, ...(host === unit.key ? {} : { host }) }
         // A failed read is not an answer that the sizes are unknown, so it never draws stand-ins.
         if (vsFailed || sheets?.failed) return { ...named, bases: null, failed: true }
         // A pending answer is still loading, never a stand-in.

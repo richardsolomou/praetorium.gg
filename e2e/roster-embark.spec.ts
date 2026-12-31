@@ -322,3 +322,22 @@ test('embarks wait while a squad’s new size is priced, and unbroken custom nam
   await page.keyboard.press('Escape')
   await expectNoHorizontalOverflow(dialog)
 })
+
+test('the deployment planner leaves out what the reserves plan holds back', async ({ page }) => {
+  await signUp(page, uniqueName('Held back'))
+  await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
+  for (const name of [SQUAD, 'Rhino', 'Terminator Squad']) await addUnit(page, name)
+  await closePicker(page)
+  await planStart(page, 'Terminator Squad', 'Deep strike')
+  await planStart(page, SQUAD, 'Embarked in Rhino')
+  await page.getByRole('tab', { name: 'Deployment', exact: true }).click()
+  // The tabs share one dialog, named by what it shows.
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /^vs / }).first().click()
+  await dialog.getByRole('button', { name: /^Plan on terrain layout A/ }).click()
+  await dialog.getByRole('button', { name: 'Place all', exact: true }).click()
+  await expect(dialog.getByText('1/1 placed', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Take Rhino off the board', exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Change reserves', exact: true }).click()
+  await expect(startGroup(dialog, 'Deep strike')).toContainText('Terminator Squad')
+})
