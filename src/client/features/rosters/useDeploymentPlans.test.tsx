@@ -272,6 +272,11 @@ it('shows a change still to be saved when the player comes back to the roster, a
   await act(async () => void window.dispatchEvent(new Event('online')))
   expect(saves).toHaveBeenCalledTimes(before)
   expect(editor.plans.autosave.pending()).toBe(true)
+  // Signing in loads a new page, which would drop it, so the browser asks.
+  const signingIn = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(signingIn)
+  expect(signingIn.defaultPrevented).toBe(true)
+  expect(saves).toHaveBeenCalledTimes(before)
 
   // Signed back in, it goes out.
   client.setQueryData(meKey(), { id: 'player' })

@@ -125,9 +125,9 @@ export function planAutosaveOf(queryClient: QueryClient): PlanAutosave {
   if (typeof window === 'undefined') return autosave
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && autosave.flush())
   window.addEventListener('online', autosave.retry)
-  // A page that goes with a change unsaved loses it, so the browser asks first.
+  // A page that goes with a change unsaved loses it, so the browser asks first, also after a sign-out, as signing in loads a new page.
   window.addEventListener('beforeunload', (event) => {
-    if (!mine() || !autosave.pending()) return
+    if (!autosave.pending()) return
     autosave.flush()
     event.preventDefault()
     // oxlint-disable-next-line typescript/no-deprecated -- Chrome before 119, inside the build target, asks only when this is set.
