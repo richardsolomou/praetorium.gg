@@ -7,9 +7,10 @@ import {
   type CombatRule,
   type CombatRuleChoice,
   type CombatRuleEffect,
+  damageStateOf,
   shownRuleChoices,
   STEALTH,
-  woundsRemainingRange,
+  type WoundsRemaining,
 } from './combatRules'
 import type { Datasheet } from './datasheet'
 import { isWrittenInvulnerableSave } from './datasheetStructure'
@@ -49,6 +50,8 @@ export type PhaseLine = {
   text: string
   /** When it holds, where a few words say so. */
   condition?: string
+  /** The wounds that `condition` holds under alone, as a Damaged ability's, which the battle's wounds decide. */
+  woundsRemaining?: WoundsRemaining
   /** It holds only under a condition its rule's summary gives. */
   conditional?: true
   /** The one model of an Attached unit that gains it. */
@@ -239,6 +242,7 @@ function ruleLines(
   const lines: Placed[] = []
   for (const choice of choices) {
     const when = conditionOf(choice, attached)
+    const damaged = when.condition ? damageStateOf(choice) : null
     // Effects that act together read as one line, as "+1 S, −1 AP".
     const together = groupBy(choice.effects, (effect) =>
       JSON.stringify([effect.role, worsens(effect), effectSlots(effect), effect.bearerOnly]),
@@ -254,6 +258,7 @@ function ruleLines(
         text,
         // An option named for what it gives, as Lethal Hits, holds only once the player picks it.
         ...(when.condition?.toLowerCase() === text.toLowerCase() ? { conditional: true as const } : when),
+        ...(damaged ? { woundsRemaining: damaged } : {}),
         ...gains,
         ability,
       }
@@ -521,7 +526,7 @@ function remindersOf(unit: PhaseUnit, now: Reading): Reminder[] {
 export function remindersIn(lines: readonly PhaseLine[], woundsLeft?: number): Reminder[] {
   const found = new Map<string, { line: PhaseLine; conditions: Set<string>; always: boolean }>()
   for (const line of lines) {
-    const range = line.bearer ? null : woundsRemainingRange(line.condition ?? '')
+    const range = line.bearer ? null : line.woundsRemaining
     const damaged = range && woundsLeft !== undefined
     if (damaged && (woundsLeft < range.min || woundsLeft > range.max)) continue
     // Two abilities that do the same stay apart, as each has its own rule to read.

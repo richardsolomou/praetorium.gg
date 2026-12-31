@@ -6,7 +6,9 @@ import { combatWeapons } from './combatProfiles'
 import {
   activeCombatRules,
   adjustedCharacteristic,
+  choiceWoundsRemaining,
   combatDamageStateSelections,
+  damageStateOf,
   combatRuleSelections,
   combatRuleChoices,
   combatRuleOptionPicks,
@@ -30,7 +32,6 @@ import {
   type CombatRuleJudge,
   type CombatTarget,
   judgedCombatRule,
-  woundsRemainingRange,
 } from './combatRules'
 import { datasheetFixture } from './datasheet.fixtures'
 
@@ -1229,13 +1230,22 @@ describe('a weapon ability the attacks lose', () => {
 })
 
 describe('wounds remaining', () => {
+  // As a battle frozen before choices held VS Data's typed range words it.
   it.each([
-    ['1-3 wounds remaining', { min: 1, max: 3 }],
-    ['This model has 4–6 wounds remaining', { min: 4, max: 6 }],
-    ['10-12 wounds remaining', { min: 10, max: 12 }],
+    ['1-3 wounds remaining', { min: 1, max: 3, only: true }],
+    ['This model has 4–6 wounds remaining', { min: 4, max: 6, only: true }],
+    ['10-12 wounds remaining', { min: 10, max: 12, only: true }],
     ['Damaged: 1-3 wounds remaining', null],
     ['1-3 wounds remaining while it is in cover', null],
-  ])('reads "%s" as a range', (label, range) => expect(woundsRemainingRange(label)).toEqual(range))
+  ])('reads a saved choice labelled "%s" as a range', (label, range) => expect(damageStateOf({ label })).toEqual(range))
+
+  it('reads the range VS Data types for a choice, whatever its label prints', () =>
+    expect(damageStateOf({ label: 'Damaged', woundsRemaining: { min: 1, max: 6, only: true } })).toEqual({ min: 1, max: 6, only: true }))
+
+  it('leaves a range beside another condition to the player', () => {
+    const beside = { label: 'Condition', woundsRemaining: { min: 1, max: 6 } }
+    expect([damageStateOf(beside), choiceWoundsRemaining(beside)]).toEqual([null, { min: 1, max: 6 }])
+  })
 
   const damaged = ruleFixture('', {
     id: 'damaged',

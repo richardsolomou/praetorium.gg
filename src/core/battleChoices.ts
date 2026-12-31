@@ -3,13 +3,13 @@ import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from 
 import {
   type ActiveCombatRule,
   adjustedCharacteristic,
+  choiceWoundsRemaining,
   type CombatRule,
   type CombatRuleChoice,
   combatRuleDefault,
   combatRuleProfiles,
   shownRuleChoices,
   standingReading,
-  woundsRemainingRange,
 } from './combatRules'
 import type { StratagemLimit } from './battleStratagems'
 import type { CombatOptions } from './combat'
@@ -252,7 +252,7 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
   const off = (start ? start.defaultChoice : combatRuleDefault(rule)) === 0
   if (!choice || others.length || !off || !choice.effects.some(drawn)) return undefined
   const conditions = choice.label.split(' · ')
-  if (conditions.some((condition) => condition === LEADING_CONDITION || woundsRemainingRange(condition))) return undefined
+  if (conditions.includes(LEADING_CONDITION) || choiceWoundsRemaining(choice)) return undefined
   // A condition the reader keeps even partly to itself is never named as if it were whole.
   const unstated = conditions.includes(UNSTATED_CONDITION)
   const label = choice.option ? optionLabel(choice.option) : unstated ? 'Active' : choice.label

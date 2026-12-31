@@ -1,7 +1,7 @@
 import type { CombatInput, CombatPhase, CombatResult } from './combat'
 import { combineAttackAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { focusFireSteps, type CombatantSnapshot, type CombatRequest, type FocusFireAttack } from './combatMatchup'
-import { combatRuleChoices, combatRuleKey, combatRuleOptions, ruleInSequence, woundsRemainingRange, type CombatRule } from './combatRules'
+import { combatRuleChoices, combatRuleKey, combatRuleOptions, damageStateOf, ruleInSequence, type CombatRule } from './combatRules'
 import { combatUnitKeywords } from './combatUnit'
 
 /** In turn order. */
@@ -75,7 +75,7 @@ function carryProblems(
   if (attacks.length < 2) return problems
   if (sequenceError) problems[1]!.push(sequenceError)
   for (const rule of defender.rules) {
-    const states = combatRuleChoices(rule).filter((choice) => woundsRemainingRange(choice.label))
+    const states = combatRuleChoices(rule).filter((choice) => damageStateOf(choice))
     if (states.some((choice) => choice.effects.some((effect) => effect.role === 'defender')))
       problems[1]!.push(
         `${rule.source}'s ${rule.name} changes how it defends as it loses wounds, which the simulator cannot yet follow from one attacker to the next.`,

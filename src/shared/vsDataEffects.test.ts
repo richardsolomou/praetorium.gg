@@ -82,6 +82,15 @@ it('names a choice by its conditions', () => {
   expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.label).toBe('Charged this turn · Within 6"')
 })
 
+it.each([
+  ['alone', [], { min: 1, max: 6, only: true }],
+  ['beside a stated condition', [{ kind: 'stated' }], { min: 1, max: 6 }],
+])('keeps on a choice the wounds VS Data types it holds under, %s', (_, others, woundsRemaining) => {
+  const conditions = [{ kind: 'wounds-remaining', min: 1, max: 6 }, ...others]
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions, effects: [reroll] }], default: 0 }))
+  expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.woundsRemaining).toEqual(woundsRemaining)
+})
+
 it('gives a named weapon one bonus and the unit’s other melee weapons another', () => {
   const melee = (name: string) => ({
     id: name,
