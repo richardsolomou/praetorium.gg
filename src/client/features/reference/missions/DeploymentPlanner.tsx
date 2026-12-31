@@ -68,6 +68,7 @@ export function DeploymentPlanner({
   starts,
   failed,
   plan,
+  planId,
   onPlan,
   onReserves,
   planNote,
@@ -94,6 +95,8 @@ export function DeploymentPlanner({
   starts: ReadonlyMap<number, string>
   failed: boolean
   plan: DeploymentPlan
+  /** Which plan the board is, as its placements alone don't say when another is opened. */
+  planId: string
   onPlan: Dispatch<SetStateAction<DeploymentPlan>>
   /** Opens the plan of what starts off the board, for a player who can change it. */
   onReserves?: () => void
@@ -152,10 +155,15 @@ export function DeploymentPlanner({
   const selectGroup = (group: PlannerGroup) =>
     setSelected({ pick: (group.members.find((member) => isPlaced(member.pick)) ?? group).pick, model: 0 })
   const undoId = useId()
-  useEffect(() => () => void toast.dismiss(undoId), [undoId])
+  const shownPlan = useRef(planId)
+  // What was cleared belongs to the plan it was cleared from: put back on another, it could be saved over that one.
+  useEffect(() => {
+    shownPlan.current = planId
+    return () => void toast.dismiss(undoId)
+  }, [undoId, planId])
   /** For what throws away places the player chose one by one. */
   const undoable = (message: string) => {
-    if (stored.length) undoToast(undoId, message, `Undo: ${message}`, () => onPlan(plan))
+    if (stored.length) undoToast(undoId, message, `Undo: ${message}`, () => shownPlan.current === planId && onPlan(plan))
   }
   const clear = () => {
     undoable('Board cleared')
