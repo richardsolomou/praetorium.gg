@@ -47,9 +47,7 @@ import {
 import {
   EitherChoice,
   LoadoutLoading,
-  optionAbilities,
   type OptionNote,
-  SaidAbilities,
   SpecialChoice,
   SpreadChoice,
   standingMark,
@@ -131,8 +129,6 @@ const WARGEAR_CONTROL = [
  * Built, a card per kind of model with the unit's own choices below; read, every gun in one list and the melee weapons
  * by model, since each model fights with only one.
  */
-const NOTHING_SAID: readonly string[] = []
-
 export function Loadout({
   catalogueId,
   listCatalogueId,
@@ -445,7 +441,7 @@ export function Loadout({
                   <div className="space-y-6">
                     {unit.models.length ? (
                       <div className="space-y-6">
-                        {cards.map((model, at) => {
+                        {cards.map((model) => {
                           const card = {
                             model,
                             choices: unit.choices,
@@ -469,39 +465,26 @@ export function Loadout({
                           // A datasheet can name two kinds of model the same, so what tells the cards apart is the models they hold.
                           const key = model.members.map((member) => member.id).join('/')
                           // A catalogue pick keeps the card that counts each row, where a VS Data pick's cards read as its choices.
-                          const drawn =
-                            editable && showOptions && !models.get(model) && drawsCounted(model, unit.choices) ? (
-                              <ChoiceCard
-                                {...card}
-                                named={cards.length > 1}
-                                takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
-                                rosterEditor={rosterEditor}
-                              />
-                            ) : (
-                              <ModelCard
-                                {...card}
-                                models={unit.models}
-                                unitOptions={unitOptions}
-                                unitModels={unit.size.models}
-                                stands={models.get(model) ?? null}
-                                showOptions={showOptions}
-                                saved={saved}
-                                standing={standing}
-                              />
-                            )
-                          // While editing, every card shows all it can take, so a rule an earlier one spells out is above it.
-                          const said =
-                            editable && showOptions
-                              ? cards
-                                  .slice(0, at)
-                                  .flatMap((earlier) =>
-                                    earlier.rows.flatMap((row) => optionAbilities(row, abilities).map((ability) => ability.id)),
-                                  )
-                              : NOTHING_SAID
-                          return (
-                            <SaidAbilities.Provider key={key} value={said}>
-                              {drawn}
-                            </SaidAbilities.Provider>
+                          return editable && showOptions && !models.get(model) && drawsCounted(model, unit.choices) ? (
+                            <ChoiceCard
+                              key={key}
+                              {...card}
+                              named={cards.length > 1}
+                              takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
+                              rosterEditor={rosterEditor}
+                            />
+                          ) : (
+                            <ModelCard
+                              key={key}
+                              {...card}
+                              models={unit.models}
+                              unitOptions={unitOptions}
+                              unitModels={unit.size.models}
+                              stands={models.get(model) ?? null}
+                              showOptions={showOptions}
+                              saved={saved}
+                              standing={standing}
+                            />
                           )
                         })}
                         {!controlsOnly && extraRanged.length + extraMelee.length > 0 ? (

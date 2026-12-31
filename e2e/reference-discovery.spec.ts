@@ -61,7 +61,7 @@ test('faction search explains structured matches', async ({ page }) => {
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
     await expect(technomancer).toContainText('Matches CRYPTEK keyword · Staff of light weapon')
-    await expect(technomancer.locator('mark')).toHaveText(['Cryptek', 'Staff'])
+    await expect(technomancer.locator('mark')).toHaveText(['CRYPTEK', 'Staff'])
     await screenshot(page, `reference-search-${viewport.width}.png`, { fullPage: true })
     await expectNoPageOverflow(page)
   }

@@ -55,12 +55,12 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   const datasheet = page.locator('aside[aria-label="Datasheet"]')
   const noble = datasheet.getByText('NOBLE', { exact: true })
   await expect(noble).toHaveCSS('color', 'rgb(155, 208, 169)')
-  await expect(datasheet.getByText('Character', { exact: true })).toHaveCSS('color', 'rgb(155, 208, 169)')
+  await expect(datasheet.getByText('CHARACTER', { exact: true })).toHaveCSS('color', 'rgb(155, 208, 169)')
   await expect(datasheet.getByRole('button', { name: 'Leader', exact: true })).toBeVisible()
   const canLead = datasheet.getByRole('heading', { name: 'Can lead' }).locator('..')
   await expect(canLead.getByRole('button', { name: 'Immortals', exact: true })).toBeVisible()
   await expect(datasheet.getByRole('button', { name: 'Add to list' })).toBeVisible()
-  await expect(datasheet.getByRole('button', { name: 'Ignores Cover', exact: true })).toHaveCSS('font-size', '14.625px')
+  await expect(datasheet.getByRole('button', { name: 'IGNORES COVER', exact: true })).toHaveCSS('font-size', '14.625px')
   await shot(datasheet, 'imotekh-datasheet-tags.png')
   await page.setViewportSize(PHONE)
   await expect(noble).toBeVisible()
@@ -135,7 +135,7 @@ test('unit upgrades stay separate from character enhancements', async ({ page })
 
   // The upgrade appends [ASSAULT] to the weapon, and a keyword nothing on the
   // datasheet links is still a rule a player can read — with what put it there.
-  const assault = page.getByRole('button', { name: 'Assault', exact: true }).first()
+  const assault = page.getByRole('button', { name: 'ASSAULT', exact: true }).first()
   await expect(assault).toBeVisible()
   await assault.hover()
   await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toHaveText(/\S/)
@@ -172,7 +172,7 @@ test('a detachment rule marks the weapon abilities it grants', async ({ page }) 
   await page.locator('[data-unit="Doomsday Ark"]').getByRole('button', { name: 'Doomsday Ark', exact: true }).click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const assault = loadout.getByRole('button', { name: 'Assault', exact: true }).first()
+  const assault = loadout.getByRole('button', { name: 'ASSAULT', exact: true }).first()
   await expect(assault).toHaveClass(/text-info/)
   await assault.hover()
   // VS Data credits the Detachment rule that grants it, Relentless Onslaught, rather than the Detachment.

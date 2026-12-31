@@ -20,8 +20,11 @@ for (const { faction, sheet, ability } of cases) {
   test(`${sheet} explains ${ability}`, async ({ page }) => {
     await page.goto(`/factions/${faction}/datasheets/${sheet}`)
     await page.waitForLoadState('networkidle')
-    // An ability's words may name the rule as well as its chip, and either explains it.
-    await page.getByRole('button', { name: ability, exact: true }).first().click()
+    // An ability's words may name the rule as well as its chip, and either explains it; a weapon's is in capitals.
+    await page
+      .getByRole('button', { name: new RegExp(`^${ability}$`, 'i') })
+      .first()
+      .click()
     await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toBeVisible()
     await screenshot(page, 'tooltip.png')
   })

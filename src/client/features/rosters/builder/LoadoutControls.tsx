@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type MouseEvent, type ReactNode, createContext, useContext } from 'react'
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { ModelLine } from '../../../../core/battle'
@@ -667,9 +667,6 @@ export function optionAbilities(option: Pick<LoadoutOption, 'name' | 'pieces'>, 
   )
 }
 
-/** Those the cards above have already spelled out, as a squad's icon its champion can also take. */
-export const SaidAbilities = createContext<readonly string[]>(NONE)
-
 export function OptionAbilities({
   option,
   abilities,
@@ -681,8 +678,7 @@ export function OptionAbilities({
   rules: Datasheet['keywordRules']
   skip?: readonly string[]
 }) {
-  const said = useContext(SaidAbilities)
-  const matching = optionAbilities(option, abilities).filter((ability) => !skip.includes(ability.id) && !said.includes(ability.id))
+  const matching = optionAbilities(option, abilities).filter((ability) => !skip.includes(ability.id))
   return matching.length ? (
     <div data-slot="option-abilities" className="space-y-2 border-t border-edge px-2.5 pb-2">
       <AbilityNotes matching={matching} rules={rules} named={(ability) => !sameName(ability.name, option.name)} />
