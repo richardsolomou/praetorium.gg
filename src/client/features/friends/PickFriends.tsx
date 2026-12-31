@@ -22,6 +22,7 @@ import { Problem } from '../../components/Problem'
 import { SearchField } from '../../components/SearchField'
 import { addGroupMembers, createGroup } from '../../functions'
 import { nameColour } from '../../playerName'
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { AFTER_WRITE } from '../../productSignals'
 import { friendshipsQuery, groupKey, groupsKey, groupStandingsKeys, meQuery } from '../../queries'
@@ -90,7 +91,19 @@ function NewGroup({ onClose, onCreated }: { onClose: () => void; onCreated?: OnC
     },
   })
   return (
-    <DialogContent size="sm" showCloseButton={!create.isPending} aria-busy={create.isPending}>
+    <DialogContent
+      size="sm"
+      showCloseButton={!create.isPending}
+      aria-busy={create.isPending}
+      // The guide goes on to the new group's page, which only opens without `onCreated`.
+      actions={
+        onCreated ? undefined : (
+          <GuideHelp task="group" step="group-create">
+            Group guide
+          </GuideHelp>
+        )
+      }
+    >
       <DialogHeader>
         <DialogTitle className="text-2xl">Who do you play with?</DialogTitle>
         <DialogDescription>Your battles together get their own score and history.</DialogDescription>

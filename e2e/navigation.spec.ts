@@ -19,6 +19,7 @@ import {
   pressDetachments,
   pressDisposition,
   startRoster,
+  signInAsPreview,
 } from './account'
 import { catalogue } from './stackEnv'
 import { screenshot } from './screenshots'
@@ -1370,6 +1371,44 @@ test('each application tab returns to where it was left', async ({ browser }) =>
   await sections.getByRole('link', { name: 'Battles' }).click()
   await sections.getByRole('link', { name: 'Factions' }).click()
   await expect(page).toHaveURL('/factions')
+})
+
+test('a tab left before its page draws keeps none of the last page’s scroll', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.setViewportSize(PHONE)
+  const sections = page.getByRole('navigation', { name: 'Application sections' })
+  await page.goto('/factions')
+  await expect(page.locator('html[data-hydrated]')).toBeAttached()
+  await page.mouse.move(195, 300)
+  await page.mouse.wheel(0, 600)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+
+  // Holds Friends' reads, so its address is up while Factions is still on screen.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    await held
+    await route.continue()
+  })
+  await sections.getByRole('link', { name: 'Friends' }).click()
+  await expect(page).toHaveURL('/friends')
+  await expect(page.getByRole('heading', { name: 'Factions', level: 1 })).toBeVisible()
+  await sections.getByRole('link', { name: 'Rosters' }).click()
+  release()
+  await expect(page.getByRole('heading', { name: 'Rosters', level: 1 })).toBeVisible()
+
+  await sections.getByRole('link', { name: 'Friends' }).click()
+  await expect(page.getByRole('heading', { name: 'Friends', level: 1 })).toBeVisible()
+  // The app puts a tab's place back for three seconds, so the page is read once that is over.
+  await page.waitForTimeout(3_500)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+  // Groups come first, whoever was played last.
+  const rows = await page
+    .locator('[data-played-with] a')
+    .evaluateAll((links) => links.map((link) => link.getAttribute('href')!.split('/')[1]))
+  expect(new Set(rows)).toEqual(new Set(['groups', 'friends']))
+  expect(rows).toEqual(rows.toSorted().toReversed())
 })
 
 test('a link into another tab goes back up that tab', async ({ page }) => {

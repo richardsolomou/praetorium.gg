@@ -163,11 +163,23 @@ function usePreloadedRows(rows: readonly Row[]) {
   )
 }
 
-export function PlayedWith({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
+const isGroup = (row: Row) => 'group' in row.link
+
+export function PlayedWith({
+  played,
+  unplayed,
+  groupsFirst = false,
+}: {
+  played: readonly Row[]
+  unplayed: readonly Row[]
+  groupsFirst?: boolean
+}) {
   usePreloadedRows(played)
+  const rows = [...played, ...unplayed]
+  const shown = groupsFirst ? rows.toSorted((one, other) => Number(isGroup(other)) - Number(isGroup(one))) : rows
   return (
     <ul data-played-with className="phone-bleed divide-y divide-edge border-b border-edge">
-      {[...played, ...unplayed].map((row) => (
+      {shown.map((row) => (
         <li key={row.key}>
           <PlayedRow row={row} />
         </li>
