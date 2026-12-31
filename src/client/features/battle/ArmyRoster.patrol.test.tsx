@@ -24,9 +24,9 @@ vi.mock('../../components/Dialog', async (importOriginal) => {
 })
 vi.mock('./ArmyIdentity', () => ({ ArmyIdentity: () => null }))
 vi.mock('../rosters/builder/DatasheetPanel', () => ({ DatasheetPanel: () => null }))
-vi.mock('../../components/InvulnerableSaves', async (importOriginal) => ({
+vi.mock('../../components/UnitFromVsData', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  UnitStats: () => null,
+  useVsDataUnit: () => null,
 }))
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
