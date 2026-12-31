@@ -28,7 +28,8 @@ function pressedBase(target: EventTarget): PressedBase | null {
 /**
  * A board to pinch, or to zoom with a trackpad. With a `bar` of controls over it, a mouse or keyboard gets
  * buttons there too. At full size one finger still scrolls the dialog the board is in, so it never traps the page.
- * With `touch`, for a board that has the screen to itself, it never scrolls: every press is that board's.
+ * With `touch`, for a board that has the screen to itself, it never scrolls: every press is that board's. `--board-foot` is the
+ * height of what else lies over its foot.
  */
 export function BoardZoom({ bar, touch, children }: { bar?: ReactNode; touch?: BoardTouch; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null)
@@ -160,7 +161,7 @@ export function BoardZoom({ bar, touch, children }: { bar?: ReactNode; touch?: B
       {touch && view.scale > 1 ? (
         <Button
           variant="outline"
-          className="absolute right-2 bottom-2 bg-panel"
+          className="absolute right-2 bottom-[calc(var(--board-foot,0px)+--spacing(2))] bg-panel"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={whole}
         >

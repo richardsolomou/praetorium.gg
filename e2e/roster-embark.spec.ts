@@ -465,9 +465,18 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect(rhino).toHaveCount(1)
 
   // The list can give its room to the map.
+  await unit('Rhino').click()
   await dialog.getByRole('button', { name: 'Enlarge the map' }).click()
   await expect(unit('Rhino')).toBeHidden()
   expect((await drawing.boundingBox())!.height).toBeGreaterThan(ground.height)
+  // The picked unit's bar lies over the enlarged map, clear of the way back from a pinch.
+  const middle = { x: ground.x + ground.width / 2, y: ground.y + ground.height / 2 }
+  await touch('touchStart', { x: middle.x - 20, y: middle.y }, { x: middle.x + 20, y: middle.y })
+  await touch('touchMove', { x: middle.x - 60, y: middle.y }, { x: middle.x + 60, y: middle.y })
+  await touch('touchEnd')
+  await expect(removes).toHaveCount(1)
+  await whole.click()
+  await expect(rhino).toHaveCount(1)
   await dialog.getByRole('button', { name: 'Show the unit list' }).click()
   // On its side, the phone has room for the list only beside the map.
   await page.setViewportSize({ width: PHONE.height, height: PHONE.width })

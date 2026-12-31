@@ -558,7 +558,12 @@ export function DeploymentPlanner({
       {header({ detail: { short: `${onBoard.length}/${groups.length}`, full: `${onBoard.length} of ${groups.length} units placed` } })}
       {/* A phone on its side has no height for a list under the map, so it stands beside it. */}
       <div className="flex min-h-0 flex-1 flex-col sideways:flex-row">
-        <div className="relative flex min-h-[45%] flex-[5_1_0%] flex-col">
+        <div
+          className={cn(
+            'relative flex min-h-[45%] flex-[5_1_0%] flex-col',
+            enlarged && showing && '[--board-foot:--spacing(14)] sideways:[--board-foot:0px]',
+          )}
+        >
           <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
           {/* All lie over the map rather than beside it, as none may move it. */}
           {planNote ? (
@@ -583,12 +588,7 @@ export function DeploymentPlanner({
           >
             {enlarged ? <Minimize2 /> : <Maximize2 />}
           </Button>
-          <output
-            className={cn(
-              'pointer-events-none absolute inset-x-16 bottom-2 mx-auto w-fit rounded-md bg-panel/90 px-2.5 py-1.5 text-center text-xs text-bone empty:hidden',
-              enlarged && showing && 'bottom-16 sideways:bottom-2',
-            )}
-          >
+          <output className="pointer-events-none absolute inset-x-16 bottom-[calc(var(--board-foot,0px)+--spacing(2))] mx-auto w-fit rounded-md bg-panel/90 px-2.5 py-1.5 text-center text-xs text-bone empty:hidden">
             {dragged ? null : hint}
           </output>
         </div>
