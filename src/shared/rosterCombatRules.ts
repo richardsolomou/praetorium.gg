@@ -1171,6 +1171,13 @@ function addListedRules(
   // Imperatives, unless an army rule gives the unit the army's Faction keyword, as Cults of the
   // Dark Gods does.
   const armyRules = vsArmyRules(loaded, data.catalogueId)
+  // Titans get Super-heavy Walker from their datasheets. Keep the simulator's existing rule key
+  // when the datasheet declares it, as saved battles can hold the army rule ID.
+  const walker = 'shared.super-heavy-walker'
+  const unitRecord = sheet.vsUnitId ? vsDefinitionsOf(loaded)?.get('unit', sheet.vsUnitId) : undefined
+  if (unitRecord?.data.armyRules?.includes(walker) && !armyRules.some(({ id }) => id === walker)) {
+    armyRules.push({ id: walker, name: loaded.vsRoster?.abilities?.names[walker] ?? walker })
+  }
   const allied =
     Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId)) && !joinsArmyByRule(loaded, data.catalogueId, sheet.keywords)
   // A rule reaching units only through what datasheets print, as T'au Drones, would repeat on

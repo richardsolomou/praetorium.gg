@@ -98,17 +98,6 @@ export function withEnhancementBearers<Detachment extends { catalogueId: string;
   return { ...detachment, enhancements }
 }
 
-const SUPER_HEAVY_WALKER = 'shared.super-heavy-walker'
-const LEGACY_WALKER_FACTIONS = new Set(['imperial-knights', 'chaos-knights', 'titan-legions', 'chaos-titan-legions'])
-
-/** Some older releases omit links for the Aeldari Legends book and the shared Walker rule. */
-function legacyArmyRules(faction: string, rules: readonly string[] | undefined, definitions: ReturnType<typeof vsDefinitionsOf>) {
-  if (faction === 'aeldari-2' && rules === undefined) return definitions?.get('faction', 'aeldari')?.data.armyRules ?? []
-  if (LEGACY_WALKER_FACTIONS.has(faction) && !rules?.includes(SUPER_HEAVY_WALKER) && definitions?.get('faction', faction))
-    return [SUPER_HEAVY_WALKER]
-  return []
-}
-
 /**
  * Its faction's, then its parent's, as a Space Marine chapter plays the Combat Doctrines beside any
  * of its own.
@@ -117,11 +106,8 @@ export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
   const definitions = vsDefinitionsOf(loaded)
   const faction = loaded.vsRoster?.books[bareBookId(catalogueId)]
   const record = faction ? definitions?.get('faction', faction) : undefined
-  if (!faction) return []
   const parent = record?.data.parent ? definitions?.get('faction', record.data.parent) : undefined
-  const rules = record?.data.armyRules
-  const fallback = legacyArmyRules(faction, rules ?? parent?.data.armyRules, definitions)
-  const ids = [...new Set([...(rules ?? []), ...(parent?.data.armyRules ?? []), ...fallback])]
+  const ids = [...new Set([...(record?.data.armyRules ?? []), ...(parent?.data.armyRules ?? [])])]
   return ids.map((id) => ({ id, name: nameOf(loaded, id) }))
 }
 

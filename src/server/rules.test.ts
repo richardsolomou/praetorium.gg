@@ -64,6 +64,7 @@ const pack = missionPack({
     {
       id: 'chapter-approved.disruption-take-and-hold-layout-a',
       name: 'Disruption / Take and Hold - Layout A',
+      variant: 1,
       aliases: [],
       deployments: ['chapter-approved.tipping-point'],
     },

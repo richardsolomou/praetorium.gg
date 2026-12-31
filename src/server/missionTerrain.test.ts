@@ -4,17 +4,31 @@ import { missionPack } from './vsData.fixtures'
 import { area, deploymentMap, layoutRecord, rectangle } from './vsDataTerrain.fixtures'
 
 const source = { title: 'Test Layout', page: '1' }
-const pack = (central: number) =>
+const distanceLayout = 'chapter-approved-2026-2027.purge-the-foe-disruption-layout-a'
+const pack = (central: number, id = distanceLayout) =>
   missionPack({
-    dispositions: [{ id: 'purge-the-foe', name: 'Purge the Foe', aliases: [] }],
+    dispositions: [
+      { id: 'purge-the-foe', name: 'Purge the Foe', aliases: [] },
+      { id: 'disruption', name: 'Disruption', aliases: [] },
+    ],
     deployments: [{ id: 'deployment', name: 'Hammer and Anvil', aliases: [] }],
     layouts: [
       {
-        id: 'layout-a',
-        name: 'Purge the Foe / Reconnaissance - Layout A',
+        id,
+        name: 'Purge the Foe / Disruption - Layout A',
+        variant: 1,
         aliases: [],
         deployments: ['deployment'],
         objectiveSetup: { home: ['attacker', 'defender'], expansion: ['attacker', 'defender'], central, source },
+      },
+    ],
+    primaries: [
+      {
+        id: 'primary',
+        name: 'Primary',
+        aliases: [],
+        awards: [],
+        pairings: [{ friendly: 'purge-the-foe', opposition: 'disruption', layouts: [id], deployments: ['deployment'] }],
       },
     ],
   })
@@ -33,7 +47,7 @@ describe('objective setups', () => {
     { id: 'area-4', type: 'expansion', player: 'defender', position: { x: 38, y: 32 } },
   ]
   const layout = (central: number, ...inner: ReturnType<typeof area>[]) =>
-    missionTerrain([pack(central)], [layoutRecord([...outer, ...inner]), deploymentMap()]).terrainLayouts[0]
+    missionTerrain([pack(central)], [layoutRecord([...outer, ...inner], { id: distanceLayout }), deploymentMap()]).terrainLayouts[0]
 
   it('sorts a group marker the centre footprints share into the published setup, saved under its group', () => {
     const placed = layout(1, area('area-5', { x: 27, y: 22 }, 'group-center'), area('area-6', { x: 33, y: 22 }, 'group-center'))
@@ -64,7 +78,7 @@ describe('objective setups', () => {
   })
 
   it('uses published roles by marker ID, retaining the terrain key a saved battle holds', () => {
-    const mission = pack(1)
+    const mission = pack(1, 'layout-a')
     const member = mission.layouts[0]!
     member.objectiveSetup!.markers = {
       'area-1': { type: 'home', player: 'attacker' },
@@ -98,10 +112,15 @@ describe('objective setups', () => {
   it('places no objectives when a marker is off the board', () => {
     expect(layout(1, area('area-5', { x: 62, y: 22 }, 'area-5'))?.objectives).toBeNull()
   })
+
+  it('requires typed marker roles for the other layouts', () => {
+    const placed = missionTerrain([pack(0, 'layout-a')], [layoutRecord(outer), deploymentMap()]).terrainLayouts[0]
+    expect(placed?.objectives).toBeNull()
+  })
 })
 
 it('matches a renamed layout by ID in either pairing order and refuses a conflicting pairing', () => {
-  const mission = pack(0)
+  const mission = pack(0, 'layout-a')
   mission.dispositions.push({ id: 'recon', name: 'Reconnaissance', aliases: [] })
   mission.layouts[0] = { ...mission.layouts[0]!, name: 'Scenario Two', variant: 2 }
   const pair = { friendly: 'purge-the-foe', opposition: 'recon', layouts: ['layout-a'], deployments: ['deployment'] }
@@ -123,10 +142,14 @@ it('matches a renamed layout by ID in either pairing order and refuses a conflic
   mission.primaries[0]!.pairings.push({ ...pair, opposition: 'purge-the-foe' })
   mission.layouts[0].name = 'Purge the Foe / Reconnaissance - Layout B'
   expect(missionTerrain([mission], []).terrainLayouts).toEqual([])
+  mission.primaries[0]!.pairings.pop()
+  delete mission.layouts[0].variant
+  expect(missionTerrain([mission], []).terrainLayouts).toEqual([])
 })
 
 it('leaves a layout unlabelled when a kit letter does not mark two pieces', () => {
-  const placed = missionTerrain([pack(0)], [layoutRecord([area('area-1', { x: 10, y: 10 }, undefined, ['Ruin AB'])])]).terrainLayouts[0]
+  const placed = missionTerrain([pack(0, 'layout-a')], [layoutRecord([area('area-1', { x: 10, y: 10 }, undefined, ['Ruin AB'])])])
+    .terrainLayouts[0]
   expect(placed?.geometry?.areas[0]).toMatchObject({ name: 'Ruin AB', markers: [] })
 })
 

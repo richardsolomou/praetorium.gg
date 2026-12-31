@@ -42,13 +42,39 @@ const release = () => {
     chapterApproved: missionPack({
       dispositions: [{ id: 'purge-the-foe', name: 'Purge the Foe', aliases: [] }],
       deployments: [{ id: 'ca-deployment', name: 'Hammer and Anvil', aliases: [] }],
-      layouts: variants.map((variant) => ({
+      layouts: variants.map((variant, index) => ({
         id: `ca-${variant}`,
         name: `Purge the Foe / Purge the Foe - Layout ${variant}`,
+        variant: index + 1,
         aliases: [],
         deployments: ['ca-deployment'],
-        objectiveSetup: { home: ['attacker', 'defender'], expansion: [], central: 0, source: { title: 'Test Layout', page: '1' } },
+        objectiveSetup: {
+          home: ['attacker', 'defender'],
+          expansion: [],
+          central: 0,
+          markers: {
+            'area-1': { type: 'home', player: 'attacker' },
+            'area-2': { type: 'home', player: 'defender' },
+          },
+          source: { title: 'Test Layout', page: '1' },
+        },
       })),
+      primaries: [
+        {
+          id: 'primary',
+          aliases: [],
+          name: 'Primary',
+          awards: [],
+          pairings: [
+            {
+              friendly: 'purge-the-foe',
+              opposition: 'purge-the-foe',
+              deployments: ['ca-deployment'],
+              layouts: variants.map((variant) => `ca-${variant}`),
+            },
+          ],
+        },
+      ],
     }),
     combatPatrol: missionPack({
       id: 'combat-patrol',
@@ -83,24 +109,7 @@ it('counts renamed layouts by their pairing and published variants', () => {
     losses(({ chapterApproved }) => {
       chapterApproved.layouts.forEach((layout, index) => {
         layout.name = `Map ${index + 1}`
-        layout.variant = index + 1
       })
-      chapterApproved.primaries = [
-        {
-          id: 'primary',
-          aliases: [],
-          name: 'Primary',
-          awards: [],
-          pairings: [
-            {
-              friendly: 'purge-the-foe',
-              opposition: 'purge-the-foe',
-              deployments: ['ca-deployment'],
-              layouts: chapterApproved.layouts.map(({ id }) => id),
-            },
-          ],
-        },
-      ]
     }),
   ).toEqual([])
 })

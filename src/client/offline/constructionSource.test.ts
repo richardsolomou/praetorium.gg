@@ -6,6 +6,9 @@ import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { VsRecordFacts } from '../../core/textFacts'
 import { offlineRoster } from './offlineRoster.fixtures'
 import { TREELESS_FILES } from '../../contracts/offlineReference'
+import { textFactsOfVsData } from '../../shared/vsDataEffects'
+import { vsArmyRules } from '../../shared/detachmentRecords'
+import { record } from '../../core/vsRecord.fixtures'
 
 const catalogue = {
   version: 2,
@@ -113,6 +116,46 @@ it('reads a battle army on a rules version the download no longer carries as ret
   const edition = { id: 'mfm-1-6', name: 'MFM 1.6', status: 'released' }
   const data = { ...catalogue, rules: {}, editions: [{ base: true, version: 1, revision: 'base', edition }] } as never
   expect(retiredFromDownload(data, 'legacy-rosters~sm')).toBe(true)
+})
+
+it.each([downloadedRoster, (roster: ReturnType<typeof offlineRoster> & { facts: VsRecordFacts }) => roster])(
+  'restores War Cry’s parent when reading an older offline download',
+  (format) => {
+    const key = 'ability:orks.war-cry'
+    const warCry = textFactsOfVsData({ reminder: { timings: [{ at: 'phase-start', phase: 'command', turn: 'any' }] } })
+    const read = (release: string, partOf?: string) => {
+      const base = offlineRoster()
+      const roster = { ...base, construction: { ...base.construction, release }, facts: { [key]: { ...warCry, partOf } } }
+      const { catalogue: restored } = buildConstruction({ ...catalogue, version: 2, rules: {}, vsRoster: packRuntimeData(format(roster)) })
+      return restored.vsRoster?.facts?.[key]?.partOf
+    }
+    expect(read('1.12.0')).toBe('orks.waaagh')
+    expect(read('1.12.0', 'orks.other-parent')).toBe('orks.other-parent')
+    expect(read('1.13.0')).toBeUndefined()
+  },
+)
+
+it('keeps Walker on both Knight books in an older offline download', () => {
+  const roster = offlineRoster()
+  const walker = 'shared.super-heavy-walker'
+  const old = {
+    ...roster,
+    books: { imperial: 'imperial-knights', chaos: 'chaos-knights' },
+    construction: {
+      ...roster.construction,
+      release: '0.1.19',
+      definitions: {
+        ...roster.construction.definitions,
+        faction: {
+          'imperial-knights': record('Imperial Knights', { armyRules: ['imperial-knights.code-chivalric'] }),
+          'chaos-knights': record('Chaos Knights', { armyRules: [walker] }),
+        },
+      },
+    },
+  }
+  const { catalogue: restored } = buildConstruction({ ...catalogue, version: 2, rules: {}, vsRoster: packRuntimeData(old) })
+  expect(vsArmyRules(restored, 'imperial').map(({ id }) => id)).toEqual(['imperial-knights.code-chivalric', walker])
+  expect(vsArmyRules(restored, 'chaos').map(({ id }) => id)).toEqual([walker])
 })
 
 it.each([

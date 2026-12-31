@@ -60,13 +60,45 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
 
 type SavedRoster = NonNullable<LoadedCatalogue['vsRoster']> & { downloadedFacts?: DownloadedTextFacts }
 
+/** MFM 1.7 offline downloads before VS Data v0.1.20 omitted Walker from the two Knight faction records. */
+function restoreKnightArmyRules(construction: SavedRoster['construction']) {
+  if (!construction?.release.startsWith('0.1.') || Number(construction.release.split('.')[2]) >= 20) return construction
+  const factions = construction.definitions.faction
+  if (!factions) return construction
+  const walker = 'shared.super-heavy-walker'
+  const restored = Object.fromEntries(
+    ['imperial-knights', 'chaos-knights'].flatMap((id) => {
+      const faction = factions[id]
+      if (!faction) return []
+      const data = faction.data as { armyRules?: string[] }
+      if (data.armyRules?.includes(walker)) return []
+      return [[id, { ...faction, data: { ...data, armyRules: [...(data.armyRules ?? []), walker] } }]]
+    }),
+  )
+  return Object.keys(restored).length
+    ? { ...construction, definitions: { ...construction.definitions, faction: { ...factions, ...restored } } }
+    : construction
+}
+
 /**
  * Record facts are pooled by key (`downloadedRoster`) except in older downloads, and one published before releases
  * named their rules version reads as the version it was built for.
  */
 function savedRoster(packed: RuntimeData, rulesVersion: string | undefined): NonNullable<LoadedCatalogue['vsRoster']> {
   const { downloadedFacts, ...roster } = unpackRuntimeData<SavedRoster>(packed)
-  const restored = downloadedFacts ? { ...roster, facts: Object.fromEntries(textFactsByKey(downloadedFacts)) } : roster
+  const facts = downloadedFacts ? Object.fromEntries(textFactsByKey(downloadedFacts)) : roster.facts
+  const warCry = facts?.['ability:orks.war-cry']
+  const [major, minor] = roster.construction?.release.split('.').map(Number) ?? []
+  // Pre-v1.13.0 offline downloads relied on the reader to suppress War Cry when the unit holds Waaagh!.
+  const needsWarCryLink = major === 0 || (major === 1 && minor !== undefined && minor < 13)
+  const restored = {
+    ...roster,
+    construction: restoreKnightArmyRules(roster.construction),
+    facts:
+      needsWarCryLink && warCry?.reminder?.timings.length && !warCry.partOf
+        ? { ...facts, 'ability:orks.war-cry': { ...warCry, partOf: 'orks.waaagh' } }
+        : facts,
+  }
   return restored.rulesVersion || !rulesVersion ? restored : { ...restored, rulesVersion }
 }
 

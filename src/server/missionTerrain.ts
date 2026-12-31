@@ -9,6 +9,8 @@ import { KIT_LETTERS, vsDataGeometry, vsDataZones, zoneDepths, type VsDataDeploy
 
 type ObjectiveSetup = NonNullable<VsDataMissionPack['layouts'][number]['objectiveSetup']>
 
+const PURGE_DISRUPTION_A = 'chapter-approved-2026-2027.purge-the-foe-disruption-layout-a'
+
 function missionObjectives(setup: ObjectiveSetup, geometry: TerrainGeometry, record: VsDataLayout, deployment: Deployment | undefined) {
   const { width, height } = geometry.board
   const markers = objectiveTerrainMarkers(geometry)
@@ -22,7 +24,9 @@ function missionObjectives(setup: ObjectiveSetup, geometry: TerrainGeometry, rec
         const role = Object.hasOwn(assigned, markerId) ? assigned[markerId] : undefined
         return role ? [{ id, position, ...role }] : []
       })
-    : legacyMissionObjectives(setup, markers, geometry.board, deployment)
+    : record.id === PURGE_DISRUPTION_A
+      ? distanceMissionObjectives(setup, markers, geometry.board, deployment)
+      : null
   if (!objectives || objectives.length !== markers.length || (assigned && Object.keys(assigned).length !== markers.length)) return null
   const matches = (type: 'home' | 'expansion', owners: ObjectivePlayer[]) =>
     objectives
@@ -37,10 +41,10 @@ function missionObjectives(setup: ObjectiveSetup, geometry: TerrainGeometry, rec
 }
 
 /**
- * A marker in a deployment zone is that player's home, the ones nearest the board's centre are central, and the rest
- * are expansions owned by the territory they stand in; null when the markers cannot be read as that setup.
+ * Purge the Foe / Disruption / Layout A deliberately omits marker roles because the printed territory divider is
+ * obscured. Use the deployment zones for home, distance to centre for central, and territory for expansion.
  */
-function legacyMissionObjectives(
+function distanceMissionObjectives(
   setup: ObjectiveSetup,
   markers: ReturnType<typeof objectiveTerrainMarkers>,
   { width, height }: TerrainGeometry['board'],
@@ -104,16 +108,6 @@ function matchupsByLayout(pack: VsDataMissionPack) {
   return result
 }
 
-function legacyLayoutLabel(name: string) {
-  const match = /^(.+) \/ (.+) - Layout ([ABC])$/.exec(name)
-  return (
-    match && {
-      matchupId: terrainMatchupIds([routeSlug(match[1]!), routeSlug(match[2]!)])[0]!,
-      variant: match[3]!.charCodeAt(0) - 64,
-    }
-  )
-}
-
 export function missionTerrain(packs: readonly VsDataMissionPack[], records: readonly VsDataTerrain[]) {
   const deployments: Deployment[] = []
   const terrainLayouts: TerrainLayout[] = []
@@ -138,13 +132,9 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
     const matchups = matchupsByLayout(pack)
     const hasObjectiveSetups = pack.hasObjectiveSetups || pack.layouts.some((layout) => layout.objectiveSetup)
     for (const layout of pack.layouts) {
-      const matchup = matchups.get(layout.id)
-      // An unreadable or conflicting pairing is reported as a missing layout by terrainLosses.
-      if (matchup === null) continue
-      const legacy = layout.variant === undefined || !matchup ? legacyLayoutLabel(layout.name) : null
-      const matchupId = matchup ?? legacy?.matchupId
-      if (!matchupId) continue
-      const variant = layout.variant ?? legacy?.variant ?? null
+      const matchupId = matchups.get(layout.id)
+      // terrainLosses reports layouts without a readable pairing or variant.
+      if (!matchupId || layout.variant === undefined) continue
       const record = layoutRecords.get(layout.id)
       const deploymentId = layout.deployments.length === 1 ? layout.deployments[0]! : null
       const deployment = deploymentId ? deploymentsById.get(deploymentId) : undefined
@@ -162,7 +152,7 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
         name: layout.name,
         description: null,
         matchupId,
-        variant,
+        variant: layout.variant,
         deploymentId,
         pieces: [],
         geometry,

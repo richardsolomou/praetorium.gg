@@ -770,8 +770,7 @@ describe('the army rules a VS-only sheet prints', () => {
     })),
   })
   const catalogue = vsOnlyCatalogue(released)
-  // As VS Data publishes them: Code Chivalric holds only with IMPERIAL KNIGHTS as the Army Faction, and War Cry names
-  // Waaagh!, which reminds at the same moment.
+  // VS Data types the Army Faction for Code Chivalric and the parent rule for War Cry.
   const command = { at: 'phase-start', phase: 'command', turn: 'any' }
   const read: LoadedCatalogue = {
     ...catalogue,
@@ -783,7 +782,7 @@ describe('the army rules a VS-only sheet prints', () => {
           reminder: { timings: [{ at: 'turn-end', turn: 'opponent' }] },
         }),
         [`ability:${waaagh}`]: textFactsOfVsData({ reminder: { timings: [command] }, references: ['Command Phase'] }),
-        [`ability:${warCry}`]: textFactsOfVsData({ reminder: { timings: [command] }, references: ['Waaagh!', 'Command Phase'] }),
+        [`ability:${warCry}`]: textFactsOfVsData({ reminder: { timings: [command] }, partOf: waaagh }),
       },
       abilities: {
         records: { byId: {}, bySheet: {} },
