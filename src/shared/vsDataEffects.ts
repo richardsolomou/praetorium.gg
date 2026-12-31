@@ -438,7 +438,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         : null
   const stratagemCombat = stratagemCombatSchema.safeParse(blocks.stratagemCombat).data
   // These durations belong to the particular effect that supplies the combat reading.
-  const duration = stratagemCombat?.duration ?? (statedCombat ? (extraAttacks?.[0]?.lasts ?? targeting?.[0]?.lasts) : undefined)
+  const firstAttack = extraAttacks?.[0]
+  const statedDuration = firstAttack?.kind === 'after-destroyed' ? firstAttack.lasts : targeting?.[0]?.lasts
+  const duration = stratagemCombat?.duration ?? (statedCombat ? statedDuration : undefined)
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   const implied = impliedTimings(blocks, movement)
   const attachment = blockOf(blocks, 'attachment')

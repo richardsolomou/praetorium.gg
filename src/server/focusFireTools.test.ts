@@ -200,7 +200,14 @@ vi.mock('./referenceApi', () => ({
 vi.mock('./app', () => ({
   app: () => ({
     catalogueFor: async () => loaded,
-    rulesFor: async () => ({ core: [screen], byDetachment: new Map(), detachmentDetails: new Map() }),
+    rulesFor: async () => ({
+      core: [screen],
+      byDetachment: new Map(),
+      detachmentDetails: new Map(),
+      detachmentReferences: new Map(),
+      factionKeys: new Map(),
+      factionNames: new Map(),
+    }),
     combatUnitsFor: async () => combatUnitsFor(loaded, null),
   }),
 }))
