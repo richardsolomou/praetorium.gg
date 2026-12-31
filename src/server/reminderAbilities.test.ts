@@ -221,6 +221,13 @@ describe('a fielded Detachment rule’s alert', () => {
       expect(enhanced(typed({ to: 'unit', when: [{ at: 'phase-end', phase: 'command', turn: 'own' }], returns: 'same-phase' }))).toEqual([])
     })
 
+    // As Shokk Attack Engine, used at any time in its player's Command phase.
+    it('asks as a phase starts for a rule used at any time during it', () => {
+      const during = { at: 'phase', phase: 'command', turn: 'own' }
+      const [only] = enhanced(textFactsOfVsData({ reserves: { enters: { to: 'unit', when: [during] } } }))
+      expect(only?.toReserves).toEqual({ timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }] })
+    })
+
     it('asks nothing about units leaving for a rule VS Data types as an arrival alone', () => {
       const facts = textFactsOfVsData({ reserves: { arrives: { to: 'unit', fromRound: 1 } } })
       expect(enhanced({ ...facts, references: ['Strategic Reserves'], reminder: { timings: [timing] } })).toEqual([])

@@ -4,6 +4,7 @@ import type { ChoiceMoment, ChoiceSelection } from '../core/battleChoices'
 import type {
   timingSchema,
   duringSchema,
+  reserveMomentSchema,
   movementSchema,
   battleShockSchema,
   choiceMomentSchema,
@@ -24,6 +25,9 @@ export const reminderTimingOf = (timing: z.infer<typeof timingSchema>) =>
     turn: timing.turn ? TURN[timing.turn] : 'either',
     ...(timing.firstRoundOnly ? { firstRoundOnly: true } : {}),
   }) as ReminderTiming
+/** An alert rings once, so a rule used at any time during a phase rings as it starts. */
+export const reserveMomentOf = (moment: z.infer<typeof reserveMomentSchema>): ReminderTiming =>
+  moment.at === 'phase' ? duringTiming(moment) : reminderTimingOf(moment)
 const phaseEnd = (phase: ReminderPhase, turn: ReminderTiming['turn']): ReminderTiming => ({ moment: 'phase-end', phase, turn })
 export const duringTiming = ({ phase, turn }: z.infer<typeof duringSchema>): ReminderTiming => ({
   moment: 'phase-start',
