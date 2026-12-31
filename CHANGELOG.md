@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.6.4 (2026-12-31)
+
+### Patch Changes
+
+- 92a22d9: [app] On an iPhone, dragging a zoomed map from the edge of the screen no longer swipes to another page.
+
 ## 1.6.3 (2026-12-31)
 
 ### Patch Changes
