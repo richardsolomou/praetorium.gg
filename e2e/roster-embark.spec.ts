@@ -8,6 +8,7 @@ import {
   PHONE,
   planStart,
   practiceBattle,
+  retryUntilVisible,
   seededRoster,
   signUp,
   startGroup,
@@ -431,6 +432,9 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect(page.getByRole('dialog', { name: 'Deployment options' })).toHaveCount(0)
   await expect(units).toBeVisible()
   await page.reload()
+  // The picker is put away once a roster has units.
+  const picker = page.getByRole('dialog', { name: 'Add units' })
+  await retryUntilVisible(picker, () => page.getByRole('button', { name: 'Add units', exact: true }).click())
   await addUnit(page, 'Terminator Squad')
   await closePicker(page)
   await chooseRosterAction(page, 'Plan deployment')
