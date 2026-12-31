@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import type { APIRequestContext, Browser, BrowserContextOptions, Locator, Page, Request, Response } from '@playwright/test'
 import { expect } from '@playwright/test'
-import { PHASES } from '../src/core/battle'
+import { PHASES, type Phase } from '../src/core/battle'
 import type { RosterPick } from '../src/core/roster'
 import type { ProductOperator } from '../src/server/productOperator'
 import { PREVIEW_EMAIL, PREVIEW_PASSWORD } from '../scripts/seedPreview'
@@ -1180,6 +1180,37 @@ export async function concede(page: Page) {
 
 export async function playTurn(page: Page) {
   for (let phase = 0; phase < PHASES.length; phase += 1) await advance(page)
+}
+
+/** Plays on to the next `phase` in `round`, the first player's unless they have played it, answering what each phase asks. */
+export async function playTo(page: Page, round: number, phase: Phase) {
+  const reached = async () =>
+    (await scoreboard(page).locator('[data-stat="round"]').textContent()) === String(round) &&
+    (await phaseHeading(page).textContent())?.startsWith(phase)
+  for (let step = 0; !(await reached()); step += 1) {
+    if (step === round * PHASES.length * 2) throw new Error(`Never reached the ${phase} phase of round ${round}`)
+    await advance(page)
+  }
+  if (phase === 'command') await takeTheTurn(page)
+  // The button stays disabled until the last command lands; a reminder of the new phase hides it.
+  await expect(advanceButton(page).and(page.locator(':enabled')).or(reminderPrompt(page)).first()).toBeVisible()
+}
+
+/** Gives every army the same two fixed secondaries before the battle starts, so no random card interrupts its turns. */
+export async function fixSecondaries(page: Page) {
+  await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
+  const missions = await openSetup(page, 'missions')
+  const decks = missions.locator('[data-secondary-deck-ready="true"]')
+  await expect(decks).toHaveCount(2)
+  for (const deck of await decks.all()) {
+    await deck.getByRole('button', { name: /^Fixed Select/ }).click()
+    // The other side's save can drop a press, and a card taken offers its removal instead.
+    for (const card of ['Engage on All Fronts', 'Bring It Down'])
+      await retryUntilVisible(deck.getByRole('button', { name: spelled(`Remove ${card}`, { exact: true }) }), () =>
+        deck.getByRole('button', { name: spelled(`Select ${card}`, { exact: true }) }).click({ timeout: 2_000 }),
+      )
+  }
+  await closeSetup(missions)
 }
 
 export async function startBattle(page: Page, firstSide?: string, takeOpeningTurn = true, openingSecondaries: readonly string[] = []) {

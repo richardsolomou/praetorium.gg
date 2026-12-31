@@ -14,6 +14,13 @@ const read = (file: string) => {
 
 export type CatalogueState = 'current' | 'snapshot' | 'outdated' | 'unknown'
 
+export const CATALOGUE_STATES: Record<CatalogueState, string> = {
+  current: 'matches this checkout',
+  snapshot: "the pinned snapshot, without this checkout's changes to catalogue readers",
+  outdated: 'OLD: run just catalogue-prepare, then just dev-restart',
+  unknown: 'not prepared by this checkout, so it may be old: just catalogue-prepare replaces it',
+}
+
 /**
  * Remembers what this checkout pinned when it prepared its catalogue data. The data can't say: a build from public sources
  * leaves out old editions, so its revisions never equal the ones `catalogue.json` locks.

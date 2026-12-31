@@ -40,6 +40,8 @@ export default defineConfig({
   // The runner starts Node with isolated local Postgres, Centrifugo, and object data.
   webServer: {
     command: 'pnpm exec tsx scripts/localDev.ts',
+    // Otherwise the folder of the config that borrows this one, as `just capture` does.
+    cwd: import.meta.dirname,
     env: {
       LOCAL_APP_PORT: String(port),
       LOCAL_INTERNAL_PORT: String(internalPort),

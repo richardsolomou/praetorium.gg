@@ -11,7 +11,7 @@ import { randomToken } from '../src/server/random.ts'
 import { rosterRow } from '../src/server/rosterPersistence'
 import { PraetoriumService } from '../src/server/service'
 import { isEntryPoint } from './lib/entryPoint.ts'
-import { PREVIEW_ACCOUNTS, PREVIEW_EMAIL, PREVIEW_ROSTERS, type PreviewRoster } from './lib/seedPreview/accounts'
+import { PREVIEW_ACCOUNTS, PREVIEW_EMAIL, PREVIEW_ROSTERS, SEEDED_CROWD, type PreviewRoster } from './lib/seedPreview/accounts'
 import {
   seedCasualBattles,
   seedCrowdBattles,
@@ -49,7 +49,10 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
   }
   try {
     const ids = new Map<string, string>()
-    for (const { email, password, name, rosters } of PREVIEW_ACCOUNTS) {
+    for (const account of PREVIEW_ACCOUNTS) {
+      const { email, password, name, rosters } = account
+      // Browser-test stacks have no crowd, so the tests about Discover still find only what they publish.
+      const visibility = SEEDED_CROWD.some((player) => player === account) ? 'public' : 'private'
       if (!(await userIdByEmail(email))) await auth.api.signUpEmail({ body: { email, password, name } })
       const userId = await userIdByEmail(email)
       if (!userId) throw new Error(`${name} account was not created`)
@@ -57,7 +60,7 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
       for (const roster of rosters) {
         if (await repository.roster(roster.id)) continue
         const row = rosterRow({ ...fielded(roster), prep: null })
-        await repository.saveRoster({ ...row, userId, visibility: 'private', source: 'editable', now: now() })
+        await repository.saveRoster({ ...row, userId, visibility, source: 'editable', now: now() })
       }
     }
     const accountId = (email: string) => ids.get(email)!
