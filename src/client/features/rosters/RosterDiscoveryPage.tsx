@@ -83,14 +83,14 @@ import {
 import { RECORD_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { useDuplicateWinningList } from './duplicateWinningList'
 import { TournamentListSources } from './TournamentListSources'
-import { BLED_ROWS, DiscoveredRosterSkeleton, MoreLists, SCREEN_ROWS } from './DiscoveredRosterSkeleton'
+import { BLED_ROWS, DiscoveredRosterSkeleton, MoreLists } from './DiscoveredRosterSkeleton'
 import { MostTaken } from './MostTaken'
 import { narrowing } from '../../../core/winningListCounts'
 import { showsShares, tournamentShares } from './tournamentShares'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
 import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
-import { catalogueOf, type Discovered, type DiscoverRow, discoverRows, type ListRow, type PlayedArmy } from './discoverRows'
+import { catalogueOf, type Discovered, type DiscoverRow, type ListRow, type PlayedArmy, useDiscoverRows } from './discoverRows'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
 import { isLoadout } from '../../../core/fieldedUnits'
@@ -314,12 +314,15 @@ export function RosterDiscoveryPage({
     shown.map((entry) => entry.roster.catalogueId),
   )
   const savedResult = useInfiniteQuery({ ...savedListsQuery(), enabled: saved && Boolean(me) })
-  const listed = discoverRows({
-    community: sources.community ? result : null,
-    battles: sources.played ? playedResult : null,
-    tournament: sources.tournament ? tournament : null,
-    ranked: trending ? trendingRows : null,
-  })
+  const listed = useDiscoverRows(
+    { community: result, battles: playedResult, tournament, ranked: trendingRows },
+    {
+      community: discover && sources.community,
+      battles: discover && sources.played,
+      tournament: discover && sources.tournament,
+      ranked: trending,
+    },
+  )
   // The tabs besides Discover list one feed each, newest first but for the sort a player chose.
   const leading = discover
     ? listed.rows.map(catalogueOf)
@@ -731,7 +734,7 @@ function wrapDiscoverRows(rows: readonly DiscoverRow[], content: ReactNode) {
 
 function DiscoverResults({
   search,
-  listed: { rows: merged, rankFirst, unread, before },
+  listed: { rows: ordered, rankFirst, pending, fetching, canFetch, filled, next, loadMore },
   factions,
   dispositionName,
   community,
@@ -745,7 +748,7 @@ function DiscoverResults({
   beforeDuplicate,
 }: {
   search: DiscoverSearch
-  listed: ReturnType<typeof discoverRows>
+  listed: ReturnType<typeof useDiscoverRows>
   factions: IndexedFactions
   dispositionName: (id: string) => string | undefined
   community: ReturnType<typeof useInfiniteQuery<DiscoveredPage>>
@@ -765,33 +768,7 @@ function DiscoverResults({
     void recordDiscoveryOpen({ data: list }).catch(() => undefined)
   }
   const duplicateWinning = useDuplicateWinningList()
-  const rowFactions = useListFactions({ factions }, merged.map(catalogueOf))
-  const pending = rankFirst
-    ? ranked.isPending
-    : (sources.community && community.isPending) || (sources.played && battles.isPending) || (sources.tournament && tournament.isPending)
-  const fetching = rankFirst
-    ? ranked.isFetching
-    : (sources.community && community.isFetching) || (sources.played && battles.isFetching) || (sources.tournament && tournament.isFetching)
-  // Rows still showing the last filters' results load no more; a feed these filters leave out keeps its last results as
-  // a placeholder forever, so only feeds read count.
-  const updating = [sources.community && community, sources.played && battles, sources.tournament && tournament, trending && ranked].some(
-    (query) => query && query.isPlaceholderData,
-  )
-  const canFetch = !updating && (rankFirst ? ranked.hasNextPage : before !== -Infinity)
-  // Continue the source with the newest unread activity. A sparse page still advances its cursor.
-  const next = rankFirst ? ranked : before === unread.community ? community : before === unread.battles ? battles : tournament
-  const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
-  // The feeds merge by date, so rows on screen stay until the new ones fill a screen or are all there are, or the list
-  // would shrink to a row and regrow.
-  const filled = !pending && !updating && (merged.length >= SCREEN_ROWS || !canFetch)
-  const mergedKey = merged.map((row) => row.key).join(' ')
-  const [held, setHeld] = useState({ key: '', rows: [] as DiscoverRow[] })
-  if (filled && held.key !== mergedKey) setHeld({ key: mergedKey, rows: merged })
-  const ordered = filled ? merged : held.rows
-  const filling = !filled && !pending && !updating && canFetch && !fetching && !next.isFetchNextPageError
-  useEffect(() => {
-    if (filling) void next.fetchNextPage({ cancelRefetch: false })
-  }, [filling, next])
+  const rowFactions = useListFactions({ factions }, ordered.map(catalogueOf))
   const results = useRef<HTMLElement>(null)
   const scroll = useDiscoverReloadScroll({
     container: results,
