@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
 import { measurementColours, type MeasurementSource, TerrainBoard, TRACED_NOTE } from './TerrainBoard'
+import { useScrollEdges } from '../../../scrollEdges'
 import { BoardZoom } from './BoardZoom'
 import {
   deploymentObjectiveMarkers,
@@ -126,8 +127,11 @@ export function TerrainKeyLine({ layout, deployment }: Shown) {
   const { geometry } = layout
   const objectives =
     geometry?.areas.some((area) => area.objective) || deploymentObjectiveMarkers(geometry, deployment?.objectives ?? []).length > 0
+  const { ref, style } = useScrollEdges<HTMLUListElement>('x')
   return (
     <ul
+      ref={ref}
+      style={style}
       aria-label="Key"
       className="no-scrollbar flex h-8 shrink-0 items-center gap-x-4 overflow-x-auto px-3 text-xs whitespace-nowrap text-dim [&>li]:flex [&>li]:items-center [&>li]:gap-1.5"
     >

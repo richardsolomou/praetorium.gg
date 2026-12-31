@@ -1,6 +1,7 @@
 import { Maximize2, Minimize2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import {
+  type ComponentProps,
   type Dispatch,
   memo,
   type ReactNode,
@@ -24,6 +25,7 @@ import type { DeploymentPlacements } from '../../../../contracts/deploymentPlans
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
+import { useScrollEdges } from '../../../scrollEdges'
 import { FillBar } from '../../../components/FillBar'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { usePressTooltip } from '../../../components/HoverTooltip'
@@ -362,9 +364,8 @@ export function DeploymentPlanner({
     return nearest && nearest.away * Math.hypot(scale.a, scale.b) <= FINGER_REACH ? { pick: nearest.pick, model: nearest.model } : null
   }
   const touch: BoardTouch = {
-    // A fingertip hides a whole squad, so a selected unit follows a drag from anywhere on the board.
     drag: (from, base) => {
-      const target = showing ? selected : meant(from, base)
+      const target = meant(from, base)
       if (!target) return null
       const moving = movingFrom(target)
       beforeDrag.current = { placed: placed.filter((unit) => moving.some((each) => each.pick === unit.pick)), selected }
@@ -549,12 +550,20 @@ export function DeploymentPlanner({
       </div>
     )
 
+  const placeable = toPlace.some((group) => group.bases?.length)
+  const hint = onBoard.length ? 'Drag a unit to move it' : placeable && !enlarged ? 'Tap a unit in the list to place it' : null
+
   return (
     <>
       {header({ detail: { short: `${onBoard.length}/${groups.length}`, full: `${onBoard.length} of ${groups.length} units placed` } })}
       {/* A phone on its side has no height for a list under the map, so it stands beside it. */}
       <div className="flex min-h-0 flex-1 flex-col sideways:flex-row">
-        <div className="relative flex min-h-[45%] flex-[5_1_0%] flex-col">
+        <div
+          className={cn(
+            'relative flex min-h-[45%] flex-[5_1_0%] flex-col',
+            enlarged && showing && '[--board-foot:--spacing(14)] sideways:[--board-foot:0px]',
+          )}
+        >
           <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
           {/* All lie over the map rather than beside it, as none may move it. */}
           {planNote ? (
@@ -579,60 +588,23 @@ export function DeploymentPlanner({
           >
             {enlarged ? <Minimize2 /> : <Maximize2 />}
           </Button>
-          <output className="pointer-events-none absolute inset-x-16 bottom-2 mx-auto w-fit rounded-md bg-panel/90 px-2.5 py-1.5 text-center text-xs text-bone empty:hidden">
-            {showing && !dragged ? 'Drag on the map to move it' : null}
+          <output className="pointer-events-none absolute inset-x-16 bottom-[calc(var(--board-foot,0px)+--spacing(2))] mx-auto w-fit rounded-md bg-panel/90 px-2.5 py-1.5 text-center text-xs text-bone empty:hidden">
+            {dragged ? null : hint}
           </output>
         </div>
         <div
           className={cn(
-            'flex min-h-0 flex-col sideways:w-1/2 sideways:flex-none sideways:border-l sideways:border-edge',
+            'relative flex min-h-0 flex-col sideways:w-1/2 sideways:flex-none sideways:border-l sideways:border-edge',
             enlarged ? 'flex-none' : 'flex-[3_1_6.25rem]',
           )}
         >
-          <div className="flex h-11 shrink-0 items-center gap-3 pr-3">
+          <div className="flex h-11 shrink-0 items-center gap-3 border-b border-edge pr-3">
             <div className="min-w-0 flex-1">{keyLine}</div>
             {sightSwitch}
           </div>
-          <div className="flex h-14 shrink-0 items-center gap-1 border-t border-edge px-3">
-            {showing && selectedUnit && selected && selectedGroup ? (
-              <>
-                <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-bone">
-                  {numberOf(selectedGroup)} · {selectedGroup.name}
-                </p>
-                {misplaced}
-                {groupModels.length > 1 ? (
-                  <Button
-                    variant="outline"
-                    className={cn('h-11 px-2.5 text-xs', dragOne && 'border-parchment/60 bg-parchment/12 text-parchment')}
-                    aria-pressed={dragOne}
-                    onClick={() => setDragOne(!dragOne)}
-                  >
-                    One model
-                  </Button>
-                ) : null}
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="ml-1 size-11"
-                  aria-label={`Take ${selectedGroup.name} off the board`}
-                  onClick={() => remove(selectedGroup)}
-                >
-                  <Trash2 />
-                </Button>
-              </>
-            ) : (
-              <p className="text-sm text-dim">
-                {onBoard.length
-                  ? 'Tap a unit to pick it, then drag it.'
-                  : toPlace.length && !enlarged
-                    ? 'Tap a unit in the list to place it.'
-                    : null}
-              </p>
-            )}
-          </div>
-          <DialogBody
+          <FadedBody
             className={cn(
-              'min-h-0 flex-1 auto-rows-max gap-3 border-t border-edge pt-2 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10 [&_[data-slot=input]]:min-h-10 [&_[data-slot=toggle-group-item]]:min-h-10',
+              'min-h-0 flex-1 auto-rows-max gap-3 pt-2 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10 [&_[data-slot=input]]:min-h-10 [&_[data-slot=toggle-group-item]]:min-h-10',
               enlarged && 'hidden sideways:grid',
             )}
           >
@@ -648,11 +620,51 @@ export function DeploymentPlanner({
               {legend}
               {sightNote}
             </section>
-          </DialogBody>
+          </FadedBody>
+          {/* Under the list, so picking a unit moves nothing in it; over an enlarged map, which it would otherwise shrink. */}
+          {showing && selectedUnit && selected && selectedGroup ? (
+            <div
+              className={cn(
+                'flex h-12 shrink-0 items-center gap-1 border-edge pr-1 pl-3',
+                enlarged
+                  ? 'absolute right-2 bottom-[calc(100%+--spacing(2))] left-15 rounded-md border bg-panel sideways:static sideways:rounded-none sideways:border-0 sideways:border-t'
+                  : 'border-t',
+              )}
+            >
+              <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-bone">
+                {numberOf(selectedGroup)} · {selectedGroup.name}
+              </p>
+              {misplaced}
+              {groupModels.length > 1 ? (
+                <Button
+                  variant="outline"
+                  className={cn('h-11 px-2.5 text-xs', dragOne && 'border-parchment/60 bg-parchment/12 text-parchment')}
+                  aria-pressed={dragOne}
+                  onClick={() => setDragOne(!dragOne)}
+                >
+                  One model
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                size="icon"
+                className="ml-1 size-11"
+                aria-label={`Take ${selectedGroup.name} off the board`}
+                onClick={() => remove(selectedGroup)}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          ) : null}
         </div>
       </div>
     </>
   )
+}
+
+/** Mounted with what it scrolls, as the planner outlives a switch between its layouts. */
+function FadedBody(props: ComponentProps<typeof DialogBody>) {
+  return <DialogBody {...props} {...useScrollEdges<HTMLDivElement>('y', '2rem')} />
 }
 
 const viewerOf = (at: Point, base: PlannedBase): SightInput['viewer'] => ({
