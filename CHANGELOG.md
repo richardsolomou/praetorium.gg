@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.1.14 (2026-12-30)
+
+### Patch Changes
+
+- 900224a: [rosters] In a unit's loadout, only weapons you can change are marked as picked, and single options have one box instead of two.
+
 ## 1.1.13 (2026-12-30)
 
 ### Patch Changes

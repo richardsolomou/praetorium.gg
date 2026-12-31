@@ -136,7 +136,7 @@ export function ChoiceCard({
     return changes.size === 1 && change && change > 0 ? change : undefined
   }
 
-  const row = (group: ChoiceGroup, { option, mode }: CountedRow, lone: boolean, shared: readonly string[]) => {
+  const row = (group: ChoiceGroup, { option, mode }: CountedRow, lone: boolean, shared: readonly string[], allows?: ReactNode) => {
     const { choice } = group
     const taken = option.count > 0
     const add = mode === 'step' || mode === 'toggle' ? press(choice, oneMore(choice, option)) : undefined
@@ -181,14 +181,13 @@ export function ChoiceCard({
         optional={lone || mode === 'toggle'}
         muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
         annotation={
-          twin ? (
-            <>
+          <>
+            {allows}
+            {twin ? (
               <span className="block font-rules text-2xs text-faint">{!taken && !open && twin.taken ? twin.taken : twin.form}</span>
-              {note}
-            </>
-          ) : (
-            note
-          )
+            ) : null}
+            {note}
+          </>
         }
         onSelect={editable && mode !== 'step' ? select : undefined}
         control={
@@ -265,7 +264,7 @@ export function ChoiceCard({
 
   /** The Overlord's Resurrection Orb, taken on its own beside a weapon VS Data stores it with. */
   const orbBox = (key: string, { taken, points, steps }: Orb) => (
-    <OneOf key={`${key}/orb`} id={`${key}/orb`} header={<Cap line={bare('Optional')} />}>
+    <OneOf key={`${key}/orb`} id={`${key}/orb`}>
       <WargearRow
         name="Resurrection Orb"
         count={taken ? 1 : 0}
@@ -273,7 +272,7 @@ export function ChoiceCard({
         each={false}
         optional
         muted={!steps}
-        annotation={<span className="font-rules text-2xs text-faint">Available with Staff of light or Voidscythe</span>}
+        annotation={<span className="font-rules text-2xs text-faint">Optional · Available with Staff of light or Voidscythe</span>}
         onSelect={editable && steps ? give(steps) : undefined}
         pressed={taken}
         control={<TakenMark optional taken={taken} count={1} />}
@@ -332,6 +331,14 @@ export function ChoiceCard({
         {prerequisite}
       </p>
     )
+    const [only, ...others] = inside.flatMap(({ rows }) => rows)
+    if (first && only && !others.length && !standing.length && !whole && !boxNeeds.length && !replacedBy.length) {
+      return (
+        <OneOf key={key} id={key}>
+          {row(first, only, lone, [], <CapNote line={line} />)}
+        </OneOf>
+      )
+    }
     return (
       <OneOf
         key={key}
@@ -631,7 +638,7 @@ export function ChoiceCard({
       <ul className="space-y-3">
         {rest.filter((entry) => entry.kind !== 'box').map(draw)}
         {slots.length ? (
-          <OneOf key="wargear" id="wargear" header={<Cap line={bare('Wargear')} />}>
+          <OneOf key="wargear" id="wargear" header={slots.length > 1 ? <Cap line={bare('Wargear')} /> : undefined}>
             {slots.map((slot, at) => slotRow(slot, slotLabels[at]!))}
           </OneOf>
         ) : null}
@@ -644,10 +651,10 @@ export function ChoiceCard({
 
 const counts = ({ mode }: CountedRow) => mode === 'step' || mode === 'toggle'
 
-/** One choice: the line saying what it allows, then its rows. */
-function OneOf({ id, header, children }: { id: string; header: ReactNode; children: ReactNode }) {
+/** One choice: the line saying what it allows, then its rows. A choice of one row has no header, and its card no box around it. */
+function OneOf({ id, header, children }: { id: string; header?: ReactNode; children: ReactNode }) {
   return (
-    <li className="space-y-1 rounded-xl border border-edge p-1.5" data-one-of={id}>
+    <li className={header ? 'space-y-1 rounded-xl border border-edge p-1.5' : undefined} data-one-of={id}>
       {header}
       <ul className="space-y-1.5">{children}</ul>
     </li>
@@ -671,12 +678,27 @@ function TakenMark({ optional, taken, count }: { optional: boolean; taken: boole
   )
 }
 
+const overNote = ({ taken, of }: CapLine) => (taken > of ? `${taken - of} over the limit: remove ${taken - of}.` : null)
+
+/** What a lone row's choice allows, said inside its card, where its own count stands in for the meter. */
+function CapNote({ line }: { line: CapLine }) {
+  const note = overNote(line)
+  return (
+    <span className="block font-rules text-2xs text-faint" data-cap>
+      {line.label ? <span className="font-semibold text-bone">{line.label}</span> : null}
+      {line.label && line.text ? ' · ' : null}
+      {line.text}
+      {note ? <span className="block text-destructive">{note}</span> : null}
+    </span>
+  )
+}
+
 /** What a choice allows, a meter of what is taken where it has a limit, and what to remove once it is exceeded. */
 function Cap({ line, tag }: { line: CapLine; tag?: string }) {
   const over = line.taken > line.of
   const full = line.taken === line.of && line.of > 0
   // A full cap needs no words: the meter reads it and the rows it closes are disabled. Over it, as after a smaller size, it does.
-  const note = over ? `${line.taken - line.of} over the limit: remove ${line.taken - line.of}.` : null
+  const note = overNote(line)
   return (
     <div className="space-y-0.5 px-0.5 font-rules text-xs" data-cap>
       <span className="flex items-center justify-between gap-2">
