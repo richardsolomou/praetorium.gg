@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.3.0 (2026-12-31)
+
+### Minor Changes
+
+- b126993: [reference] Zoom in on any mission map, in the reference, a battle or an event, to read its walls and distances.
+
 ## 1.2.0 (2026-12-31)
 
 ### Minor Changes
