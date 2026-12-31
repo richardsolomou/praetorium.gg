@@ -42,12 +42,14 @@ function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave, id: string, be
   const phases = save.against ? [save.against] : (['ranged', 'melee'] as const)
   const scope = save.against ? `Against ${save.against} attacks` : 'Against every attack'
   const label = save.conditional && save.summary ? summaryWords(save.summary) : scope
+  // Frozen rules also carry the old selector for a server deployed before profile saves.
+  const legacyModel = bearer && (bearer.model ?? save.model)
   const effect: ProfileSaveEffect = {
     role: 'defender',
     phases: [...phases],
     invulnerable: save.roll,
     ...(bearer?.profile ? { saveProfile: bearer.profile } : {}),
-    ...(bearer?.model ? { modelKeywords: [bearer.model] } : {}),
+    ...(legacyModel ? { modelKeywords: [legacyModel] } : {}),
   }
   const choices: CombatRuleChoice[] = [{ label, effects: [effect] }]
   // A selection counts from 1, 0 leaving the rule off, as a conditional save is until a player
