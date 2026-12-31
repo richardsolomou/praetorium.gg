@@ -255,9 +255,12 @@ export function referenceDetachment(
   currentCatalogueIds: ReadonlySet<string>,
 ) {
   const wanted = detachment.trim().toLocaleLowerCase()
+  const key = joinKey(detachment)
   const offered = new Set(offeredDetachments(loaded, factionId).map((option) => option.id))
-  const named = versionRecords(corpus, factionId).detachments.filter((candidate) =>
-    [candidate.id, candidate.slug, candidate.name].some((value) => value.toLocaleLowerCase() === wanted),
+  // A name ignores punctuation, as the simulator's `detachmentId` does, so Serpent's Brood finds Serpent’s Brood.
+  const named = versionRecords(corpus, factionId).detachments.filter(
+    (candidate) =>
+      [candidate.id, candidate.slug].some((value) => value.toLocaleLowerCase() === wanted) || joinKey(candidate.name) === key,
   )
   const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
   return (
