@@ -417,6 +417,12 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await dialog.getByRole('button', { name: 'Whole map', exact: true }).click()
   await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - before.x)).toBe(0)
 
+  // Reserves are a trip from the map and back, with the board as it was.
+  await units.getByRole('button', { name: 'Reserves', exact: true }).click()
+  await dialog.getByRole('tab', { name: 'Deployment', exact: true }).click()
+  await expect(units).toBeVisible()
+  await expect(rhino).toHaveCount(1)
+
   // Saved, then opened on a roster that has changed, the plan says so on the map, where the saved plans are out of sight.
   await dialog.getByRole('button', { name: 'Deployment options', exact: true }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()

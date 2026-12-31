@@ -479,6 +479,7 @@ function PlannedBoard({
       planNote={planNote}
       failed={priceFailed}
       plan={plan}
+      planId={identity.planId}
       onPlan={setPlan}
       renderSavedPlans={
         plans.rosterId
