@@ -106,11 +106,11 @@ export function DeploymentPlanner({
   onPlan: Dispatch<SetStateAction<DeploymentPlan>>
   /** Opens the plan of what starts off the board, for a player who can change it. */
   onReserves?: () => void
-  /** Given the placements the board shows, and what to call once one is opened. */
   /** Says what is wrong with the plan on the board, where the saved plans that would say it are out of sight. */
   planNote?: ReactNode
   /** Called as the options are left, the saved plans among them, before anything pressed there acts. */
   onOptionsClosed?: () => void
+  /** Given the placements the board shows, and what to call once one is opened. */
   renderSavedPlans?: (placed: readonly Placed[], opened?: () => void) => ReactNode
 }) {
   const [selected, setSelected] = useState<Selection | null>(null)

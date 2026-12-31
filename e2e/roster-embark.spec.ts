@@ -366,6 +366,22 @@ test('the deployment planner leaves out what the reserves plan holds back', asyn
   await expect(read.getByText('0/3 placed', { exact: true })).toBeVisible()
 })
 
+/** Holds every answer from the server until the returned function lets them through. */
+async function holdServer(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    await held
+    await route.continue()
+  })
+  return async () => {
+    const answered = page.waitForResponse('**/_serverFn/**')
+    release()
+    await answered
+    await page.unroute('**/_serverFn/**')
+  }
+}
+
 test('a phone plans a deployment on a map that fills the screen', async ({ browser }) => {
   const context = await browser.newContext({ viewport: PHONE, hasTouch: true })
   const page = await context.newPage()
@@ -450,23 +466,32 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect(page.getByRole('dialog', { name: 'Deployment options' })).toHaveCount(0)
   await expect(units).toBeVisible()
 
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
   // A plan slow to open never lands on a board cleared meanwhile.
   await options.click()
-  await page.route('**/_serverFn/**', async (route) => {
-    await held
-    await route.continue()
-  })
+  const letPlanGo = await holdServer(page)
   await page.getByRole('button', { name: /^Plan \d/ }).click()
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await expect(rhino).toHaveCount(0)
-  const answered = page.waitForResponse('**/_serverFn/**')
-  release()
-  await answered
-  await page.unroute('**/_serverFn/**')
+  await letPlanGo()
   await options.click()
   await expect(page.getByText(/^0\/\d+ placed$/)).toBeVisible()
+
+  // Options open as the window widens are left then, so a pick in the wide list doesn't stop a plan that is still opening.
+  await page.goBack()
+  await units.getByRole('button', { name: 'Rhino' }).click()
+  await expect(base).toHaveCount(1)
+  await options.click()
+  await expect(page.getByRole('dialog', { name: 'Deployment options' })).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const saved = dialog.getByRole('button', { name: /^Plan \d/ })
+  const letPlanOpen = await holdServer(page)
+  await saved.click()
+  await expect(saved).toBeDisabled()
+  await dialog.getByRole('listitem').getByRole('button', { name: /^Rhino/ }).click()
+  await letPlanOpen()
+  await expect.poll(() => base.count()).toBeGreaterThan(1)
+  await expect(saved).toBeEnabled()
+  await page.setViewportSize(PHONE)
   await page.reload()
   // The picker is put away once a roster has units.
   const picker = page.getByRole('dialog', { name: 'Add units' })
