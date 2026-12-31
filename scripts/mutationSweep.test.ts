@@ -46,7 +46,15 @@ it('collects only complete evidence for the checked-out head', () => {
       status: 0,
       stdout: 'killed src/clock.ts:42 by src/clock.test.ts > times a turn\ninconclusive src/clock.ts:50\n',
     })
-    for (const reports of [[killed], [killed, killed], [killed, stale]]) {
+    expect(collect(killed)).toMatchObject({
+      status: 1,
+      stdout: '',
+      stderr: expect.stringContaining(`Missing mutation sweep results for ${head}: mutants 2`),
+    })
+    for (const reports of [
+      [killed, killed],
+      [killed, stale],
+    ]) {
       expect(collect(...reports)).toMatchObject({
         status: 1,
         stdout: '',
