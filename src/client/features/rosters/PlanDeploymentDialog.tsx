@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
+import { terrainLayoutLabel } from '../../../contracts/terrainReference'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { PageState } from '../../components/PageState'
@@ -197,7 +198,7 @@ export function PlanDeploymentDialog({
       <div className="phone-bleed grid gap-x-6 sm:grid-cols-3">
         {layouts.map((each, index) => {
           const deployment = deploymentOf(each)
-          const label = String.fromCharCode(65 + index)
+          const label = terrainLayoutLabel(each.variant, index)
           const shown = deployment?.name ?? each.description ?? each.name
           return (
             <button
@@ -229,7 +230,7 @@ export function PlanDeploymentDialog({
   } else {
     const deployment = deploymentOf(layout)
     // Named as its tile on the layout step names it, and the pairing in the order that step's title gives it.
-    title = `Layout ${String.fromCharCode(65 + layoutAt)} · ${deployment?.name ?? layout.description ?? layout.name}`
+    title = `Layout ${terrainLayoutLabel(layout.variant, layoutAt)} · ${deployment?.name ?? layout.description ?? layout.name}`
     description = [`${nameOf(step.you)} vs ${nameOf(step.opponent)}`, mission?.name].filter(Boolean).join(' · ')
     fill = Boolean(deployment?.zones.length)
     // The board needs the whole of a small screen, so its header is one line, without the tabs.

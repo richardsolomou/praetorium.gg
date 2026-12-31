@@ -6,7 +6,7 @@ import type { SnapShootingProfile } from './combat'
 import type { CombatStratagem, CombatTarget } from './combatRules'
 import type { ReminderSuggestion, ReminderTiming } from './reminders'
 import type { SplitsUnit } from './unitSplit'
-import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
+import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain, FrozenExemptCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 
 /** `successfulRequired` where the roll must also hit, which a hit modifier can stop. */
@@ -105,6 +105,8 @@ export type TextFacts = {
   /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */
   reserveUnread?: true
   references?: string[]
+  /** The ability record that already represents this part of the rule. */
+  partOf?: string
   attachment?: AttachmentClaim
   /** Named as the text gives them. */
   substitutes?: string[]
@@ -162,6 +164,7 @@ export type TextFacts = {
    */
   cpGainClaim?: true
   cpGainTerms?: CpGainTerms
+  cpGainExempt?: Pick<FrozenExemptCpGain, 'cpInstead'>
   /**
    * By VS Data's `embarking`: its models can ride where another unit can, or as other models within the named transports.
    */

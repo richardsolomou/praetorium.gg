@@ -25,6 +25,7 @@ import {
 } from './vsDataEffectBlocks'
 import {
   TURN,
+  reminderEventTimingOf,
   reminderTimingOf,
   reserveMomentOf,
   duringTiming,
@@ -46,7 +47,7 @@ const MOVEMENT = {
  * (`statesElsewhere`).
  */
 const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges', 'coreStratagems'] as const
-export const STATE_NO_EFFECT = new Set<string>(['references', 'reminder', 'combat'])
+export const STATE_NO_EFFECT = new Set<string>(['references', 'partOf', 'reminder', 'combat'])
 const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting'])
 
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
@@ -220,8 +221,8 @@ function overwatchHitsOf(entries: z.infer<typeof coreStratagemsSchema>): Overwat
 
 type BlockRead<Name extends (typeof EFFECT_BLOCKS)[number]> = ReturnType<typeof blockOf<Name>>
 
-/** Read only for a rule with no reminder of its own. */
-const impliedTimings = (blocks: Readonly<Record<string, unknown>>, movement: NonNullable<BlockRead<'movement'>>) => {
+/** Older releases without a reminder block still offer the alerts they used to suggest. */
+const legacyReminderTimings = (blocks: Readonly<Record<string, unknown>>, movement: NonNullable<BlockRead<'movement'>>) => {
   const battleShock = blockOf(blocks, 'battleShock')
   const cpGain = blockOf(blocks, 'cpGain')
   return uniqueBy(
@@ -270,7 +271,8 @@ function movementFactsOf(movement: NonNullable<BlockRead<'movement'>>): Pick<Tex
 /** What the rule's own unit always has, which its datasheet prints. */
 function alwaysGivenBy(combat: z.infer<typeof combatSchema>) {
   // A datasheet lists the ability an effect always gives the rule's own unit, as Stealth or cover,
-  // which the grants block may leave out.
+  // which the grants block may leave out. Combat effects supply only its label here. The grants
+  // block is where VS Data states a typed core ability.
   const ownTree = combat.trees[combat.contexts['own.many.known'] ?? -1]
   const ownNode = ownTree?.length === 1 ? ownTree[0] : undefined
   const own = ownNode && 'reading' in ownNode ? combat.readings[ownNode.reading] : undefined
@@ -333,16 +335,11 @@ function weaponGrantFactsOf(
   }
 }
 
-/**
- * A gain `outsideLimit` is recorded by its side as exempt, so it is neither asked about nor claimed
- * under the round's limit. The battle never asks about `cpInstead`'s condition, so a gain is 1 CP, as
- * VS Data allows; an exempt gain of more is the side's to record.
- */
 function cpGainFactsOf(
   block: unknown,
   cpGain: BlockRead<'cpGain'>,
-): Pick<TextFacts, 'cpGain' | 'cpGainEvent' | 'cpGainClaim' | 'cpGainTerms'> {
-  if (cpGain?.outsideLimit) return {}
+): Pick<TextFacts, 'cpGain' | 'cpGainEvent' | 'cpGainClaim' | 'cpGainTerms' | 'cpGainExempt'> {
+  if (cpGain?.outsideLimit) return { cpGainExempt: cpGain.cpInstead ? { cpInstead: cpGain.cpInstead } : {} }
   const cpTerms = cpGain && claimTermsOf(cpGain)
   return {
     ...(cpGain && 'timing' in cpGain
@@ -358,7 +355,7 @@ function cpGainFactsOf(
     ...(cpGain && 'event' in cpGain && !('subject' in cpGain)
       ? { cpGainEvent: { event: cpGain.event, ...(cpGain.conditional ? { conditional: true as const } : {}) } }
       : {}),
-    ...(cpTerms || claimsCpGain(block) ? { cpGainClaim: true as const } : {}),
+    ...(cpTerms || unresolvedSchema.safeParse(block).success ? { cpGainClaim: true as const } : {}),
     ...(cpTerms ? { cpGainTerms: cpTerms } : {}),
   }
 }
@@ -471,7 +468,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const statedDuration = firstAttack?.kind === 'after-destroyed' ? firstAttack.lasts : targeting?.[0]?.lasts
   const duration = stratagemCombat?.duration ?? (statedCombat ? statedDuration : undefined)
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
-  const implied = impliedTimings(blocks, movement)
+  const boundaries = reminder?.timings?.map(reminderTimingOf) ?? []
+  const timings = reminder?.events
+    ? uniqueBy([...boundaries, ...reminder.events.map(reminderEventTimingOf)], (timing) => JSON.stringify(timing)).slice(
+        0,
+        REMINDER_TIMINGS_MAX,
+      )
+    : reminder
+      ? boundaries
+      : legacyReminderTimings(blocks, movement)
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
   const combat = blockOf(blocks, 'combat')
@@ -487,8 +492,10 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
   // A held-back block or an unknown field (`unread`) may do anything.
   const unreadEffects =
-    Array.isArray(blocks.unread) || EFFECT_BLOCKS.some((block) => block !== 'combat' && isUnresolvedBlock(blocks[block]))
+    Array.isArray(blocks.unread) ||
+    EFFECT_BLOCKS.some((block) => block !== 'combat' && block !== 'partOf' && isUnresolvedBlock(blocks[block]))
   const references = blockOf(blocks, 'references')
+  const partOf = blockOf(blocks, 'partOf')
   const picked: PickedGrant[] = [
     ...(grants?.abilities ?? []).map((grant) => ({ ...grant, given: grant.ability })),
     ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword), core: undefined })),
@@ -562,16 +569,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? { uncalculated: true }
       : {}),
     ...(overwatchHits.length ? { overwatchHits } : {}),
-    ...(reminder
+    ...(reminder || timings.length
       ? {
           reminder: {
-            timings: reminder.timings.map(reminderTimingOf),
-            ...(reminder.whileDestroyed ? { whileDestroyed: true } : {}),
+            timings,
+            ...(reminder?.whileDestroyed ? { whileDestroyed: true } : {}),
           },
         }
-      : implied.length
-        ? { reminder: { timings: implied } }
-        : {}),
+      : {}),
     ...cpGainFactsOf(blocks.cpGain, blockOf(blocks, 'cpGain')),
     ...(embarking ? { embarking } : {}),
     ...rosterFactsOf(blockOf(blocks, 'roster')),
@@ -589,6 +594,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
     ...(options ? optionFactsOf(options, blocks.optionRuleRecords) : {}),
     ...(references ? { references } : {}),
+    ...(partOf ? { partOf } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
@@ -611,7 +617,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 }
 
 /**
- * Fact kinds whose effect is wholly outside a fight; `references` and `reminder` state no effect,
+ * Fact kinds whose effect is wholly outside a fight; record links and `reminder` state no effect,
  * so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
@@ -624,6 +630,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGainEvent',
   'cpGainClaim',
   'cpGainTerms',
+  'cpGainExempt',
   'embarking',
   'reserveSelectors',
   'reserveExemption',
@@ -638,6 +645,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
 ])
 const NO_EFFECT = new Set<keyof TextFacts>([
   'references',
+  'partOf',
   'reminder',
   'combat',
   'noCombat',
@@ -655,13 +663,6 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'snapShootingRule',
   'snapShootingProfile',
 ])
-/**
- * VS Data's fixed reason for a `cpGain` exempt from the 1 CP a battle round, as Code Chivalric's,
- * which the side records as exempt and never as a claim. Delete it once the pinned VS Data release
- * types `cpGain.outsideLimit`, which every release from rules-mfm-1-7-v1.12.0 does.
- */
-const CP_GAIN_LIMIT_EXCEPTION = 'The CP is an exception to the limit of 1CP per battle round.'
-
 /**
  * None for a gain that comes by itself at a fixed moment, which the battle asks about, or an Oath's
  * Deed, which its Detachment's rule lists; one that also needs a roll or a condition is both asked
@@ -688,11 +689,6 @@ function claimTermsOf(gain: z.infer<typeof cpGainSchema>): CpGainTerms | undefin
     ...(gain.condition ? { condition: gain.condition } : {}),
     ...needs,
   }
-}
-
-function claimsCpGain(block: unknown) {
-  const unresolved = unresolvedSchema.safeParse(block)
-  return unresolved.success && unresolved.data.unresolved !== CP_GAIN_LIMIT_EXCEPTION
 }
 
 const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)

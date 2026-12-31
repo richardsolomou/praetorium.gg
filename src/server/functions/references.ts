@@ -9,6 +9,7 @@ import { booksOffering, pickerUnitsFor } from '../../shared/pickerUnits'
 import { detachmentsOffering } from '../../shared/factionReferences'
 
 import { gameReferencesFor } from '../../shared/gameReferences'
+import { terrainMatchupIds } from '../../contracts/terrainReference'
 import { type GlobalSearchResult, searchEverything } from '../globalSearch'
 import { mutationRpc, rpc } from '../rpc'
 import { abilityFieldsIn, OWN_SEARCH_BATTLES, ownSearchLists, type OwnSearchData } from '../../core/referenceSearch'
@@ -439,8 +440,9 @@ export const terrainReferences = createServerFn({ method: 'GET' })
     snapshotRpc(async () => {
       const rules = await app().rulesFor()
       if (!rules) return { layouts: [], templates: [] }
+      const matchups = new Set(data.matchupIds.flatMap((id) => [id, ...terrainMatchupIds(id.split('-vs-'))]))
       return {
-        layouts: rules.terrainLayouts.filter((layout) => data.matchupIds.includes(layout.matchupId)),
+        layouts: rules.terrainLayouts.filter((layout) => matchups.has(layout.matchupId)),
         templates: rules.terrainTemplates,
       }
     }),

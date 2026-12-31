@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, type Roster, validate } from '../core/battle'
-import { claimAbilityCpGains, eventAbilityCpGains } from '../core/battleCp'
+import { claimAbilityCpGains, eventAbilityCpGains, exemptAbilityCpGains } from '../core/battleCp'
 import { ALICE, BOB, log, NAMES, PLAYERS } from '../core/battle.fixtures'
 import { battleReport } from '../core/battleReport'
 import { commandSchema } from '../core/commands'
@@ -56,6 +56,7 @@ function loadedRelease() {
     rule('host.test.oath', 'Heroes of Legend', { cpGain: { event: 'oath-deed-completed', conditional: true } }),
     rule('host.test.cunning', 'Labyrinthine Cunning', { cpGain: { unresolved: 'the player chooses the CP' } }),
     rule('host.test.vigilance', 'Ceaseless Vigilance', { cpGain: { timing: { at: 'round-start' } } }),
+    rule('host.test.exempt', 'Exempt Deed', { cpGain: { event: 'oath-deed-completed', outsideLimit: true } }),
   )
   return onRoster(
     bookOf({
@@ -75,7 +76,7 @@ function loadedRelease() {
             detachment: {
               'host.companions': record('Companions', {
                 faction: 'host',
-                rules: ['host.test.oath', 'host.test.cunning', 'host.test.vigilance'],
+                rules: ['host.test.oath', 'host.test.cunning', 'host.test.vigilance', 'host.test.exempt'],
               }),
             },
           },
@@ -89,6 +90,7 @@ function loadedRelease() {
           'host.test.oath': 'Heroes of Legend',
           'host.test.cunning': 'Labyrinthine Cunning',
           'host.test.vigilance': 'Ceaseless Vigilance',
+          'host.test.exempt': 'Exempt Deed',
         },
       },
     },
@@ -212,6 +214,17 @@ const companionsBattle = (attach: Command, ...after: [string, Command][]) =>
     [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     ...after,
   )
+
+it('freezes typed exemptions held by a Detachment or a unit and replaces the sender’s exemptions', () => {
+  const fielded = fieldedList('Companions', 'companions', ['warrior', 'Warrior'])
+  fielded.built!.exemptCpGains = [{ ability: 'Forged Deed', rule: 'ability:host.test.forged' }]
+  const detachment = attached(withFrozenCpGains(fielded, loadedRelease()))
+  const unit = captainAttach({ 'Code Chivalric': { event: 'oath-deed-completed', outsideLimit: true, cpInstead: 2 } })
+  expect([detachment, unit].map((attach) => exemptAbilityCpGains(reduceBattle(PLAYERS, companionsBattle(attach)), 0))).toEqual([
+    [{ ability: 'Exempt Deed', rule: 'ability:host.test.exempt', amounts: [1] }],
+    [{ ability: 'Code Chivalric', rule: 'ability:space-marines.code-chivalric', amounts: [1, 2] }],
+  ])
+})
 
 it('claims a gain VS Data types as it claimed it unresolved, with its terms, and asks about one at a fixed moment too', () => {
   // Typed since vs-data#551: a roll each time a Stratagem targets its unit, and one at a fixed moment that needs a roll too.

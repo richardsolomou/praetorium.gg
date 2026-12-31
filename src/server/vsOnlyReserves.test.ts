@@ -254,6 +254,19 @@ describe('the units that may arrive from reserves in round 1', () => {
   })
 })
 
+it('projects a typed transport permission into the list and copies it into the battle', () => {
+  const permission = { as: ['INFANTRY'], within: ['ADEPTUS ASTARTES'], space: 7 }
+  const embark = rule(`${captain}.rides-as-infantry`, 'Rides as Infantry', { embarking: permission })
+  const loaded = catalogueWith([], { abilities: [embark.id] }, [embark])
+  const { picks, units } = pricedList(loaded, [captainHolding()])
+  expect(units[0]?.embarksAs).toEqual([permission])
+
+  const [frozen] = frozenUnits(picks, units, [])
+  expect(frozen?.embarksAs).toEqual([permission])
+  expect(frozen?.embarksAs?.[0]?.as).not.toBe(units[0]?.embarksAs?.[0]?.as)
+  expect(frozen?.embarksAs?.[0]?.within).not.toBe(units[0]?.embarksAs?.[0]?.within)
+})
+
 describe('the units whose points stay out of the Strategic Reserves limit', () => {
   it('exempts the units a Detachment rule names, and not the unit beside them', () => {
     const flankRule = rule(flankGuard, 'Flank Guard', { reserves: { exemptUnits: ['TACTICUS'] } })

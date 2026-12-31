@@ -1894,14 +1894,31 @@ it('compacts core rules that print the CP, Fixed Missions, New Orders, tactical 
   expect(ruled(reserves, { ...share(60), reservesLimit: { percent: 50 } })).toBeUndefined()
   expect(() => ruled(reserves, { ...share(50), reservesLimit: { percent: 60 } })).toThrow('gives reservesLimit.percent 60; battles play 50')
   expect(ruled(arriving, { ...rounds(1, 4), reservesArrival: { fromRound: 2, destroyedAfterRound: 3 } })).toBeUndefined()
+  expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 1, destroyedAfterRound: 3 } })).toThrow(
+    'gives reservesArrival.fromRound 1; battles play 2',
+  )
+  expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 2, destroyedAfterRound: 4 } })).toThrow(
+    'gives reservesArrival.destroyedAfterRound 4; battles play 3',
+  )
   expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 2 } })).toThrow(
     'gives a reservesArrival this build cannot read',
   )
 })
 
 it('joins the separate objective setup to its pack and layout when compacting a release', () => {
-  const layouts = ['test-layout-a', 'test-layout-b'].map((id) => ({ id, name: id, deployments: [], aliases: [] }))
-  const first = { home: ['attacker'], expansion: ['defender'], central: 2, page: '4' }
+  const layouts = ['test-layout-a', 'test-layout-b'].map((id, index) => ({
+    id,
+    name: id,
+    deployments: [],
+    aliases: [],
+    ...(index === 0 ? { variant: 1 } : {}),
+  }))
+  const markers = {
+    'test-home': { type: 'home', player: 'attacker' },
+    'test-expansion': { type: 'expansion', player: 'defender' },
+    'test-central': { type: 'central' },
+  }
+  const first = { home: ['attacker'], expansion: ['defender'], central: 1, markers, page: '4' }
   const pack = {
     kind: 'mission-pack',
     id: 'test-pack',
@@ -1918,10 +1935,22 @@ it('joins the separate objective setup to its pack and layout when compacting a 
   }
   const compact = compacted([record, pack, setup])
   expect(compact.missionPacks[0].hasObjectiveSetups).toBe(true)
+  expect(compact.missionPacks[0].layouts[0].variant).toBe(1)
   expect(compact.missionPacks[0].layouts.map((layout: { objectiveSetup?: unknown }) => layout.objectiveSetup)).toEqual([
-    { home: first.home, expansion: first.expansion, central: 2, source: { title: 'An app build', page: '4' } },
+    { home: first.home, expansion: first.expansion, central: 1, markers, source: { title: 'An app build', page: '4' } },
     undefined,
   ])
+})
+
+it('keeps the ID of an ability that represents a rule part in the compact release', () => {
+  const partOf = 'example.whole'
+  const part = {
+    ...record,
+    id: 'example.part',
+    data: { facts: { format: 'vs-data-facts', version: '1', fields: { partOf } } },
+  }
+  const whole = { ...record, id: partOf }
+  expect(compacted([part, whole]).effects['ability:example.part']).toEqual({ partOf })
 })
 
 it('names a model’s wargear by its own record where another kind of record shares its ID', () => {

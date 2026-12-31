@@ -54,6 +54,17 @@ const rules = { byDetachment: new Map([['space-marines', new Map([['Gladius Task
 >
 const named = (refs: { name: string }[]) => refs.map((ref) => ref.name)
 
+it('reads the rules an Aeldari Legends record lists for its own book', () => {
+  const legends = releaseOf({
+    faction: {
+      aeldari: record('Aeldari', { armyRules: ['aeldari.battle-focus', 'aeldari.disparate-paths'] }),
+      'aeldari-2': record('Aeldari Legends', { armyRules: ['aeldari.battle-focus'] }),
+    },
+  })
+  const catalogue = { vsRoster: { construction: legends, books: { legends: 'aeldari-2' } } } as never
+  expect(vsArmyRules(catalogue, 'legends').map((rule) => rule.id)).toEqual(['aeldari.battle-focus'])
+})
+
 it("reads a Detachment's rules, Enhancements and Stratagems from its VS Data record, typing each Stratagem the rules know", () => {
   expect(vsDetachmentRecord(loaded, rules, 'gladius')).toEqual({
     optionId: 'gladius',

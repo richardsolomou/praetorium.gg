@@ -12,6 +12,11 @@ export const terrainMatchupIds = (dispositions: readonly string[]) => {
   return [...new Set([`${first}-vs-${second}`, `${second}-vs-${first}`])].toSorted()
 }
 
+export function terrainLayoutLabel(variant: number | null, index: number) {
+  const number = variant ?? index + 1
+  return number <= 26 ? String.fromCharCode(64 + number) : String(number)
+}
+
 /**
  * The Colosseum's and Combat Patrol's at King of the Colosseum, the Combat Patrol pack's own on
  * that pack, and otherwise the layouts printed for its two Force Dispositions.

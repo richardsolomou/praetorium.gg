@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_COMBAT_OPTIONS, hitRollNeeded } from '../core/combat'
+import { weaponFixture } from '../core/combat.fixtures'
 import { optimizeLoadout } from '../core/combatLoadouts'
 import {
   combatMatchup,
@@ -9,7 +11,7 @@ import {
   type CombatRequest,
 } from '../core/combatMatchup'
 import { combatWeapons } from '../core/combatProfiles'
-import { combatRuleProfiles, combatRuleSelections, combatRuleWeapons, type CombatRule } from '../core/combatRules'
+import { combatRuleOptions, combatRuleProfiles, combatRuleSelections, combatRuleWeapons, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { combatReadingFor } from '../core/combatReading'
 import { actsOutsideCombat, textFactsOfVsData } from './vsDataEffects'
@@ -460,6 +462,35 @@ it('reads a reminder’s turn as Praetorium names it', () => {
   expect(facts.reminder).toEqual({ timings: [{ moment: 'phase-start', phase: 'shooting', turn: 'opponent-turn' }] })
 })
 
+it('uses a stated reminder event even when an effect suggested another boundary', () => {
+  const afterAttacks = { at: 'after-fight-attacks' }
+  const opponentStep = { at: 'battle-shock-step', turn: 'opponent' }
+  const heals = { entries: [{ kind: 'model', to: 'bearer', wounds: 1, when: { phase: 'fight', turn: 'any' } }] }
+  const legacy = textFactsOfVsData({ heals }).reminder
+  const eventsOnly = textFactsOfVsData({ heals, reminder: { events: [afterAttacks] } }).reminder
+  const current = textFactsOfVsData({
+    heals,
+    reminder: {
+      events: [afterAttacks, opponentStep],
+      timings: [{ at: 'phase-end', phase: 'fight', turn: 'any' }],
+    },
+  }).reminder
+  expect(legacy?.timings).toEqual([{ moment: 'phase-start', phase: 'fight', turn: 'either' }])
+  expect(eventsOnly?.timings).toEqual([{ moment: 'phase-end', phase: 'fight', turn: 'either' }])
+  expect(current?.timings).toEqual([
+    { moment: 'phase-end', phase: 'fight', turn: 'either' },
+    { moment: 'phase-start', phase: 'command', turn: 'opponent-turn' },
+  ])
+})
+
+it('keeps one Fight alert for both fight moves and places after-shooting in the owner’s turn by default', () => {
+  const facts = textFactsOfVsData({ reminder: { events: [{ at: 'pile-in' }, { at: 'consolidation' }, { at: 'after-shooting' }] } })
+  expect(facts.reminder?.timings).toEqual([
+    { moment: 'phase-start', phase: 'fight', turn: 'either' },
+    { moment: 'phase-end', phase: 'shooting', turn: 'your-turn' },
+  ])
+})
+
 it('reads a Stratagem on a destroyed model, its Deadly Demise picked or rolled around it, as not calculated', () => {
   const effect = (fields: object) => ({ role: 'attacker', attacks: ['ranged', 'melee'], ...fields })
   const around = { timing: 'outside-attacks', rolls: 1, to: 'around-destroyed', withinInches: 6 }
@@ -634,6 +665,29 @@ it('shows an ability an effect gives some models as theirs alone', () => {
   const stealth = { role: 'defender', attacks: ['ranged'], ability: 'Stealth', modelKeywords: ['INFANTRY'] }
   const facts = textFactsOfVsData(always(stealth))
   expect(facts.abilityGrants!.grants).toEqual([{ name: 'Stealth', recipient: 'models', models: 'INFANTRY' }])
+})
+
+it('keeps cover from Ignores Cover only where an effect takes it from Stealth, as Smoke Grenades will beside its plain cover', () => {
+  const cover = { role: 'defender', attacks: ['ranged'], rolls: { cover: true } }
+  const coverFrom = { kind: 'core-ability', id: 'stealth' }
+  const needed = (...effects: object[]) => {
+    const active = [
+      { name: 'Smoke Grenades', effects: leafAt(textFactsOfVsData(always(...effects)), 'unit:0:1').compiled!.choices[0]!.effects },
+    ]
+    const options = { ...DEFAULT_COMBAT_OPTIONS, ...combatRuleOptions(active, 'defender', 'ranged') }
+    return hitRollNeeded(weaponFixture({ skill: 3, ignoresCover: true }), options)
+  }
+  expect(needed(cover)).toBe(3)
+  expect(needed(cover, { ...cover, coverFrom })).toBe(4)
+})
+
+it('refuses a cover source on an effect that gives no ranged cover', () => {
+  const cover = { role: 'defender', attacks: ['ranged'], rolls: { cover: true }, coverFrom: { kind: 'core-ability', id: 'stealth' } }
+  const accepts = (effect: object) => vsDataEffectBlocksSchema.safeParse(always(effect)).success
+  expect(accepts(cover)).toBe(true)
+  expect(
+    [{ role: 'attacker' }, { attacks: ['ranged', 'melee'] }, { rolls: { cover: false } }].map((over) => accepts({ ...cover, ...over })),
+  ).toEqual([false, false, false])
 })
 
 it('answers a keyword question VS Data spells with a typographic apostrophe', () => {
@@ -1265,8 +1319,7 @@ it('keeps a CP gain a roll, an event or a condition decides for its side to clai
 })
 
 // Fields of vs-data#566 and #567, which a strict reader would refuse the whole block for. A gain outside the 1 CP a battle
-// round is its side's to record as exempt, so it is neither asked about nor claimed, by the typed field or, until the
-// pinned release types it, VS Data's earlier reason.
+// round is its side's to record as exempt, so it is neither asked about nor claimed.
 it('reads who embarks with whom, and a CP gain outside the round’s limit, from their typed fields', () => {
   const read = (block: Record<string, unknown>) => {
     const { unreadEffects, embarking, cpGain, cpGainEvent, cpGainClaim, cpGainTerms } = textFactsOfVsData(block)
@@ -1280,13 +1333,11 @@ it('reads who embarks with whom, and a CP gain outside the round’s limit, from
     read({ embarking: { with: 'attached-unit', space: 3 } }),
     read({ cpGain: deed }),
     read({ cpGain: { timing, roll: { min: 4 }, outsideLimit: true } }),
-    read({ cpGain: { unresolved: 'The CP is an exception to the limit of 1CP per battle round.' } }),
   ]).toEqual([
     { ...none, embarking: { with: 'own-unit', models: ['GRAVIS VETERAN'], space: 2 } },
     { ...none, embarking: { with: 'attached-unit', space: 3 } },
     none,
     none,
-    { ...none, unreadEffects: true },
   ])
   // The release is compacted through the same schema, which would otherwise hold the whole block back.
   expect(vsDataEffectBlocksSchema.shape.cpGain.safeParse(deed).data).toEqual(deed)

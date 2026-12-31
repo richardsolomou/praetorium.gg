@@ -6,6 +6,7 @@ import {
   type FrozenClaimCpGain,
   type FrozenCpGain,
   type FrozenEventCpGain,
+  type FrozenExemptCpGain,
 } from '../core/abilityCp'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
 import { fieldedPicks, type Roster } from '../core/battle'
@@ -29,7 +30,13 @@ type GainRoster = { catalogueId: string; detachmentIds: readonly string[]; picks
  * `claims` are those a roll, an event or a choice decides, and `warlordArmyRules` the alert keys of
  * the army rules only a Warlord gains by.
  */
-export type PickCpGains = { gains: FrozenCpGain[]; claims: FrozenClaimCpGain[]; warlordArmyRules: string[]; warlord: boolean }
+export type PickCpGains = {
+  gains: FrozenCpGain[]
+  claims: FrozenClaimCpGain[]
+  exempt?: FrozenExemptCpGain[]
+  warlordArmyRules: string[]
+  warlord: boolean
+}
 
 /**
  * By place in the list, each record frozen once a pick from typed links alone, never words; one a
@@ -40,7 +47,7 @@ export const pickCpGains = (loaded: LoadedCatalogue, roster: GainRoster): Map<nu
 
 const typed = new WeakMap<VsRecordFacts, boolean>()
 const typesCpGains = (facts: VsRecordFacts) =>
-  remember(typed, facts, () => Object.values(facts).some((held) => held.cpGain !== undefined || held.cpGainClaim))
+  remember(typed, facts, () => Object.values(facts).some((held) => held.cpGain !== undefined || held.cpGainClaim || held.cpGainExempt))
 
 /** `faction` marks an army rule the pick's sheet prints as its own. */
 export type HeldRecord = { record: string; name: string; kind?: 'faction' }
@@ -87,18 +94,26 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster, recordsOf = he
     const seen = new Set<string>()
     const gains: FrozenCpGain[] = []
     const claims: FrozenClaimCpGain[] = []
+    const exempt: FrozenExemptCpGain[] = []
     const warlordArmyRules: string[] = []
     for (const { record, name, kind } of held) {
-      const { cpGain: gain, cpGainClaim: claim, cpGainTerms: terms } = facts[record] ?? {}
-      if ((!gain && !claim) || seen.has(record)) continue
+      const { cpGain: gain, cpGainClaim: claim, cpGainTerms: terms, cpGainExempt } = facts[record] ?? {}
+      if ((!gain && !claim && !cpGainExempt) || seen.has(record)) continue
       seen.add(record)
       if (claim) claims.push({ ability: name, rule: record, ...(terms ? { terms } : {}) })
+      if (cpGainExempt) exempt.push({ ability: name, rule: record, ...cpGainExempt })
       if (!gain) continue
       gains.push({ ability: name.slice(0, ROSTER_NAME_MAX_LENGTH), rule: record, ...gain })
       if (gain.condition === 'warlord' && kind === 'faction') warlordArmyRules.push(reminderKey({ kind, name }))
     }
-    if (gains.length || claims.length)
-      found.set(unit.pickIndex, { gains: gains.slice(0, CP_GAINS_MAX), claims, warlordArmyRules, warlord: unit.warlord === true })
+    if (gains.length || claims.length || exempt.length)
+      found.set(unit.pickIndex, {
+        gains: gains.slice(0, CP_GAINS_MAX),
+        claims,
+        ...(exempt.length ? { exempt } : {}),
+        warlordArmyRules,
+        warlord: unit.warlord === true,
+      })
   }
   return { found, placed }
 }
@@ -114,9 +129,8 @@ function* detachmentRules(loaded: LoadedCatalogue, roster: Pick<GainRoster, 'cat
 }
 
 /**
- * Gains each time an event happens, as Heroes of Legend's for completing an Oath's Deed, one per
- * rule; one at a fixed moment has no holder to reach that moment with, so it is claimed
- * (`detachmentClaimCpGains`).
+ * Capped gains each time an event happens, one per rule. One at a fixed moment has no holder to
+ * reach it with, so it is claimed (`detachmentClaimCpGains`).
  */
 export function detachmentEventCpGains(
   loaded: LoadedCatalogue,
@@ -148,6 +162,19 @@ function claimCpGains(detachmentClaims: readonly FrozenClaimCpGain[], picks: Rea
   return mergedClaims(named.filter((claim) => claim.ability)).slice(0, CLAIM_CP_GAINS_MAX)
 }
 
+function exemptCpGains(loaded: LoadedCatalogue, roster: GainRoster, picks: ReadonlyMap<number, PickCpGains>): FrozenExemptCpGain[] {
+  const detachmentGains = [...detachmentRules(loaded, roster)].flatMap(({ ability, rule, facts }) =>
+    facts?.cpGainExempt ? [{ ability, rule, ...facts.cpGainExempt }] : [],
+  )
+  const unitGains = [...picks.values()].flatMap((held) => held.exempt ?? [])
+  const gains = new Map<string, FrozenExemptCpGain>()
+  for (const gain of [...detachmentGains, ...unitGains]) {
+    const ability = gain.ability.slice(0, ROSTER_NAME_MAX_LENGTH).trim()
+    if (ability && !gains.has(gain.rule)) gains.set(gain.rule, { ...gain, ability })
+  }
+  return [...gains.values()].slice(0, CLAIM_CP_GAINS_MAX)
+}
+
 /**
  * Drops whatever gains a sender put in, and freezes no unit's where the picks no longer build into
  * the units the list froze, one for one; `recordsOf` is for a caller that reads the held records
@@ -156,7 +183,7 @@ function claimCpGains(detachmentClaims: readonly FrozenClaimCpGain[], picks: Rea
 export function withFrozenCpGains<T extends Roster>(roster: T, loaded: LoadedCatalogue, recordsOf = heldRecordsOf): T {
   const built = roster.built
   if (!built) return roster
-  const { eventCpGains: _sentEvents, claimCpGains: _sentClaims, ...kept } = built
+  const { eventCpGains: _sentEvents, claimCpGains: _sentClaims, exemptCpGains: _sentExempt, ...kept } = built
   const units = built.units.map(({ cpGains: _sent, ...unit }) => unit)
   const unfrozen = { ...roster, built: { ...kept, units } }
   const picks = fieldedPicks(built) ?? []
@@ -168,11 +195,13 @@ export function withFrozenCpGains<T extends Roster>(roster: T, loaded: LoadedCat
       ? readCpGains(loaded, list, recordsOf)
       : { found: new Map<number, PickCpGains>(), placed: [] }
     const claims = claimCpGains(detachmentClaimCpGains(loaded, list), gains)
+    const exempt = exemptCpGains(loaded, list, gains)
     const army = {
       ...kept,
       units,
       ...(events.length ? { eventCpGains: events } : {}),
       ...(claims.length ? { claimCpGains: claims } : {}),
+      ...(exempt.length ? { exemptCpGains: exempt } : {}),
     }
     // A unit froze under the ID its pick was saved with, or the one the rules version reads it by
     // now.

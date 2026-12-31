@@ -36,7 +36,17 @@ type Removal = { ability: string; to: 'unit' | 'leader'; core?: RemovedCoreAbili
  * The squad has Infiltrators, its Gladius Task Force's one rule gives it Deep Strike, and the Bolt Pistol every model
  * carries gives it Stealth; the Grenade Launcher brings a rule that takes `removed` away.
  */
-function catalogueWith({ removed = [], armyFaction }: { removed?: Removal[]; armyFaction?: string } = {}): LoadedCatalogue {
+function catalogueWith({
+  removed = [],
+  armyFaction,
+  typedStealth = false,
+  conditionalStealth = false,
+}: {
+  removed?: Removal[]
+  armyFaction?: string
+  typedStealth?: boolean
+  conditionalStealth?: boolean
+} = {}): LoadedCatalogue {
   const grant = (ability: string, more = {}) => ({ grants: { abilities: [{ ability, to: 'unit', named: true, ...more }] } })
   const records = {
     definitions: {
@@ -53,7 +63,14 @@ function catalogueWith({ removed = [], armyFaction }: { removed?: Removal[]; arm
         ...(armyFaction ? { detail: { armyFaction } } : {}),
         ...grant('Deep Strike', { core: { ability: 'deep-strike' } }),
       }),
-      rule(shroudField, 'Shroud Field', grant('Stealth')),
+      rule(
+        shroudField,
+        'Shroud Field',
+        grant('Stealth', {
+          ...(typedStealth ? { core: { ability: 'stealth' } } : {}),
+          ...(conditionalStealth ? { against: ['psychic-attacks'] } : {}),
+        }),
+      ),
       rule(heavyPack, 'Heavy Pack', removed.length ? { removes: { abilities: removed } } : {}),
     ],
   }
@@ -96,9 +113,20 @@ describe('a VS pick carrying a piece that takes abilities away', () => {
     expect([chipsOf(loaded, false).includes('Stealth'), chipsOf(loaded, true).includes('Stealth')]).toEqual([true, false])
   })
 
-  it('hides an untyped Stealth chip when the removal carries a core type', () => {
-    const loaded = catalogueWith({ removed: [{ ability: 'Stealth', core: { ability: 'stealth' }, to: 'unit' }] })
-    expect([chipsOf(loaded, false).includes('Stealth'), chipsOf(loaded, true).includes('Stealth')]).toEqual([true, false])
+  it('removes the matching typed chip and keeps an untyped namesake', () => {
+    const removed = [{ ability: 'Stealth', core: { ability: 'stealth' }, to: 'unit' }] satisfies Removal[]
+    const typed = catalogueWith({ removed, typedStealth: true })
+    const namesake = catalogueWith({ removed })
+    expect(chipsOf(typed, false)).toContain('Stealth')
+    expect(chipsOf(typed, true)).not.toContain('Stealth')
+    expect(chipsOf(namesake, true)).toContain('Stealth')
+  })
+
+  it('takes away a conditional grant by its typed ability', () => {
+    const removed = [{ ability: 'Shrouded', core: { ability: 'stealth' }, to: 'unit' }] satisfies Removal[]
+    const loaded = catalogueWith({ removed, typedStealth: true, conditionalStealth: true })
+    expect(chipsOf(loaded, false)).toContain('Stealth*')
+    expect(chipsOf(loaded, true)).not.toContain('Stealth*')
   })
 
   it('keeps every ability where the piece takes them from the leader of the unit it joins', () => {

@@ -14,9 +14,8 @@ export type GrantedAbility = Pick<Datasheet['abilities'][number], 'name' | 'core
 export type Embarking = NonNullable<TextFacts['embarking']>
 
 /**
- * Who embarks with the unit it is attached to by its abilities' names, for a release from before VS
- * Data typed `embarking`. Delete it once the pinned release types it, as every release from
- * rules-mfm-1-7-v1.12.0 does.
+ * Pre-v1.12.0 catalogue downloads can still be used to price a list offline and freeze its units
+ * for a battle. Those downloads lack typed `embarking` facts.
  */
 function embarkingByName(abilityNames: readonly string[]): Embarking[] {
   const abilities = new Set(abilityNames.map((ability) => ability.toLocaleLowerCase()))
