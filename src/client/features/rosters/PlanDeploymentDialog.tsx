@@ -541,7 +541,7 @@ function PlannedBoard({
             <p className="min-w-0 flex-1 text-discarded">{failure}</p>
             <Button
               variant="outline"
-              className="pointer-events-auto shrink-0"
+              className="shrink-0"
               onClick={() => (saving?.status === 'failed' ? autosave.retry() : void rosterUnits.refetch())}
             >
               Try again

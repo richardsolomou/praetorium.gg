@@ -559,12 +559,7 @@ export function DeploymentPlanner({
           )}
         >
           <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
-          {/* All lie over the map rather than beside it, as none may move it. */}
-          {planNote ? (
-            <div className="pointer-events-none absolute inset-x-2 top-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-sm">
-              {planNote}
-            </div>
-          ) : null}
+          {/* Both lie over the map rather than beside it, as neither may move it. */}
           <Button
             variant="outline"
             size="icon"
@@ -594,6 +589,7 @@ export function DeploymentPlanner({
               enlarged && 'hidden sideways:grid',
             )}
           >
+            {planNote ? <div className="rounded-md border border-edge px-3 py-2 text-sm">{planNote}</div> : null}
             {unitList(
               <div className="flex gap-1">
                 {placeAllButton}
