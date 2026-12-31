@@ -57,8 +57,8 @@ import { reportDataProblem } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { armyAvailability } from './armyAvailability'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
-import { PlanReservesDialog } from './PlanReservesDialog'
-import { embarkCards, entryPlanOf, pickStart, type Ride } from './builder/startModel'
+import { PlanReservesDialog, type ReservesPlanProps } from './PlanReservesDialog'
+import { embarkCards, entryPlanOf, pickStart, type Ride, startTagText } from './builder/startModel'
 import { PhaseSheetDialog } from './PhaseSheetDialog'
 import { PhaseSheetPrint } from './PhaseSheetPrint'
 import { RosterStatsDialog } from './RosterStatsDialog'
@@ -81,7 +81,7 @@ import { toast } from 'sonner'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { ListBar, RosterDisplayMenu, RosterListBar } from './RosterListBar'
 import { RosterReadBar } from './RosterSetupBar'
-import { PlanDeploymentDialog } from './PlanDeploymentDialog'
+import { PlanDeploymentDialog, type PlanTab } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
 import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from '../onboarding/onboarding'
@@ -247,9 +247,8 @@ function PointsListBuilder({
   const abilityAlerts = useAbilityReminders(Boolean(guest))
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
-  const [planning, setPlanning] = useState(false)
-  const [planningReserves, setPlanningReserves] = useState(false)
-  const planWithdrawn = planningReserves && Boolean(frozen) && !sealedPlan
+  const [planTab, setPlanTab] = useState<PlanTab | null>(null)
+  const planWithdrawn = planTab === 'reserves' && Boolean(frozen) && !sealedPlan
   const reportWithdrawal = useEffectEvent(() => onPlanWithdrawn?.())
   useEffect(() => {
     if (planWithdrawn) reportWithdrawal()
@@ -309,7 +308,7 @@ function PointsListBuilder({
   const savedId = initial.id
   const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(
     savedId && me && !guest ? savedId : undefined,
-    planning,
+    planTab !== null,
     picks,
     takenIn,
   )
@@ -634,6 +633,36 @@ function PointsListBuilder({
     [building, planned, reserveLimit],
   )
   const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, starts?.tags ?? null, embarks)
+  const nicknames = useMemo(() => picks.map((pick) => pick.nickname), [picks])
+  const startsShown = starts?.tags
+  // The planner names units by their place in the list, as the price does.
+  const plannedOffBoard = useMemo(
+    () =>
+      new Map(
+        picks.flatMap((pick, at): [number, string][] => {
+          const tag = startsShown?.get(pick.key)
+          return tag ? [[at, startTagText(tag)]] : []
+        }),
+      ),
+    [picks, startsShown],
+  )
+  const reservesPlan: ReservesPlanProps | null = planned && {
+    units: planned.units,
+    cardOf: planned.cardOf,
+    reserveLimit,
+    busy: startsPending,
+    onStart: (row, start) => startIn(row.card, pickStart(planned.units, start, planned.cardOf)),
+    // A visitor's list is only on their device, so nobody else can open it.
+    shown: guest
+      ? undefined
+      : {
+          checked: setup.startingPlanShown === true,
+          onChange: (shown) => {
+            setSetup((current) => ({ ...current, startingPlanShown: shown }))
+            posthog.capture('roster_starting_plan_shown', { shown })
+          },
+        },
+  }
   const listFrozen = Boolean(frozen)
   const pricedMenu = useCallback(
     (entryId: string) => ({
@@ -1029,8 +1058,8 @@ function PointsListBuilder({
               onShare={() => setSharing(true)}
               onDelete={() => setDeleting(true)}
               onTestTargets={() => openCombat(0, true)}
-              onPlanDeployment={() => setPlanning(true)}
-              onPlanReserves={(frozen ? sealedPlan : editable) ? () => setPlanningReserves(true) : undefined}
+              onPlanDeployment={() => setPlanTab('deployment')}
+              onPlanReserves={(frozen ? sealedPlan : editable) ? () => setPlanTab('reserves') : undefined}
               reservesPending={!frozen && !planned}
               onPhaseSheet={() => setOverview('phases')}
               onStats={() => setOverview('stats')}
@@ -1404,20 +1433,25 @@ function PointsListBuilder({
           />
         ) : null}
         {simulator}
-        {planning ? (
+        {/* Reserves close when the list stops being the player's to edit, such as when it is locked on another device. */}
+        {planTab && !frozen && (planTab === 'deployment' || editable) ? (
           <PlanDeploymentDialog
             // A placeholder price stands for picks by datasheet alone, so the planner waits for the real one rather than
             // prune placements against a deleted squad's bases.
-            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced && !pricePending ? units : undefined }}
+            roster={{ catalogueId, detachmentIds, picks: positioned, nicknames, units: priced && !pricePending ? units : undefined }}
             priceFailed={priceFailed}
             disposition={priced?.disposition ?? disposition}
             dispositions={priced?.dispositions}
             plans={deploymentPlans}
             synced={!save.isPending && applied()}
-            onClose={() => setPlanning(false)}
+            starts={plannedOffBoard}
+            reserves={editable ? reservesPlan : undefined}
+            tab={planTab}
+            onTab={setPlanTab}
+            onClose={() => setPlanTab(null)}
           />
         ) : null}
-        {planningReserves && frozen && sealedPlan ? (
+        {planTab === 'reserves' && frozen && sealedPlan ? (
           <PlanReservesDialog
             units={frozen.units}
             reserveLimit={sealedPlan.reserveLimit}
@@ -1427,28 +1461,7 @@ function PointsListBuilder({
               const { [row.unitKey]: _was, ...rest } = entryPlanOf(frozen.units)
               sealedPlan.save(start ? { ...rest, [row.unitKey]: start } : rest)
             }}
-            onClose={() => setPlanningReserves(false)}
-          />
-        ) : planningReserves && editable && planned ? (
-          <PlanReservesDialog
-            units={planned.units}
-            cardOf={planned.cardOf}
-            reserveLimit={reserveLimit}
-            busy={startsPending}
-            onStart={(row, start) => startIn(row.card, pickStart(planned.units, start, planned.cardOf))}
-            // A visitor's list is only on their device, so nobody else can open it.
-            shown={
-              guest
-                ? undefined
-                : {
-                    checked: setup.startingPlanShown === true,
-                    onChange: (shown) => {
-                      setSetup((current) => ({ ...current, startingPlanShown: shown }))
-                      posthog.capture('roster_starting_plan_shown', { shown })
-                    },
-                  }
-            }
-            onClose={() => setPlanningReserves(false)}
+            onClose={() => setPlanTab(null)}
           />
         ) : null}
         {overview === 'phases' ? (

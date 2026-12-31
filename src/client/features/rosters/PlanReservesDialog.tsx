@@ -2,6 +2,7 @@ import { ArrowDownToLine, ChevronDown, Clock, MapPin, TriangleAlert } from 'luci
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
 import type { SubmittedUnit } from '../../../core/battle'
 import type { PlannedStart } from '../../../core/startingPlan'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
@@ -28,7 +29,7 @@ import {
 } from './builder/startModel'
 import { BoardAction, CarryAction, ModelCount } from './builder/UnitCard'
 
-type Props = {
+export type ReservesPlanProps = {
   units: readonly SubmittedUnit[]
   /** The number each unit's card goes by; its place in the list without one. */
   cardOf?: (at: number) => number
@@ -41,7 +42,6 @@ type Props = {
   onStart: (row: StartRow, start: PlannedStart | null) => void
   /** Absent for a sealed list, whose revealed copy never shows its plan, and for a list nobody else can open. */
   shown?: { checked: boolean; onChange: (shown: boolean) => void }
-  onClose: () => void
 }
 
 type Choice = StartRow['choices'][number]
@@ -52,8 +52,25 @@ const ICONS: Record<StartGroup['formation'], typeof Clock> = {
   battlefield: MapPin,
 }
 
-/** Where every unit of a list starts the battle, planned before it is declared at the table. */
-export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, inBattle = false, onStart, shown, onClose }: Props) {
+export const RESERVES_PLAN = { title: 'Plan reserves', description: 'Choose which units start in reserves or in a transport.' }
+
+/** The reserves plan on its own, for a sealed list, which has no deployment to plan beside it. */
+export function PlanReservesDialog({ onClose, ...plan }: ReservesPlanProps & { onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{RESERVES_PLAN.title}</DialogTitle>
+          <DialogDescription>{RESERVES_PLAN.description}</DialogDescription>
+        </DialogHeader>
+        <ReservesPlan {...plan} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Where every unit of a list starts the battle, planned before it is declared at the table: a dialog's body and footer. */
+export function ReservesPlan({ units, cardOf, reserveLimit, busy, inBattle = false, onStart, shown }: ReservesPlanProps) {
   const { rows, groups, reservePoints, offers } = useMemo(() => {
     const plan = startRows(units, reserveLimit, cardOf)
     return { ...plan, offers: embarkOffers(plan) }
@@ -69,25 +86,15 @@ export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, inBattle
     const choice = row?.choices.find(({ ride }) => ride?.transport === transport)
     if (row && choice) onMove(row, choice)
   }
+  const held = groups.filter(({ formation }) => formation !== 'battlefield')
+  const section = (group: StartGroup) => (
+    <StartSection key={group.formation} group={group} offers={offers} busy={busy} onMove={onMove} onEmbark={onEmbark} />
+  )
   return (
-    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Plan reserves</DialogTitle>
-          <DialogDescription>
-            {shown
-              ? 'Choose which units start in reserves or in a transport. Passengers start where their transport does.'
-              : 'Choose which units start in reserves or in a transport. Passengers start where their transport does. Opponents never see this plan.'}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          {inBattle ? <p className="text-sm text-dim">Battles already started keep the plan they started with.</p> : null}
-          <div ref={list} className="ph-no-capture space-y-3">
-            {groups.map((group) => (
-              <StartSection key={group.formation} group={group} offers={offers} busy={busy} onMove={onMove} onEmbark={onEmbark} />
-            ))}
-            <output className="sr-only">{moved}</output>
-          </div>
+    <>
+      <DialogBody>
+        {/* Beside the board the dialog is as wide as the board needs: what is held back then stands beside the battlefield. */}
+        <div className="@container w-full space-y-4">
           {shown ? (
             <label htmlFor={switchId} className="flex items-start gap-3">
               <span className="min-w-0 flex-1">
@@ -97,10 +104,34 @@ export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, inBattle
               <Switch id={switchId} aria-label="Show to others" checked={shown.checked} onCheckedChange={shown.onChange} />
             </label>
           ) : null}
-        </DialogBody>
-        <ReservePoints points={reservePoints} limit={reserveLimit} />
-      </DialogContent>
-    </Dialog>
+          <p className="text-sm text-dim">
+            {shown
+              ? 'Passengers start where their transport does.'
+              : 'Passengers start where their transport does. Opponents never see this plan.'}
+          </p>
+          {inBattle ? <p className="text-sm text-dim">Battles already started keep the plan they started with.</p> : null}
+          <div ref={list} className="ph-no-capture grid grid-cols-[minmax(0,1fr)] items-start gap-3 @3xl:grid-cols-2 @3xl:gap-x-8">
+            <div className={cn('@3xl:sticky @3xl:top-0', held.length ? 'space-y-3' : 'hidden @3xl:block')}>
+              {held.map(section)}
+              {held.length ? null : (
+                <>
+                  <SectionHeading
+                    icon={<Clock className="size-4 shrink-0 text-dim" aria-hidden />}
+                    title="Reserves"
+                    count={0}
+                    className="mb-0 border-b border-parchment/60 pb-1"
+                  />
+                  <p className="py-3 text-sm text-dim">No units in reserves.</p>
+                </>
+              )}
+            </div>
+            <div>{groups.filter(({ formation }) => formation === 'battlefield').map(section)}</div>
+            <output className="sr-only">{moved}</output>
+          </div>
+        </div>
+      </DialogBody>
+      <ReservePoints points={reservePoints} limit={reserveLimit} />
+    </>
   )
 }
 

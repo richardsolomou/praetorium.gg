@@ -1,5 +1,22 @@
 # praetorium
 
+## 1.3.0 (2026-12-31)
+
+### Minor Changes
+
+- b126993: [reference] Zoom in on any mission map, in the reference, a battle or an event, to read its walls and distances.
+
+## 1.2.0 (2026-12-31)
+
+### Minor Changes
+
+- 30193bc: [rosters] Every unit has a number on the deployment board, so you can tell which bases are whose.
+- 30193bc: [rosters] Plan reserves and deployment together, so the board only asks you to place units that start on it.
+
+### Patch Changes
+
+- 30193bc: [rosters] The deployment board stays still while you drag, with a warning icon when a model can't stand there.
+
 ## 1.1.15 (2026-12-31)
 
 ### Patch Changes
