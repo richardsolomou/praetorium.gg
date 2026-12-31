@@ -17,17 +17,18 @@ export function highestToughness(sheet: Datasheet) {
   return values.length ? Math.max(...values) : null
 }
 
-/**
- * VS Data's typed roll where the row holds it (`core`), else the one its name prints, as on a sheet a battle froze before rows held it;
- * null for any other row.
- */
+/** VS Data's typed roll (`core`), which a current sheet's core rows and VS Data's Feel No Pain grants hold; null for any other row. */
 export function feelNoPainRoll(ability: Pick<Datasheet['abilities'][number], 'kind' | 'name' | 'core'>): number | null {
   if (ability.kind !== 'core') return null
-  if (ability.core)
-    return ability.core.ability === 'feel-no-pain' && ability.core.threshold >= 2 && ability.core.threshold <= 6
-      ? ability.core.threshold
-      : null
-  const match = /^feel\s+no\s+pain\s+([2-6])\+$/.exec(normalized(ability.name))
+  if (!ability.core) return savedFeelNoPainRoll(ability.name)
+  return ability.core.ability === 'feel-no-pain' && ability.core.threshold >= 2 && ability.core.threshold <= 6
+    ? ability.core.threshold
+    : null
+}
+
+/** Only a sheet saved before its core rows held VS Data's typed ability, as a battle froze, gives the roll by its name alone. */
+function savedFeelNoPainRoll(name: string) {
+  const match = /^feel\s+no\s+pain\s+([2-6])\+$/.exec(normalized(name))
   return match ? Number(match[1]) : null
 }
 
@@ -302,9 +303,15 @@ type ShootingType = keyof typeof SHOOTING_TYPES
 
 const has = (profile: Profile, keyword: string) =>
   splitWeaponKeywords(value(profile, 'keywords')).some((written) => combatKeyword(written)?.kind === keyword)
-/** A Hunter profile may target only a unit with a keyword it names. */
-const huntsTarget = (name: string, targetKeywords: readonly string[]) => {
-  const hunted = hunterTargets(name)
+/**
+ * Only a sheet saved before profiles held VS Data's typed targets, as a battle froze, names them alone, as
+ * "Melta Rifle HUNTER:Monster/Vehicle"; a current profile with no `onlyAgainst` prints none.
+ */
+const savedHunterTargets = (profile: Profile) => hunterTargets(profile.name)
+const huntedBy = (profile: Profile) => profile.onlyAgainst ?? savedHunterTargets(profile)
+/** A Hunter profile may target only a unit with a keyword it is limited to. */
+const huntsTarget = (profile: Profile, targetKeywords: readonly string[]) => {
+  const hunted = huntedBy(profile)
   return !hunted || hunted.some((keyword) => targetKeywords.some((target) => normalized(target) === normalized(keyword)))
 }
 const namesMonsterOrVehicle = (keywords: readonly string[]) =>
@@ -442,7 +449,7 @@ export function combatPlan(
         .filter(({ profile }) => combatEquipmentMatches(piece, profile))
         .toSorted((left, right) => held(left.profile.id) - held(right.profile.id))
       for (const { profile } of carried) accounted.set(profile.id, (accounted.get(profile.id) ?? 0) + piece.count)
-      const modes = carried.filter(({ profile }) => huntsTarget(profile.name, targetKeywords))
+      const modes = carried.filter(({ profile }) => huntsTarget(profile, targetKeywords))
       if (!modes.length) return []
       const modeKey = `${phase}:${at}:${wargearBaseName(piece.name, true)}`
       const selected = choose(
@@ -450,7 +457,7 @@ export function combatPlan(
         `${carrier.name} · ${piece.name}`,
         modes.map(({ profile }) => optionOf(profile)),
         // A Hunter mode left here names this target, so it is the mode made for it.
-        asOption(modes.find(({ profile }) => hunterTargets(profile.name)) ?? modes[0]),
+        asOption(modes.find(({ profile }) => huntedBy(profile)) ?? modes[0]),
       )
       const mode = modes.find(({ profile }) => profile.id === selected)!
       return [{ ...mode, count: piece.count, modeKey }]

@@ -36,11 +36,22 @@ it('keeps the keyword records a VS Data weapon line reads on the profile it fire
 it('fires a Hunter mode VS Data limits to some targets against those targets alone', () => {
   const fired = fire(blade, { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter', onlyAgainst: ['MONSTER', 'VEHICLE'] })
   // Named as the datasheet names a Hunter profile, its targets as it prints them; combat reads them in any case.
-  expect(fired.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['Monster', 'Vehicle']])
+  expect(fired.weapons.map((weapon) => [hunterTargets(weapon.name), weapon.onlyAgainst])).toEqual([
+    [null, undefined],
+    [
+      ['Monster', 'Vehicle'],
+      ['MONSTER', 'VEHICLE'],
+    ],
+  ])
 })
 
-it('leaves out a Hunter mode VS Data names no targets for', () => {
-  const fired = fire(blade, { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter' })
+// The Indomitors' Hunter Melta Rifle, whose targets VS Data types a gap for; a device's index saved before lines held that gap
+// names the mode alone.
+it.each([
+  ['VS Data types a gap for', { name: '➤ Blade (focused)', unknownTargets: true as const }],
+  ['a saved index names alone', { name: '➤ Blade - Hunter' }],
+])('leaves out a Hunter mode whose missing targets %s', (_, mode) => {
+  const fired = fire(blade, { ...blade, id: 'vs-hunter', ...mode })
   expect([fired.weapons.map((weapon) => weapon.id), fired.carriers[0]?.weapons[0]?.profileIds]).toEqual([['vs-blade'], ['vs-blade']])
 })
 

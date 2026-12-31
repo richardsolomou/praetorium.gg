@@ -39,6 +39,8 @@ export type Datasheet = {
     values: { name: string; value: string; baseValue?: string; modifiers?: string[] }[]
     /** The variant record each keyword reads, by the keyword as VS Data prints it. */
     keywordRecords?: Record<string, string>
+    /** VS Data's typed targets a Hunter profile is limited to; a sheet saved before profiles held them names them only (`savedHunterTargets`). */
+    onlyAgainst?: string[]
   }[]
   abilities: {
     id: string
@@ -90,8 +92,9 @@ export type Datasheet = {
      */
     mergedKeys?: string[]
     /**
-     * VS Data's typed core ability for the whole unit; combat and deployment read the value here, and from the name only on
-     * a row without it (an unread sheet, an untyped grant, or an older battle's freeze).
+     * VS Data's typed core ability for the whole unit, which every core row of a current VS sheet holds; combat and
+     * deployment read the value here, and from the name only on a row without it (an untyped grant, or a sheet saved
+     * before its rows held it, as an older battle's freeze).
      */
     core?: CoreAbility
     /** A link that only explains a weapon keyword its rules give, so the sheet shows it but combat reads no rule for it. */
