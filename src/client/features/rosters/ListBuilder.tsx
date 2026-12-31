@@ -1443,7 +1443,6 @@ function PointsListBuilder({
             disposition={priced?.disposition ?? disposition}
             dispositions={priced?.dispositions}
             plans={deploymentPlans}
-            synced={!save.isPending && applied()}
             starts={plannedOffBoard}
             reserves={editable ? reservesPlan : undefined}
             tab={planTab}

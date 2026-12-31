@@ -3,12 +3,15 @@ import { Link } from '@tanstack/react-router'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { outdatedSealedEventEntriesQuery } from '../../queries'
+import { useScreenHydrated } from '../shell/ScreenHydration'
 import { eventLink } from '../sealedEvents/sealedEvent'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
 
 export function OutdatedSealedEventRosters({ rosterId, saved }: { rosterId: string; saved: boolean }) {
   const { data: entries } = useQuery(outdatedSealedEventEntriesQuery(rosterId))
-  if (!entries?.length) return null
+  // The page's loader starts this read without waiting for it, so its answer can reach the browser after the server drew the page.
+  const hydrated = useScreenHydrated()
+  if (!hydrated || !entries?.length) return null
 
   return (
     <Popover>

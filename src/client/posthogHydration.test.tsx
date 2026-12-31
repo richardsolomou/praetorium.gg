@@ -3,8 +3,9 @@
 import { posthog, type CaptureResult } from 'posthog-js'
 import { act, createElement, Fragment, startTransition, useState, type ComponentType, type ReactNode } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { ScreenHydration } from './features/shell/ScreenHydration'
+import { FIRST_PAGE_SCRIPT } from './firstPage'
 import { pageTranslated } from './pageTranslation'
 import { hydrate } from './posthog'
 import { noteRouteError } from './routeErrors'
@@ -24,6 +25,15 @@ vi.mock('../contracts/posthog', async (importOriginal) => {
 })
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+/** Loads a page as the browser does, running the head script before any of the application. */
+function openPage(path: string) {
+  window.history.replaceState(null, '', path)
+  delete window.PraetoriumOpenedAt
+  // oxlint-disable-next-line typescript/no-implied-eval -- the script ships as inline HTML, so the test runs the same string.
+  new Function(FIRST_PAGE_SCRIPT)()
+}
+beforeEach(() => openPage('/'))
 
 type Shape = { element: 'p' | 'section'; text: string }
 
@@ -104,6 +114,18 @@ async function reportedOnRecovery(beforePress: () => void, Around: ComponentType
 
 it('reports an error React recovers from', async () => {
   expect(await reportedOnRecovery(() => {})).toEqual([refusal.message])
+})
+
+it('leaves out the mismatch when the player goes back before React starts on the page', async () => {
+  openPage('/rosters/alpha')
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(<Message element="section" text="Alpha" />)
+  window.history.replaceState(null, '', '/rosters')
+
+  const exceptions = await capturedExceptions(() => act(async () => void hydrate(container, <Message element="p" text="Rosters" />)))
+
+  expect(container.textContent).toBe('Rosters')
+  expect(exceptions).toEqual([])
 })
 
 it('leaves out an error from a page left before it hydrated, and reports one after it hydrated', async () => {

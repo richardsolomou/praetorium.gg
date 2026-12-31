@@ -70,10 +70,8 @@ Practise your deployment before the game.
 3. Press **+** beside a unit, or **Place all**. Units you [plan to hold back](/docs/set-up-a-unit#plan-reserves-and-embarked-units) are left out.
 4. Drag units where you want them.
 
-On a phone, tap a unit under the map to place it, then drag it on the map to move it. Pinch to zoom and drag the map to look around, or use the button on the map to enlarge it. Saved plans and the full key are below the units. Choosing a side and measuring need a wider screen.
+On a phone, tap a unit under the map to place it, then drag it on the map to move it. Pinch to zoom and drag the map to look around, or use the button on the map to enlarge it. The full key is below the units. Choosing a side and measuring need a wider screen.
 
 Pick a unit to shade what it can't see. The **Shade** switch turns this off. Shading ignores height and windows, so treat it as a guide.
 
-### Saved plans
-
-Signed in, press **Save** to keep a plan with your roster. If the roster or the layout changes, start a new plan.
+Signed in, your plan for each layout is saved as you work, and is there when you come back. Units you change or delete leave it, and the rest stay where you put them.

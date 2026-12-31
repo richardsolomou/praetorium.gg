@@ -391,6 +391,10 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   const base = map.locator('[data-base]')
   await expect(base).toHaveCount(1)
   const placed = (await base.boundingBox())!
+  const middleOf = async (drawn: Locator) => {
+    const box = (await drawn.boundingBox())!
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
   const drag = async (from: { x: number; y: number }, by: number) => {
     await page.mouse.move(from.x, from.y)
     await page.mouse.down()
@@ -400,7 +404,7 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   // Only a drag that starts on the unit moves it, picked or not.
   await drag({ x: empty.x + 60, y: empty.y + empty.height - 60 }, 40)
   expect(await base.boundingBox()).toEqual(placed)
-  await drag({ x: placed.x + placed.width / 2, y: placed.y + placed.height / 2 }, 40)
+  await drag(await middleOf(base), 40)
   await expect.poll(async () => Math.round((await base.boundingBox())!.x - placed.x)).toBeGreaterThan(30)
   // Picking and moving a unit leaves the map where it was.
   expect(await drawing.boundingBox()).toEqual(empty)
@@ -448,7 +452,7 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect(rhino).toHaveCount(1)
   await expect(shade).not.toBeChecked()
 
-  // Empty ground lets a unit go, and what was cleared can't come back onto another plan.
+  // Empty ground lets a unit go.
   await unit('Rhino').click()
   // One in the list and one beside the map, for the unit that is picked.
   const removes = dialog.getByRole('button', { name: 'Take Rhino off the board', exact: true })
@@ -456,11 +460,8 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   const ground = (await drawing.boundingBox())!
   await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
   await expect(removes).toHaveCount(1)
-  const undo = page.getByRole('button', { name: /^Undo/ })
   await dialog.getByRole('button', { name: 'Clear', exact: true }).click()
-  await expect(undo).toBeVisible()
-  await dialog.getByRole('button', { name: 'New', exact: true }).click()
-  await expect(undo).toHaveCount(0)
+  await expect(rhino).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Place all', exact: true }).click()
   await expect(rhino).toHaveCount(1)
 
@@ -485,29 +486,60 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   expect((await unit('Rhino').boundingBox())!.x).toBeGreaterThan(beside.x + beside.width)
   await page.setViewportSize(PHONE)
 
-  // Saved, then opened on a roster that has changed, the plan says so on the map, which leads to the saved plans.
-  const save = dialog.getByRole('button', { name: 'Save', exact: true })
-  await save.click()
-  await expect(page.getByText('Plan saved.')).toBeVisible()
+  // Nothing has to be saved by hand: the plan is there after a reload, and stays when the roster changes.
+  await drag(await middleOf(rhino), 30)
+  await expect(dialog.getByText('Saved', { exact: true })).toBeVisible()
+  const left = (await rhino.boundingBox())!
+  await page.reload()
+  await chooseRosterAction(page, 'Plan deployment')
+  await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - left.x)).toBe(0)
 
-  // A plan slow to open never lands on a board changed meanwhile, and can be opened again.
+  // A save that fails keeps the board, and goes through on another try.
+  await page.route('**/_serverFn/**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(dialog.getByText('Not saved', { exact: true })).toBeVisible()
+  await page.unroute('**/_serverFn/**')
+  await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(dialog.getByText('Saved', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Place all', exact: true }).click()
+  await expect(rhino).toHaveCount(1)
+  await expect(dialog.getByText('Saved', { exact: true })).toBeVisible()
+  const kept = (await rhino.boundingBox())!
+
+  // A plan that can't be read is never taken for an empty layout, which the next placement would save over it.
+  await page.reload()
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
+  let reads = 0
   await page.route('**/_serverFn/**', async (route) => {
+    const request = route.request()
+    if (request.method() !== 'GET' || !decodeURIComponent(request.url()).includes('layoutId')) return route.continue()
+    if (!reads++) return route.abort()
     await held
-    await route.continue()
+    return route.continue()
   })
-  const saved = dialog.getByRole('button', { name: /^Plan \d/ })
-  await saved.click()
-  await expect(saved).toBeDisabled()
-  await dialog.getByRole('button', { name: 'Clear', exact: true }).click()
-  await expect(rhino).toHaveCount(0)
+  await chooseRosterAction(page, 'Plan deployment')
+  await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(dialog.getByText('Opening your plan', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Place all', exact: true })).toHaveCount(0)
   release()
-  await expect(saved).toBeEnabled()
+  await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - kept.x)).toBe(0)
   await page.unroute('**/_serverFn/**')
-  await expect(rhino).toHaveCount(0)
-  await saved.click()
+
+  // Planning without it saves nothing.
+  await page.reload()
+  await page.route('**/_serverFn/**', (route) =>
+    decodeURIComponent(route.request().url()).includes('layoutId') ? route.abort() : route.continue(),
+  )
+  await chooseRosterAction(page, 'Plan deployment')
+  await dialog.getByRole('button', { name: 'Plan without saving', exact: true }).click()
+  await expect(dialog.getByText(/changes here aren’t saved/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Place Rhino', exact: true }).click()
   await expect(rhino).toHaveCount(1)
+  await expect(dialog.getByText('Saved', { exact: true })).toHaveCount(0)
+  await page.unroute('**/_serverFn/**')
+
+  // The roster changes, and the rest of the plan stays.
   await page.reload()
   // The picker is put away once a roster has units.
   const picker = page.getByRole('dialog', { name: 'Add units' })
@@ -515,6 +547,6 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await addUnit(page, 'Terminator Squad')
   await closePicker(page)
   await chooseRosterAction(page, 'Plan deployment')
-  await dialog.getByRole('button', { name: /units have changed since this plan was saved/ }).click()
-  await expect(save).toBeInViewport()
+  await expect(dialog.getByText('To place · 1', { exact: true })).toBeVisible()
+  await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - kept.x)).toBe(0)
 })

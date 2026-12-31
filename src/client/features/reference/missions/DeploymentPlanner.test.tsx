@@ -51,13 +51,11 @@ function Planner({
   starts,
   initial,
   units,
-  planId = 'a',
   header,
 }: {
   starts: ReadonlyMap<number, string>
   initial: DeploymentPlan
   units: PlannerUnit[] | undefined
-  planId?: string
   header?: PlannerHeader
 }) {
   const [held, setPlan] = useState(initial)
@@ -73,7 +71,6 @@ function Planner({
         starts={starts}
         failed={false}
         plan={held}
-        planId={planId}
         header={header}
         shade={false}
         onShade={() => {}}
@@ -117,7 +114,7 @@ it('warns of a clash in an icon beside the unit’s name', async () => {
   expect(warning()).not.toBeNull()
 })
 
-it('undoes clearing the board, but never onto another plan', async () => {
+it('undoes clearing the board, but never once the planner is closed', async () => {
   const press = (name: RegExp) =>
     act(async () =>
       [...document.querySelectorAll('button')].find((each) => name.test(each.getAttribute('aria-label') ?? each.textContent))?.click(),
@@ -130,7 +127,7 @@ it('undoes clearing the board, but never onto another plan', async () => {
 
   await press(/^Clear$/)
   const undo = [...document.querySelectorAll('button')].find((each) => each.getAttribute('aria-label')?.startsWith('Undo'))!
-  await act(async () => root.render(<Planner starts={new Map()} initial={EMPTY} units={UNITS} planId="b" />))
+  await act(async () => root.render(<Toaster />))
   // Still on its way out when it is pressed.
   await act(async () => undo.click())
   expect(picks()).toEqual([])

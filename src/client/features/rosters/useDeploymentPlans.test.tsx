@@ -3,32 +3,36 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { PlannedLayout, DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
+import { type PlannedLayout, plannedLayoutKey, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import type { TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
 import type { RosterPick } from '../../../core/roster'
-import { plannedPlacements } from '../reference/missions/deploymentPlans'
+import { meKey } from '../../queries'
+import { plannedPlacements, unitIdentities } from '../reference/missions/deploymentPlans'
 import { pickEditor, usePicks } from './builder/usePicks'
-import { type DeploymentPlans, useBoardPlan, useDeploymentPlans, useDrawnBattlefield } from './useDeploymentPlans'
+import { type DeploymentPlans, type KeptBoard, useBoardPlan, useDeploymentPlans, useDrawnBattlefield } from './useDeploymentPlans'
 
 // Each fingerprint answers when the test says, as a slow device works one out after the geometry it's for is on screen.
-const { digests } = vi.hoisted(() => ({ digests: new Map<unknown, (digest: string) => void>() }))
+const { digests, saves } = vi.hoisted(() => ({
+  digests: new Map<unknown, (digest: string) => void>(),
+  saves: vi.fn((): Promise<unknown> => new Promise(() => {})),
+}))
 vi.mock('../../../shared/battlefieldDigest', () => ({
   battlefieldDigest: (layout: unknown) => new Promise<string>((resolve) => digests.set(layout, resolve)),
+}))
+
+vi.mock('../../functions', async (original) => ({
+  ...(await original<typeof import('../../functions')>()),
+  saveDeploymentPlan: saves,
 }))
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const LAYOUT: PlannedLayout = { packId: 'pack', you: 'attacker', opponent: 'defender', layoutId: 'layout-a' }
 const SQUAD: RosterPick = { entryId: 'intercessors', catalogueId: 'space-marines' }
+const CAPTAIN: RosterPick = { entryId: 'captain', catalogueId: 'space-marines' }
 const at = (pick: number, x: number) => ({ pick, models: [{ x, y: 4, base: 'r32' }] })
-/** A plan as saved from the board, which the board then saves over. */
 const savedPlan = (units: ReturnType<typeof at>[]): SavedPlan => ({
-  id: '00000000-0000-4000-8000-000000000001',
-  rosterId: 'roster',
-  layoutId: 'layout-a',
   side: 'attacker',
-  name: 'Left flank',
-  savedAt: 0,
   unitsChanged: false,
   layoutChanged: false,
   layoutFingerprint: null,
@@ -37,21 +41,21 @@ const savedPlan = (units: ReturnType<typeof at>[]): SavedPlan => ({
 
 type Editor = {
   edit: ReturnType<typeof pickEditor>
+  setPicks: ReturnType<typeof usePicks>['setPicks']
   resetPicks: (picks: readonly RosterPick[]) => void
   ownSave: () => void
   annotated: readonly RosterPick[]
+  plans: DeploymentPlans
   board: ReturnType<typeof useBoardPlan> | null
 }
 
+const EMPTY: KeptBoard = { plan: { side: 'attacker', units: [] }, battlefield: null, apart: false }
+let opened = EMPTY
+
 function Board({ plans, drawn, seen }: { plans: DeploymentPlans; drawn: string | undefined; seen: (board: Editor['board']) => void }) {
-  // As the planner opens a board: the one kept for the layout, else an empty one.
+  // As the planner opens a board: the one kept for the layout, else the saved plan's.
   const kept = plans.plan(LAYOUT)
-  const empty = {
-    plan: { side: 'attacker', units: [] },
-    battlefield: null,
-    identity: { planId: savedPlan([]).id, name: '', opened: null },
-  }
-  seen(useBoardPlan(plans, LAYOUT, () => kept ?? empty, Boolean(kept), drawn))
+  seen(useBoardPlan(plans, LAYOUT, () => kept ?? opened, Boolean(kept), drawn))
   return null
 }
 
@@ -68,9 +72,9 @@ function Builder({
   seen: (editor: Omit<Editor, 'board'>) => void
 }) {
   const { setPicks, resetPicks, annotated, allocateKey, picks, takenIn } = usePicks(initial)
-  const { plans, ownSave } = useDeploymentPlans(undefined, false, picks, takenIn)
+  const { plans, ownSave } = useDeploymentPlans(rosterId, false, picks, takenIn)
   const edit = pickEditor(setPicks, { catalogueId: 'space-marines', units: [], limits: new Map([['intercessors', null]]) }, allocateKey)
-  seen({ edit, resetPicks, ownSave, annotated })
+  seen({ edit, setPicks, resetPicks, ownSave, annotated, plans })
   return open ? <Board plans={plans} drawn={drawn} seen={(board) => (editor.board = board)} /> : null
 }
 
@@ -78,7 +82,12 @@ const host = document.createElement('div')
 const root = createRoot(host)
 const editor = {} as Editor
 const client = new QueryClient()
-afterEach(() => act(() => root.render(null)))
+let rosterId: string | undefined
+afterEach(() => {
+  opened = EMPTY
+  rosterId = undefined
+  act(() => root.render(null))
+})
 
 /** `drawn` null: the planner is still working out the battlefield it draws. */
 function show(initial: readonly RosterPick[], open: boolean, drawn: string | null = 'battlefield') {
@@ -96,8 +105,6 @@ it('keeps each placement with its unit through a setup save, a roster edit and a
   const roster = [SQUAD, SQUAD]
   show(roster, true)
   act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 30)] }))
-  const saved = savedPlan([at(0, 10), at(1, 30)])
-  act(() => editor.board!.setIdentity((identity) => ({ ...identity, planId: saved.id, opened: saved })))
 
   // Saving the setup takes the list in whole, as it was.
   show(roster, false)
@@ -107,36 +114,55 @@ it('keeps each placement with its unit through a setup save, a roster edit and a
   })
   show(roster, true)
   expect(editor.board!.plan.units).toEqual([at(0, 10), at(1, 30)])
-  expect(editor.board!.identity.opened?.unitsChanged).toBe(false)
 
   // Deleting the first squad and duplicating the second leaves the same datasheets in the same order.
   show(roster, false)
   act(() => editor.edit.drop(0))
   act(() => editor.edit.duplicate(0))
   show(roster, true)
-  expect(editor.board!.plan.units).toEqual([at(0, 30)])
-  // The saved plan was saved on the units before, so Save can't write the changed board over it.
-  expect(editor.board!.identity.opened?.unitsChanged).toBe(true)
+  expect(editor.board!.plan.units).toMatchObject([at(0, 30)])
 })
 
-it('starts the open board over when the editor takes in a copy saved elsewhere', () => {
-  const roster = [SQUAD, SQUAD]
-  show(roster, true)
+it('keeps each placement with its unit when the editor takes in a copy saved elsewhere', () => {
+  show([SQUAD, CAPTAIN, SQUAD], true)
+  act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 20), at(2, 30)] }))
+  act(() => editor.resetPicks([CAPTAIN, SQUAD]))
+  // The captain still leads a squad, so the squad before it is the one that went.
+  expect(editor.board!.plan.units).toEqual([at(0, 20), at(1, 30)])
+})
+
+it('keeps the larger squad where it stands when a copy saved elsewhere has lost the smaller', () => {
+  const [five, ten] = [
+    { ...SQUAD, models: 5 },
+    { ...SQUAD, models: 10 },
+  ]
+  show([five, ten], true)
   act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 30)] }))
-  const saved = savedPlan([at(0, 10), at(1, 30)])
-  act(() => editor.board!.setIdentity((identity) => ({ ...identity, planId: saved.id, opened: saved })))
+  act(() => editor.resetPicks([ten]))
+  expect(editor.board!.plan.units).toMatchObject([at(0, 30)])
+})
 
-  // The other tab deleted the first squad and duplicated the second, which reads just as the list did.
-  act(() => editor.resetPicks(roster))
+it('tells squads resized since they were placed apart in a copy saved elsewhere', () => {
+  const sized = (models: number) => ({ ...SQUAD, models })
+  show([sized(5), sized(10)], true)
+  act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 30)] }))
+  show([sized(5), sized(10)], false)
+  act(() => editor.setPicks((picks) => picks.map((pick, index) => ({ ...pick, models: index ? 5 : 10 }))))
+  act(() => editor.resetPicks([CAPTAIN, sized(10), sized(5)]))
+  show([sized(5), sized(10)], true)
+  expect(editor.board!.plan.units).toEqual([at(1, 10), at(2, 30)])
+})
+
+it('never gives a deleted unit’s place to one added after it, and takes neither for a change to the board', () => {
+  show([SQUAD], true)
+  act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10)] }))
+  const { edit } = editor.board!
+  show([SQUAD], false)
+  act(() => editor.edit.duplicate(0))
+  act(() => editor.edit.drop(0))
+  show([SQUAD], true)
   expect(editor.board!.plan.units).toEqual([])
-  expect(editor.board!.identity.opened?.unitsChanged).toBe(true)
-
-  // The board's plan, kept on the units now in the roster, is what the next opening reads.
-  show(roster, false)
-  show(roster, true)
-  expect(editor.board!.plan).toEqual({ side: 'attacker', units: [] })
-  // Reopened on a fresh fingerprint, the board still can't save over the plan with nothing of it left.
-  expect(editor.board!.identity.opened?.unitsChanged).toBe(true)
+  expect(editor.board!.edit).toBe(edit)
 })
 
 it('keeps a board’s placements off a battlefield they weren’t placed on', () => {
@@ -183,14 +209,83 @@ it('draws no battlefield while the fingerprint of the geometry on screen is work
   expect(seen.at(-1)).toBe('after')
 })
 
+it('keeps and saves a board only for what the player changed', () => {
+  show([SQUAD, SQUAD], true)
+  act(() => editor.board!.setPlan((current) => ({ ...current, units: [] }), true))
+  expect([editor.board!.worked, editor.board!.edit]).toEqual([false, undefined])
+  act(() => editor.board!.setPlan((current) => ({ ...current, units: [at(0, 10)] })))
+  act(() => editor.board!.setPlan((current) => ({ ...current, units: [] }), true))
+  expect(editor.board!.worked).toBe(true)
+})
+
 it('puts a plan’s models back once the board draws the battlefield they were placed on', () => {
   // The device draws an older download until the current reference lands.
+  const { units, battlefield } = plannedPlacements({ ...savedPlan([at(0, 10)]), layoutFingerprint: 'current' }, 'download')
+  opened = { plan: { side: 'attacker', units }, battlefield, apart: false }
   show([SQUAD], true, 'download')
-  const saved = { ...savedPlan([at(0, 10)]), layoutFingerprint: 'current' }
-  const { units, battlefield } = plannedPlacements(saved, 'download')
-  act(() => editor.board!.openPlan({ side: saved.side, units }, battlefield))
   expect(editor.board!.plan.units).toEqual([])
+  expect(editor.board!.hidden).toBe(true)
 
   show([SQUAD], true, 'current')
   expect(editor.board!.plan.units).toEqual([at(0, 10)])
+})
+
+it('asks before the page goes with a change unsaved, and not otherwise', async () => {
+  saves.mockResolvedValueOnce(null)
+  show([SQUAD], true)
+  /** What the browser reads to decide: Chrome before 119 asks for `returnValue` alone. */
+  const leave = () => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return { prevented: event.defaultPrevented, returnValue: Reflect.get(event, 'returnValue') }
+  }
+  expect(leave()).toEqual({ prevented: false })
+  const plan = {
+    rosterId: 'roster',
+    layoutId: 'layout-a',
+    layoutFingerprint: 'board',
+    side: 'attacker',
+    placements: { units: [at(0, 10)] },
+  }
+  editor.plans.autosave.save(plan, {})
+  expect(leave()).toEqual({ prevented: true, returnValue: true })
+  // Leaving sent it, so there is nothing left to ask about.
+  await act(async () => {})
+  expect(leave()).toEqual({ prevented: false })
+})
+
+it('shows a change still to be saved when the player comes back to the roster, and never sends it for another player', async () => {
+  client.setQueryData(meKey(), { id: 'player' })
+  rosterId = 'roster'
+  saves.mockRejectedValue(new Error('Offline.'))
+  show([SQUAD, CAPTAIN], true)
+  const placements = { units: [at(0, 10), at(1, 11)], lineup: unitIdentities([SQUAD, CAPTAIN]) }
+  editor.plans.autosave.save(
+    { rosterId, layoutId: plannedLayoutKey(LAYOUT), layoutFingerprint: 'battlefield', side: 'defender', placements },
+    {},
+  )
+  await act(async () => root.render(null))
+  expect(saves).toHaveBeenCalledTimes(1)
+
+  // Back on the roster, whose first unit has gone since.
+  show([CAPTAIN], true)
+  expect(editor.board!.plan).toMatchObject({ side: 'defender', units: [at(0, 11)] })
+
+  client.setQueryData(meKey(), { id: 'another' })
+  const before = saves.mock.calls.length
+  await act(async () => void window.dispatchEvent(new Event('online')))
+  expect(saves).toHaveBeenCalledTimes(before)
+  expect(editor.plans.autosave.pending()).toBe(true)
+  // Signing in loads a new page, which would drop it, so the browser asks.
+  const signingIn = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(signingIn)
+  expect(signingIn.defaultPrevented).toBe(true)
+  expect(saves).toHaveBeenCalledTimes(before)
+
+  // Signed back in, it goes out.
+  client.setQueryData(meKey(), { id: 'player' })
+  saves.mockResolvedValue(null)
+  await act(async () => void window.dispatchEvent(new Event('online')))
+  expect(saves).toHaveBeenCalledTimes(before + 1)
+  expect(editor.plans.autosave.pending()).toBe(false)
 })

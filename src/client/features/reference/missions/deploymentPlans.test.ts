@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
 import { plannedBases } from './deploymentPlanModel'
-import { groupComplete, layoutFit, planFit, plannerGroups } from './deploymentPlans'
+import { followUnits, groupComplete, plannerGroups } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
@@ -10,50 +10,51 @@ const unit = (pick: number, needs: BaseNeed[] | null, models: number): PlannerUn
   name: 'Unit',
   bases: plannedBases(needs, models),
 })
-/** A plan of these units saved as the planner draws them now. */
-const planOf = (unitsChanged: boolean, units: PlannerUnit[]) => ({
-  unitsChanged,
-  placements: {
-    units: units.map((each) => ({ pick: each.pick, models: each.bases!.map((base, index) => ({ x: index, y: 2, base: base.key })) })),
-  },
-})
 
-describe('whether a saved plan still places its roster', () => {
-  const squad = unit(0, [need(4, { diameter: 32 }), need(1, { diameter: 40 })], 5)
-  const tank = unit(2, [need(1, 'hull')], 1)
-  const plan = planOf(false, [squad, tank])
+describe('a saved plan’s placements on a roster that changed', () => {
+  /** `squad-5` is a squad built one way, and `squad-10` the same datasheet built another. */
+  const roster = (...names: string[]) => names.map((name) => `${name} ${name.split('-')[0]}`)
+  /** Where each placed unit's models end up, by the place it had. */
+  const follow = (before: string[], placed: number[], now: string[]) =>
+    Object.fromEntries(
+      followUnits(
+        { units: placed.map((pick) => ({ pick, models: [{ x: pick, y: 0, base: 'r32' }] })), lineup: roster(...before) },
+        roster(...now),
+      ).map(({ pick, models }) => [models[0]!.x, pick]),
+    )
 
-  it('fits while the roster’s units are unchanged and every placed unit expands to the same bases', () => {
-    expect(planFit(plan, [squad, unit(1, [need(3, { diameter: 25 })], 3), tank])).toBe('fits')
+  it('follow their units to their new places, and leave with one that is gone', () => {
+    expect(follow(['captain', 'squad', 'squad', 'rhino'], [0, 1, 2, 3], ['squad', 'squad', 'scouts', 'captain'])).toEqual({
+      0: 3,
+      1: 0,
+      2: 1,
+    })
   })
 
-  it('is stale once the roster’s units change', () => {
-    expect(planFit(planOf(true, [squad, tank]), [squad, tank])).toBe('stale')
+  it('stay with the squad they were placed for, whichever of its datasheet goes', () => {
+    expect(follow(['squad-5', 'squad-10'], [0, 1], ['squad-10'])).toEqual({ 1: 0 })
+    expect(follow(['squad-5', 'squad-10'], [0, 1], ['squad-10', 'squad-5'])).toEqual({ 0: 1, 1: 0 })
+    expect(follow(['captain', 'squad', 'squad'], [1, 2], ['squad', 'squad'])).toEqual({ 1: 0, 2: 1 })
   })
 
-  it('is stale when a unit’s bases change while the stored units stay the same', () => {
-    const bigger = unit(0, [need(4, { diameter: 40 }), need(1, { diameter: 40 })], 5)
-    expect(planFit(plan, [bigger, tank])).toBe('stale')
-    expect(planFit(plan, [unit(0, [need(5, { diameter: 32 }), need(1, { diameter: 40 })], 6), tank])).toBe('stale')
-    expect(planFit(plan, [squad])).toBe('stale')
-    // A unit that gained a model still starts with the bases the plan placed.
-    expect(planFit(plan, [squad, unit(2, [need(2, 'hull')], 2)])).toBe('stale')
+  it('stay with a squad beside one built alike that is not placed, when another unit changes', () => {
+    expect(follow(['squad', 'squad', 'squad-10'], [1, 2], ['squad', 'squad', 'squad-20'])).toEqual({ 1: 1, 2: 2 })
   })
 
-  it('can’t tell while a placed unit’s bases are still loading', () => {
-    expect(planFit(plan, [{ ...squad, bases: undefined }, tank])).toBe('unknown')
-  })
-})
-
-describe('whether a saved plan was placed on the battlefield the board draws', () => {
-  it('waits for the current layout where the server says the plan is on it but the device draws an older copy', () => {
-    expect(layoutFit({ layoutChanged: false, layoutFingerprint: 'current' }, 'download')).toBe('waiting')
-    expect(layoutFit({ layoutChanged: false, layoutFingerprint: 'current' }, 'current')).toBe('same')
+  it('stay with their own squad of two built alike when another unit moves past them', () => {
+    expect(follow(['squad', 'captain', 'squad'], [2], ['captain', 'squad', 'squad'])).toEqual({ 2: 2 })
+    expect(follow(['squad', 'captain', 'squad'], [0, 1, 2], ['captain', 'squad', 'squad'])).toEqual({ 0: 1, 1: 0, 2: 2 })
+    // One of them gone, the captain between them tells which.
+    expect(follow(['squad', 'captain', 'squad'], [0, 1, 2], ['captain', 'squad'])).toEqual({ 1: 0, 2: 1 })
   })
 
-  it('is changed where the server says so, or can’t say and the device draws another', () => {
-    expect(layoutFit({ layoutChanged: true, layoutFingerprint: 'old' }, 'old')).toBe('changed')
-    expect(layoutFit({ layoutChanged: null, layoutFingerprint: 'old' }, 'current')).toBe('changed')
+  it('stay with units built otherwise since, in order', () => {
+    expect(follow(['captain', 'squad-5', 'squad-10'], [1, 2], ['squad-6', 'squad-11'])).toEqual({ 1: 0, 2: 1 })
+  })
+
+  it('go by their places in a plan saved before it held the lineup', () => {
+    const units = [{ pick: 1, models: [{ x: 1, y: 0, base: 'r32' }] }]
+    expect(followUnits({ units }, roster('squad', 'captain'))).toEqual(units)
   })
 })
 
