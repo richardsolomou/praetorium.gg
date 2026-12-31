@@ -1,23 +1,45 @@
 import type { DeploymentPlacements, DeploymentPlan } from '../../../../contracts/deploymentPlans'
 import { attachedUnitList } from '../../../../core/attachedUnits'
+import { digestOf } from '../../../../core/battleParts'
+import type { RosterPick } from '../../../../core/roster'
+import { normalisePicks } from '../../rosters/rosterPicks'
 import type { PlannerUnit } from './useRosterBases'
 
+/** What finds a unit again in a roster that changed: its datasheet, and how it was built. */
+export type UnitIdentity = { entry: string; build: string }
+
+export const unitIdentities = (picks: readonly RosterPick[]): UnitIdentity[] =>
+  normalisePicks(picks).map(({ entryId, models, choices, spreads, toggles, vs }) => ({
+    entry: entryId,
+    build: digestOf(JSON.stringify([models, choices, spreads, toggles, vs])),
+  }))
+
 /**
- * A saved plan's placements on the roster as it is now, whose units (`entries`, their datasheets in pick order) can have changed since:
- * each finds its unit again by its datasheet, and leaves with it. Identical units keep their order.
+ * A saved plan's placements on the roster as it is now (`now`, in pick order), whose units can have changed since. Each finds the unit
+ * built as it was before any takes one of the same datasheet built otherwise, whose models it may not fit, and leaves with a unit that
+ * is gone. Units built alike keep their order.
  */
-export function followUnits(units: DeploymentPlacements['units'], entries: readonly string[]): DeploymentPlacements['units'] {
+export function followUnits(units: DeploymentPlacements['units'], now: readonly UnitIdentity[]): DeploymentPlacements['units'] {
   // A plan saved before datasheets were stored has only its units' places to go by.
-  if (units.some((unit) => unit.entry === undefined) || units.every((unit) => entries[unit.pick] === unit.entry)) return units
-  const free = new Set(entries.keys())
-  return units
-    .toSorted((left, right) => left.pick - right.pick)
-    .flatMap((unit) => {
-      const pick = [...free].find((each) => entries[each] === unit.entry)
-      if (pick === undefined) return []
+  if (units.some((unit) => unit.entry === undefined)) return units
+  const ordered = units.toSorted((left, right) => left.pick - right.pick)
+  const free = new Set(now.keys())
+  const found = new Map<number, number>()
+  const claim = (matches: (unit: (typeof units)[number], at: number) => boolean) => {
+    for (const unit of ordered) {
+      if (found.has(unit.pick)) continue
+      const pick = [unit.pick, ...free].find((at) => free.has(at) && matches(unit, at))
+      if (pick === undefined) continue
+      found.set(unit.pick, pick)
       free.delete(pick)
-      return [{ ...unit, pick }]
-    })
+    }
+  }
+  claim((unit, at) => now[at]!.entry === unit.entry && now[at]!.build === unit.build)
+  claim((unit, at) => now[at]!.entry === unit.entry)
+  return ordered.flatMap((unit) => {
+    const pick = found.get(unit.pick)
+    return pick === undefined ? [] : [{ ...unit, pick }]
+  })
 }
 
 /** A plan saved before fingerprints counts as placed on the battlefield drawn (`drawn`, null until the board knows it). */

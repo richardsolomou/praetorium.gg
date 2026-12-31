@@ -18,10 +18,10 @@ const text = (max: number) =>
     .refine((value) => !value.includes('\u0000'), 'Text can’t hold a NUL.')
 
 /**
- * `pick` is the pick's stored position in the roster and `entry` its datasheet, which finds the unit
- * again once the roster changes; a plan saved before that was stored has none. Each model follows
- * its base expansion (`plannedBases`) with the base it was drawn on, so one that no longer fits its
- * unit can be told.
+ * `pick` is the pick's stored position in the roster. `entry`, its datasheet, and `build`, a digest of
+ * how it was built, find the unit again once the roster changes; a plan saved before they were
+ * stored has neither. Each model follows its base expansion (`plannedBases`) with the base it was
+ * drawn on, so one that no longer fits its unit can be told.
  */
 export const deploymentPlacementsSchema = z.object({
   units: z
@@ -33,6 +33,7 @@ export const deploymentPlacementsSchema = z.object({
           .nonnegative()
           .max(ROSTER_PICKS_MAX - 1),
         entry: text(128).optional(),
+        build: text(16).optional(),
         models: z
           .array(z.object({ x: coordinate, y: coordinate, base: text(24) }))
           .min(1)

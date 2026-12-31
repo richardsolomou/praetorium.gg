@@ -17,7 +17,7 @@ import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/Mi
 import { TerrainBoard, TRACED_NOTE } from '../reference/missions/TerrainBoard'
 import { MeasureToggles, TerrainKey, TerrainKeyLine, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
-import { followUnits, plannedPlacements } from '../reference/missions/deploymentPlans'
+import { followUnits, plannedPlacements, unitIdentities } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { RESERVES_PLAN, ReservesPlan, type ReservesPlanProps } from './PlanReservesDialog'
 import { type PlannedLayout, plannedLayoutKey, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
@@ -391,10 +391,7 @@ function PlanBoard(props: PlanBoardProps) {
       saved.plan && placed
         ? {
             side: saved.plan.side,
-            units: followUnits(
-              placed.units,
-              roster.picks.map((pick) => pick.entryId),
-            ),
+            units: followUnits(placed.units, unitIdentities(roster.picks)),
           }
         : undefined,
     battlefield: placed?.battlefield ?? null,
@@ -457,14 +454,14 @@ function PlannedBoard({
   )
   const { autosave, rosterId } = plans
   const layoutId = plannedLayoutKey(planned)
-  const entries = useMemo(() => roster.picks.map((pick) => pick.entryId), [roster.picks])
+  const identities = useMemo(() => unitIdentities(roster.picks), [roster.picks])
   const saves = Boolean(rosterId) && !initial.apart
   // A hidden board shows none of its placements, so it has nothing to save over them until the player places a unit.
   useEffect(() => {
     if (!rosterId || !saves || !edit || hidden || !drawn) return
-    const placed = plan.units.flatMap((unit) => (entries[unit.pick] ? [{ ...unit, entry: entries[unit.pick] }] : []))
+    const placed = plan.units.flatMap((unit) => (identities[unit.pick] ? [{ ...unit, ...identities[unit.pick] }] : []))
     autosave.save({ rosterId, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed } }, edit)
-  }, [autosave, rosterId, saves, edit, hidden, drawn, entries, layoutId, plan])
+  }, [autosave, rosterId, saves, edit, hidden, drawn, identities, layoutId, plan])
   useEffect(() => autosave.flush, [autosave])
   const saving = useSyncExternalStore(
     autosave.subscribe,

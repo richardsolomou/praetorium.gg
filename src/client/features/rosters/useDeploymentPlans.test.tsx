@@ -123,6 +123,17 @@ it('keeps each placement with its datasheet when the editor takes in a copy save
   expect(editor.board!.plan.units).toMatchObject([at(1, 10), at(0, 20)])
 })
 
+it('keeps the larger squad where it stands when a copy saved elsewhere has lost the smaller', () => {
+  const [five, ten] = [
+    { ...SQUAD, models: 5 },
+    { ...SQUAD, models: 10 },
+  ]
+  show([five, ten], true)
+  act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 30)] }))
+  act(() => editor.resetPicks([ten]))
+  expect(editor.board!.plan.units).toMatchObject([at(0, 30)])
+})
+
 it('never gives a deleted unit’s place to one added after it, and takes neither for a change to the board', () => {
   show([SQUAD], true)
   act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10)] }))

@@ -6,7 +6,7 @@ import type { Deployment, TerrainLayout, TerrainTemplate } from '../../../contra
 import { battlefieldDigest } from '../../../shared/battlefieldDigest'
 import { deploymentPlanKey, lastPlannedLayoutKey } from '../../queries'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
-import { followUnits } from '../reference/missions/deploymentPlans'
+import { followUnits, unitIdentities, type UnitIdentity } from '../reference/missions/deploymentPlans'
 import { createPlanAutosave, type PlanAutosave } from './planAutosave'
 import type { KeyedPick } from './rosterPicks'
 
@@ -37,7 +37,7 @@ const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
 
 /**
- * Who each of the roster's units is, in pick order: a name of its own, then its datasheet. `copy` counts the copies of the roster taken
+ * Who each of the roster's units is, in pick order: a name of its own, then its build and datasheet. `copy` counts the copies of the roster taken
  * in from elsewhere, and starts each name.
  */
 type Lineup = { takenIn: number; copy: number; picks: readonly KeyedPick[]; units: readonly string[] }
@@ -50,7 +50,10 @@ type Lineup = { takenIn: number; copy: number; picks: readonly KeyedPick[]; unit
 function lineupAfter(previous: Lineup | null, picks: readonly KeyedPick[], takenIn: number, own: boolean): Lineup {
   const kept = own && picks.length === previous?.picks.length
   const copy = !previous ? 0 : previous.takenIn === takenIn || kept ? previous.copy : previous.copy + 1
-  const fresh = (pick: KeyedPick) => `${copy}/${takenIn}:${pick.key} ${pick.entryId}`
+  const fresh = (pick: KeyedPick) => {
+    const [{ build, entry }] = unitIdentities([pick]) as [UnitIdentity]
+    return `${copy}/${takenIn}:${pick.key} ${build} ${entry}`
+  }
   if (!previous) return { takenIn, copy, picks, units: picks.map(fresh) }
   if (previous.takenIn === takenIn) {
     const named = new Map(previous.picks.map((pick, at) => [pick.key, previous.units[at]!]))
@@ -59,25 +62,28 @@ function lineupAfter(previous: Lineup | null, picks: readonly KeyedPick[], taken
   return { takenIn, copy, picks, units: picks.map((pick, at) => (kept ? previous.units[at]! : fresh(pick))) }
 }
 
-const datasheetOf = (unit: string) => unit.slice(unit.indexOf(' ') + 1)
+const identityOf = (unit: string): UnitIdentity => {
+  const [, build, ...entry] = unit.split(' ')
+  return { build: build!, entry: entry.join(' ') }
+}
 const copyOf = (units: readonly string[]) => units[0]?.split('/', 1)[0]
 
 /**
  * Each placement follows its unit or leaves with it. A copy of the roster saved elsewhere names every unit afresh, so there they follow
- * their datasheets.
+ * their builds and datasheets.
  */
 function moved(board: KeptBoard, from: readonly string[], to: readonly string[]): KeptBoard {
   if (from === to || from.join('\n') === to.join('\n')) return board
   const placed = board.plan.units.flatMap((each) => {
     const unit = from[each.pick]
-    return unit === undefined ? [] : [{ unit, placement: { ...each, entry: datasheetOf(unit) } }]
+    return unit === undefined ? [] : [{ unit, placement: { ...each, ...identityOf(unit) } }]
   })
   const units =
     copyOf(from) === copyOf(to)
       ? placed.flatMap(({ unit, placement }) => (to.includes(unit) ? [{ ...placement, pick: to.indexOf(unit) }] : []))
       : followUnits(
           placed.map(({ placement }) => placement),
-          to.map(datasheetOf),
+          to.map(identityOf),
         )
   return { ...board, plan: { side: board.plan.side, units } }
 }

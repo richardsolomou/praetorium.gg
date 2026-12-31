@@ -12,21 +12,37 @@ const unit = (pick: number, needs: BaseNeed[] | null, models: number): PlannerUn
 })
 
 describe('a saved plan’s placements on a roster that changed', () => {
-  const at = (pick: number, entry: string | undefined, x: number) => ({ pick, entry, models: [{ x, y: 0, base: 'r32' }] })
+  const at = (pick: number, name: string | undefined, x: number) => ({
+    pick,
+    entry: name?.split('-')[0],
+    build: name,
+    models: [{ x, y: 0, base: 'r32' }],
+  })
+  const now = (...names: string[]) => names.map((name) => ({ entry: name.split('-')[0]!, build: name }))
 
   it('follow their units to their new places, and leave with one that is gone', () => {
     const saved = [at(0, 'captain', 1), at(1, 'squad', 2), at(2, 'squad', 3), at(3, 'rhino', 4)]
-    expect(followUnits(saved, ['squad', 'squad', 'scouts', 'captain'])).toEqual([at(3, 'captain', 1), at(0, 'squad', 2), at(1, 'squad', 3)])
+    expect(followUnits(saved, now('squad', 'squad', 'scouts', 'captain'))).toEqual([
+      at(3, 'captain', 1),
+      at(0, 'squad', 2),
+      at(1, 'squad', 3),
+    ])
   })
 
-  it('stay where they are while every placed unit still has its place', () => {
-    const saved = [at(2, 'squad', 3)]
-    expect(followUnits(saved, ['captain', 'squad', 'squad', 'rhino'])).toEqual(saved)
+  it('find the squad built as theirs was before another of the same datasheet', () => {
+    const saved = [at(0, 'squad-5', 1), at(1, 'squad-10', 2)]
+    expect(followUnits(saved, now('squad-10'))).toEqual([at(0, 'squad-10', 2)])
+    expect(followUnits(saved, now('squad-10', 'squad-5'))).toEqual([at(1, 'squad-5', 1), at(0, 'squad-10', 2)])
+  })
+
+  it('stay with a unit built otherwise since, beside one that was not', () => {
+    const saved = [at(0, 'squad-5', 1), at(1, 'squad-10', 2)]
+    expect(followUnits(saved, now('squad-5', 'squad-10b'))).toEqual(saved)
   })
 
   it('go by their places in a plan saved before it held datasheets', () => {
     const saved = [at(0, undefined, 1), at(1, 'squad', 2)]
-    expect(followUnits(saved, ['squad', 'captain'])).toEqual(saved)
+    expect(followUnits(saved, now('squad', 'captain'))).toEqual(saved)
   })
 })
 
