@@ -78,6 +78,33 @@ it('finds nothing missing from a whole release', () => {
   expect(losses(() => {})).toEqual([])
 })
 
+it('counts renamed layouts by their pairing and published variants', () => {
+  expect(
+    losses(({ chapterApproved }) => {
+      chapterApproved.layouts.forEach((layout, index) => {
+        layout.name = `Map ${index + 1}`
+        layout.variant = index + 1
+      })
+      chapterApproved.primaries = [
+        {
+          id: 'primary',
+          aliases: [],
+          name: 'Primary',
+          awards: [],
+          pairings: [
+            {
+              friendly: 'purge-the-foe',
+              opposition: 'purge-the-foe',
+              deployments: ['ca-deployment'],
+              layouts: chapterApproved.layouts.map(({ id }) => id),
+            },
+          ],
+        },
+      ]
+    }),
+  ).toEqual([])
+})
+
 it.each<[string, (changed: Release) => void, string]>([
   ['a battlefield', without('ca-B'), 'ca-B: no battlefield is drawn'],
   [
@@ -86,7 +113,7 @@ it.each<[string, (changed: Release) => void, string]>([
       without('ca-B')(changed)
       changed.chapterApproved.layouts.splice(1, 1)
     },
-    'test-pack: no layout is named Purge the Foe / Purge the Foe - Layout B',
+    'test-pack: no Layout B for Purge the Foe / Purge the Foe',
   ],
   ['a Combat Patrol map', ({ deployments }) => deployments.pop(), 'cp-deployment: no deployment zones and territory are drawn'],
   ['a Colosseum', without('king-of-the-colosseum-1'), 'king-of-the-colosseum-1: no pieces and deployment zones are drawn'],

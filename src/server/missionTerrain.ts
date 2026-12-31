@@ -106,7 +106,12 @@ function matchupsByLayout(pack: VsDataMissionPack) {
 
 function legacyLayoutLabel(name: string) {
   const match = /^(.+) \/ (.+) - Layout ([ABC])$/.exec(name)
-  return match && { matchupId: `${routeSlug(match[1]!)}-vs-${routeSlug(match[2]!)}`, variant: match[3]!.charCodeAt(0) - 64 }
+  return (
+    match && {
+      matchupId: terrainMatchupIds([routeSlug(match[1]!), routeSlug(match[2]!)])[0]!,
+      variant: match[3]!.charCodeAt(0) - 64,
+    }
+  )
 }
 
 export function missionTerrain(packs: readonly VsDataMissionPack[], records: readonly VsDataTerrain[]) {
@@ -133,8 +138,9 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
     const matchups = matchupsByLayout(pack)
     const hasObjectiveSetups = pack.hasObjectiveSetups || pack.layouts.some((layout) => layout.objectiveSetup)
     for (const layout of pack.layouts) {
-      const legacy = layout.variant === undefined || !matchups.has(layout.id) ? legacyLayoutLabel(layout.name) : null
-      const matchupId = matchups.has(layout.id) ? matchups.get(layout.id) : legacy?.matchupId
+      const matchup = matchups.get(layout.id)
+      const legacy = layout.variant === undefined || !matchup ? legacyLayoutLabel(layout.name) : null
+      const matchupId = matchup ?? legacy?.matchupId
       if (!matchupId) continue
       const variant = layout.variant ?? legacy?.variant ?? null
       const record = layoutRecords.get(layout.id)
@@ -165,6 +171,11 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
   }
   return {
     deployments: deployments.sort((a, b) => compareText(a.name, b.name)),
-    terrainLayouts: terrainLayouts.sort((a, b) => compareText(a.name, b.name)),
+    terrainLayouts: terrainLayouts.sort(
+      (a, b) =>
+        compareText(a.matchupId, b.matchupId) ||
+        (a.variant ?? Number.MAX_SAFE_INTEGER) - (b.variant ?? Number.MAX_SAFE_INTEGER) ||
+        compareText(a.name, b.name),
+    ),
   }
 }

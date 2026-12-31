@@ -475,7 +475,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
   // A held-back block or an unknown field (`unread`) may do anything.
   const unreadEffects =
-    Array.isArray(blocks.unread) || EFFECT_BLOCKS.some((block) => block !== 'combat' && isUnresolvedBlock(blocks[block]))
+    Array.isArray(blocks.unread) ||
+    EFFECT_BLOCKS.some((block) => block !== 'combat' && block !== 'partOf' && isUnresolvedBlock(blocks[block]))
   const references = blockOf(blocks, 'references')
   const partOf = blockOf(blocks, 'partOf')
   const picked: PickedGrant[] = [

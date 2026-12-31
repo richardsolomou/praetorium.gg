@@ -14,6 +14,7 @@ import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '
 import { PageContent, PageHeader } from '../../../components/Page'
 import { buttonClass } from '../../../components/buttonClass'
 import { matchupMission } from '../../../../shared/gameReferences'
+import { terrainLayoutLabel } from '../../../../contracts/terrainReference'
 import { SectionHeading } from '../../../components/SectionHeading'
 
 export function MissionMatchupPage({ packId, you, opponent }: { packId: string; you: string; opponent: string }) {
@@ -113,7 +114,7 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
                   layout={layout}
                   deployment={data.deployments.find((entry) => entry.id === layout.deploymentId)}
                   templates={terrain?.templates ?? []}
-                  label={String.fromCharCode(65 + index)}
+                  label={terrainLayoutLabel(layout.variant, index)}
                 />
               ))}
             </div>
