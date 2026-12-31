@@ -372,6 +372,8 @@ export type SubmittedUnit = {
   embarksWithBodyguard?: boolean
   /** The space each model takes in a transport it rides by `embarksWithBodyguard`, when its ability fixes one. */
   embarkedSpace?: number
+  /** Its own models of these VS Data IDs can embark wherever the rest of the unit can (`OwnUnitEmbarking`). */
+  embarksWithOwnUnit?: OwnUnitEmbarking
   /** The CP its abilities gain at a fixed moment, which its side is prompted to claim; absent from older logs. */
   cpGains?: FrozenCpGain[]
 }
@@ -391,6 +393,13 @@ export type GrantPick = {
 /** `joins` is part of the unit without being its Leader or Support. */
 export const JOIN_ROLES = ['leader', 'support', 'joins'] as const
 export type JoinRole = (typeof JOIN_ROLES)[number]
+
+/**
+ * Models of a unit that ride a TRANSPORT wherever the rest of it can, as a Kill Team's Gravis Veterans: by VS Data model ID, on the
+ * model lines that keep it; `keywords` are those the rest of the unit rides by, and `space` the places each takes where its rule sets
+ * them.
+ */
+export type OwnUnitEmbarking = { models: string[]; keywords: string[]; space?: number }
 
 export type KindLine = { name: string; models: number; wargear: { name: string; count: number }[] }
 
