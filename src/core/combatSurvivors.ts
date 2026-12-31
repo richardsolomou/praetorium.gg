@@ -88,7 +88,6 @@ export function combatSurvivors(carriers: readonly CombatCarrier[], models: numb
       .toSorted((a, b) => (a.wargear?.[0] ?? a.name).localeCompare(b.wargear?.[0] ?? b.name)),
   )
   if (
-    fielded.some((carrier) => carrier.loadout !== fielded[0]!.loadout) ||
     (fielded.some((carrier) => JSON.stringify(carrier.modelProfileIds) !== JSON.stringify(fielded[0]!.modelProfileIds)) &&
       (!sheet || combatTarget(sheet, total, total, fielded).target?.groups.length !== 1)) ||
     loadouts.some(

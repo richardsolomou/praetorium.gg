@@ -65,7 +65,7 @@ it.each([
 describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwing chainfist’s', () => {
   it('fires neither where nothing tells them apart', () => {
     const fired = fire(blade, { ...blade, id: 'vs-other' })
-    expect([fired.weapons, fired.carriers[0]?.weapons]).toEqual([[], armed[0]!.weapons])
+    expect([fired.weapons, fired.carriers[0]?.weapons[0]?.profileIds]).toEqual([[], []])
   })
 
   it('fires both where VS Data limits one of them to its targets', () =>
