@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.0 (2026-12-31)
+
+### Minor Changes
+
+- 7aa7715: [reference] Datasheets now lay out weapons, abilities and keywords as a codex does, so each is where you expect it
+
 ## 1.7.4 (2026-12-31)
 
 ### Patch Changes
