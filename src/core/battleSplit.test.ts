@@ -92,6 +92,54 @@ const units = (...commands: Command[]) => fold(...commands).players[0]!.units
 const unit = (key: string, ...commands: Command[]) => units(...commands).find((candidate) => candidate.key === key)!
 
 describe('splitting a unit in setup', () => {
+  it('uses the recorded wargear IDs for namesakes and leaves unit-owned gear on either half', () => {
+    const gear = (id: string, count: number) => ({ name: 'Rifle', count, records: [{ id, count }] })
+    const radio = { name: 'Radio', count: 10, records: [{ id: 'radio', count: 10, unitCount: 10 }] }
+    const fielded = army(([squad]) => {
+      squad!.wargear = [
+        {
+          name: 'Rifle',
+          count: 10,
+          records: [
+            { id: 'rifle-a', count: 5 },
+            { id: 'rifle-b', count: 5 },
+          ],
+        },
+        radio,
+      ]
+      squad!.modelLines = [
+        { name: 'Warrior', loadout: 'a', models: 5, wargear: [gear('rifle-a', 5)] },
+        { name: 'Warrior', loadout: 'b', models: 5, wargear: [gear('rifle-b', 5)] },
+      ]
+    })
+    const restored = commandSchema.parse(fielded)
+    const halves = reduceBattle(PLAYERS, log([ALICE, restored], [ALICE, split({ models: [5, 0] })])).players[0]!.units
+    const held = [SQUAD, SECOND_HALF].map((key) => halves.find((half) => half.key === key)?.wargear)
+    expect(held).toEqual([
+      [gear('rifle-a', 5), { name: 'Radio', count: 10, records: [{ id: 'radio', count: 10, either: true }], either: true }],
+      [gear('rifle-b', 5), { name: 'Radio', count: 10, records: [{ id: 'radio', count: 10, either: true }], either: true }],
+    ])
+  })
+
+  it('reads legacy model lines when only the unit’s wargear has records', () => {
+    const fielded = army(([squad]) => {
+      squad!.wargear = [
+        { name: 'Blaster', count: 5, records: [{ id: 'blaster', count: 5 }] },
+        { name: 'Splinter rifle', count: 5, records: [{ id: 'rifle', count: 5 }] },
+      ]
+      squad!.modelLines = [
+        { name: 'Blaster', models: 5, wargear: [{ name: 'Blaster', count: 5 }] },
+        { name: 'Kabalite', models: 5, wargear: [rifle(5)] },
+      ]
+    })
+    const restored = commandSchema.parse(fielded)
+    const halves = reduceBattle(PLAYERS, log([ALICE, restored], [ALICE, split({ models: [5, 0] })])).players[0]!.units
+    expect([SQUAD, SECOND_HALF].map((key) => halves.find((half) => half.key === key)?.wargear)).toEqual([
+      [{ name: 'Blaster', count: 5 }],
+      [rifle(5)],
+    ])
+  })
+
   it('splits a led squad into two units its readers can find the fielded unit of', () => {
     const halves = units(split())
     expect(
@@ -344,6 +392,24 @@ describe('reading a split', () => {
       'Alice splits their Kabalite Warriors: 5 start in Venom #1, 5 in the other half',
       'Alice puts their Kabalite Warriors back together',
     ])
+  })
+
+  it('acknowledges a retried attach in either direction across carrier data versions', () => {
+    const legacy = army()
+    const typed = army(([squad]) => {
+      squad!.wargear![0]!.records = [{ id: 'blaster', count: 1 }]
+      const bearer = squad!.modelLines![1]!
+      bearer.model = 'kabalite'
+      bearer.loadout = 'kabalite-blaster'
+      bearer.wounds = 1
+      bearer.wargear[0]!.records = [{ id: 'blaster', count: 1 }]
+      delete squad!.wounds
+    })
+    expect(sameLoggedCommand(legacy, typed)).toBe(true)
+    expect(sameLoggedCommand(typed, legacy)).toBe(true)
+    const changed = structuredClone(typed)
+    changed.roster.built!.units[0]!.wargear![0]!.count = 2
+    expect(sameLoggedCommand(typed, changed)).toBe(false)
   })
 
   it('stores the command and the rule it needs, and matches a retried list from a device that froze no rule', () => {

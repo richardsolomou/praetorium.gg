@@ -58,7 +58,7 @@ export type CombatRoster = {
       damage: number
       wounds?: number
       /** Which of the unit's models still stand, where the battle records them by kind, and the wargear its lines were drawn from. */
-      lines?: { name: string; models: number; alive: number }[]
+      lines?: { name: string; models: number; loadout?: string; alive: number }[]
       wargear?: { name: string; count: number }[]
       /** The options of its army-wide rules the battle recorded for the unit, by rule, which those rules start on. */
       picks?: readonly RecordedCombatPick[]

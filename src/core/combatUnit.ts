@@ -12,6 +12,10 @@ import {
   type CombatRuleEffect,
 } from './combatRules'
 import { datasheetCharacteristicKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
+import { vsSaveProfile } from './vsSaveProfile'
+
+/** A save that only the models defending on one VS Data profile hold. */
+export type ProfileSaveEffect = CombatRuleEffect & { saveProfile?: string }
 
 export type CombatMember = Omit<CombatAttacker, 'companions'> & {
   startingModels?: number
@@ -187,14 +191,20 @@ function limitedDefences(member: CombatMember) {
   const projected = withoutProjectedWounds(member)
   const rules = projected.rules.map((rule) => ({
     ...rule,
-    effects: rule.effects.flatMap((effect) => {
+    effects: rule.effects.flatMap((effect: ProfileSaveEffect) => {
+      const { saveProfile } = effect
       const limit =
-        effect.role === 'defender' &&
-        (GROUP_DEFENCES.some((field) => effect[field] !== undefined) ||
-          effect.unitStat?.kind === 'toughness' ||
-          effect.unitStat?.kind === 'wounds')
-          ? effectModels(effect, rule, member)
-          : undefined
+        saveProfile !== undefined
+          ? (carrier: CombatCarrier) => {
+              const ids = (member.sheet.defence ? defendingCarrier(carrier) : carrier).modelProfileIds
+              return ids?.length === 1 && vsSaveProfile(ids[0]!) === saveProfile ? carrier.models : 0
+            }
+          : effect.role === 'defender' &&
+              (GROUP_DEFENCES.some((field) => effect[field] !== undefined) ||
+                effect.unitStat?.kind === 'toughness' ||
+                effect.unitStat?.kind === 'wounds')
+            ? effectModels(effect, rule, member)
+            : undefined
       const scope = projected.scopes.get(effect)
       const models = limit && scope ? (carrier: CombatCarrier) => (scope.reaches(carrier) ? limit(carrier) : 0) : limit
       if (!models) return [effect]
@@ -203,7 +213,7 @@ function limitedDefences(member: CombatMember) {
       if (!fielded.length || reached.every((count, at) => count === fielded[at]!.models)) return [effect]
       // Effects limited alike, as a wargear's invulnerable save and Feel No Pain, mark the same models once.
       const bearer = effect.bearerOnly ? rule.heldBy : undefined
-      const mark = `\u0000${JSON.stringify([effect.modelKeywords, effect.excludedModelKeywords, effect.carries, bearer, ...(scope ? [scope.printed] : [])])}`
+      const mark = `\u0000${JSON.stringify([effect.modelKeywords, effect.excludedModelKeywords, effect.carries, bearer, saveProfile, scope?.printed])}`
       effects.set(effect, mark)
       if (marks.has(mark)) return [effect]
       marks.set(mark, rule.name)

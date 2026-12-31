@@ -62,10 +62,18 @@ it.each([
   expect([fired.weapons.map((weapon) => weapon.id), fired.carriers[0]?.weapons[0]?.profileIds]).toEqual([['vs-blade'], ['vs-blade']])
 })
 
+it('keeps the legacy profile match only for weapon lines with no wargear record', () => {
+  const unlinked = { ...blade, id: 'unlinked-blade', wargear: undefined }
+  const different = { ...blade, id: 'another-blade', wargear: 'different-wargear' }
+  const unreadable = { ...blade, unknownTargets: true as const }
+  expect(fire(unlinked, different).carriers[0]?.weapons[0]?.profileIds).toEqual(['unlinked-blade'])
+  expect(fire(unlinked, different, unreadable).carriers[0]?.weapons[0]?.profileIds).toEqual([])
+})
+
 describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwing chainfist’s', () => {
   it('fires neither where nothing tells them apart', () => {
     const fired = fire(blade, { ...blade, id: 'vs-other' })
-    expect([fired.weapons, fired.carriers[0]?.weapons]).toEqual([[], armed[0]!.weapons])
+    expect([fired.weapons, fired.carriers[0]?.weapons[0]?.profileIds]).toEqual([[], []])
   })
 
   it('fires both where VS Data limits one of them to its targets', () =>

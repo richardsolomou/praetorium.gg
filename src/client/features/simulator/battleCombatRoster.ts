@@ -43,7 +43,12 @@ export function battleCombatRoster(
         ? { lines: halfLines(unit, original, !restored), wargear: original.wargear ?? [] }
         : unit?.modelLines && unit.lines && !restored
           ? {
-              lines: unit.modelLines.map((line, at) => ({ name: line.name, models: line.models, alive: unit.lines![at]!.alive })),
+              lines: unit.modelLines.map((line, at) => ({
+                name: line.name,
+                models: line.models,
+                ...(line.loadout ? { loadout: line.loadout } : {}),
+                alive: unit.lines![at]!.alive,
+              })),
               wargear: unit.wargear ?? [],
             }
           : {}),

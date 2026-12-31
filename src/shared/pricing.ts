@@ -17,6 +17,7 @@ import {
   detachmentPointBudget,
   detachmentPointsError,
   enforces,
+  type HeldWargear,
   isKotcLimit,
   type ModelLine,
 } from '../core/battle'
@@ -91,7 +92,7 @@ import {
   vsRecordFactsOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
-import { vsOnlyLines, vsOnlySheet } from './vsOnlySheet'
+import { vsOnlyCarriers, vsOnlyLines, vsOnlySheet } from './vsOnlySheet'
 import { vsDetachmentRecord } from './detachmentRecords'
 import { kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { listedAsIn, vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
@@ -906,7 +907,7 @@ function builtLinesOf(
 ) {
   return remember(builtModelLines, unit.source, () => {
     const { carriers } = unit.vs
-    const definitions = vsDefinitionsOf(loaded)
+    const definitions = vsDefinitionsIn(loaded, unit.vs)
     // A unit's models that ride with the rest of it are counted only on lines that keep their ID.
     const riding = definitions && ownRidersOf(loaded, definitions, unit)
     const sized = definitions
@@ -941,10 +942,26 @@ function builtLinesOf(
       // A battle can track differing wounds only where every line names its own.
       if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
     }
-    // A battle otherwise freezes the Wounds its datasheet prints (`unitBattleDetailsIn`), which
-    // a custom unit's changed.
-    const customLines = isCustomPick({ custom }) ? vsOnlyLines(loaded, catalogueId, unit.entryId, unit.vs.unit.unit, custom) : undefined
-    return { modelLines: linesOn(null), ...(customLines?.length ? { wounds: vsLinesWounds(customLines) } : {}) }
+    // A limited save can prevent a separate defensive projection. Wounds still come from the
+    // printed unit profiles its carriers stand on.
+    const printedLines = printed && vsOnlyLines(loaded, catalogueId, unit.entryId, unit.vs.unit.unit, custom)
+    if (printed && printedLines?.length) {
+      const onLines = vsOnlyCarriers(printedLines, carriers, printed.profiles)
+      const fielded = fieldedWoundsOf(
+        onLines.filter((carrier) => !carrier.unitWide),
+        printed,
+      )
+      const lines = linesOn(printed, onLines)
+      if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) {
+        const printedWounds = vsLinesWounds(printedLines)
+        const wounds = isCustomPick({ custom }) || fielded !== printedWounds ? fielded : undefined
+        return { modelLines: lines, ...(wounds === undefined ? {} : { wounds }) }
+      }
+    }
+    return {
+      modelLines: linesOn(null),
+      ...(isCustomPick({ custom }) && printedLines?.length ? { wounds: vsLinesWounds(printedLines) } : {}),
+    }
   })
 }
 
@@ -1220,7 +1237,13 @@ function calculatePointsRoster(
       errors,
       units: picked.map((unit) => {
         const { enhancements, upgrades } = specialsByKey.get(unit.key)!
-        return { key: unit.key, size: { models: unit.size.models }, enhancements, upgrades, wargear: unit.vs.wargear }
+        return {
+          key: unit.key,
+          size: { models: unit.size.models },
+          enhancements,
+          upgrades,
+          wargear: unit.vs.wargear.map(({ name, count }) => ({ name, count })),
+        }
       }),
     }
 
@@ -1382,7 +1405,8 @@ function calculatePointsRoster(
       // names a catalogue mark.
       const allegiance = unit.vs.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
       const wargear = unit.vs.wargear
-      const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
+      const held: HeldWargear[] = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
+      const wargearRecords = held.map((piece) => piece.records ?? null)
       const { modelLines, wounds } = builtLinesOf(loaded, unit, catalogueId, data.units[unit.key]?.custom, held)
       const unitEmbarking = vsDefinitions && embarkingOf(loaded, unit)
       const embarksWithOwnUnit = unitEmbarking
@@ -1430,7 +1454,8 @@ function calculatePointsRoster(
         enhancements: selectedEnhancements,
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
-        wargear: held,
+        wargear: held.map(({ name, count }) => ({ name, count })),
+        ...(wargearRecords.some(Boolean) ? { wargearRecords } : {}),
         group: vsShelfGroup(vsShelfReadAt(unit.key), unitKeywords),
         ...attachment,
         ...(joinRole ? { joinRole } : {}),

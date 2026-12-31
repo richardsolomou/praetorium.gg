@@ -1,11 +1,12 @@
 import type { Datasheet } from './datasheet'
 import { datasheetProfileKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, type CombatCarrier } from './combatLoadout'
-import { modelLineDrafts } from './modelLines'
+import { legacyModelLineDrafts } from './modelLines'
 import { wargearKey } from './wargearNames'
 import { combatTarget } from './combatProfiles'
 import type { CombatMember } from './combatUnit'
 import { combatRuleProjected, type ActiveCombatRule } from './combatRules'
+import type { ModelLine } from './battle'
 
 export function combatAtHealth<T extends CombatMember>(
   unit: T,
@@ -82,7 +83,9 @@ export function combatSurvivors(carriers: readonly CombatCarrier[], models: numb
   if (unitWide.some(armed)) return null
   const fielded = carriers.filter((carrier) => !carrier.unitWide)
   const loadouts = fielded.map((carrier) =>
-    carrier.weapons.map((weapon) => ({ ...weapon, count: weapon.count / carrier.models })).toSorted((a, b) => a.name.localeCompare(b.name)),
+    carrier.weapons
+      .map((weapon) => ({ ...weapon, count: weapon.count / carrier.models }))
+      .toSorted((a, b) => (a.wargear?.[0] ?? a.name).localeCompare(b.wargear?.[0] ?? b.name)),
   )
   if (
     (fielded.some((carrier) => JSON.stringify(carrier.modelProfileIds) !== JSON.stringify(fielded[0]!.modelProfileIds)) &&
@@ -97,25 +100,18 @@ export function combatSurvivors(carriers: readonly CombatCarrier[], models: numb
 
 /**
  * Undefined unless the battle's lines are the ones these carriers make; a line spanning carriers loses models from any of them, unless
- * their models hold different abilities (`standingOn`).
+ * their models hold different abilities (`legacyBearersOn`).
  */
 export function lineSurvivors(
   carriers: readonly CombatCarrier[],
   wargear: readonly { name: string; count: number }[],
-  lines: readonly { name: string; models: number; alive: number }[],
+  lines: readonly StandingLine[],
 ): CombatCarrier[] | undefined {
-  const matches = (drafts: ReturnType<typeof modelLineDrafts>) =>
-    drafts.length === lines.length && drafts.every((draft, at) => draft.name === lines[at]!.name && draft.models === lines[at]!.models)
-  // The battle saved its lines already split or not for wargear its card says the unit holds, so they say which reading built them.
-  const drafts = [
-    modelLineDrafts(carriers, wargear),
-    modelLineDrafts(carriers, wargear, new Set(wargear.map((piece) => wargearKey(piece.name)))),
-  ].find(matches)
-  if (!drafts) return undefined
-  const from = standingOn(carriers, drafts, lines)
+  // A sealed army can pair older lines with carriers rebuilt from another release.
+  const from = recordedStandingOn(carriers, lines) ?? legacyStandingOn(carriers, wargear, lines)
   if (!from) return undefined
   const standing = carriers.map(() => 0)
-  drafts.forEach((draft, at) => {
+  lines.forEach((_, at) => {
     let left = lines[at]!.alive
     for (const index of from[at]!) {
       const taken = Math.min(left, carriers[index]!.models - standing[index]!)
@@ -136,13 +132,49 @@ export function lineSurvivors(
   return validCombatSurvivors(carriers, survivors, alive) ? survivors : undefined
 }
 
+type StandingLine = Pick<ModelLine, 'name' | 'models' | 'loadout'> & { alive: number }
+
+function recordedStandingOn(carriers: readonly CombatCarrier[], lines: readonly StandingLine[]) {
+  if (lines.some((line) => !line.loadout)) return undefined
+  const byLoadout = new Map<string, number[]>()
+  for (const [at, carrier] of carriers.entries()) {
+    if (carrier.unitWide || carrier.models <= 0) continue
+    if (!carrier.loadout) return undefined
+    const group = byLoadout.get(carrier.loadout)
+    if (group) group.push(at)
+    else byLoadout.set(carrier.loadout, [at])
+  }
+  const groups = lines.map((line) => {
+    const group = byLoadout.get(line.loadout!)
+    if (!group || group.reduce((sum, at) => sum + carriers[at]!.models, 0) !== line.models) return undefined
+    byLoadout.delete(line.loadout!)
+    return group
+  })
+  return byLoadout.size === 0 && groups.every((group) => group !== undefined) ? groups : undefined
+}
+
+function legacyStandingOn(
+  carriers: readonly CombatCarrier[],
+  wargear: readonly { name: string; count: number }[],
+  lines: readonly StandingLine[],
+) {
+  const matches = (drafts: ReturnType<typeof legacyModelLineDrafts>) =>
+    drafts.length === lines.length && drafts.every((draft, at) => draft.name === lines[at]!.name && draft.models === lines[at]!.models)
+  // Saved lines without loadout IDs may have split a bearer off from one namesake line.
+  const drafts = [
+    legacyModelLineDrafts(carriers, wargear),
+    legacyModelLineDrafts(carriers, wargear, new Set(wargear.map((piece) => wargearKey(piece.name)))),
+  ].find(matches)
+  return drafts && legacyBearersOn(carriers, drafts, lines)
+}
+
 /**
  * A piece's bearers (`bearersApart`) stand on the carriers holding an ability the others on their line lack, as a Tomb Blade taking
  * Shieldvanes is a selection of its own; undefined where nothing says whose bearers fell.
  */
-function standingOn(
+function legacyBearersOn(
   carriers: readonly CombatCarrier[],
-  drafts: ReturnType<typeof modelLineDrafts>,
+  drafts: ReturnType<typeof legacyModelLineDrafts>,
   lines: readonly { models: number; alive: number }[],
 ): (readonly number[])[] | undefined {
   const from: (readonly number[])[] = drafts.map((draft) => draft.carriers)
@@ -184,13 +216,14 @@ export function validCombatSurvivors(original: readonly CombatCarrier[], survivo
         carrier.models >= 0 &&
         carrier.models <= source.models &&
         carrier.unitWide === source.unitWide &&
+        carrier.loadout === source.loadout &&
         JSON.stringify(carrier.modelProfileIds) === JSON.stringify(source.modelProfileIds) &&
         carrier.weapons.length === source.weapons.length &&
         carrier.weapons.every((weapon, at) => {
           const equipped = source.weapons[at]!
           const { minimum, maximum } = combatSurvivorWeaponBounds(source, at, carrier.models, models)
           return (
-            weapon.name === equipped.name &&
+            (equipped.wargear ? JSON.stringify(weapon.wargear) === JSON.stringify(equipped.wargear) : weapon.name === equipped.name) &&
             JSON.stringify(weapon.profileIds) === JSON.stringify(equipped.profileIds) &&
             Number.isInteger(weapon.count) &&
             weapon.count >= minimum &&

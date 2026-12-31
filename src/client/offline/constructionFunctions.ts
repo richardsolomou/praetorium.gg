@@ -11,6 +11,7 @@ import { listForgeShareCode } from '../../core/listForge'
 import { loadSavedQuery, referenceData, referenceRead, savedQuery } from './runtime'
 import { catalogueEditionId } from '../../core/catalogueEdition'
 import { withVsDataSaves } from '../../shared/vsDataSaves'
+import { unitsInBook } from '../../shared/vsDataAbilities'
 import type { VsDataUnits } from '../../shared/vsData'
 import { factionIndexKey, importTranslationsKey, factionKey } from '../queries/queryKeys'
 
@@ -64,7 +65,7 @@ export const datasheet = read('datasheet', (args) => (args.data.picks?.length ? 
 export const loadoutDatasheets = read('loadoutDatasheets', (args) => server.loadoutDatasheets(args))
 // A combatant's invulnerable saves are VS Data's, whichever answers the read, so each rules version's units are fetched once.
 const vsDataUnits = new Map<string, Promise<VsDataUnits | null>>()
-function unitsFor(catalogueId: string | undefined) {
+async function unitsFor(catalogueId: string | undefined) {
   const edition = (catalogueId && catalogueEditionId(catalogueId)) ?? null
   let held = vsDataUnits.get(edition ?? '')
   if (!held) {
@@ -72,7 +73,8 @@ function unitsFor(catalogueId: string | undefined) {
     vsDataUnits.set(edition ?? '', held)
     void held.then((found) => found || vsDataUnits.delete(edition ?? ''))
   }
-  return held
+  const summaries = await held
+  return summaries && catalogueId ? unitsInBook(summaries, catalogueId) : summaries
 }
 /**
  * The server joins VS Data's saves itself, while a device's answer is joined to them here; a battle's army asks the

@@ -123,3 +123,22 @@ it('keeps a custom save on an attached member’s line and its bearers’ beside
     '5+',
   ])
 })
+
+it('replaces a typed line’s save only when that profile has a served record', () => {
+  const profiles = [
+    { ...model('Pilot', '4+'), id: 'vs:pilot' },
+    { ...model('Guard (Shield)'), id: 'vs:guard|shield' },
+    { ...model('Sentry', '5+*'), id: 'vs:sentry' },
+  ]
+  const projected = combatant(profiles, [
+    { profile: 'another-pilot', model: 'Pilot', roll: 3 },
+    { profile: 'guard', model: 'Guard', roll: 4 },
+    { profile: 'sentry', model: 'Sentry', roll: 5, against: 'ranged' },
+  ])
+  expect(projected.selected.profiles.map((profile) => profile.values.find((value) => value.name === 'InSv')?.value)).toEqual([
+    '4+',
+    '4+',
+    undefined,
+  ])
+  expect(combatRuleChoices(saveRule(projected))[0]?.effects[0]).toMatchObject({ saveProfile: 'sentry', invulnerable: 5 })
+})

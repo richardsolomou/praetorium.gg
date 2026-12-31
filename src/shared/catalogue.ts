@@ -98,7 +98,7 @@ export function modelLinesOf(
     return undefined
   const profiles = sheet?.profiles.filter((profile) => profile.type.toLowerCase() === 'unit') ?? []
   const mixed = named || woundsOf(profiles) === null
-  return lines.map(({ carriers: held, ...line }) => {
+  return lines.map(({ carriers: held, model: _model, ...line }) => {
     const [first] = held
     const wounds = mixed ? woundsOf(carrierModelProfiles(carriers[first!]!, profiles).map((at) => profiles[at]!)) : null
     const { model } = carriers[first!]!
@@ -357,6 +357,7 @@ type GrantedWeaponAbility = { keyword: string; source: string; profileTypes: rea
 type GrantedInvulnerableSave = {
   value: string
   source: string
+  sourceId?: string
   models?: readonly string[]
   /** Lands the save on the lines standing for these models alone. */
   modelIds?: readonly string[]
@@ -712,13 +713,6 @@ export function withVsShownCharacteristics(
   // so its sheet leaves them off.
   const saves = context.forCombat ? [] : invulnerableSavesInSelectedUnit(context, loaded)
   if (!granted.length && !saves.length) return sheet
-  // A line naming its models takes such a save only where every one of them holds it, so a piece
-  // some riders bear doesn't reach their Pack Leader by a shared name.
-  const savesById = saves.map((save) => {
-    if (!save.modelIds?.length) return save
-    const { models: _named, ...byId } = save
-    return byId
-  })
   const models = definitions.modelsOf(picked.unit)
   const counts = vsModelCounts(definitions, picked)
   const fielded = (model: string) => counts.get(model) ?? 0
@@ -739,7 +733,7 @@ export function withVsShownCharacteristics(
         // fielded model's.
         { models: ids, values: line.values, alone: ids.filter((id) => fielded(id) > 0) },
       ),
-      ids.length ? savesById : saves,
+      saves,
       profile.name,
       ids,
     )
@@ -1069,7 +1063,6 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
         ...(copies ? { copies } : {}),
       })),
     models: () => definitions.modelsOf(picked.unit).map((model) => model.id),
-    modelNames: () => definitions.modelsOf(picked.unit).map((model) => model.name),
     /** A line of the bearers' own is named for these pieces. */
     pieces: (ability: string) => bringingPieces(definitions, picked.unit, ability),
   }
@@ -1122,7 +1115,7 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
     saves.push({
       value: facts.invulnerableSave,
       source: name,
-      models: whole.map((group) => group.model),
+      sourceId: ability,
       modelIds: bearer || !holding!.carried.has(ability) ? whole.flatMap((group) => group.modelId ?? []) : holding!.models(),
     })
   }
@@ -1133,7 +1126,7 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
       for (const { ability, name, facts } of vsHoldingAt(loaded, context, companion)?.held() ?? []) {
         if (!facts?.invulnerableSave || !facts.combat?.judging.reachesAttached || bearerOnlyIn(facts.combat)) continue
         if (holding.held().some((held) => held.ability === ability)) continue
-        saves.push({ value: facts.invulnerableSave, source: name, models: holding.modelNames(), modelIds: holding.models() })
+        saves.push({ value: facts.invulnerableSave, source: name, sourceId: ability, modelIds: holding.models() })
       }
   // A shown save against every attack that no save block types, as one held only while its model
   // leads, is every model's.
@@ -1150,15 +1143,15 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
       !change.modelKeywords &&
       !change.excludedModelKeywords &&
       reaches(change.units)
-    const given = (name: string, change: StatChange) =>
-      saves.push({ value: `${change.set}+`, source: name, models: holding.modelNames(), modelIds: holding.models() })
-    for (const { name, facts } of context.forCombat ? [] : holding.held())
+    const given = (ability: string, name: string, change: StatChange) =>
+      saves.push({ value: `${change.set}+`, source: name, sourceId: ability, modelIds: holding.models() })
+    for (const { ability, name, facts } of context.forCombat ? [] : holding.held())
       for (const change of facts?.statChanges ?? [])
-        if (change.scope === 'own' && every(change) && (!change.whileLeading || leading)) given(name, change)
+        if (change.scope === 'own' && every(change) && (!change.whileLeading || leading)) given(ability, name, change)
     for (const companion of context.forCombat ? [] : (context.companions ?? []))
       for (const { ability, name, facts } of vsHoldingAt(loaded, context, companion)?.held() ?? [])
         if (!holding.held().some((held) => held.ability === ability))
-          for (const change of facts?.statChanges ?? []) if (change.scope === 'leading' && every(change)) given(name, change)
+          for (const change of facts?.statChanges ?? []) if (change.scope === 'leading' && every(change)) given(ability, name, change)
   }
   return saves
 }
@@ -1612,24 +1605,27 @@ export function addGrantedInvulnerableSave(
   model: string,
   models: readonly string[],
 ) {
-  // By model ID where the line has them, since its name can differ from VS Data's model, as a
-  // Wraithknight with Ghostglaive's; else by the model it is named for.
-  const covers = (candidate: GrantedInvulnerableSave) =>
-    Boolean(models.length && candidate.modelIds?.length && models.every((id) => candidate.modelIds!.includes(id)))
-  const save = saves.find((candidate) => covers(candidate) || candidate.models?.some((name) => samePiece(name, model)))
+  const save = saves.find((candidate) => {
+    const { modelIds } = candidate
+    // Every model of the line must hold the save. A shared printed name can cover another model.
+    return modelIds
+      ? models.length > 0 && models.every((id) => modelIds.includes(id))
+      : candidate.models?.some((name) => samePiece(name, model))
+  })
   if (!save) return values
+  const legacyWritten = !save.sourceId && isWrittenInvulnerableSave(save.source)
   // A line that prints a save takes only a better one, as a Wazbom Blastajet's Force Field over its
   // own.
   const printed = values.find((value) => value.name === 'InSv')
   if (printed) {
     const roll = (value: string) => Number(/^(\d)\+$/.exec(value.trim())?.[1] ?? Number.NaN)
-    if (isWrittenInvulnerableSave(save.source) || !(roll(save.value) < roll(printed.value))) return values
+    if (legacyWritten || !(roll(save.value) < roll(printed.value))) return values
     return values.map((value) =>
       value === printed ? { ...value, value: save.value, baseValue: printed.value, modifiers: [save.source] } : value,
     )
   }
   // A model's own written save is its characteristic, so VS Data's typed save may stand for it.
-  if (isWrittenInvulnerableSave(save.source)) return withInvulnerableColumn(values, { name: 'InSv', value: save.value })
+  if (legacyWritten) return withInvulnerableColumn(values, { name: 'InSv', value: save.value })
   return withInvulnerableColumn(values, { name: 'InSv', value: save.value, baseValue: '', modifiers: [save.source] })
 }
 

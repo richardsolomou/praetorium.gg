@@ -1,4 +1,4 @@
-import type { CombatCarrier } from '../core/combatLoadout'
+import { combatEquipmentMatches, type CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
 import type { CharacteristicChange, TextFacts, VsRecordFacts } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
@@ -66,14 +66,24 @@ function weaponLinesOf(index: VsProfilesIndex | undefined, catalogueId: string, 
   return (unit ? index?.lines[unit]?.weapons : undefined) ?? []
 }
 
-const firingLines = (carriers: readonly CombatCarrier[], lines: readonly WeaponLine[]): CombatCarrier[] =>
-  carriers.map((carrier) => ({
+function firingLines(carriers: readonly CombatCarrier[], readable: readonly WeaponLine[], lines = readable): CombatCarrier[] {
+  const links = new Set(lines.flatMap((line) => (line.wargear ? [line.wargear] : [])))
+  return carriers.map((carrier) => ({
     ...carrier,
     weapons: carrier.weapons.map(({ profileIds: _replaced, ...weapon }) => {
-      const profileIds = lines.filter((line) => line.wargear && weapon.wargear?.includes(line.wargear)).map((line) => line.id)
-      return profileIds.length ? { ...weapon, profileIds } : weapon
+      if (!weapon.wargear) return weapon
+      const linked = weapon.wargear.some((id) => links.has(id))
+      // Older profile indexes and some records lack a wargear link. Use their printed match
+      // only where this kit has no linked lines. A linked but unreadable mode stays excluded.
+      const profileIds = readable
+        .filter((line) =>
+          linked ? line.wargear && weapon.wargear!.includes(line.wargear) : !line.wargear && combatEquipmentMatches(weapon, line),
+        )
+        .map((line) => line.id)
+      return { ...weapon, profileIds }
     }),
   }))
+}
 
 /**
  * Leaves out a line a fight cannot read: a Hunter mode whose targets VS Data types a gap for, as the
@@ -94,7 +104,7 @@ export function vsDataFiring(
   const readable = lines.filter(
     (line) => !line.unknownTargets && !savedWithoutTargets(line) && (!line.wargear || named.get(alike(line)) === 1),
   )
-  return { weapons: readable.map((line) => vsWeaponLineProfile(line, facts)), carriers: firingLines(carriers, readable) }
+  return { weapons: readable.map((line) => vsWeaponLineProfile(line, facts)), carriers: firingLines(carriers, readable, lines) }
 }
 
 /**
