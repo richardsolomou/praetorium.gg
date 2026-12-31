@@ -649,6 +649,9 @@ export function RosterLibraryPage({
           {/* Only areas that render take part in the gap, so an absent strip leaves no space behind. */}
           <div className="mt-2 flex flex-col gap-6">
             <div className="space-y-3 empty:hidden">
+              {me && !libraryPending && !libraryError ? (
+                <SavedCopyNotice queryKey={savedRosterSummariesQuery().queryKey} onRetry={() => void savedResult.refetch()} />
+              ) : null}
               {libraryError ? (
                 <PageState
                   headingLevel={2}
@@ -671,7 +674,6 @@ export function RosterLibraryPage({
                 </div>
               ) : active.length ? (
                 <>
-                  <SavedCopyNotice queryKey={savedRosterSummariesQuery().queryKey} onRetry={() => void savedResult.refetch()} />
                   {groupPage ? (
                     <div className="space-y-6">
                       {groupPage.shown.map(({ group, total }) => (
