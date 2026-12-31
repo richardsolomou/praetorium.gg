@@ -386,7 +386,7 @@ function CorrectDialog({
         {/* A change the chips can't show the reason for, as setting a pick rolled where the moment's picks are chosen. */}
         {result?.blocked && (option === undefined || option === current) ? (
           <p className="text-xs text-dim">
-            {sentence(choiceBlockMessage(result.blocked, rule, shortOf(use?.option ?? option ?? ''), selection))}
+            {sentence(choiceBlockMessage(result.blocked, rule.rule, shortOf(use?.option ?? option ?? ''), selection))}
           </p>
         ) : null}
         {swappedWith && current && option ? (

@@ -282,7 +282,8 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
   const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
   if (command.missed || corrected) {
     if (command.option === null || (command.corrects && !corrected)) return new Map<string, ChoiceBlock>()
-    const { rolled: _, overLimit: _stale, carried: _carried, ...kept } = corrected ?? { ...choiceIdentity(command), round: now.round }
+    const before: ArmyChoiceUse = corrected ?? { ...choiceIdentity(command), option: command.option, round: now.round }
+    const { rolled: _, overLimit: _stale, carried: _carried, ...kept } = before
     // As the fold does: a correction in place keeps the carry of a use left on its option, and one recorded late is new.
     const carried = !command.missed && corrected && correctedFields(corrected, command.option).carried
     const added = { ...kept, ...command.missed, option: command.option, ...rolled, ...(carried ? { carried } : {}) }
