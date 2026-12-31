@@ -391,11 +391,16 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   const base = map.locator('[data-base]')
   await expect(base).toHaveCount(1)
   const placed = (await base.boundingBox())!
-  // Far from the unit, as a finger on it would hide it.
-  await page.mouse.move(empty.x + 60, empty.y + empty.height - 60)
-  await page.mouse.down()
-  await page.mouse.move(empty.x + 100, empty.y + empty.height - 40, { steps: 5 })
-  await page.mouse.up()
+  const drag = async (from: { x: number; y: number }, by: number) => {
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + by, from.y, { steps: 5 })
+    await page.mouse.up()
+  }
+  // Only a drag that starts on the unit moves it, picked or not.
+  await drag({ x: empty.x + 60, y: empty.y + empty.height - 60 }, 40)
+  expect(await base.boundingBox()).toEqual(placed)
+  await drag({ x: placed.x + placed.width / 2, y: placed.y + placed.height / 2 }, 40)
   await expect.poll(async () => Math.round((await base.boundingBox())!.x - placed.x)).toBeGreaterThan(30)
   // Picking and moving a unit leaves the map where it was.
   expect(await drawing.boundingBox()).toEqual(empty)
@@ -421,7 +426,17 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await touch('touchStart', { x: finger.x + 15, y: finger.y }, { x: finger.x + 60, y: finger.y + 60 })
   await touch('touchMove', finger, { x: finger.x + 100, y: finger.y + 100 })
   await touch('touchEnd')
-  await dialog.getByRole('button', { name: 'Whole map', exact: true }).click()
+  // Beside a picked unit, a drag looks around the zoomed map and leaves the unit where it stands on it.
+  const whole = dialog.getByRole('button', { name: 'Whole map', exact: true })
+  await expect(whole).toBeVisible()
+  await unit('Rhino').click()
+  const zoomed = (await drawing.boundingBox())!
+  const stands = (await rhino.boundingBox())!.x - zoomed.x
+  const frame = (await map.boundingBox())!
+  await drag({ x: frame.x + frame.width - 60, y: frame.y + frame.height * 0.7 }, -40)
+  await expect.poll(async () => Math.round((await drawing.boundingBox())!.x - zoomed.x)).toBeLessThan(-20)
+  expect((await rhino.boundingBox())!.x - (await drawing.boundingBox())!.x).toBeCloseTo(stands, 0)
+  await whole.click()
   await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - before.x)).toBe(0)
 
   // Reserves are a trip from the map and back, with the board as it was.
