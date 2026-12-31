@@ -113,6 +113,22 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
   }
 
   const nameOfWargear = (id: string) => definitions.get('wargear', id)?.name ?? id
+  const named = (held: Iterable<readonly [string, number]>) => {
+    const rows = new Map<string, { count: number; records: NonNullable<HeldWargear['records']> }>()
+    for (const [id, count] of held) {
+      const name = nameOfWargear(id)
+      const row = rows.get(name) ?? { count: 0, records: [] }
+      row.count += count
+      if (count > 0) row.records.push({ id, count })
+      rows.set(name, row)
+    }
+    return [...rows].flatMap(([name, { count, records }]) => {
+      // Some old picks use a second ID for the same piece when they remove it. Preserve
+      // their net displayed total without assigning the residual copies to a record.
+      if (count <= 0) return []
+      return [{ name, count, records, recorded: records.reduce((sum, record) => sum + record.count, 0) === count }]
+    })
+  }
   const totalOf = (line: Line) => {
     const total = new Map<string, number>()
     for (const [id, n] of line.each) add(total, id, n * line.models)
@@ -120,8 +136,15 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     return total
   }
   // A carrier's weapon keeps the wargear it is, so the simulator finds its stat lines by ID.
-  const armed = (held: ReadonlyMap<string, number>) =>
-    [...held].flatMap(([id, count]) => (count > 0 ? [{ name: nameOfWargear(id), count, wargear: [id] }] : []))
+  const armed = (held: ReadonlyMap<string, number>) => {
+    if ([...held.values()].every((count) => count >= 0))
+      return [...held].flatMap(([id, count]) => (count > 0 ? [{ name: nameOfWargear(id), count, wargear: [id] }] : []))
+    return named(held).flatMap(({ name, count, records, recorded }) =>
+      recorded
+        ? records.map(({ id, count: copies }) => ({ name, count: copies, wargear: [id] }))
+        : [{ name, count, wargear: records.map(({ id }) => id) }],
+    )
+  }
   const nameOf = (modelId: string) => definitions.get('model', modelId)?.name ?? modelId
   // A carrier holds the abilities its wargear brings, so an effect only their bearer gains reaches these models alone, with
   // how many bringing pieces each carries, as a Coldstar Commander's two Shield Drones.
@@ -162,7 +185,7 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
         name: nameOf(line.model),
         model: line.model,
         models: line.models,
-        loadout: loadoutOf(line, total),
+        ...([...total.values()].every((count) => count >= 0) ? { loadout: loadoutOf(line, total) } : {}),
         weapons: armed(total),
         ...abilitiesOf(total, (id, n) => ((line.each.get(id) ?? 0) > 0 ? line.models : Math.min(n, line.models))),
       }
@@ -192,18 +215,20 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     const { copies: _uncounted, ...rest } = carrier
     return kept.length ? { ...rest, copies: Object.fromEntries(kept) } : rest
   })
-  const held = new Map<string, HeldWargear>()
-  for (const [id, count] of carried(definitions, picked)) {
-    if (count <= 0 || bundled(definitions, id)) continue
-    const name = nameOfWargear(id)
-    const unitCount = Math.min(count, unitWide.get(id) ?? 0)
-    const record = { id, count, ...(unitCount > 0 ? { unitCount } : {}) }
-    const row = held.get(name)
-    if (row) {
-      row.count += count
-      row.records!.push(record)
-    } else held.set(name, { name, count, records: [record] })
-  }
+  const held = named([...carried(definitions, picked)].filter(([id]) => !bundled(definitions, id))).map(
+    ({ name, count, records, recorded }): HeldWargear => ({
+      name,
+      count,
+      ...(recorded
+        ? {
+            records: records.map((record) => {
+              const unitCount = Math.min(record.count, unitWide.get(record.id) ?? 0)
+              return unitCount > 0 ? { ...record, unitCount } : record
+            }),
+          }
+        : {}),
+    }),
+  )
   const sizes = [...(unit?.data.sizes ?? [])].toSorted((left, right) => left - right)
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0)
   const options = steppedSizes(sizes)
@@ -212,7 +237,7 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     size: { min: sizes[0] ?? total, max: sizes.at(-1) ?? total, models: total, ...(options ? { options } : {}) },
     carriers,
     models: vsModelKinds(definitions, picked, army),
-    wargear: [...held.values()],
+    wargear: held,
   }
 }
 

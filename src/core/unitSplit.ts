@@ -143,7 +143,7 @@ function recordedHalfWargear(
   const contents = (rows: readonly ModelLine[] | undefined) => rows?.flatMap((line) => line.wargear.flatMap((piece) => piece.records ?? []))
   const whole = contents(original.modelLines)
   const half = contents(lines)
-  const apportioned = records.flatMap(({ id, count, unitCount = 0 }) => {
+  const apportioned = records.flatMap<NonNullable<HeldWargear['records']>[number]>(({ id, count, unitCount = 0 }) => {
     if (!whole || !half) {
       const carried = count - unitCount
       return [

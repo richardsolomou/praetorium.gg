@@ -14,8 +14,12 @@ export type ModelLineDraft = {
 }
 
 /** The current VS build already lists every carrier's kit. Unit-owned wargear lives on its own row. */
-export function modelLineDrafts(carriers: readonly CombatCarrier[], wargear: readonly HeldWargear[]): ModelLineDraft[] {
-  const legacy = legacyModelLineDrafts(carriers, wargear)
+export function modelLineDrafts(
+  carriers: readonly CombatCarrier[],
+  wargear: readonly HeldWargear[],
+  unitHeld?: ReadonlySet<string>,
+): ModelLineDraft[] {
+  const legacy = legacyModelLineDrafts(carriers, wargear, unitHeld)
   if (!hasRecordedLoadouts(carriers)) return legacy
   const labels = new Map(legacy.map((line) => [line.carriers.join(), line]))
   return namedRecorded(recordedModelLines(carriers)).map((line) => {
