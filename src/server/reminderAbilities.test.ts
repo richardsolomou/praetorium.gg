@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FixtureBook as Catalogue } from './catalogue.fixtures'
 import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'
@@ -210,6 +211,36 @@ describe('a fielded Detachment rule’s alert', () => {
       const command = { moment: 'phase-start' as const, phase: 'command' as const, turn: 'your-turn' as const }
       const [only] = enhanced({ references: ['Strategic Reserves'], reminder: { timings: [eitherFight, command, arrival] } })
       expect(only?.toReserves).toEqual({ timings: [eitherFight, command] })
+    })
+
+    // As Acrobatic Escape, whose Fight phase timing is for a Fall Back move.
+    it('asks only at the moment VS Data types for the departure, though the rule never names Strategic Reserves', () => {
+      const typed = (enters: object) => ({ ...textFactsOfVsData({ reserves: { enters } }), reminder: { timings: [timing, arrival] } })
+      const [only] = enhanced(typed({ to: 'unit', when: [{ at: 'turn-end', turn: 'opponent' }], returns: 'next-movement' }))
+      expect(only?.toReserves).toEqual({ timings: [{ moment: 'turn-end', phase: null, turn: 'opponent-turn' }] })
+      expect(enhanced(typed({ to: 'unit', when: [{ at: 'phase-end', phase: 'command', turn: 'own' }], returns: 'same-phase' }))).toEqual([])
+    })
+
+    it('asks nothing about units leaving for a rule VS Data types as an arrival alone', () => {
+      const facts = textFactsOfVsData({ reserves: { arrives: { to: 'unit', fromRound: 1 } } })
+      expect(enhanced({ ...facts, references: ['Strategic Reserves'], reminder: { timings: [timing] } })).toEqual([])
+    })
+
+    it.each([
+      ['the units a rule names, and not its bearer', ['HERNKYN'], [3]],
+      ['every unit for a rule that names none', undefined, [2, 3]],
+    ])('asks about %s', (_, recipientKeywords, units) => {
+      const enters = { to: 'friendly', when: [{ at: 'phase-end', phase: 'fight', turn: 'opponent' }], recipientKeywords }
+      const lord = {
+        key: 2,
+        name: 'Lord',
+        keywords: ['CHARACTER'],
+        choices: [{ kind: 'enhancement' as const, chosen: 'veil', options: [{ id: 'veil', vsDataId: 'host.guard.oath' }] }],
+      }
+      const pioneers = { key: 3, name: 'Pioneers', keywords: ['HERNKYN', 'MOUNTED'], choices: [] }
+      const facts = textFactsOfVsData({ reserves: { enters } })
+      const [only] = fieldingReminders(withFacts(facts), null, { catalogueId: 'cat', detachmentIds: [], picks: [] }, [lord, pioneers], [])
+      expect(only?.toReserves).toEqual({ timings: [timing], units })
     })
 
     // Such a rule, as Numberless Horde, adds a new unit in reserves then and moves none off the table.

@@ -10,6 +10,7 @@ import {
   unitFormationRefusal,
   validate,
 } from './battle'
+import { unitsArriving } from './battleUnits'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import {
@@ -640,6 +641,8 @@ describe('battle management', () => {
     const left: [string, Command] = [ALICE, move('u0', 'strategic-reserves')]
     expect(repositioned(left)).toEqual([true, false])
     expect(repositioned(left, [ALICE, move('u0', 'battlefield')])).toEqual([false, false])
+    const arriving = (round: number) => unitsArriving(fold(...begun, left).players[0]!.units, round).map(({ key }) => key)
+    expect([arriving(1), arriving(2)]).toEqual([['u0'], ['u0', 'u1']])
   })
 
   it('applies a bearer exemption to their whole attached unit', () => {

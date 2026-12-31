@@ -44,8 +44,8 @@ test('units in reserves can be simulated, and arrive from the prompt in round 2'
 
   const prompt = page.getByRole('dialog', { name: 'Units from reserves', exact: true })
   await advance(page)
-  await expect(prompt).toContainText('Units arrive from round 2')
-  await prompt.getByRole('button', { name: 'Keep all in reserves', exact: true }).click()
+  // Neither unit may arrive in round 1, so nobody asks.
+  await expect(page.locator('[data-scoreboard] h1')).toHaveText(/movement/i)
   await expect(prompt).toBeHidden()
   for (let phase = 0; phase < 5; phase += 1) await advance(page)
   await takeTheTurn(page)

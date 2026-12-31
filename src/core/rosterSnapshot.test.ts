@@ -75,6 +75,7 @@ it('freezes unit wounds, reserve exemptions, and transport capability into a ros
           keywords: ['Infantry'],
           formationOptions: ['battlefield'],
           strategicReserveExempt: true,
+          arrivesEarly: true,
           embarksWithBodyguard: true,
           embarkedSpace: 3,
           transport: true,
@@ -97,6 +98,7 @@ it('freezes unit wounds, reserve exemptions, and transport capability into a ros
       expect.objectContaining({
         wounds: 3,
         strategicReserveExempt: true,
+        arrivesEarly: true,
         embarksWithBodyguard: true,
         embarkedSpace: 3,
         transport: true,

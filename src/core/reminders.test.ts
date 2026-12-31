@@ -541,4 +541,12 @@ describe('stratagemReserves', () => {
     expect(stratagemReserves({ references: ['Strategic Reserves'], reminder: { timings: [timing] } })).toBe(move)
     expect(stratagemReserves({ references: [], reminder: { timings: [timing] } })).toBeUndefined()
   })
+  it('reads the move VS Data types, whatever the rule’s other timings say', () => {
+    const reminder = { timings: [at('phase-end', 'fight', 'opponent-turn')] }
+    expect(stratagemReserves({ arrival: { to: 'unit', fromRound: 1 }, reminder })).toBe('from-reserves')
+    expect(stratagemReserves({ departure: { to: 'unit', timings: [] } })).toBe('to-reserves')
+    expect(
+      stratagemReserves({ departure: { to: 'unit', timings: [], samePhase: true }, references: ['Strategic Reserves'], reminder }),
+    ).toBe(undefined)
+  })
 })

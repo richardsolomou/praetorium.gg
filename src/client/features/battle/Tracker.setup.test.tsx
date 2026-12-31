@@ -471,10 +471,15 @@ const toReserves = (unitKey: string): [string, Command] => [
   ALICE,
   { kind: 'set-unit-formation', unitKey, formation: 'strategic-reserves', playerId: ALICE },
 ]
-/** Alice's two units start in reserves, and hers is the first turn. */
-const waitingBattle = (over: Partial<Prep> = {}): Entries => [
+const arriving = (early: readonly string[]) => {
+  const { built, ...list } = builtRoster('Ours', ['Ophydian Destroyers', 'Immortals']).roster
+  const units = built.units.map((unit) => (early.includes(unit.key) ? { ...unit, arrivesEarly: true } : unit))
+  return { kind: 'attach-roster' as const, roster: { ...list, built: { ...built, units } } }
+}
+/** Alice's two units start in reserves, and hers is the first turn; those of `early` may arrive in round 1. */
+const waitingBattle = (over: Partial<Prep> = {}, early: readonly string[] = ['u0', 'u1']): Entries => [
   [ALICE, configure],
-  [ALICE, builtRoster('Ours', ['Ophydian Destroyers', 'Immortals'])],
+  [ALICE, arriving(early)],
   [BOB, builtRoster('Theirs', ['Plague Marines'])],
   [ALICE, prep({ secondaryMode: 'fixed', secondaries: deck, ...over })],
   [BOB, prep({ secondaryMode: 'fixed', secondaries: deck })],
@@ -486,7 +491,7 @@ const waitingBattle = (over: Partial<Prep> = {}): Entries => [
 it('asks who arrives as the Movement phase starts, and again about a unit that didn’t', async () => {
   const start: Entries = [...waitingBattle(), ...turns(1, ALICE)]
   const { sent, answer, show, press, settles } = await renderBattle(start)
-  await settles(() => expect(opened()).toContain('Units arrive from round 2, unless a rule lets them in now.'))
+  await settles(() => expect(opened()).toContain('Tick the units arriving this turn.'))
   for (const tick of ticks()) await act(async () => tick.click())
   await press('Bring in 2')
   const moves = sent.filter((command) => command.kind === 'set-unit-formation')
@@ -504,6 +509,12 @@ it('asks who arrives as the Movement phase starts, and again about a unit that d
   await show([...partly, [ALICE, sent.at(-1)!]])
   await answer((options) => options.complete?.(true))
   await settles(() => expect(opened()).not.toContain('Units from reserves'))
+})
+
+it('asks in round 1 only about the unit that may arrive early', async () => {
+  const { settles } = await renderBattle([...waitingBattle({}, ['u1']), ...turns(1, ALICE)])
+  await settles(() => expect(ticks()).toHaveLength(1))
+  expect(opened()).toContain('Immortals')
 })
 
 it('keeps units in reserves without moving them, and asks again the next turn', async () => {

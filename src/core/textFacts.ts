@@ -3,7 +3,7 @@ import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
 import type { CombatTarget } from './combatRules'
-import type { ReminderSuggestion } from './reminders'
+import type { ReminderSuggestion, ReminderTiming } from './reminders'
 import type { SplitsUnit } from './unitSplit'
 import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
@@ -84,10 +84,17 @@ export type StatChange = ShownChangeScope & {
  */
 export type OverwatchHit = { hitsOn: number; when?: string; led?: true; keywords?: string[]; more?: true }
 
+/** The rule's own unit, or those of the army `keywords` match, any of them without it. */
+type UnitReach = { to: 'unit' | 'friendly'; keywords?: string[] }
+
 export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
   reserveExemption?: true
+  /** Units the rule puts into reserves during the battle, and when; a Stratagem does as it is used. */
+  departure?: UnitReach & { timings: ReminderTiming[]; samePhase?: true }
+  /** Units the rule lets arrive from reserves, from a battle round or, with `timings`, outside their player's own Movement phase. */
+  arrival?: UnitReach & { fromRound?: number; timings?: ReminderTiming[] }
   /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */
   reserveUnread?: true
   references?: string[]

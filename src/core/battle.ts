@@ -328,6 +328,8 @@ export type SubmittedUnit = {
   grantPicks?: GrantPick[]
   /** Its points don't count towards the starting reserve limit. */
   strategicReserveExempt?: boolean
+  /** A rule may bring it in from reserves in round 1; absent from older logs. */
+  arrivesEarly?: boolean
   transport?: boolean
   /** The printed rule: its text in older logs, a token for it in newer ones. */
   transportRule?: string

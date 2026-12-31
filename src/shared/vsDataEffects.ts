@@ -380,6 +380,11 @@ function optionFactsOf(options: NonNullable<BlockRead<'options'>>): TextFacts {
   }
 }
 
+const reachOf = ({ to, recipientKeywords }: { to: 'unit' | 'friendly'; recipientKeywords?: string[] }) => ({
+  to,
+  ...(recipientKeywords ? { keywords: recipientKeywords } : {}),
+})
+
 /**
  * A block held back as unresolved states nothing, so what it would cover reads as not calculated.
  */
@@ -454,6 +459,24 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...weaponGrantFactsOf(blockOf(blocks, 'weaponAbilities') ?? []),
     ...(reserves?.exemptUnits ? { reserveSelectors: reserves.exemptUnits } : {}),
     ...(reserves?.exempt ? { reserveExemption: true } : {}),
+    ...(reserves?.enters
+      ? {
+          departure: {
+            ...reachOf(reserves.enters),
+            timings: (reserves.enters.when ?? []).map(reminderTimingOf),
+            ...(reserves.enters.returns === 'same-phase' ? { samePhase: true as const } : {}),
+          },
+        }
+      : {}),
+    ...(reserves?.arrives
+      ? {
+          arrival: {
+            ...reachOf(reserves.arrives),
+            ...(reserves.arrives.fromRound ? { fromRound: reserves.arrives.fromRound } : {}),
+            ...(reserves.arrives.when ? { timings: reserves.arrives.when.map(reminderTimingOf) } : {}),
+          },
+        }
+      : {}),
     ...(blocks.reserves !== undefined && !reserves ? { reserveUnread: true } : {}),
     // A conditional or some models' save is left to the simulator's reading.
     ...(invulnerableSave && !invulnerableSave.conditional && !invulnerableSave.keywords && !invulnerableSave.against
@@ -542,6 +565,8 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGainTerms',
   'reserveSelectors',
   'reserveExemption',
+  'departure',
+  'arrival',
   'reserveUnread',
   'unitGeneration',
   'attachment',

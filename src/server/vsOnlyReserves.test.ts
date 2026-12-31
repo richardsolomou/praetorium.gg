@@ -228,6 +228,26 @@ describe('the deployment abilities an Enhancement gives its bearer', () => {
   })
 })
 
+describe('the units that may arrive from reserves in round 1', () => {
+  const early = (arrives: Record<string, unknown>, holder: 'captain' | 'detachment' = 'captain') => {
+    const held = rule(`${captain}.vanguard-call`, 'Vanguard Call', { reserves: { arrives } })
+    const loaded = holder === 'captain' ? catalogueWith([], { abilities: [held.id] }, [held]) : catalogueWith([held])
+    return pricedUnits(loaded, [captainHolding(), squad]).map((unit) => unit.arrivesEarly)
+  }
+
+  it.each([
+    ['the unit that holds a rule for itself', { fromRound: 1, to: 'unit' }, [true, undefined]],
+    ['every unit a rule names', { fromRound: 1, to: 'friendly', recipientKeywords: ['TACTICUS'] }, [undefined, true]],
+    ['none for a rule that starts in round 2', { fromRound: 2, to: 'unit' }, [undefined, undefined]],
+  ])('marks %s', (_, arrives, expected) => {
+    expect(early(arrives)).toEqual(expected)
+  })
+
+  it('marks the units a Detachment rule names', () => {
+    expect(early({ fromRound: 1, to: 'friendly', recipientKeywords: ['TACTICUS'] }, 'detachment')).toEqual([undefined, true])
+  })
+})
+
 describe('the units whose points stay out of the Strategic Reserves limit', () => {
   it('exempts the units a Detachment rule names, and not the unit beside them', () => {
     const flankRule = rule(flankGuard, 'Flank Guard', { reserves: { exemptUnits: ['TACTICUS'] } })

@@ -11,6 +11,7 @@ import {
   type ReminderSubject,
   type RosterReminder,
 } from '../core/reminders'
+import { matchesKeywordSelector } from '../core/keywords'
 import type { RosterPick } from '../core/roster'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { routeSlug } from '../core/slug'
@@ -28,6 +29,7 @@ type ReminderRoster = { catalogueId: string; detachmentIds: readonly string[]; p
 type FieldedUnit = {
   key: number
   name: string
+  keywords?: readonly string[]
   choices: readonly {
     kind?: 'enhancement' | 'upgrade'
     chosen: string
@@ -220,16 +222,27 @@ function withReserves(
   loaded: LoadedCatalogue,
   reminder: RosterReminder,
   held: readonly [number, readonly HeldAbility[]][],
+  fielded: readonly FieldedUnit[],
 ): RosterReminder {
-  const timings = reminder.vsDataId ? reserveTimings(vsRecordFactsOf(loaded, `ability:${reminder.vsDataId}`), Boolean(reminder.unit)) : []
+  const facts = reminder.vsDataId ? vsRecordFactsOf(loaded, `ability:${reminder.vsDataId}`) : undefined
+  const timings = reserveTimings(facts, Boolean(reminder.unit))
   if (!timings.length) return reminder
   const own = reminder.timings.filter((timing) => !timings.some((each) => JSON.stringify(each) === JSON.stringify(timing)))
   const printedOn = reminder.key.startsWith('faction:') && !reminder.unit
-  const units = held.flatMap(([unit, abilities]) => (abilities.some(({ record }) => record === reminder.vsDataId) ? [unit] : []))
+  const holders = held.flatMap(([unit, abilities]) => (abilities.some(({ record }) => record === reminder.vsDataId) ? [unit] : []))
+  const departure = facts?.departure
+  const units =
+    departure?.to === 'friendly'
+      ? fielded.flatMap(({ key, keywords = [] }) =>
+          !departure.keywords || departure.keywords.some((selector) => matchesKeywordSelector(selector, keywords)) ? [key] : [],
+        )
+      : printedOn
+        ? holders
+        : undefined
   return {
     ...reminder,
     timings: [...timings, ...own].slice(0, REMINDER_TIMINGS_MAX),
-    toReserves: { timings, ...(printedOn ? { units } : {}) },
+    toReserves: { timings, ...(units ? { units } : {}) },
   }
 }
 
@@ -273,7 +286,7 @@ export function fieldingReminders(
     warlordRules,
     detachmentRuleRecords(loaded, roster.catalogueId, detachments),
     unitReminderRecords(held, units),
-  ).map((reminder) => withReserves(loaded, reminder, held))
+  ).map((reminder) => withReserves(loaded, reminder, held, units))
 }
 
 type FieldedDetachment = {
