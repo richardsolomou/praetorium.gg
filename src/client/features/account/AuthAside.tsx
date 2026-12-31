@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { logoUrl } from '../../brand'
 
 export function AuthAside({ heading, caption }: { heading: ReactNode; caption: ReactNode }) {
   return (
@@ -52,7 +53,7 @@ function SprueFrame() {
         )
       })}
       <circle cx="240" cy="184" r="50" fill="var(--color-panel)" stroke="var(--color-runner-hi)" strokeWidth="2" />
-      <image href="/logo.svg" x="208" y="152" width="64" height="64" />
+      <image href={logoUrl} x="208" y="152" width="64" height="64" />
       <PartTag x={240} y={120} label={5} />
     </svg>
   )

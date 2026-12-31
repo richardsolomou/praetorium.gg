@@ -10,6 +10,10 @@
 - Web features check the specific capability in `src/client/nativeBridge.ts`, not `bridgeVersion`, and keep older installed shells usable.
 - iOS kills the app when a page opens the camera, microphone or another protected feature that `infoPlist` in `mobile/app.json` gives no usage description for. Every image file input offers Take Photo, so it needs `NSCameraUsageDescription`. Simulators have no camera and never show this.
 - Do not add native battle state or a separate fetch path; refetch through the web handlers.
+- The page runs in the phone's own WebView, which can be years old. Vite rewrites syntax but adds no missing browser function, so code the page loads at startup never calls one newer than the browsers the build targets, as `URL.parse` is.
+- A bar pinned under the page's header is marked `data-battle-sticky-header`, or it stands too low in the shell, which has no such header. Check a new one in the shell, not only at a phone's width.
+- Android's activity restores no saved state (Expo's template passes `null` to `super.onCreate`), so whatever must survive the system ending the app is stored.
+- When the shell takes the page away, as after repeated crashes, Back is the shell's to answer.
 - On resume the shell sends `NATIVE_EVENTS.appResume` and a `visibilitychange`, never a made-up `offline` or `online`: the realtime client in `src/client/realtime.ts` reconnects on the first, on the second the queries no live signal covers and the player's own lists and battles refetch while the rest wait for the reconnect's replay (`rereadOnReturn`), and network events stay the browser's own.
 - The shell leaves zoom to the page. `src/styles.css` allows pinch zoom but not double-tap zoom in the shell, and keeps touch fields at 16px so iOS never zooms into one.
 - On iOS, a back swipe previews the screen as it was drawn when its history entry was left, and WebKit skips entries a script added without a recent tap. Each tab keeps its own back stack: a reopened tab or a link into another tab pushes that tab's parents, and history pushed this way draws each screen from timers started during the tap only behind the `screen-cover` freeze and a frozen copy of the destination, since the web can't tell when the shell's snapshot is up; otherwise the parents join history undrawn so they never flash past, at the cost of their swipe previews.
@@ -47,6 +51,7 @@
 - While the phone is quiet, the Watch polls `/api/watch/battles/$token`. It is the one read outside server functions: it reuses `mayWatch` and returns counters a spectator already sees, never names, cards, or rules text. Its fields come from `watchLive`, which the phone's snapshot shares.
 - The Lock Screen (iOS Live Activity, Android ongoing notification) takes the same snapshot as the Watch whenever the shell has `battle-activity`, but only for a seated viewer, and ends when it finishes or the phone stops following it. It changes only while the app runs; nothing pushes it from the server. The Live Activity's attributes are one Swift file that the `PraetoriumWidgets` extension (`plugins/withWidgets.js`) compiles from the app module, since ActivityKit matches the two by type.
 - The home screen widget draws what the app last published from any page (`homeWidget`, sent while the shell has `home-widget`) and never fetches. iOS shares it through the `group.gg.praetorium` App Group, which the app and `PraetoriumWidgets` must both be entitled to; Android keeps it in the module's preferences and redraws on each save.
+- What waits on a player (`useOutstanding`) and a notice they haven't read are different: a task leaves the bell only when it is done, and only pressing ones count on it. The widget publishes once every read it draws from has answered, never a part.
 - Keep the Watch snapshot at `version: 1` and add only optional fields; installed watches reject any other version, and older shells strip unknown keys.
 
 ## Check it
@@ -54,3 +59,5 @@
 - Before pushing native-shell, dependency, or configuration changes, run `just e2e-native-auth-ios`; set `NATIVE_AUTH_SIMULATOR_UDID` when several simulators are booted.
 - Run `just e2e-native-guest-draft-ios` after changing callback delivery, WebView storage, or the visitor draft.
 - Simulators do not prove SecureStore, real providers, verified links, push tokens, or push delivery; use the [physical-device gate](mobile-release.md#physical-device-gate). The simulator journeys register a fixed push token, since a simulator's push service may never issue one.
+- Maestro counts a row under a fixed bar as visible: open the screenshot before saying a player can see it.
+- A widget or push check in a browser needs the shell's capability announced (`nativeCapabilityScript`) as well as its bridge.

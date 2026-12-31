@@ -20,6 +20,9 @@ import { storedProse } from './storedCombatProse'
 import { datasheetCharacteristicKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from './combatLoadout'
 import { combatKeyword, combatKeywordApplies, combatKeywordKind, combatKeywordPhraseMatches } from './combatKeywords'
+import type { StratagemLimit } from './battleStratagems'
+
+export type CombatStratagem = { limit?: StratagemLimit; target?: 'friendly' | 'enemy'; duration?: 'phase' | 'turn' }
 
 export type CombatRule = {
   id: string
@@ -52,6 +55,8 @@ export type CombatRule = {
   heldBy?: string
   /** The VS Data rule whose summary a rule without words of its own shows, as a Detachment's aura no card prints. */
   vsDataId?: string
+  /** Timing and target side of this Stratagem's VS Data record. */
+  stratagem?: CombatStratagem
   /**
    * The VS Data record an ability's summary shows; display alone, so unlike `vsDataId` no key of combat (`combatRuleKey`, `activeKey`)
    * reads it.
@@ -456,7 +461,7 @@ const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? storedProse.roles
 // number and in shooting under one after them all, keeping outside its phase what the rule's other choices also apply.
 export const combatRuleChoices = (
   rule: CombatRule,
-): { label: string; effects: CombatRuleEffect[]; usedIn?: UsedIn; woundsRemaining?: WoundsRemaining }[] => {
+): { label: string; effects: CombatRuleEffect[]; usedIn?: UsedIn; woundsRemaining?: WoundsRemaining; lasts?: 'phase' }[] => {
   const compiled = ruleChoices(rule, compiledRule(rule)).map(reachingCarriers)
   if (rule.reading?.picks) {
     const choices = compiled.map(listedChoice)
@@ -498,10 +503,11 @@ export function ruleInSequence({ usedIn, ...rule }: ActiveCombatRule): ActiveCom
 const USED_IN = { ranged: 'Used in shooting', melee: 'Used in the fight' } as const
 /** The phase it is used in stands for the ability's activation. */
 /** Its label and effects, with the wounds it holds under where VS Data types them; a combination or a phase's use holds none. */
-const listedChoice = ({ label, effects, woundsRemaining }: CombatRuleChoice) => ({
+const listedChoice = ({ label, effects, woundsRemaining, lasts }: CombatRuleChoice) => ({
   label,
   effects,
   ...(woundsRemaining ? { woundsRemaining } : {}),
+  ...(lasts ? { lasts } : {}),
 })
 
 const usedInLabel = (label: string, phase: CombatPhase) =>

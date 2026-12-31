@@ -894,7 +894,7 @@ function fixedEnhancementsOf(
  * embark with the rest (`ownUnitEmbarking`).
  */
 function ownRidersOf(loaded: LoadedCatalogue, definitions: NonNullable<ReturnType<typeof vsDefinitionsOf>>, unit: PricedPick) {
-  if (!embarkingOf(loaded, unit)?.some((entry) => entry.with === 'own-unit')) return undefined
+  if (!embarkingOf(loaded, unit)?.some((entry) => 'with' in entry && entry.with === 'own-unit')) return undefined
   return new Set(definitions.modelsOf(unit.vs.unit.unit).map((model) => model.id))
 }
 

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { FileUp, Play, ScrollText } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { listSizeLabel, pointsBudgetOf } from '../../../core/battle'
 import { isPatrolList } from '../../../core/combatPatrol'
@@ -139,6 +140,21 @@ function Side({ side, viewerId, mirrored = false }: { side?: SummarySide; viewer
         </span>
       ))}
     </div>
+  )
+}
+
+/** Until this device has said whether it holds a roster the server lacks. */
+export function LoadingBand() {
+  return (
+    <Band name="loading">
+      <output className="sr-only">Loading your rosters…</output>
+      <div aria-hidden className="space-y-3">
+        <Skeleton className="h-3 w-40" />
+        <Skeleton className="h-9 w-64 max-w-full sm:h-12" />
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="mt-5 h-10 w-36" />
+      </div>
+    </Band>
   )
 }
 

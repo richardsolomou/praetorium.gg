@@ -61,7 +61,24 @@ const statingRecord = (id: string, fields: object) => ({ ...record, id, data: st
 /** What the snapshot keeps of one record that states only these facts. */
 const effectsOf = (fields: object) => compacted([{ ...record, data: stating(fields) }]).effects['ability:necrons.test.phase-shift']
 
+it('keeps transport keyword permissions and typed ability removals in a compact release', () => {
+  const embarking = { as: ['INFANTRY'], within: ['ASTRA MILITARUM'], space: 7 }
+  const abilities = [
+    { ability: 'Scouts 9"', core: { ability: 'scouts', inches: 9 }, to: 'bearer' },
+    { ability: 'Deadly Demise', core: { ability: 'deadly-demise' }, to: 'unit' },
+  ]
+  const facts = textFactsOfVsData(effectsOf({ embarking, removes: { abilities } }))
+  expect(facts.unreadEffects).toBeUndefined()
+  expect(facts.embarking).toEqual(embarking)
+  expect(facts.abilityRemovals).toEqual(abilities.map(({ ability, core, to }) => ({ ability, core, recipient: to })))
+})
+
 it('accepts a release holding exactly what its manifest lists', () => {
+  expect(vsDataReleaseErrors(directory)).toEqual([])
+})
+
+it('leaves the release it compacts as it was', () => {
+  snapshot()
   expect(vsDataReleaseErrors(directory)).toEqual([])
 })
 
@@ -1203,10 +1220,22 @@ it('keeps a Stratagem’s typed target beside what it does, but no enemy unit it
     withFields('slows', { enemyChanges, stratagem: enemy }),
   ])
   expect(['fights', 'nothing', 'slows'].map((id) => effects[`ability:necrons.test.${id}`])).toEqual([
-    { extraAttacks, combat: null, stratagemTarget: target },
+    { extraAttacks, combat: null, stratagemTarget: target, stratagemCombat: { target: 'friendly' } },
     { combat: null },
     { enemyChanges },
   ])
+})
+
+it('keeps the typed duration of a Stratagem combat block beside its target side', () => {
+  const id = 'core.test-screen'
+  const { effects } = compacted([
+    statingRecord(id, {
+      combat: { unresolved: 'No reading.' },
+      detail: { kind: 'core-stratagem', effect: { duration: 'end-of-phase' } },
+      stratagem: { target: { side: 'friendly' } },
+    }),
+  ])
+  expect(textFactsOfVsData(effects[`ability:${id}`]).stratagemCombat).toEqual({ duration: 'phase', target: 'friendly' })
 })
 
 // VS Data facts v1 grew by two optional fields (vs-data#383, vs-data#331), which a reader before them holds back.
@@ -1789,7 +1818,7 @@ it('keeps a pack’s battle rounds, battle ready bonus and each primary’s Deta
 it('compacts core rules that print the CP, Fixed Missions, New Orders, tactical hand and reserves battles play, or none, refusing others', () => {
   const ruled = (id: string, fields?: Record<string, unknown>, version = '1') => {
     const facts = fields && { facts: { format: 'vs-data-facts', version, fields } }
-    compacted([record, { kind: 'core-rule', id, aliases: [], summary: 'A core rule.', data: facts }])
+    return compacted([record, { kind: 'core-rule', id, aliases: [], summary: 'A core rule.', data: facts }]).effects[`core-rule:${id}`]
   }
   const swap = { cp: 1, perBattle: 1, phase: 'command', at: 'phase-end', discard: 1, draw: 1 }
   const tactical = 'chapter-approved.tactical-secondary-missions'
@@ -1829,6 +1858,18 @@ it('compacts core rules that print the CP, Fixed Missions, New Orders, tactical 
   expect(() => ruled(arriving, rounds(1, 3))).toThrow('gives detail.arrival.earliestBattleRound 1; battles play 2')
   expect(() => ruled(arriving, rounds(2, 4))).toThrow('gives detail.lateDestruction.battleRound 4; battles play 3')
   expect(() => ruled(tactical, hand(3))).toThrow('gives detail.commandStart.draw 3; battles play 2')
+  const draw = { draw: 2, phase: 'command', at: 'phase-start' }
+  expect(ruled(tactical, { ...hand(3), tacticalDraw: draw })).toBeUndefined()
+  expect(() => ruled(tactical, { ...hand(2), tacticalDraw: { ...draw, draw: 3 } })).toThrow('gives tacticalDraw.draw 3; battles play 2')
+  expect(() => ruled('event-companion.tactical-missions.doubles', { tacticalDraw: { ...draw, draw: 3 } })).toThrow(
+    'gives tacticalDraw.draw 3; battles play 2',
+  )
+  expect(ruled(reserves, { ...share(60), reservesLimit: { percent: 50 } })).toBeUndefined()
+  expect(() => ruled(reserves, { ...share(50), reservesLimit: { percent: 60 } })).toThrow('gives reservesLimit.percent 60; battles play 50')
+  expect(ruled(arriving, { ...rounds(1, 4), reservesArrival: { fromRound: 2, destroyedAfterRound: 3 } })).toBeUndefined()
+  expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 2 } })).toThrow(
+    'gives a reservesArrival this build cannot read',
+  )
 })
 
 it('joins the separate objective setup to its pack and layout when compacting a release', () => {

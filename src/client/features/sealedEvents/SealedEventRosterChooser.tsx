@@ -20,6 +20,7 @@ import { rostersLentToMeQuery, savedRosterSummariesQuery } from '../../queries'
 import { LentRosterList } from '../rosters/LentRosters'
 import { RosterChoices } from '../rosters/RosterChoices'
 import { useRosterChoiceFilter } from '../rosters/RosterChoiceFilter'
+import { LoadFailed } from '../../components/LoadFailed'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { SectionHeading } from '../../components/SectionHeading'
 import type { SavedRoster } from '../rosters/rosterLibrary'
@@ -100,7 +101,7 @@ export function RosterChooser({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {error || rosterQuery.error ? <Problem error={error ?? rosterQuery.error} /> : null}
+          {error || rosterQuery.isRefetchError ? <Problem error={error ?? rosterQuery.error} /> : null}
           {failed ? (
             <Link
               to="/rosters/$id"
@@ -114,6 +115,9 @@ export function RosterChooser({
           {rosterQuery.isPending ? null : filter.bar}
           {filter.failed ? (
             <Problem>Some rosters’ points and legality could not be checked, so this filter leaves them out.</Problem>
+          ) : null}
+          {rosterQuery.isLoadingError ? (
+            <LoadFailed title="Could not load rosters" explanation="Your rosters could not be loaded. Try again." result={rosterQuery} />
           ) : null}
           {rosterQuery.isPending || filter.pending ? (
             <RosterChooserSkeleton />
@@ -143,7 +147,7 @@ export function RosterChooser({
                 </>
               ) : null}
             </>
-          ) : (
+          ) : rosterQuery.isLoadingError ? null : (
             <div className="space-y-3">
               <p className="py-2 text-sm text-dim">{size === null ? 'No rosters to seal yet.' : `No ${size} rosters to seal yet.`}</p>
               <Link to="/rosters" search={requiredLimit === null ? {} : { limit: requiredLimit }} className={buttonClass()}>

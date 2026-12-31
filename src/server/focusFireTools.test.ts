@@ -3,6 +3,7 @@ import { ruleSummaryFinder } from './referenceSummaries'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { combatUnitsFor } from '../shared/combatUnits'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
 import type { ReferenceCorpus } from './referenceCorpus'
 import {
   intercessorSquad,
@@ -81,6 +82,13 @@ const whaler = oneModel(
 )
 // VS Data's reading of Grace: a 4+ invulnerable save for the one phase it is used in, as The Emperor's Grace gives a Canoness.
 const grace = 'space-marines.chaplain.grace'
+const screen = {
+  key: 'core.test-screen',
+  name: 'Test Screen',
+  cp: 1,
+  limit: 'phase',
+} as const
+const empower = { key: 'core.test-empower', name: 'Test Empower', cp: 1, limit: 'battle' } as const
 const sister = oneModel('dfb5-f763-308d-e0d9', 'space-marines.chaplain', { toughness: 4, save: 2, wounds: 3 }, {}, [grace])
 const champion = oneModel(
   'a74c-27a6-a054-e13c',
@@ -134,7 +142,34 @@ const loaded = vsOnlyProfiled({
   ...released,
   vsRoster: {
     ...released.vsRoster!,
-    facts: { [`ability:${grace}`]: textFactsOfVsData(graceFacts) },
+    facts: {
+      [`ability:${grace}`]: textFactsOfVsData(graceFacts),
+      [`ability:${empower.key}`]: textFactsOfVsData({
+        combat: {
+          readings: [
+            {
+              choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged', 'melee'], rolls: { hitModifier: 1 } }] }],
+              default: 1,
+            },
+          ],
+          trees: [[{ reading: 0 }]],
+          contexts: { 'stratagem-both.many.known': 0 },
+        },
+      }),
+      [`ability:${screen.key}`]: textFactsOfVsData({
+        stratagemCombat: { duration: 'phase', target: 'friendly' },
+        combat: {
+          readings: [
+            {
+              choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged'], invulnerable: 2 }] }],
+              default: 1,
+            },
+          ],
+          trees: [[{ reading: 0 }]],
+          contexts: { 'stratagem-shooting.many.known': 0 },
+        },
+      }),
+    },
     abilities: { records: { byId: {}, bySheet: {} }, names: { [grace]: 'Grace' } },
   },
 })
@@ -171,6 +206,10 @@ const corpus: ReferenceCorpus = {
   revision: 'snapshot',
   summaries: ruleSummaryFinder(null),
 }
+const savedRosterId = 'two-squads'
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+const savedPick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, list, intercessorSquad.entryId)! }
+const savedRoster = { ...list, name: 'Two squads', disposition: null, limit: 2000, picks: [savedPick, savedPick], prep: null }
 
 vi.mock('./referenceApi', () => ({
   activeReferenceCorpus: async () => corpus,
@@ -179,8 +218,16 @@ vi.mock('./referenceApi', () => ({
 vi.mock('./app', () => ({
   app: () => ({
     catalogueFor: async () => loaded,
-    rulesFor: async () => null,
+    rulesFor: async () => ({
+      core: [screen, empower],
+      byDetachment: new Map(),
+      detachmentDetails: new Map(),
+      detachmentReferences: new Map(),
+      factionKeys: new Map(),
+      factionNames: new Map(),
+    }),
     combatUnitsFor: async () => combatUnitsFor(loaded, null),
+    service: { rosterService: { rosterAccess: async (id: string) => (id === savedRosterId ? { roster: savedRoster } : null) } },
   }),
 }))
 // Served VS Data's units are read from the release on disk, which this rules version is not.
@@ -211,6 +258,29 @@ type Step = {
   weapons: { name: string }[]
 }
 const focusFire = async (input: Parameters<typeof simulateFocusFire>[0]) => (await simulateFocusFire(input)).structuredContent as Answer
+
+it('keeps one battle-limited Stratagem use when the same roster entry shoots and fights', async () => {
+  const field = (entry: number) => ({ roster: savedRosterId, entry, rules: { [`stratagem:${empower.key}`]: 1 } })
+  const attack = { attacker: field(1), phase: 'shooting' } as const
+  const fight = { attacker: field(1), phase: 'melee' } as const
+  const shared = await focusFire({ attackers: [attack, fight], defender: target })
+  expect(shared.steps.map((step) => step.status)).toEqual(['estimated', 'estimated'])
+
+  const duplicate = await simulateFocusFire({ attackers: [attack, { ...fight, attacker: field(2) }], defender: target })
+  expect(duplicate).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Test Empower is used once per battle') }] })
+})
+
+it('fields a phase-long defensive Stratagem against both shooting units', async () => {
+  const attack = { attacker: squad, phase: 'shooting' } as const
+  const attackers = [attack, attack]
+  const base = await focusFire({ attackers, defender: target })
+  const option = base.defender.rules.find((rule) => rule.id === `stratagem:${screen.key}`)?.options[0]
+  expect(option?.choice).toBe(1)
+  const screened = await focusFire({ attackers, defender: { ...target, rules: { [`stratagem:${screen.key}`]: 1 } } })
+  expect(screened.status).toBe('estimated')
+  expect(screened.steps.map((step) => step.status)).toEqual(['estimated', 'estimated'])
+  expect(screened.expectedWoundsLost).toBeLessThan(base.expectedWoundsLost!)
+})
 
 it('gives one attacker the result simulate_combat gives its phase', async () => {
   const alone = (await simulateCombat({ attacker: squad, defender: target })).structuredContent as {

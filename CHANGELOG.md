@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.7.3 (2026-12-31)
+
+### Patch Changes
+
+- f1f3e0b: [simulator] Focus fire applies phase-long defensive Stratagems to every attacker and checks Stratagem use limits by rule.
+
 ## 1.7.2 (2026-12-31)
 
 ### Patch Changes

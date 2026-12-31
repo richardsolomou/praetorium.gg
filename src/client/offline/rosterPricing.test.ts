@@ -256,6 +256,16 @@ it('keeps cached Home prices offline before roster documents have finished downl
   expect((await homeRosters()).rosters[0]?.points).toBe(80)
 })
 
+it.each([
+  ['offline', false],
+  ['when the service does not answer', true],
+])('says Home could not read the rosters of a device that holds none, %s', async (_case, onLine) => {
+  vi.stubGlobal('navigator', { onLine })
+  mocks.home.mockRejectedValue(new TypeError('Failed to fetch'))
+  state.documents = {}
+  await expect(homeRosters()).rejects.toThrow('Your rosters could not be loaded.')
+})
+
 it.each([0, 1, 2])('shows %s rosters on Home after a pending deletion and locally created replacements', async (count) => {
   pending(null)
   for (let index = 0; index < count; index++) {

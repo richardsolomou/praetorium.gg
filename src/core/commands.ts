@@ -419,11 +419,7 @@ const battlePrep = z.object({
   primary: secondary.nullable(),
   secondaryMode: z.enum(SECONDARY_MODES),
 })
-/**
- * The contract in both directions, what a client may send and what a stored log is trusted to hold; its limits are the
- * domain's, so no command is stored that `validate` would refuse.
- */
-export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
+const wireCommands = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('select-mission'),
     cardKey: ruleId,
@@ -594,6 +590,17 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                     keywords: z.array(z.string().max(100)).max(60),
                     space: z.number().int().positive().max(1_000).optional(),
                   })
+                  .optional(),
+                embarksAs: z
+                  .array(
+                    z.object({
+                      as: z.array(z.string().min(1).max(200)).min(1).max(20),
+                      within: z.array(z.string().min(1).max(200)).min(1).max(20),
+                      space: z.number().int().nonnegative().max(1_000).optional(),
+                    }),
+                  )
+                  .min(1)
+                  .max(20)
                   .optional(),
                 transport: z.boolean().optional(),
                 transportRule: z.string().max(4_000).optional(),
@@ -803,6 +810,17 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('add-note'), text: z.string().max(NOTE_MAX_LENGTH) }),
   z.object({ kind: z.literal('undo'), target: z.number().int().positive() }),
 ])
+
+type FieldsOf<Commands extends { kind: string }> = Commands extends unknown ? `${Commands['kind']}.${keyof Commands & string}` : never
+type WireFields = FieldsOf<z.infer<typeof wireCommands>>
+/** Each `kind.field` only one side has: the schema strips a field `Command` alone holds, and no fold reads one it alone holds. */
+type Unmatched = Exclude<WireFields | FieldsOf<Command>, WireFields & FieldsOf<Command>>
+
+/**
+ * The contract in both directions, what a client may send and what a stored log is trusted to hold; its limits are the
+ * domain's, so no command is stored that `validate` would refuse. A field on one side alone fails the build by its name.
+ */
+export const commandSchema: z.ZodType<Command> = wireCommands satisfies [Unmatched] extends [never] ? z.ZodType : Unmatched
 
 export function parseRosterSnapshot(snapshot: string): Roster {
   const command = commandSchema.parse({ kind: 'attach-roster', roster: JSON.parse(snapshot) })

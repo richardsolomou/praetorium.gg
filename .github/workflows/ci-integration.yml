@@ -32,6 +32,7 @@ jobs:
       matrix:
         machine: [1, 2]
     services:
+      # The Actions runner pulls service images before the steps with up to three attempts and backoff.
       postgres:
         # GHCR copies of the images scripts/lib/localServices.ts pins.
         image: ${{ fromJSON(inputs.service-images).postgres }}
