@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { tmpdir } from 'node:os'
+import { availableParallelism, loadavg, tmpdir } from 'node:os'
 import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 import browserTests from '../../../playwright.config'
@@ -25,7 +25,8 @@ export default defineConfig({
   reporter: 'list',
   // Chromium drops its open requests when the computer's network changes, as it does when another worktree's containers start.
   retries: 1,
-  workers: 3,
+  // Pages time out hydrating on a computer that is already full of other worktrees' work.
+  workers: loadavg()[0]! > availableParallelism() ? 1 : 3,
   // A battle walk plays whole rounds.
   timeout: 300_000,
   use: {
