@@ -29,6 +29,8 @@ async function expectNoPageScroll(page: Page) {
 }
 
 test('the mobile website uses application navigation below 860 pixels', async ({ page }) => {
+  // Older WebViews start the same bundle without URL.parse.
+  await page.addInitScript(() => Reflect.deleteProperty(URL, 'parse'))
   await page.setViewportSize(PHONE)
   await page.goto('/')
 
@@ -1062,14 +1064,16 @@ test('a player can enter through the roster library and browse the product', asy
   setup = await openSetupPart(page, 'Detachments')
   // An outside click or Escape closes only what is on top: the reference first, then the picker beneath it.
   const detachmentReference = page.getByRole('dialog', { name: 'Cryptek Conclave', exact: true })
-  for (const close of [() => page.keyboard.press('Escape'), () => page.mouse.click(10, 850)]) {
+  const clickOutside = () => page.mouse.click(10, 850)
+  for (const close of [() => page.keyboard.press('Escape'), clickOutside]) {
     await setup.getByRole('button', { name: 'View Cryptek Conclave detachment reference', exact: true }).click()
     await expect(detachmentReference).toBeVisible()
     await close()
-    await expect(detachmentReference).toBeHidden()
+    // Its accessible name changes when it closes, while its exiting backdrop can still take the next click.
+    await expect(page.locator('#detachment-reference-dialog')).toHaveCount(0)
     await expect(setup).toBeVisible()
   }
-  await page.mouse.click(10, 850)
+  await clickOutside()
   await expect(setup).toBeHidden()
   await pressDetachments(page, 'Cryptek Conclave', 'Cursed Legion')
   await add(page, 'Lokhust Destroyers')

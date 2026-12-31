@@ -182,7 +182,7 @@ test('a double tap on the turn control ends one phase', async ({ page }) => {
   // Taking the turn holds the controls for the double-tap window too.
   await expect(advanceButton(page)).toBeEnabled()
   const box = (await advanceButton(page).boundingBox())!
-  const tap = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   // Before the first tap's result shows; timed in the page, since two driver round trips on a loaded CI runner can outlast the double-tap window.
   await page.evaluate(
     ({ x, y }) =>
@@ -194,14 +194,36 @@ test('a double tap on the turn control ends one phase', async ({ page }) => {
           resolve()
         }, 30)
       }),
-    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    point,
   )
   await expect(advanceButton(page)).toBeEnabled()
   await expect(heading).toContainText('movement phase')
-  // Just after it shows; a fixed sleep stretches past the double-tap window on a loaded CI runner.
-  await tap()
-  await expect(heading).toContainText('shooting phase')
-  await tap()
+  // Tap at the same spot as soon as the next phase renders. A driver round trip can outlast the guard.
+  await heading.evaluate(
+    (element, { x, y }) =>
+      new Promise<void>((resolve, reject) => {
+        const buttonAt = () => document.elementFromPoint(x, y)?.closest('button')
+        const observer = new MutationObserver(() => {
+          if (!element.textContent?.includes('shooting phase')) return
+          observer.disconnect()
+          window.clearTimeout(deadline)
+          const next = buttonAt()
+          if (next?.textContent?.trim() !== 'End the shooting phase') {
+            reject(new Error('The next phase control is not under the same point'))
+            return
+          }
+          next.click()
+          resolve()
+        })
+        const deadline = window.setTimeout(() => {
+          observer.disconnect()
+          reject(new Error('The shooting phase did not render'))
+        }, 15_000)
+        observer.observe(element, { childList: true, characterData: true, subtree: true })
+        buttonAt()?.click()
+      }),
+    point,
+  )
   await expect(advanceButton(page)).toBeEnabled()
   await expect(heading).toContainText('shooting phase')
   await page.reload()
