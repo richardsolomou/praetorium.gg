@@ -33,12 +33,22 @@ export function visibleBattleLog(players: Players, log: readonly LoggedCommand[]
 }
 
 /**
- * Ignores what the service adds from its own reads (freezes, pick limits, splits, alerts) and each side's own waivers,
+ * Ignores what the service adds from its own reads (freezes, CP gains, pick limits, splits, alerts) and each side's own waivers,
  * notes and starting plan, so a lost attach answer replays as the command it landed as while a list whose units, picks or points changed
  * still differs.
  */
 export function sameLoggedCommand(logged: Command, replayed: Command) {
-  return canonicalJson(withoutServiceFreeze(logged)) === canonicalJson(withoutServiceFreeze(replayed))
+  return canonicalJson(withoutServiceFreeze(logged)) === canonicalJson(withoutServiceFreeze(asLogged(logged, replayed)))
+}
+
+/**
+ * A server older than the CP gain's `rule` strips it from the claim a newer device sent; a newer server handling that claim's
+ * retry reads it as the name-only command that landed.
+ */
+function asLogged(logged: Command, replayed: Command): Command {
+  if (logged.kind !== 'adjust-cp' || replayed.kind !== 'adjust-cp' || logged.rule !== undefined) return replayed
+  const { rule: _rule, ...command } = replayed
+  return command
 }
 
 function withoutServiceFreeze(command: Command) {
@@ -50,8 +60,9 @@ function withoutServiceFreeze(command: Command) {
     ...roster
   } = rosterWithoutPlan(rosterWithoutUnitNotes(command.roster))
   if (!roster.built) return { ...command, roster }
-  const { waivedRules: _waived, choiceLimits: _limits, ...built } = roster.built
-  const units = built.units.map(({ splitsUnit: _splits, ...unit }) => unit)
+  // The service freezes CP gains from the picks (`withFrozenCpGains`), so they differ only where the releases freeze them differently.
+  const { waivedRules: _waived, choiceLimits: _limits, eventCpGains: _events, claimCpGains: _claims, ...built } = roster.built
+  const units = built.units.map(({ splitsUnit: _splits, cpGains: _gains, ...unit }) => unit)
   return { ...command, roster: { ...roster, built: { ...built, units } } }
 }
 

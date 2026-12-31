@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { type CpGainTerms, cpGainTermsWords, type FrozenCpGain, mergedClaims } from './abilityCp'
+import { type CpGainTerms, cpGainTermsWords, type FrozenClaimCpGain, type FrozenCpGain, mergedClaims } from './abilityCp'
 import { type BattleState, type Command, type PlayerId, reduceBattle, type SubmittedUnit, validate } from './battle'
-import { dueAbilityCpGains } from './battleCp'
+import { claimAbilityCpGains, dueAbilityCpGains, eventAbilityCpGains } from './battleCp'
 import { ALICE, BOB, CAROL, log, NAMES, PLAYERS, turns } from './battle.fixtures'
 import { battleReport } from './battleReport'
+import { commandSchema } from './commands'
+import { sameLoggedCommand } from './offlineBattle'
 
 const strategist: FrozenCpGain = {
   ability: 'Grand Strategist',
@@ -241,6 +243,20 @@ describe('CP an ability gains at a fixed moment', () => {
     ])
   })
 
+  it('offers two rules of one name apart by record, and reads a claim without one by name', () => {
+    const [own, other] = ['ability:a.grand-strategist', 'ability:b.grand-strategist'].map((rule) => ({ ...strategist, rule }))
+    const both = reduceBattle(PLAYERS, duel([{ cpGains: [own!] }, { cpGains: [other!] }]))
+    const left = reduceBattle(PLAYERS, duel([{ cpGains: [own!] }, { cpGains: [other!] }], [{}], destroy))
+    const named = (rule?: string): Command => ({ ...claim('Grand Strategist'), ...(rule ? { rule } : {}) })
+
+    expect(dueAbilityCpGains(both, 0).map((gain) => gain.rule)).toEqual([own!.rule, other!.rule])
+    expect([named(own!.rule), named(other!.rule), named()].map((command) => validate(left, ALICE, command))).toEqual([
+      'that ability gains no command point now',
+      null,
+      null,
+    ])
+  })
+
   it('is withdrawn once a list replaced mid-battle leaves its holder without the ability', () => {
     const state = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], [ALICE, fielding('Necrons', [{}])]))
 
@@ -302,9 +318,119 @@ it('says when a claimed gain comes and what it needs', () => {
   expect(words.map(([terms]) => cpGainTermsWords(terms))).toEqual(words.map(([, said]) => said))
 })
 
-it('claims one name once, saying nothing of when where two rules of that name differ', () => {
+it('claims one name once where frozen before records, saying nothing of when where two rules of that name differ', () => {
   const kill = { event: 'enemy-unit-destroyed', subject: 'unit' } as const
   expect(
     mergedClaims([{ ability: 'A', terms: kill }, { ability: 'B', terms: kill }, { ability: 'A' }, { ability: 'B', terms: kill }]),
   ).toEqual([{ ability: 'A' }, { ability: 'B', terms: kill }])
+})
+
+// Allies' lists come in seat order, so either order shows the same rows.
+it('keeps two records of one name apart where their terms differ, and shows those alike as one, in either order', () => {
+  const kill = { event: 'enemy-model-destroyed', subject: 'bearer' } as const
+  const near = { event: 'enemy-model-destroyed', subject: 'unit', conditional: true } as const
+  const claims: FrozenClaimCpGain[] = [
+    { ability: 'A', rule: 'ability:x.a', terms: kill },
+    { ability: 'A', rule: 'ability:y.a', terms: near },
+    { ability: 'A', rule: 'ability:z.a', terms: kill },
+  ]
+  const rows = [
+    { ability: 'A', rule: 'ability:x.a', terms: kill },
+    { ability: 'A', rule: 'ability:y.a', terms: near },
+  ]
+  expect([mergedClaims(claims), mergedClaims(claims.toReversed())]).toEqual([rows, rows])
+})
+
+// An ally's list frozen before records can't say which of the two it holds, so the name is one row, claimed by name.
+it('reads a name by name where any list holds it without a record, in either order', () => {
+  const kill = { event: 'enemy-model-destroyed', subject: 'bearer' } as const
+  const near = { event: 'enemy-model-destroyed', subject: 'unit', conditional: true } as const
+  const claims: FrozenClaimCpGain[] = [
+    { ability: 'A', rule: 'ability:x.a', terms: kill },
+    { ability: 'A', rule: 'ability:y.a', terms: near },
+    { ability: 'A', terms: near },
+  ]
+  expect([mergedClaims(claims), mergedClaims(claims.toReversed())]).toEqual([[{ ability: 'A' }], [{ ability: 'A' }]])
+})
+
+it('takes a claim by the record and the name it sends, never a record alone', () => {
+  const kill = { event: 'enemy-model-destroyed', subject: 'bearer' } as const
+  const fielded = fielding('Necrons') as Extract<Command, { kind: 'attach-roster' }>
+  const claimCpGains: FrozenClaimCpGain[] = [{ ability: 'Feeder Tendrils', rule: 'ability:x.feeder-tendrils', terms: kill }]
+  const listed: Command = { ...fielded, roster: { ...fielded.roster, built: { ...fielded.roster.built!, claimCpGains } } }
+  const state = reduceBattle(PLAYERS, log([ALICE, listed], [BOB, fielding('Marines')], [ALICE, begin(ALICE)]))
+  const sent = (fields: Partial<Extract<Command, { kind: 'adjust-cp' }>>): Command => ({ kind: 'adjust-cp', delta: 1, ...fields })
+
+  expect(
+    [
+      sent({ claim: 'Feeder Tendrils', rule: 'ability:x.feeder-tendrils' }),
+      sent({ claim: 'Feeder Tendrils' }),
+      sent({ claim: 'Feeder Tendrils', rule: 'ability:y.feeder-tendrils' }),
+      sent({ claim: 'Grand Strategist', rule: 'ability:x.feeder-tendrils' }),
+      sent({ rule: 'ability:x.feeder-tendrils' }),
+    ].map((command) => validate(state, ALICE, command)),
+  ).toEqual([
+    null,
+    null,
+    'that ability gains no command point now',
+    'that ability gains no command point now',
+    'a command point is claimed from a named ability',
+  ])
+})
+
+// A server older than `rule` strips it from a claim before logging it; when the device's retry reaches a newer server, the
+// replay must still match the command that landed, or the device's queue stalls on an action already applied.
+it('matches a retry with a record to the claim an older server logged without it, and a list to its older freeze', () => {
+  const named: Extract<Command, { kind: 'adjust-cp' }> = { kind: 'adjust-cp', delta: 1, claim: 'Feeder Tendrils' }
+  const withRule = { ...named, rule: 'ability:x.feeder-tendrils' }
+  const fielded = fielding('Necrons') as Extract<Command, { kind: 'attach-roster' }>
+  const frozen = (claimCpGains: FrozenClaimCpGain[]): Command => ({
+    ...fielded,
+    roster: { ...fielded.roster, built: { ...fielded.roster.built!, claimCpGains } },
+  })
+
+  expect([
+    sameLoggedCommand(named, withRule),
+    sameLoggedCommand(withRule, withRule),
+    sameLoggedCommand(withRule, { ...named, rule: 'ability:y.feeder-tendrils' }),
+    sameLoggedCommand(named, { ...withRule, claim: 'Grand Strategist' }),
+    sameLoggedCommand(
+      frozen([{ ability: 'Feeder Tendrils' }]),
+      frozen([{ ability: 'Feeder Tendrils', rule: 'ability:x.feeder-tendrils' }]),
+    ),
+  ]).toEqual([true, true, false, false, true])
+  // This server's schema keeps the record, so it logs what the device sent.
+  expect(commandSchema.parse(withRule)).toEqual(withRule)
+})
+
+// A side's lists can hold one rule twice, as allies' both do or a list freezes it again, and a unit can hold two at one moment.
+it('lists a side’s gains once per rule and each a unit holds, and its claims in the order they first name them', () => {
+  const kill = { event: 'enemy-model-destroyed', subject: 'bearer' } as const
+  const near = { ...kill, conditional: true } as const
+  const oath = { ability: 'Oath', rule: 'ability:x.oath', event: 'oath-deed-completed' } as const
+  const claims: FrozenClaimCpGain[] = [
+    { ability: 'A', rule: 'ability:x.a', terms: kill },
+    { ability: 'B', rule: 'ability:x.b', terms: kill },
+    { ability: 'A', rule: 'ability:z.a', terms: near },
+    { ability: 'B', rule: 'ability:y.b', terms: kill },
+  ]
+  const fielded = fielding('Necrons', [{ cpGains: [strategist, { ...strategist, ability: 'Grand Tactician' }] }]) as Extract<
+    Command,
+    { kind: 'attach-roster' }
+  >
+  const built = { ...fielded.roster.built!, claimCpGains: claims, eventCpGains: [oath, oath] }
+  const state = reduceBattle(
+    PLAYERS,
+    log([ALICE, { ...fielded, roster: { ...fielded.roster, built } }], [BOB, fielding('Marines')], [ALICE, begin(ALICE)]),
+  )
+
+  expect({
+    due: dueAbilityCpGains(state, 0).map((gain) => gain.ability),
+    events: eventAbilityCpGains(state, 0),
+    claims: claimAbilityCpGains(state, 0),
+  }).toEqual({
+    due: ['Grand Strategist', 'Grand Tactician'],
+    events: [{ ability: 'Oath', rule: 'ability:x.oath' }],
+    claims: [claims[0], claims[1], claims[2]],
+  })
 })
