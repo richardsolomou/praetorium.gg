@@ -562,28 +562,33 @@ it('asks again about a Stratagem undone and used again', async () => {
   await settles(() => expect(opened()).toContain('Angelic Descent'))
 }, 15_000)
 
-it('asks an ally about a Stratagem their own list holds, and never about one only the other ally brought', async () => {
-  const both = 'Warhost · Seer Council'
-  const pathCard = (name: string) => ({
-    key: name.toLowerCase().replace(' ', '-'),
-    name,
-    cp: 0,
-    limit: 'phase' as const,
-    reserves: 'to-reserves' as const,
-    detachment: both,
-  })
-  const army = (name: string, detachments: string[]) => {
-    const { built, ...list } = builtRoster(name, ['Guardians']).roster
-    return {
-      kind: 'attach-roster' as const,
-      roster: { ...list, built: { ...built, detachments: detachments.map((each) => ({ name: each, points: 1 })) } },
-    }
+const both = 'Warhost · Seer Council'
+const pathCard = (name: string) => ({
+  key: name.toLowerCase().replace(' ', '-'),
+  name,
+  cp: 0,
+  limit: 'phase' as const,
+  reserves: 'to-reserves' as const,
+  detachment: both,
+})
+const army = (name: string, detachments: string[]) => {
+  const { built, ...list } = builtRoster(name, ['Guardians']).roster
+  return {
+    kind: 'attach-roster' as const,
+    roster: { ...list, built: { ...built, detachments: detachments.map((each) => ({ name: each, points: 1 })) } },
   }
+}
+const allies: Entries = [
+  [ALICE, { ...configure, teamBattle: true, playerCount: 3, places: [2, 1] }],
+  [ALICE, army('First', ['Warhost', 'Seer Council'])],
+  [CAROL, army('Second', ['Warhost'])],
+  [BOB, builtRoster('Theirs', ['Plague Marines'])],
+]
+const seats = { players: [ALICE, BOB, CAROL], playerSides: [0, 1, 0] }
+
+it('asks an ally about a Stratagem their own list holds, and never about one only the other ally brought', async () => {
   const start: Entries = [
-    [ALICE, { ...configure, teamBattle: true, playerCount: 3, places: [2, 1] }],
-    [ALICE, army('First', ['Warhost', 'Seer Council'])],
-    [CAROL, army('Second', ['Warhost'])],
-    [BOB, builtRoster('Theirs', ['Plague Marines'])],
+    ...allies,
     [
       ALICE,
       prep({
@@ -596,10 +601,19 @@ it('asks an ally about a Stratagem their own list holds, and never about one onl
     [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     [ALICE, { kind: 'use-stratagem', key: 'seer-path' }],
   ]
-  const { adds, page, settles } = await renderBattle(start, { players: [ALICE, BOB, CAROL], playerSides: [0, 1, 0], viewer: CAROL })
+  const { adds, page, settles } = await renderBattle(start, { ...seats, viewer: CAROL })
   await settles(() => expect(page()).toContain('Seer Path'))
   expect(opened()).toBe('')
   await adds([ALICE, { kind: 'use-stratagem', key: 'shared-path' }])
   await settles(() => expect(opened()).toContain('Shared Path'))
   expect(ticks()).toHaveLength(1)
 }, 15_000)
+
+it('records again who shares a Stratagem when an ally’s rules answer after its pool was recorded', async () => {
+  const shared = pathCard('Shared Path')
+  service.detachmentRules.mockResolvedValue({ ...RULES, stratagems: [shared] })
+  const start: Entries = [...allies, [ALICE, prep({ stratagems: [shared] })], [BOB, prep({ stratagems: [shared] })]]
+  const { sent, settles } = await renderBattle(start, seats)
+  await settles(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ kind: 'set-prep', playerId: ALICE, stratagems: [{ key: 'shared-path', sharedWith: ['Warhost'] }] })
+})

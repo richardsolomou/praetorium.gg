@@ -7,6 +7,7 @@ import { asSecondary, isKotcLimit, SECONDARY_MODES } from '../../../../core/batt
 import { FIXED_SECONDARIES } from '../../../../core/battlePrep'
 import { primaryCards, secondaryCards } from '../missionDeck'
 import { armyRulesRequest, useArmyRules } from '../sideRules'
+import type { Stratagem } from '../../../../core/battleStratagems'
 import { sideStratagems } from '../../../../core/sideStratagems'
 import type { SendCommand } from '../useCommand'
 import { MissionName, type ReferenceCard } from '../MissionCards'
@@ -119,6 +120,10 @@ export function useSidePrep(setup: BattleSetup, side: Side) {
   }
 }
 
+/** Which cards a pool holds and who shares each, as an ally whose rules answer late can add itself to cards already recorded. */
+const poolSignature = (pool: readonly Pick<Stratagem, 'key' | 'sharedWith'>[]) =>
+  pool.map(({ key, sharedWith = [] }) => [key, ...sharedWith].join('+')).join()
+
 /**
  * Stays live rather than firing once, as the matchup and an ally's list can settle after the first army's
  * stratagems; a battle under way never records it by itself, since there the cards deal its missions,
@@ -129,8 +134,8 @@ export function RecordPrep({ setup, side }: { setup: BattleSetup; side: Side }) 
   const prep = useSidePrep(setup, side)
   const { captain, primary, deck, mode, storedMode, tacticalOnly, stratagems, pooled, rules, rulesOwed, save } = prep
   const armiesIn = view.players.every((player) => player.roster)
-  const recorded = captain.stratagems.map((stratagem) => stratagem.key).join()
-  const wanted = stratagems.map((stratagem) => stratagem.key).join()
+  const recorded = poolSignature(captain.stratagems)
+  const wanted = poolSignature(stratagems)
   // The write in flight: effects re-run before it lands, and another side's write can land first, so
   // without this the same write goes out twice.
   const sent = useRef<string | null>(null)
