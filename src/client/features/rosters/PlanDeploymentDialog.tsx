@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Hourglass, MapPinned } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
@@ -464,7 +464,10 @@ function PlannedBoard({
   }, [autosave, rosterId, saves, edit, hidden, drawn, lineup, layoutId, plan])
   useEffect(() => autosave.flush, [autosave])
   const saving = useSyncExternalStore(
-    autosave.subscribe,
+    useCallback(
+      (changed: () => void) => (rosterId ? autosave.subscribe(rosterId, layoutId, changed) : () => {}),
+      [autosave, rosterId, layoutId],
+    ),
     () => (rosterId ? autosave.state(rosterId, layoutId) : undefined),
     () => undefined,
   )

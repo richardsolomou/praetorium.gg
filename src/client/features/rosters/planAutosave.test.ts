@@ -93,16 +93,18 @@ it('counts a change as unsaved until a save of it has answered', async () => {
   expect(autosave.pending()).toBe(false)
 })
 
-it('says so elsewhere when a save fails with no planner open, and keeps the board for one opened again', async () => {
+it('says so elsewhere when a save fails with no planner showing its layout, and keeps the board for one that does', async () => {
   const { answers, send } = server()
   const unseen = vi.fn()
   const autosave = createPlanAutosave(send, unseen)
-  const [closed, edit] = [autosave.subscribe(() => {}), {}]
+  const [closed, edit] = [autosave.subscribe('roster', 'layout', () => {}), {}]
   autosave.save(plan(1), edit)
   autosave.flush()
   await answers[0]!.answer(new Error('Offline.'))
   expect(unseen).not.toHaveBeenCalled()
+  // Another layout's planner shows only its own.
   closed()
+  autosave.subscribe('roster', 'another-layout', () => {})
   autosave.retry()
   await answers[1]!.answer(new Error('Offline.'))
   expect(unseen).toHaveBeenCalledExactlyOnceWith('Offline.')

@@ -14,6 +14,7 @@ const SAVED: PlanSaveState = { status: 'saved' }
 const SETTLE_MS = 800
 
 type Layout = {
+  key: string
   edit: object | null
   /** The board as last given, which is newer than the stored plan while a save of it waits. */
   latest: DeploymentPlanSave | null
@@ -27,7 +28,7 @@ const keyOf = (rosterId: string, layoutId: string) => `${rosterId}/${layoutId}`
 
 /**
  * Saves each layout's board shortly after it changes. A layout's saves go one at a time, so an earlier one never lands on a later, and
- * outlive the planner, so closing it loses nothing. `unseen` is told why a save failed while no planner is open to show it, and nothing
+ * outlive the planner, so closing it loses nothing. `unseen` is told why a save failed while no planner shows its layout, and nothing
  * is sent but held while `active` says no.
  */
 export function createPlanAutosave(
@@ -36,10 +37,11 @@ export function createPlanAutosave(
   active: () => boolean = () => true,
 ) {
   const layouts = new Map<string, Layout>()
-  const listeners = new Set<() => void>()
+  /** By layout: the planners that show it. */
+  const listeners = new Map<string, Set<() => void>>()
   const become = (layout: Layout, state: PlanSaveState) => {
     layout.state = state
-    for (const listener of listeners) listener()
+    for (const listener of listeners.get(layout.key) ?? []) listener()
   }
   const run = async (layout: Layout) => {
     clearTimeout(layout.timer)
@@ -59,14 +61,14 @@ export function createPlanAutosave(
       layout.due ??= plan
       const message = errorMessage(error)
       become(layout, { status: 'failed', message })
-      if (!listeners.size) unseen(message)
+      if (!listeners.get(layout.key)?.size) unseen(message)
     }
   }
   return {
     /** `edit` is the player's change the plan was made for: once that is saved, only another one is. */
     save: (plan: DeploymentPlanSave, edit: object) => {
       const key = keyOf(plan.rosterId, plan.layoutId)
-      const layout = layouts.get(key) ?? { edit: null, latest: null, due: null, timer: undefined, sending: false, state: SAVED }
+      const layout = layouts.get(key) ?? { key, edit: null, latest: null, due: null, timer: undefined, sending: false, state: SAVED }
       if (layout.edit === edit) return
       layouts.set(key, layout)
       layout.edit = edit
@@ -90,9 +92,11 @@ export function createPlanAutosave(
       const layout = layouts.get(keyOf(rosterId, layoutId))
       return layout?.edit && layout.latest && (layout.sending || layout.due) ? { plan: layout.latest, edit: layout.edit } : null
     },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
+    subscribe: (rosterId: string, layoutId: string, listener: () => void) => {
+      const key = keyOf(rosterId, layoutId)
+      const showing = listeners.get(key) ?? new Set()
+      listeners.set(key, showing.add(listener))
+      return () => void showing.delete(listener)
     },
   }
 }
