@@ -23,10 +23,12 @@ overrides:
   'fflate@0.7.3': 0.7.5
   '@expo/fingerprint>minimatch': 11.0.10
   # Patched releases of transitive dependencies whose parents still allow the vulnerable ones (pnpm audit --prod).
-  'ws@>=7.0.0 <7.5.14': ^7.5.14
-  'ws@>=8.0.0 <8.23.0': ^8.23.0
+  'ws@>=7.0.0 <7.5.16': ^7.5.16
+  'ws@>=8.0.0 <8.23.4': ^8.23.4
   'terser@>=5.0.0 <5.51.3': ^5.51.3
   'node-forge@<1.4.4': ^1.4.4
+  'js-yaml@>=4.0.0 <4.3.3': ^4.3.3
+  'ua-parser-js@<0.7.42': ^0.7.42
   'cross-spawn@<7.1.1': ^7.1.1
   'semver@>=6.0.0 <6.3.2': ^6.3.2
   '@modelcontextprotocol/sdk>hono@<4.13.26': ^4.13.26
