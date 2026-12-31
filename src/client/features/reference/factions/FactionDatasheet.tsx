@@ -42,7 +42,7 @@ import type { RuleSummary } from '../../../../contracts/rules'
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { DatasheetUnit, datasheetUnit, unitOptions, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { unitComposition, unitLoadout } from '../../../../shared/vsDataUnitLines'
-import { InvulnerableSaves, shownSaves, unitModels } from '../../../components/InvulnerableSaves'
+import { InvulnerableSaveRows, InvulnerableSaves, shownSaves, unitModels } from '../../../components/InvulnerableSaves'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { groupBy } from '../../../../core/collections'
 import { formatList } from '../../../../core/text'
@@ -148,11 +148,14 @@ export function FactionDatasheet() {
                   omit={NON_STATLINE_KINDS}
                   keywordRules={sheet.keywordRules}
                   anchorIds={unitAnchorIds}
+                  renderFoot={
+                    saves.length
+                      ? (columns) => <InvulnerableSaveRows saves={saves} models={unitModels(sheet)} look="page" columns={columns} />
+                      : undefined
+                  }
                 />
               ) : null}
-              {saves.length ? (
-                <InvulnerableSaves saves={saves} models={unitModels(sheet)} look="page" underStrip={unit.length === 1} />
-              ) : null}
+              {saves.length && unit.length <= 1 ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} look="page" /> : null}
             </div>
           ) : null}
           <div className={DATASHEET_COLUMNS}>

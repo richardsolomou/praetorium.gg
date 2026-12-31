@@ -1,4 +1,6 @@
-import { type ReactNode, useContext } from 'react'
+import { Fragment, type ReactNode, useContext } from 'react'
+import { cn } from '@/lib/utils'
+import type { DatasheetCharacteristicKind } from '../../contracts/catalogue'
 import type { RuleSummary } from '../../contracts/rules'
 import type { Datasheet } from '../../core/datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../../core/datasheetStructure'
@@ -7,7 +9,7 @@ import { hasCustomSave, typedSavesBeside } from '../../shared/vsDataSaves'
 import { groupBy } from '../../core/collections'
 import { CUSTOM_MODIFIER } from '../../core/customUnits'
 import { plainQuotes } from '../../core/text'
-import { ModifiedMark } from './DatasheetProfiles'
+import { ModifiedMark, UnitLines } from './DatasheetProfiles'
 import { RuleSummaryText } from './RuleSummaryText'
 import { DatasheetUnit, invulnerableSaveScope, useVsDataUnit } from './UnitFromVsData'
 
@@ -83,21 +85,18 @@ export function useTypedSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId'>) {
 
 const NO_MODELS: readonly string[] = []
 
-/** The line under a unit's stats that names its saves, or each save's own row where `figure` puts a control in it. */
+/** The line under a unit's six-figure strip that names its saves, each beneath the Save it goes with, or each save's own row where `figure` puts a control in it. */
 export function InvulnerableSaves({
   saves,
   models = NO_MODELS,
   look = 'pane',
   figure,
-  underStrip = false,
 }: {
   saves: readonly ShownSave[]
   /** The unit's models by name, so a save they all hold alike names none of them. */
   models?: readonly string[]
   /** `page` and `pane` size the figures as the statline above them. */
   look?: 'page' | 'pane' | 'print'
-  /** Under the six-figure strip of a unit of one line, a save that needs no words stands beneath the Save it goes with. */
-  underStrip?: boolean
   /** With it, each save keeps its own row so its control changes that save alone; null leaves a save as it reads. */
   figure?: (save: ShownSave) => ReactNode
 }) {
@@ -116,46 +115,100 @@ export function InvulnerableSaves({
       </div>
     )
   if (figure) return <SaveControls saves={saves} figure={figure} />
-  const lines = saveLines(saves, models)
-  const only = lines.length === 1 && lines[0]!.figures.length === 1 ? lines[0]!.figures[0]! : undefined
-  if (underStrip && only && !lines[0]!.holders.length && !only.scope && !only.summary)
-    return (
-      <div data-slot="invulnerable-save" className="phone-bleed grid grid-cols-6 items-center border-b border-edge py-2">
-        <p className="eyebrow col-span-2 pl-[max(--spacing(3),var(--phone-bleed,0px))]">Invulnerable save</p>
-        <p
-          className={`${look === 'page' ? 'figure text-2xl leading-none font-semibold sm:text-3xl' : 'readout text-base'} text-center text-bone`}
-        >
-          <SaveValue save={only} />
-        </p>
-      </div>
-    )
   return (
     <div className="phone-bleed first:border-t first:border-edge">
-      {lines.map(({ key, holders, figures }) => (
-        <div key={key} data-slot="invulnerable-save" className="border-b border-edge bleed-px-3 py-2">
-          <div className="flex items-center justify-between gap-3">
-            <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="font-semibold text-bone">Invulnerable save</span>
-              {holders.length ? <span className="text-dim">{holders.join(', ')}</span> : null}
-            </p>
-            <div className="flex shrink-0 items-baseline gap-4">
-              {figures.map((save) => (
-                <p key={save.key} className="flex items-baseline gap-1.5">
-                  {save.scope || figures.length > 1 ? <span className="text-xs text-dim">{scopeLabel(save.scope)}</span> : null}
-                  <span
-                    className={
-                      look === 'page' ? 'figure text-2xl leading-none font-semibold text-bone sm:text-3xl' : 'readout text-base text-bone'
-                    }
-                  >
-                    <SaveValue save={save} />
-                  </span>
-                </p>
-              ))}
-            </div>
+      {saveLines(saves, models).map(({ key, holders, figures }) => (
+        <div key={key} data-slot="invulnerable-save" className="border-b border-edge py-2">
+          <div className="grid grid-cols-6 items-center">
+            <SaveName holders={holders} className="col-span-2 pr-1 pl-[max(--spacing(3),var(--phone-bleed,0px))]" />
+            <SaveFigures figures={figures} look={look} />
           </div>
-          {figures.map((save) => (save.summary ? <RuleSummaryText key={save.key} summary={save.summary} className="mt-1" /> : null))}
+          <SaveRules figures={figures} />
         </div>
       ))}
+    </div>
+  )
+}
+
+type SaveLook = 'page' | 'pane'
+
+/** A unit's saves as the last rows of the table of its models, in its Save column; `columns` are the table's after the name. */
+export function InvulnerableSaveRows({
+  saves,
+  models,
+  look,
+  columns,
+}: {
+  saves: readonly ShownSave[]
+  models: readonly string[]
+  look: SaveLook
+  columns: readonly DatasheetCharacteristicKind[]
+}) {
+  const before = Math.max(0, columns.indexOf('save'))
+  // A row a save, as a phone has no room right of the Save column for a second beside the first.
+  const rows = saveLines(saves, models).flatMap(({ holders, figures }) => figures.map((save) => ({ save, holders })))
+  return rows.map(({ save, holders }) => (
+    <Fragment key={save.key}>
+      <tr data-slot="invulnerable-save" className="border-t border-edge">
+        <th className="bleed-px-3 py-2">
+          <SaveName holders={holders} />
+        </th>
+        {before ? <td colSpan={before} aria-label="No other figures" /> : null}
+        <td className="px-1 py-2 sm:px-3">
+          <SaveFigures figures={[save]} look={look} />
+        </td>
+        {columns.length - before > 1 ? <td colSpan={columns.length - before - 1} aria-label="No other figures" /> : null}
+      </tr>
+      {save.summary ? (
+        <tr>
+          <td colSpan={columns.length + 1}>
+            <SaveRules figures={[save]} />
+          </td>
+        </tr>
+      ) : null}
+    </Fragment>
+  ))
+}
+
+const SaveName = ({ holders, className }: { holders: readonly string[]; className?: string }) => (
+  <p className={cn('text-xs font-medium text-dim', className)}>
+    <span>Invulnerable save</span>
+    {holders.length ? <span className="block text-faint">{holders.join(', ')}</span> : null}
+  </p>
+)
+
+const SaveRules = ({ figures }: { figures: readonly ShownSave[] }) =>
+  figures.map((save) => (save.summary ? <RuleSummaryText key={save.key} summary={save.summary} className="mt-1 bleed-px-3" /> : null))
+
+/** The first figure stands under the Save; the attacks it is against, and any other save, run on to its right. */
+function SaveFigures({ figures, look }: { figures: readonly ShownSave[]; look: SaveLook }) {
+  const [first, ...others] = figures
+  const size = look === 'page' ? 'figure text-2xl leading-none font-semibold text-bone sm:text-3xl' : 'readout text-base text-bone'
+  const against = (save: ShownSave) =>
+    save.scope || others.length ? <span className="text-xs text-dim">{scopeLabel(save.scope).toLowerCase()}</span> : null
+  if (!first) return null
+  return (
+    <div className="relative mx-auto w-fit">
+      <p className={size}>
+        <SaveValue save={first} />
+      </p>
+      {first.scope || others.length ? (
+        <div className="absolute inset-y-0 left-full flex items-baseline gap-1.5 whitespace-nowrap">
+          {/* Holds the figure's own baseline for the words beside it. */}
+          <span aria-hidden className={cn('w-0 overflow-hidden', size)}>
+            0
+          </span>
+          {against(first)}
+          {others.map((save) => (
+            <Fragment key={save.key}>
+              <p className={cn(size, 'ml-2')}>
+                <SaveValue save={save} />
+              </p>
+              {against(save)}
+            </Fragment>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -194,16 +247,45 @@ const SaveValue = ({ save }: { save: ShownSave }) =>
     save.value
   )
 
-/** For a view with no other use for VS Data's unit. `sheet` holds every line, since VS Data can save only some of those that read alike. */
-export function DatasheetSaves({
+/**
+ * A unit's stats and saves, for a view with no other use for VS Data's unit. `sheet` holds every line, since VS Data can save
+ * only some of those that read alike.
+ */
+export function UnitStats({
   sheet,
-  underStrip,
-}: {
+  ...unit
+}: Omit<Parameters<typeof UnitStatsWith>[0], 'saves' | 'models'> & {
   sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>
-  underStrip?: boolean
 }) {
-  const saves = useInvulnerableSaves(sheet)
-  return saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} underStrip={underStrip} /> : null
+  return <UnitStatsWith {...unit} saves={useInvulnerableSaves(sheet)} models={unitModels(sheet)} />
+}
+
+export function UnitStatsWith({
+  saves,
+  models,
+  profile,
+  lines,
+  keywordRules,
+}: { saves: readonly ShownSave[]; models: readonly string[]; profile: Parameters<typeof UnitLines>[0]['profile'] | undefined } & Pick<
+  Parameters<typeof UnitLines>[0],
+  'lines' | 'keywordRules'
+>) {
+  const inTable = profile !== undefined && lines.length > 1
+  return (
+    <>
+      {profile ? (
+        <UnitLines
+          profile={profile}
+          lines={lines}
+          keywordRules={keywordRules}
+          renderFoot={
+            saves.length ? (columns) => <InvulnerableSaveRows saves={saves} models={models} look="pane" columns={columns} /> : undefined
+          }
+        />
+      ) : null}
+      {saves.length && !inTable ? <InvulnerableSaves saves={saves} models={models} /> : null}
+    </>
+  )
 }
 
 export const unitModels = (sheet: Pick<Datasheet, 'profiles'>) =>

@@ -59,13 +59,15 @@ export function UnitLines({
   profile,
   lines,
   keywordRules,
+  renderFoot,
 }: {
   profile: Profile
   lines: StructuredDatasheetProfile[]
   keywordRules: KeywordRule[]
+  renderFoot?: TableFoot
 }) {
   return lines.length > 1 ? (
-    <ProfileTable statline="pane" profiles={lines} omit={NON_STATLINE_KINDS} keywordRules={keywordRules} />
+    <ProfileTable statline="pane" profiles={lines} omit={NON_STATLINE_KINDS} keywordRules={keywordRules} renderFoot={renderFoot} />
   ) : (
     <UnitProfile profile={profile} invulnerable={false} />
   )
@@ -534,6 +536,9 @@ const STATLINE_FIGURES = {
   pane: 'readout px-1 text-base sm:px-3',
 }
 
+/** Rows under a table's profiles, told the columns after the name. */
+type TableFoot = (columns: readonly DatasheetCharacteristicKind[]) => ReactNode
+
 export function ProfileTable({
   title,
   statline,
@@ -541,6 +546,7 @@ export function ProfileTable({
   omit = noColumns,
   keywordRules,
   anchorIds = noProfileAnchorIds,
+  renderFoot,
 }: {
   title?: string
   /** Shows a unit's models, with figures the size its view gives a unit of one model, and no heading. */
@@ -549,6 +555,7 @@ export function ProfileTable({
   omit?: readonly DatasheetCharacteristicKind[]
   keywordRules: KeywordRule[]
   anchorIds?: ReadonlyMap<string, readonly string[]>
+  renderFoot?: TableFoot
 }) {
   // A weapon's abilities follow its name, as a printed datasheet has them.
   const columns = profileTableColumns(profiles).filter(
@@ -639,6 +646,9 @@ export function ProfileTable({
               })}
             </tbody>
           ))}
+          {renderFoot ? (
+            <tfoot>{renderFoot(columns.map(({ characteristic }) => datasheetCharacteristicKindOf(characteristic)))}</tfoot>
+          ) : null}
         </table>
       </div>
     </section>

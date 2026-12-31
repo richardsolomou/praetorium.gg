@@ -9,7 +9,7 @@ import type { Datasheet, DatasheetRelationship } from '../../../../contracts/cat
 import { datasheetQuery, factionIndexQuery, type Fielded } from '../../../queries'
 import { factionFor } from '../../../factions'
 import { useSettled } from '../../../useSettled'
-import { distinctUnitLines, RemovedName, UnitLines, WeaponSummary } from '../../../components/DatasheetProfiles'
+import { distinctUnitLines, RemovedName, WeaponSummary } from '../../../components/DatasheetProfiles'
 import { GRANTED_TAG_CLASS, Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import {
   abilityPicks,
@@ -23,7 +23,7 @@ import {
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit, ownerCatalogueId, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { HoverTooltip } from '../../../components/HoverTooltip'
-import { InvulnerableSaves, shownSaves, unitModels } from '../../../components/InvulnerableSaves'
+import { shownSaves, unitModels, UnitStatsWith } from '../../../components/InvulnerableSaves'
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
@@ -158,8 +158,7 @@ export function DatasheetPanel({
     >
       {!embedded && (model || saves.length) ? (
         <div>
-          {model ? <UnitLines profile={model} lines={lines} keywordRules={sheet.keywordRules} /> : null}
-          {saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} underStrip={lines.length === 1} /> : null}
+          <UnitStatsWith saves={saves} models={unitModels(sheet)} profile={model} lines={lines} keywordRules={sheet.keywordRules} />
         </div>
       ) : null}
       {!embedded && ranged.length ? (

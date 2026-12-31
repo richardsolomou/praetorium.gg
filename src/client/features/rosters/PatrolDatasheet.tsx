@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { datasheetProfilesByKind } from '../../../core/datasheetStructure'
-import { distinctUnitLines, UnitLines, WeaponSummary } from '../../components/DatasheetProfiles'
-import { DatasheetSaves } from '../../components/InvulnerableSaves'
+import { distinctUnitLines, WeaponSummary } from '../../components/DatasheetProfiles'
+import { UnitStats } from '../../components/InvulnerableSaves'
 import { DatasheetUnit, datasheetUnit } from '../../components/UnitFromVsData'
 import { primaryUnitProfile } from '../../datasheet'
 import { DatasheetPanel } from './builder/DatasheetPanel'
@@ -34,8 +34,7 @@ export function PatrolDatasheet({
   const content = (
     <div className="w-full min-w-0 space-y-4">
       <div>
-        {profile ? <UnitLines profile={profile} lines={distinctUnitLines(sheet)} keywordRules={sheet.keywordRules} /> : null}
-        <DatasheetSaves sheet={sheet} />
+        <UnitStats sheet={sheet} profile={profile} lines={distinctUnitLines(sheet)} keywordRules={sheet.keywordRules} />
       </div>
       <div>
         <h2 className="rubric mb-3">Loadout</h2>
