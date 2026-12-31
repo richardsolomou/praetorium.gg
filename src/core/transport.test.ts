@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { casualtyRefusal, fieldedUnits, transportLoadOf } from './battleUnits'
 import { frozenUnits } from './rosterSnapshot'
+import { printedTransport } from './storedTransportText'
 import { type Passenger, printedTransportSchema, transportLoad, transportRule, vsTransport } from './transport'
 
 const RHINO =
@@ -45,7 +46,7 @@ const INQUISITOR: Passenger = {
   keywords: ['Faction: Agents of the Imperium', 'Infantry', 'Character'],
 }
 const loadIn = (printed: string, passengers: Passenger[], wargear?: { name: string; count: number }[]) =>
-  transportLoad(transportRule(printed, wargear)!, passengers)
+  transportLoad(transportRule(printedTransport(printed), wargear)!, passengers)
 const used = (load: ReturnType<typeof loadIn>) => (Array.isArray(load) ? load.map((pool) => pool.used) : load.message)
 
 describe('transport rules', () => {
@@ -56,7 +57,7 @@ describe('transport rules', () => {
     ['a second allowance', GHOST_ARK, [10, 1]],
     ['an allowance in its own sentence', STORMRAVEN, [12, 1]],
   ])('reads %s', (_scenario, printed, capacities) => {
-    expect(transportRule(printed)?.loads[0]?.map((pool) => pool.capacity)).toEqual(capacities)
+    expect(transportRule(printedTransport(printed))?.loads[0]?.map((pool) => pool.capacity)).toEqual(capacities)
   })
 
   it.each([
@@ -70,20 +71,20 @@ describe('transport rules', () => {
     ],
     ['a capacity without a wargear selection to decide it', BATTLEWAGON],
   ])('does not read %s', (_scenario, printed) => {
-    expect(transportRule(printed)).toBeNull()
+    expect(transportRule(printedTransport(printed))).toBeNull()
   })
 
   it.each([
     [[], 20],
     [[{ name: 'supa-kannon', count: 1 }], 15],
   ])('uses the Battlewagon capacity for its selected wargear', (wargear, capacity) => {
-    expect(transportRule(BATTLEWAGON, wargear)?.loads[0]?.[0]?.capacity).toBe(capacity)
+    expect(transportRule(printedTransport(BATTLEWAGON), wargear)?.loads[0]?.[0]?.capacity).toBe(capacity)
   })
 
   it('ignores the sentences about splitting a unit to embark', () => {
     const immolator =
       'This model has a transport capacity of 6 **ADEPTA SORORITAS INFANTRY** models. It cannot transport **JUMP PACK** models or the **TRIUMPH OF SAINT KATHERINE**.\n\nAt the start of the Declare Battle Formations step, you can select one **Battle Sisters Squad** from your army. If you do, that unit is split into two units, each containing as equal a number of models as possible. One of these units must start the battle embarked within this TRANSPORT; the other can start the battle embarked within another TRANSPORT, or it can be deployed as a separate unit.’'
-    expect(transportRule(immolator)?.loads[0]?.[0]?.capacity).toBe(6)
+    expect(transportRule(printedTransport(immolator))?.loads[0]?.[0]?.capacity).toBe(6)
   })
 })
 
@@ -234,7 +235,7 @@ describe("VS Data's typed transport capacity", () => {
       [{ limit: 1, count: 'models', selectors: ['TYRANIDS MONSTER'], maxWounds: 12 }],
     ],
   })
-  const load = (capacity: typeof falcon, passenger: Passenger) => transportLoad(transportRule(capacity ?? undefined)!, [passenger])
+  const load = (capacity: typeof falcon, passenger: Passenger) => transportLoad(transportRule(capacity)!, [passenger])
 
   it('refuses a unit an exclusion names', () => {
     expect(load(falcon, { name: 'Ynnari Wyches', alive: 5, keywords: ['Aeldari', 'Infantry', 'Ynnari'] })).toMatchObject({
@@ -284,7 +285,7 @@ describe("VS Data's typed transport capacity", () => {
       ],
     })
     expect(
-      transportLoad(transportRule(orion ?? undefined)!, [
+      transportLoad(transportRule(orion)!, [
         { name: 'Contemptor-Achillus Dreadnought', alive: 1, keywords: ['Adeptus Custodes', 'Vehicle', 'Walker', 'Dreadnought'] },
         { name: 'Custodian Guard', alive: 5, keywords: ['Adeptus Custodes', 'Infantry'] },
       ]),
@@ -350,7 +351,7 @@ describe("VS Data's typed transport capacity", () => {
     })
     const rhino = (): Passenger => ({ name: 'Rhino', alive: 1, keywords: ['Faction: Adeptus Astartes', 'Vehicle', 'Transport', 'Rhino'] })
     const tacticals = (alive: number) => marines('Tactical Squad', alive)
-    const aboard = (...passengers: Passenger[]) => transportLoad(transportRule(stormbird ?? undefined)!, passengers)
+    const aboard = (...passengers: Passenger[]) => transportLoad(transportRule(stormbird)!, passengers)
     expect(used(aboard(rhino(), tacticals(30)))).toEqual([55])
     expect(aboard(rhino(), tacticals(31))).toMatchObject({ code: 'transport-full' })
     // Two Rhinos take 50 of the 55 places, but only one may ride.

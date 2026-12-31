@@ -11,7 +11,7 @@ import {
 } from '../../../core/combatRules'
 import { battleChipLabels, battleChoices } from '../../../core/battleChoices'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
-import { combatReadingFor } from '../../../core/combatReading'
+import { combatReadingFor, NO_READING } from '../../../core/combatReading'
 import { carriedCount } from '../../../core/combatLoadout'
 import { combatWeapons } from '../../../core/combatProfiles'
 import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
@@ -52,8 +52,8 @@ export function CombatBuffControls({
     return unit.choices.flatMap((choice) => {
       if (choice.kind !== 'enhancement' && choice.kind !== 'upgrade') return []
       const options = choice.options.filter((option) => {
-        // One without words, as an Enhancement only its VS Data record describes, is judged by that record's combat alone.
-        if (typeof option.description !== 'string' && option.combat === undefined) return false
+        // Judged by its VS Data record's combat alone; one with no record takes no part.
+        if (option.combat === undefined) return false
         const rule: CombatRule = {
           id: option.id,
           name: option.name,
@@ -64,8 +64,7 @@ export function CombatBuffControls({
           models: unit.size.models,
           keywords: sheet?.keywords,
         }
-        const reading = option.combat === undefined ? null : combatReadingFor(option.combat, rule)
-        return combatRuleAppliesTo(reading ? { ...rule, reading } : rule, role, opposingKeywords)
+        return combatRuleAppliesTo({ ...rule, reading: combatReadingFor(option.combat, rule) ?? NO_READING }, role, opposingKeywords)
       })
       return options.length
         ? [{ ...choice, options, index, label: index === combatant.pickIndex ? choice.name : `${unit.name} ${choice.name.toLowerCase()}` }]
