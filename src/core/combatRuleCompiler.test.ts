@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ruleFixture } from './combat.fixtures'
-import { compileCombatRule } from './combatRuleCompiler'
+import { combatRuleRoles, compileCombatRule } from './combatRuleCompiler'
 import {
   combatDamageStateSelections,
   combatRuleAppliesTo,
   combatRuleChoices,
   combatRuleDefault,
-  combatRuleRoles,
   type CombatRule,
   type CombatRuleChoice,
   type CombatRuleEffect,

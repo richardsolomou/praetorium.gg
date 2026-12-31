@@ -15,7 +15,6 @@ import { uniqueBy } from '../core/collections'
 import { compareText } from '../core/text'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { attachedUnit, attachedUnits, attachmentHost } from '../core/attachedUnits'
-import { hasTextTokens } from '../core/sourceText'
 import type { OverwatchHit, TextFacts } from '../core/textFacts'
 import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat } from './vsDataEffects'
@@ -23,7 +22,7 @@ import { FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements
 import { COMBAT_PHASES, SNAP_SHOOTING } from '../core/combat'
 import { matchesKeywordSelector } from '../core/keywords'
 import { titleCaseAbility } from './catalogueAbilityGrants'
-import { recordedCombatText, type CombatFacts } from '../core/combatReading'
+import { NO_READING, recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
   type CombatRuleJudge,
@@ -127,7 +126,7 @@ type DatasheetCombatant = NonNullable<ReturnType<typeof foughtCombatant>> & {
 const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof foughtCombatant>): DatasheetCombatant | null => {
   if (!combatant) return null
   return {
-    ...readableCombatant(combatant),
+    ...combatant,
     weaponAbilityRules: weaponAbilityRulesIn(loaded),
     battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded),
     ...choicePicksOf(combatant, loaded),
@@ -170,19 +169,6 @@ function stratagemChoicePicksOf(
  */
 const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'name' | 'core'>) =>
   ability.kind === 'core' && (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
-
-/**
- * A device holds no source's words, so a rule named by its words' token takes part only where its
- * reading is recorded.
- */
-export function readableCombatant<T extends { rules: CombatRule[]; companions: { rules: CombatRule[] }[] }>(combatant: T): T {
-  const readable = (rules: CombatRule[]) => rules.filter((rule) => rule.reading || !hasTextTokens(rule.description))
-  return {
-    ...combatant,
-    rules: readable(combatant.rules),
-    companions: combatant.companions.map((member) => ({ ...member, rules: readable(member.rules) })),
-  }
-}
 
 /**
  * As a second Order: each allowance from the unit's or its leaders' own records, matched to the
@@ -943,15 +929,13 @@ function rosterCombatRules(
     // `supportKeywords` fills as the roster is read, so it is passed by reference.
     const placement: CombatRuleJudge = { ...judge, keywords, unitKeywords, supportKeywords }
     const recorded = vsFacts?.combat
-    // A token or VS Data ability without combat facts does something unknown, which the simulator
-    // lists as not calculated.
-    if (recorded === undefined && (vsFacts || hasTextTokens(rule.description))) {
-      return { ...placed, keywords: sheet.keywords, unrecorded: true }
-    }
+    // A rule no record states combat for does something unknown, which the simulator lists as not
+    // calculated; its words, if any, are never read (`storedCombatProse`).
+    if (recorded === undefined) return { ...placed, keywords: sheet.keywords, unrecorded: true, reading: NO_READING }
     const judged = judgedCombatRule(
       recorded === UNRECORDED_COMBAT ? { ...placed, unrecorded: true } : placed,
       placement,
-      recorded === undefined ? undefined : recordedCombatText(recorded),
+      recordedCombatText(recorded),
     )
     return judged && namedForItsRange(judged)
   }

@@ -2,15 +2,14 @@ import type { z } from 'zod'
 import type { rosterCombatantsSchema } from '../contracts/combatCalculation'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
-import { choicePicksOf, foughtCombatant, readableCombatant, rosterProjectionCache } from './rosterCombatRules'
+import { choicePicksOf, foughtCombatant, rosterProjectionCache } from './rosterCombatRules'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { foughtList } from './rosterDetachments'
 import type { VsDataUnits } from './vsData'
 import { withVsDataSaves } from './vsDataSaves'
 import { completeSteps, type Steps } from './steps'
 
-type RosterCombatant = ReturnType<typeof readableCombatant<NonNullable<ReturnType<typeof foughtCombatant>>>> &
-  ReturnType<typeof choicePicksOf>
+type RosterCombatant = NonNullable<ReturnType<typeof foughtCombatant>> & ReturnType<typeof choicePicksOf>
 
 /** A unit per step, as a whole list takes long enough to hold the server's other requests. */
 export function* rosterCombatantSteps(
@@ -27,7 +26,7 @@ export function* rosterCombatantSteps(
   for (const pickIndex of input.pickIndices) {
     yield
     const combatant = foughtCombatant(catalogue, rules, { ...fought, pickIndex }, prepared, { cache })
-    combatants.push(combatant && { ...readableCombatant(combatant), ...choicePicksOf(combatant, catalogue) })
+    combatants.push(combatant && { ...combatant, ...choicePicksOf(combatant, catalogue) })
   }
   return combatants
 }

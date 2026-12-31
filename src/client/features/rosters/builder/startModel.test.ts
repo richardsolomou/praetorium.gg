@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../../../../core/roster'
 import { frozenUnits } from '../../../../core/rosterSnapshot'
+import { vsTransport } from '../../../../core/transport'
 import { editedPicks, embarkCards, entryPlanOf, pickStart, putBacks, startedList, startRows, startTags } from './startModel'
 
 const unit = (
@@ -34,7 +35,9 @@ const units = [
   unit(3, 'Rhino', 1, ['Vehicle', 'Transport'], { transport: true }),
   unit(4, 'Predator', 1, ['Vehicle']),
 ]
-const details = [{ entryId: 'Rhino', transportRule: 'This model has a transport capacity of 10 INFANTRY models.' }]
+const details = [
+  { entryId: 'Rhino', transportCapacity: vsTransport({ loads: [[{ limit: 10, count: 'models', selectors: ['INFANTRY'] }]] })! },
+]
 const list = (choices: Partial<RosterPick>[] = []) =>
   frozenUnits(
     units.map((entry, at) => ({ ...choices[at], entryId: entry.entryId })),

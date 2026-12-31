@@ -64,6 +64,7 @@
   "scripts/simulatorCatalogue.integration.test.ts": 4.7,
   "scripts/simulatorDetachmentRecords.integration.test.ts": 1.6,
   "scripts/storeVersions.integration.test.ts": 5.4,
+  "scripts/storedCombatProse.integration.test.ts": 30,
   "scripts/submitIndexNow.integration.test.ts": 0.1,
   "scripts/supremeCommanderWarlord.integration.test.ts": 0,
   "scripts/syncCatalogue.integration.test.ts": 5.4,

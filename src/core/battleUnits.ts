@@ -4,6 +4,7 @@ import { attachedUnitList, attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sidePlayers } from './battlePrimitives'
 import type { RosterReminder } from './reminders'
 import type { PlannedStart } from './startingPlan'
+import { printedTransport } from './storedTransportText'
 import { countedIn, type Passenger, type TransportLoad, transportLoad, transportRule } from './transport'
 import type { GrantPick, SubmittedUnit, UnitState, Command, Refusal, BattleState } from './battle'
 
@@ -100,7 +101,10 @@ export function transportLoadOf(
   transport: Carrier | undefined,
   passengers: readonly (Passenger & Partial<Pick<UnitState, 'key' | 'attachedTo' | 'embarksWithBodyguard' | 'embarkedSpace'>>)[],
 ): TransportLoad | Refusal {
-  const rule = transportRule(transport?.transportCapacity ?? transport?.transportRule, transport && equipmentOf(transport))
+  const rule = transportRule(
+    transport?.transportCapacity ?? printedTransport(transport?.transportRule),
+    transport && equipmentOf(transport),
+  )
   if (!rule) return refuse('transport-capacity-unknown', 'this transport has no known model capacity')
   return transportLoad(
     rule,

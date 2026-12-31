@@ -13,15 +13,11 @@ import {
   combatRuleChoices,
   combatRuleOptionPicks,
   combatRuleAppliesTo,
-  combatRuleRecipient,
   combatRuleDefault,
   combatRuleDefences,
   combatRuleNotCalculated,
   combatRuleOptions,
   combatRuleProfiles,
-  combatRuleRoles,
-  combatRuleTarget,
-  combatTargetAdmits,
   combatRuleWeapons,
   withModelAttacks,
   type ActiveCombatRule,
@@ -33,9 +29,9 @@ import {
   type CombatTarget,
   judgedCombatRule,
 } from './combatRules'
+import { combatRuleRoles } from './combatRuleCompiler'
 import { datasheetFixture } from './datasheet.fixtures'
 
-const combatRuleEligible = (description: string, keywords: readonly string[]) => combatTargetAdmits(combatRuleTarget(description), keywords)
 const rangedAttack = { role: 'attacker' as const, phases: ['ranged' as const] }
 const rangedDefence = { role: 'defender' as const, phases: ['ranged' as const] }
 /** The effects of the first choice the wording offers. */
@@ -88,133 +84,6 @@ const characteristic = (sheet: Datasheet, name: string, profile = 0) =>
 const attackWith = (phase: CombatPhase, rules: ActiveCombatRule[], sheet = weapons(), opposing: ActiveCombatRule[] = []) =>
   combatWeapons(combatRuleProfiles(sheet, rules, 'attacker', [], opposing), [], phase)[0]?.weapon
 const carried = (sheet: Datasheet, phase: CombatPhase) => combatWeapons(sheet, [], phase).map((entry) => ({ ...entry, count: 1 }))
-
-describe('combat rule eligibility', () => {
-  const target = '**Target:** One **ARMY** unit (excluding **MONSTERS** and **VEHICLES**) from your army.\n\n**Effect:** Attack.'
-  it('does not treat one or more attacks as an unrestricted target alternative', () =>
-    expect(
-      combatRuleEligible('**Target:** One **CULT** unit from your army that was selected as the target of one or more attacks.', [
-        'Army',
-        'Infantry',
-      ]),
-    ).toBe(false))
-  it('enforces unbold uppercase keyword requirements', () =>
-    expect(combatRuleEligible('**Target:** One CULT unit from your army.', ['Army', 'Infantry'])).toBe(false))
-  it('enforces unbold uppercase exclusions', () =>
-    expect(combatRuleEligible('**Target:** One ARMY unit (excluding MONSTERS and VEHICLES).', ['Army', 'Vehicle'])).toBe(false))
-  it('keeps a matching faction infantry unit', () => expect(combatRuleEligible(target, ['Faction: Army', 'Infantry'])).toBe(true))
-  it.each(['Monster', 'Vehicle'])('excludes a %s by its printed plural restriction', (keyword) =>
-    expect(combatRuleEligible(target, ['Army', keyword])).toBe(false),
-  )
-  it.each([
-    [['Vehicle'], true],
-    [['Monster'], true],
-    [['Infantry'], false],
-  ])('reads a slash between keywords as either one (%s)', (keywords, eligible) =>
-    expect(combatRuleEligible('**Target:** That **MONSTER/VEHICLE** unit', keywords)).toBe(eligible),
-  )
-  it.each([
-    ['Faction: Adeptus Astartes', 'Mounted'],
-    ['Faction: Adeptus Astartes', 'Infantry'],
-  ])('shares the words before a slash with the keyword after it (%s)', (...keywords) =>
-    expect(combatRuleEligible('**Target:** That **Adeptus Astartes Infantry/Mounted** unit.', keywords)).toBe(true),
-  )
-  it.each(['Stormboyz', 'Kommandos', 'Boyz'])('reads every keyword in a slashed list, %s included', (keyword) =>
-    expect(combatRuleEligible('**Target:** One friendly **Boyz**/**Kommandos/Stormboyz** unit.', [keyword])).toBe(true),
-  )
-  it('keeps a whole keyword after a slash, as Tankbustas after Breaka Boyz', () =>
-    expect(combatRuleEligible('**Target:** That **Breaka Boyz/Flash Gitz/Tankbustas** unit.', ['Tankbustas'])).toBe(true))
-  it('excludes every keyword a slashed exclusion names', () =>
-    expect(
-      combatRuleEligible('**Target:** One friendly **Adeptus Astartes** unit (excluding **Monster/Vehicle** units).', [
-        'Faction: Adeptus Astartes',
-        'Vehicle',
-      ]),
-    ).toBe(false))
-  it('excludes a different faction', () => expect(combatRuleEligible(target, ['Other', 'Infantry'])).toBe(false))
-  it('accepts either compound keyword target', () =>
-    expect(combatRuleEligible('**Target:** One **ARMY INFANTRY** or **ARMY MOUNTED** unit.', ['Army', 'Mounted'])).toBe(true))
-  it('requires every keyword in a compound target', () =>
-    expect(combatRuleEligible('**Target:** One **ARMY INFANTRY** unit.', ['Army', 'Vehicle'])).toBe(false))
-})
-
-describe('judging a rule in its place in a roster', () => {
-  const pulse = ruleFixture(
-    '**Target:** One **CRYPTEK** model from your army.\n\n**Effect:** Until the end of the phase, weapons equipped by friendly **NECRONS** models have the **[IGNORES COVER]** ability.',
-    { scope: 'stratagem', phases: ['ranged'] },
-  )
-  const immortals: CombatRuleJudge = {
-    origin: 'listed',
-    keywords: ['Necrons', 'Infantry'],
-    unitKeywords: ['Necrons', 'Infantry'],
-    supportKeywords: [],
-  }
-  /** As another unit's ability, and as one from inside its own attached unit. */
-  const support: CombatRuleJudge = { ...immortals, origin: 'support' }
-  const led: CombatRuleJudge = { ...support, attached: true }
-  it('keeps a support stratagem off a unit while nothing in the roster can be its source', () =>
-    expect(judgedCombatRule(pulse, immortals)).toBeNull())
-  it('applies a support stratagem to its eligible recipient once the roster holds its source', () =>
-    expect(judgedCombatRule(pulse, { ...immortals, supportKeywords: [{ keywords: ['Necrons', 'Cryptek'] }] })?.scope).toBe('stratagem'))
-  it('reads another unit’s aura as reaching this unit nearby', () =>
-    expect(
-      judgedCombatRule(
-        ruleFixture(
-          'While a friendly **NECRONS** unit is within 6" of this model, each time a model in that unit makes an attack, re-roll a Hit roll of 1.',
-        ),
-        support,
-      )?.scope,
-    ).toBe('nearby'))
-  describe('an aura written as what nearby units can do', () => {
-    const captain = ruleFixture(
-      'Friendly NECRONS units (excluding MONSTER/VEHICLE units) within 6" of this model can\n- Re-roll hit rolls of 1\n- Re-roll wound rolls of 1',
-    )
-    it('reaches another unit nearby', () => expect(judgedCombatRule(captain, support)?.scope).toBe('nearby'))
-    it('needs no range check inside its own attached unit', () => expect(judgedCombatRule(captain, led)?.scope).toBe('attached'))
-    it('stays off a unit it excludes', () => expect(judgedCombatRule(captain, { ...support, keywords: ['Necrons', 'Vehicle'] })).toBeNull())
-  })
-  it.each([
-    "This unit's melee attacks have +1 A.",
-    'This unit has Feel No Pain 4+ against mortal wounds.',
-    'Melee attacks that target this unit have -1 to hit rolls.',
-    'While a NOBLE model is leading this unit, each time an attack targets this unit, subtract 1 from the Wound roll.',
-    'Each time an attack is allocated to a model\u00a0in this unit, subtract 1 from the Damage characteristic of that attack.',
-  ])('shares %s across its attached unit', (description) => expect(judgedCombatRule(ruleFixture(description), led)?.scope).toBe('attached'))
-  it('reads an aura from a unit as reaching other units nearby', () =>
-    expect(
-      judgedCombatRule(
-        ruleFixture(
-          'While a friendly NECRONS unit is within 6" of this unit, models in that unit have the Feel No Pain 5+ ability against Psychic Attacks.',
-        ),
-        support,
-      )?.scope,
-    ).toBe('nearby'))
-  it('keeps a one-off charge trigger with the unit that rolls it', () =>
-    expect(
-      judgedCombatRule(
-        ruleFixture(
-          'Each time this unit ends a Charge move, select one enemy unit within Engagement Range of it and roll one D6 for each model in this unit: for each 4+, that enemy unit suffers 1 mortal wound.',
-        ),
-        led,
-      ),
-    ).toBeNull())
-  it("keeps an enhancement's single-model effect with its bearer", () =>
-    expect(judgedCombatRule(ruleFixture("The bearer's melee weapons have +1 A."), led)).toBeNull())
-  describe("a unit's ability written as what its attacks have", () => {
-    const slayer = ruleFixture("This unit's melee attacks that target a unit with a T greater than this unit's T have +1 to wound rolls.")
-    it('reaches the rest of its attached unit', () => expect(judgedCombatRule(slayer, led)?.scope).toBe('attached'))
-    it('stays with its own unit otherwise', () => expect(judgedCombatRule(slayer, support)).toBeNull())
-  })
-  it('leaves out another unit’s ability that reaches no other unit', () =>
-    expect(judgedCombatRule(ruleFixture('Each time this model makes an attack, re-roll a Hit roll of 1.'), support)).toBeNull())
-  it('leaves out its own ability that selects another unit', () =>
-    expect(
-      judgedCombatRule(ruleFixture('In your Shooting phase, select one other friendly **NECRONS** unit within 6" of this model.'), {
-        ...immortals,
-        origin: 'own',
-      }),
-    ).toBeNull())
-})
 
 // A roster reads a VS Data rule's place from its record's judging (`recordedCombatText`), not its words.
 describe('judging a rule by its record', () => {
@@ -396,19 +265,6 @@ it('orders the combinations it adds by how many options each holds, not by the w
 })
 
 describe('orders', () => {
-  const orders = ruleFixture(
-    'If your Army Faction is **ARMY**, **OFFICER** with this ability can issue Orders. Only **ARMY** models gain the benefit of an Order issued to their unit.\n\n### TAKE AIM!\nImprove the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 1.',
-  )
-  const troops: CombatRuleJudge = {
-    origin: 'army',
-    keywords: ['Army', 'Infantry'],
-    unitKeywords: ['Army', 'Infantry'],
-    supportKeywords: [],
-  }
-  it('reach a unit without an officer from its army rule', () => expect(judgedCombatRule(orders, troops)).not.toBeNull())
-  it('reach no unit outside the army rule’s keyword', () =>
-    expect(judgedCombatRule(orders, { ...troops, keywords: ['Agents'] })).toBeNull())
-  it('leave an officer’s own copy to the army rule', () => expect(judgedCombatRule(orders, { ...troops, origin: 'own' })).toBeNull())
   it('improve the Attacks of Rapid Fire weapons alone', () => {
     const sheet = datasheetFixture({
       profiles: ['Rapid Fire 1', 'Pistol'].map((keywords) => ({
@@ -698,9 +554,13 @@ describe('combat rule effects', () => {
       expect(combatWeapons(granted, ['Infantry'], 'melee')[0]?.weapon?.sustained).toBe(2)
     })
     it("counts a leader's leading ability as its own once it reaches the unit it leads", () => {
+      // A leading ability starts on, as its record reads it while the leader leads.
+      const choices = [{ label: 'Rule', effects: [{ ...rangedAttack, keyword: 'Lethal Hits' }] }]
+      const lethal = recorded(choices, { compiled: { choices, defaultChoice: 1 } })
       const leading = judgedCombatRule(
-        ruleFixture('While this model is leading a unit, weapons equipped by models in that unit have the [LETHAL HITS] ability.'),
+        ruleFixture(''),
         { origin: 'own', attached: true, keywords: [], unitKeywords: [], supportKeywords: [] },
+        { judging: { target: null, leading: true }, readingFor: () => lethal },
       )
       expect(leading?.scope).toBe('attached')
       expect(activeCombatRules([leading!], {})[0]?.own).toBe(true)
@@ -943,10 +803,6 @@ describe('conditional support auras', () => {
     expect(combatRuleChoices(aura(['Army', 'Infantry']))[0]?.label).toBe('Within 6" · Closest eligible target'))
   it('needs only range confirmation when the recipient has the required keyword', () =>
     expect(combatRuleChoices(aura(['Army', 'Cult']))[0]?.label).toBe('Within 6"'))
-  it.each(['Monster', 'Titanic'])('excludes %s even when its faction matches', (keyword) =>
-    expect(combatRuleEligible(description, ['Army', keyword])).toBe(false),
-  )
-  it('excludes a unit from another army', () => expect(combatRuleEligible(description, ['Other', 'Cult'])).toBe(false))
   it('applies the aura to both attacking phases', () =>
     expect(combatRuleChoices(aura(['Army', 'Cult']))[0]?.effects).toEqual([
       { role: 'attacker', phases: ['ranged', 'melee'], keyword: 'SUSTAINED HITS 1' },
@@ -954,12 +810,6 @@ describe('conditional support auras', () => {
   it('does not offer the offensive aura to a defender', () => expect(combatRuleAppliesTo(aura(['Army']), 'defender')).toBe(false))
   it('rejects an extra unknown effect', () =>
     expect(combatRuleChoices({ ...aura(['Army']), description: description + ' Inflict D3 mortal wounds as well.' })).toEqual([]))
-  it('does not treat proximity that protects the source as a support aura', () =>
-    expect(
-      combatRuleRecipient(
-        'While this model is within 3" of one or more other friendly CULT units, this model has the Lone Operative ability.',
-      ),
-    ).toBeUndefined())
   it.each([
     ['keeps the stronger existing Sustained Hits value', ['strong', 'aura']],
     ['replaces a weaker Sustained Hits value without stacking', ['aura', 'strong']],

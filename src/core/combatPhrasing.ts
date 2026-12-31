@@ -20,8 +20,6 @@ export function printedPhrasing(text: string) {
 
 const OFFENSIVE = /^(?:this|the|your) unit['’]s (?:(melee|ranged) )?attacks(?: that target (.+?))? (can|have) (.+?)\.?$/i
 
-export const printedRule = (text: string) => printedPhrasing(markedBullets(text))
-
 export const markedBullets = (text: string) => text.replaceAll(/(?:^|\n)\s*- /g, ' ■ ')
 
 function offensiveSentence(sentence: string) {
