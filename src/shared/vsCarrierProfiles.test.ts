@@ -9,7 +9,14 @@ import { vsBearerLineId, vsBuiltUnit, vsHeldCopies } from '../core/vsDataBuild'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsAbilityBearers } from '../core/vsDataRoster'
 import { record, releaseOf } from '../core/vsRecord.fixtures'
-import { onVsLines, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines, vsGivenWeaponProfile } from './vsCarrierProfiles'
+import {
+  fieldedWeaponModes,
+  onVsLines,
+  vsCarriersOnBearerLines,
+  vsDataFiring,
+  vsDefenderLines,
+  vsGivenWeaponProfile,
+} from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 import { vsOnlyCarriers } from './vsOnlySheet'
 
@@ -27,6 +34,26 @@ const weaponsIndex = (...weapons: VsProfilesIndex['lines'][string]['weapons']): 
 })
 const armed: CombatCarrier[] = [{ name: 'Trooper', models: 1, weapons: [{ name: 'Blade', count: 1, wargear: ['vs-wargear'] }] }]
 const fire = (...weapons: Parameters<typeof weaponsIndex>) => vsDataFiring(weaponsIndex(...weapons), 'book', 'entry', armed)
+
+it('replaces only the matching firing mode with the most specific combination of held abilities', () => {
+  const ordinary = { ...blade, id: 'vs-heavy-blade', name: 'Heavy blade' }
+  const single = { ...blade, id: 'vs-swift', name: 'First variant', baseProfile: blade.id, withAbilities: ['swift'] }
+  const both = { ...single, id: 'vs-swift-and-keen', name: 'Second variant', withAbilities: ['swift', 'keen'] }
+  const fired = fire(blade, ordinary, single, both)
+  const modes = (...ids: string[]) => {
+    const abilities = ids.map((vsDataId) => ({
+      id: vsDataId,
+      vsDataId,
+      name: 'Renamed ability',
+      description: null,
+      kind: 'datasheet' as const,
+    }))
+    return fieldedWeaponModes(fired.weapons, fired.carriers, abilities)[0]?.weapons[0]?.profileIds
+  }
+  expect(modes('keen')).toEqual([blade.id, ordinary.id])
+  expect(modes('swift')).toEqual([single.id, ordinary.id])
+  expect(modes('swift', 'keen')).toEqual([both.id, ordinary.id])
+})
 
 it('keeps the keyword records a VS Data weapon line reads on the profile it fires', () => {
   const fired = fire({ ...blade, keywordRecords: { CONVERSION: 'conversion-12-without-success' } })

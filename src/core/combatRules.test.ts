@@ -975,6 +975,23 @@ describe('a rule that makes two options of another active together', () => {
     ]))
 })
 
+it('counts baked-in keyword grants by ability ID while still applying other effects of the same rule', () => {
+  const sheet = weapons()
+  sheet.profiles[0]!.withAbilities = ['unit.venom']
+  characteristic(sheet, 'Keywords').value = 'Anti-Infantry 2+'
+  const grant = {
+    name: 'Renamed Venom',
+    choiceRuleRecord: 'ability:unit.venom',
+    effects: [
+      { ...rangedAttack, keyword: 'Anti-Infantry 3+' },
+      { ...rangedAttack, characteristic: { kind: 'strength', add: 1 } },
+    ],
+  } satisfies ActiveCombatRule
+  const projected = combatRuleProfiles(sheet, [grant], 'attacker')
+  expect(characteristic(projected, 'Keywords').value).toBe('Anti-Infantry 2+')
+  expect(characteristic(projected, 'S').value).toBe('5')
+})
+
 describe('a weapon keyword granted beside one the catalogue credits', () => {
   const granted = (
     credited: { value: string; modifiers: string[] },

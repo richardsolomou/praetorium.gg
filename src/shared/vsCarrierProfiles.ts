@@ -6,7 +6,7 @@ import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
 import { changesByCopies } from '../core/vsDataRoster'
 import { normalizedName } from '../core/name'
-import { countBy } from '../core/collections'
+import { byId as profilesById, countBy, groupBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
 import { printedKeyword } from '../core/printedKeyword'
 import { unitColumns, type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
@@ -41,6 +41,7 @@ export const vsWeaponLineProfile = (line: WeaponLine, facts?: VsRecordFacts): Da
   }),
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
   ...(line.onlyAgainst ? { onlyAgainst: line.onlyAgainst } : {}),
+  ...(line.baseProfile && line.withAbilities ? { baseProfile: line.baseProfile, withAbilities: line.withAbilities } : {}),
   ...conversionOf(line, facts),
 })
 
@@ -123,6 +124,45 @@ export function vsWeaponLines(
   if (!lines.length) return null
   const weapons = lines.map((line) => ({ ...vsWeaponLineProfile(line, facts), ...(line.wargear ? { wargear: line.wargear } : {}) }))
   return { weapons, carriers: firingLines(carriers, lines) }
+}
+
+/** Within each carried weapon, keep the eligible version of each ordinary firing mode. */
+export function fieldedWeaponModes(
+  weapons: readonly Datasheet['profiles'][number][],
+  carriers: CombatCarrier[],
+  abilities: Datasheet['abilities'],
+  legacyAvailable?: (profile: Datasheet['profiles'][number]) => boolean,
+): CombatCarrier[] {
+  const variants = groupBy(
+    weapons.flatMap(({ id, baseProfile, withAbilities }) => (baseProfile && withAbilities ? [{ id, baseProfile, withAbilities }] : [])),
+    (profile) => profile.baseProfile,
+  )
+  if (!variants.size && !legacyAvailable) return carriers
+
+  const held = new Set(abilities.map(({ vsDataId }) => vsDataId))
+  const profiles = profilesById(weapons)
+  return carriers.map((carrier) => ({
+    ...carrier,
+    weapons: carrier.weapons.map((weapon) => {
+      const ids = weapon.profileIds
+      if (!ids) return weapon
+      const profileIds = ids.flatMap((id) => {
+        const profile = profiles.get(id)
+        if (!profile) return [id]
+        if (profile.baseProfile) return []
+        const replacements = variants.get(id)
+        if (!replacements) return legacyAvailable?.(profile) === false ? [] : [id]
+        const eligible = replacements.filter(
+          (variant) => ids.includes(variant.id) && variant.withAbilities.every((ability) => held.has(ability)),
+        )
+        const complete = eligible.filter((variant) =>
+          eligible.every((other) => other.withAbilities.every((ability) => variant.withAbilities.includes(ability))),
+        )
+        return [complete.length === 1 ? complete[0]!.id : id]
+      })
+      return { ...weapon, profileIds }
+    }),
+  }))
 }
 
 /**

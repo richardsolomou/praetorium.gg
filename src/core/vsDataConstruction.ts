@@ -76,6 +76,9 @@ export type WeaponProfileData = {
   keywordRules?: Record<string, string>
   /** A target must hold any one of these for the profile to be used, as a Hunter mode's. */
   onlyAgainst?: string[]
+  /** The ordinary weapon profile this line replaces while all these abilities are held. */
+  baseProfile?: string
+  withAbilities?: string[]
   gaps?: Gap[]
 }
 export type ConditionalAttachment = {

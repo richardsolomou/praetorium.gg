@@ -44,7 +44,14 @@ import {
   withVsWargearGrants,
 } from './catalogue'
 import { carriedWargear, type CombatCarrier } from '../core/combatLoadout'
-import { onVsLines, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring, vsGivenWeaponProfile } from './vsCarrierProfiles'
+import {
+  fieldedWeaponModes,
+  onVsLines,
+  vsCarriersOnBearerLines,
+  vsCharacteristicGrants,
+  vsDataFiring,
+  vsGivenWeaponProfile,
+} from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
@@ -291,28 +298,12 @@ const sameAbility = (left: string, right: string, loosely = false) => {
 type SheetProfile = Datasheet['profiles'][number]
 type CarriedWeapon = CombatCarrier['weapons'][number]
 
-/**
- * VS Data gives a weapon the line it prints for an ability in brackets, as "Power fist (Martial
- * Zealot)", whichever abilities a choice leaves the model, so it fires only while the model holds a
- * `decided` one.
- */
-function asPrinted(
-  fielded: { sheet: Datasheet; carriers: CombatCarrier[] },
-  decided: (ability: AbilityNamed) => boolean,
-  order: VsPrintedOrder,
-) {
-  const ownById = new Map(fielded.sheet.profiles.filter(isWeaponProfile).map((profile) => [profile.id, profile]))
-  const linedFires = (id: string) => {
-    const ability = ownById.get(id)?.name.match(/\(([^)]+)\)\s*$/)?.[1]
-    return !ability || !decided({ name: ability }) || fielded.sheet.abilities.some((held) => sameAbility(held.name, ability))
+/** Older releases distinguished an ability-dependent mode by its printed label. */
+function legacyPrintedModeAvailable(decided: (ability: AbilityNamed) => boolean, held: Datasheet['abilities']) {
+  return (profile: SheetProfile) => {
+    const ability = profile.name.match(/\(([^)]+)\)\s*$/)?.[1]
+    return !ability || !decided({ name: ability }) || held.some((entry) => sameAbility(entry.name, ability))
   }
-  const carriers = fielded.carriers.map((carrier) => ({
-    ...carrier,
-    weapons: carrier.weapons.map((weapon) =>
-      weapon.profileIds ? { ...weapon, profileIds: weapon.profileIds.filter(linedFires) } : weapon,
-    ),
-  }))
-  return inPrintedOrder({ ...fielded, carriers }, order)
 }
 
 /**
@@ -324,9 +315,10 @@ function inPrintedOrder(fielded: { sheet: Datasheet; carriers: CombatCarrier[] }
     const at = order.weapons.indexOf(weapon.wargear?.[0] ?? '')
     return at < 0 ? order.weapons.length : at
   }
+  const profiles = byId(fielded.sheet.profiles)
   const modeAt = (weapon: CarriedWeapon, id: string) => {
     const modes = order.modes(weapon.wargear?.[0] ?? '')
-    const at = modes.indexOf(id)
+    const at = modes.indexOf(profiles.get(id)?.baseProfile ?? id)
     return at < 0 ? modes.length + (weapon.profileIds ?? []).indexOf(id) : at
   }
   const carriers = fielded.carriers.map((carrier) => ({
@@ -411,7 +403,10 @@ function vsFielding(
     carriers: vsCarriersOnBearerLines(fired.carriers, sheet.profiles),
   })
   const onLines = onVsLines(index, catalogueId, linesEntry, armed, vsCharacteristicGrants(loaded))
-  const printed = asPrinted(onLines, decidedBy(loaded, built.unit.unit), vsPrintedOrder(loaded, built.unit.unit))
+  const { sheet: own } = onLines
+  const legacyAvailable = legacyPrintedModeAvailable(decidedBy(loaded, built.unit.unit), own.abilities)
+  const armedCarriers = fieldedWeaponModes(own.profiles.filter(isWeaponProfile), onLines.carriers, own.abilities, legacyAvailable)
+  const printed = inPrintedOrder({ sheet: own, carriers: armedCarriers }, vsPrintedOrder(loaded, built.unit.unit))
   const lined = withWeaponUpgrade(loaded, pick.vs?.enhancement, printed)
   // Each model stands on its own line (`vsOnlyCarriers`).
   return { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers, lined.sheet.profiles) }
