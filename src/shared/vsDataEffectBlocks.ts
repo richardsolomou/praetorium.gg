@@ -983,11 +983,22 @@ export const vsDataEffectBlocksSchema = z.object({
     z.strictObject({
       exempt: flag,
       exemptUnits: selectors.optional(),
-      arrives: z
+      enters: z
         .strictObject({
-          fromRound: z.int().min(1).max(5),
           to: z.enum(['unit', 'friendly']),
           recipientKeywords: selectors.optional(),
+          when: z.array(timingSchema).min(1).optional(),
+          returns: z.enum(['same-phase', 'next-movement']).optional(),
+          offBattlefield: flag,
+          conditional: flag,
+        })
+        .optional(),
+      arrives: z
+        .strictObject({
+          to: z.enum(['unit', 'friendly']),
+          recipientKeywords: selectors.optional(),
+          fromRound: z.int().min(1).max(5).optional(),
+          when: z.array(timingSchema).min(1).optional(),
           conditional: flag,
         })
         .optional(),

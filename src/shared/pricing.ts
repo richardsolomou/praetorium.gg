@@ -784,7 +784,7 @@ type DetachmentSpecials = ReturnType<typeof detachmentSpecialsOf>
 const specialFactsOf = (loaded: LoadedCatalogue, vsDataId: string) => vsRecordFactsOf(loaded, `ability:${vsDataId}`)
 
 const earlyArrivalOf = (facts: Pick<TextFacts, 'arrival'> | undefined) =>
-  facts?.arrival && facts.arrival.fromRound < ARRIVAL_ROUNDS.first ? [facts.arrival] : []
+  facts?.arrival?.fromRound && facts.arrival.fromRound < ARRIVAL_ROUNDS.first && !facts.arrival.timings ? [facts.arrival] : []
 
 type DescribedChoice = PricedPick['choices'][number] & { kind?: 'enhancement' | 'upgrade' }
 

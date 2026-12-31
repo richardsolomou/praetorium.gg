@@ -433,7 +433,7 @@ export function grantDeployment(unit: UnitState, rule: string, ability: GrantPic
  */
 export function unitsToReserves<T extends UnitState>(units: readonly T[], reminder: Pick<RosterReminder, 'unit' | 'toReserves'>): T[] {
   if (!reminder.toReserves) return []
-  const places = reminder.unit ? [reminder.unit.index] : reminder.toReserves.units
+  const places = reminder.toReserves.units ?? (reminder.unit && [reminder.unit.index])
   return [...new Set(units.map((unit) => attachedHost(units, unit)))].filter((host) => {
     const standing = attachedUnits(units, host.key).filter((unit) => !unit.destroyed)
     return onTheTable(host) && standing.length > 0 && (!places || standing.some((unit) => places.includes(fieldedPlace(units, unit))))

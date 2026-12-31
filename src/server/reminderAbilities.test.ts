@@ -212,6 +212,27 @@ describe('a fielded Detachment rule’s alert', () => {
       expect(only?.toReserves).toEqual({ timings: [eitherFight, command] })
     })
 
+    // As Acrobatic Escape, whose Fight phase timing is for a Fall Back move.
+    it('asks only at the moment VS Data types for the departure, though the rule never names Strategic Reserves', () => {
+      const turnEnd = { moment: 'turn-end' as const, turn: 'opponent-turn' as const }
+      const [only] = enhanced({ departure: { to: 'unit', timings: [turnEnd] }, reminder: { timings: [timing, turnEnd, arrival] } })
+      expect(only?.toReserves).toEqual({ timings: [turnEnd] })
+      expect(enhanced({ departure: { to: 'unit', timings: [arrival], samePhase: true }, references: ['Strategic Reserves'] })).toEqual([])
+    })
+
+    it('asks about the units a rule names, and not its bearer', () => {
+      const facts = { departure: { to: 'friendly', keywords: ['HERNKYN'], timings: [timing] } }
+      const lord = {
+        key: 2,
+        name: 'Lord',
+        keywords: ['CHARACTER'],
+        choices: [{ kind: 'enhancement' as const, chosen: 'veil', options: [{ id: 'veil', vsDataId: 'host.guard.oath' }] }],
+      }
+      const pioneers = { key: 3, name: 'Pioneers', keywords: ['HERNKYN', 'MOUNTED'], choices: [] }
+      const [only] = fieldingReminders(withFacts(facts), null, { catalogueId: 'cat', detachmentIds: [], picks: [] }, [lord, pioneers], [])
+      expect(only?.toReserves).toEqual({ timings: [timing], units: [3] })
+    })
+
     // Such a rule, as Numberless Horde, adds a new unit in reserves then and moves none off the table.
     it('asks nothing in the Command phase for a Detachment’s own rule', () => {
       const facts = { references: ['Strategic Reserves'], reminder: { timings: [{ ...arrival, phase: 'command' }] } }
