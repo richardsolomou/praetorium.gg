@@ -57,10 +57,9 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <MeasureToggles layout={layout} deployment={deployment} measures={measures} />
         {/* A grid row sizes a bare svg shorter than it draws, so the legend below would overlap the board's bottom edge. */}
         <div>
-          <BoardZoom buttons>
+          <BoardZoom bar={<MeasureToggles layout={layout} deployment={deployment} measures={measures} />}>
             <TerrainBoard
               layout={layout}
               deployment={deployment}

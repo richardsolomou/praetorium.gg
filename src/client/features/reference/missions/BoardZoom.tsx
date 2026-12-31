@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Point } from '../../../../contracts/terrain'
@@ -28,10 +28,10 @@ function pressedBase(target: EventTarget): Selection | null {
 }
 
 /**
- * A board to pinch, or to zoom with a trackpad or, with `buttons`, a mouse or keyboard. Without `touch`, one finger at full size still
+ * A board to pinch, or to zoom with a trackpad. With a `bar` of controls over it, a mouse or keyboard gets buttons there too. Without `touch`, one finger at full size still
  * scrolls the dialog the board is in, so it never traps the page.
  */
-export function BoardZoom({ touch, buttons = false, children }: { touch?: BoardTouch; buttons?: boolean; children: ReactNode }) {
+export function BoardZoom({ touch, bar, children }: { touch?: BoardTouch; bar?: ReactNode; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
   const pointers = useRef(new Map<number, Point>())
@@ -51,6 +51,7 @@ export function BoardZoom({ touch, buttons = false, children }: { touch?: BoardT
     const applied = scale / from.scale
     return fit({ scale, x: anchor.x - (anchor.x - from.x) * applied + shift.x, y: anchor.y - (anchor.y - from.y) * applied + shift.y })
   }
+  const whole = () => setView({ scale: 1, x: 0, y: 0 })
   /** Zooms on the middle of what shows of the board, which can be taller than the window. */
   const step = (ratio: number) => {
     const box = frame.current!.getBoundingClientRect()
@@ -85,7 +86,15 @@ export function BoardZoom({ touch, buttons = false, children }: { touch?: BoardT
     return () => element.removeEventListener('wheel', onWheel)
   })
 
-  return (
+  // Turning a phone or narrowing the window leaves an offset that could hold the board outside its frame.
+  const refit = useEffectEvent(() => setView((current) => (current.scale === 1 ? current : fit(current))))
+  useEffect(() => {
+    const observer = new ResizeObserver(() => refit())
+    observer.observe(frame.current!)
+    return () => observer.disconnect()
+  }, [])
+
+  const board = (
     <div
       ref={frame}
       // Dragging a unit down the board must not swipe the sheet it is in away.
@@ -149,42 +158,41 @@ export function BoardZoom({ touch, buttons = false, children }: { touch?: BoardT
       >
         {children}
       </div>
-      <div
-        // At the foot of a phone's map, which is all on screen; else at the top, as the foot can be below the window.
-        className={cn('absolute right-2 flex gap-2', touch ? 'bottom-2' : 'top-2')}
-        onPointerDown={(event) => event.stopPropagation()}
-      >
-        {view.scale > 1 ? (
-          <Button variant="outline" className="bg-panel" onClick={() => setView({ scale: 1, x: 0, y: 0 })}>
-            Whole map
-          </Button>
-        ) : null}
-        {buttons ? (
-          // A finger pinches instead, and leaves the map clear of them.
-          <div className="flex gap-2 pointer-coarse:sr-only">
-            <Button
-              variant="outline"
-              size="icon"
-              className="bg-panel"
-              aria-label="Zoom out"
-              disabled={view.scale === 1}
-              onClick={() => step(1 / ZOOM_STEP)}
-            >
-              <Minus />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              className="bg-panel"
-              aria-label="Zoom in"
-              disabled={view.scale === MAX_ZOOM}
-              onClick={() => step(ZOOM_STEP)}
-            >
-              <Plus />
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      {view.scale > 1 ? (
+        <Button
+          variant="outline"
+          // At the foot of a phone's map, which is all on screen; else at the top, as the foot can be below the window.
+          className={cn('absolute right-2 bg-panel', touch ? 'bottom-2' : 'top-2', bar && 'pointer-fine:hidden')}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={whole}
+        >
+          Whole map
+        </Button>
+      ) : null}
     </div>
+  )
+  if (!bar) return board
+  return (
+    <>
+      {/* It stays in reach of a board taller than the window. */}
+      <div className="z-10 -mx-(--gutter) flex flex-wrap items-center justify-between gap-2 bg-popover px-(--gutter) pb-3 pointer-fine:sticky pointer-fine:top-[calc(var(--gutter)*-1)] pointer-fine:pt-(--gutter) pointer-fine:-mt-(--gutter)">
+        {bar}
+        {/* A finger pinches instead, so they are there for its screen reader alone. */}
+        <div className="flex gap-2 pointer-coarse:sr-only">
+          {view.scale > 1 ? (
+            <Button variant="outline" size="sm" className="pointer-coarse:hidden" onClick={whole}>
+              Whole map
+            </Button>
+          ) : null}
+          <Button variant="outline" size="icon-sm" aria-label="Zoom out" disabled={view.scale === 1} onClick={() => step(1 / ZOOM_STEP)}>
+            <Minus />
+          </Button>
+          <Button variant="outline" size="icon-sm" aria-label="Zoom in" disabled={view.scale === MAX_ZOOM} onClick={() => step(ZOOM_STEP)}>
+            <Plus />
+          </Button>
+        </div>
+      </div>
+      {board}
+    </>
   )
 }

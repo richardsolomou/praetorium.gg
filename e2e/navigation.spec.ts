@@ -823,23 +823,31 @@ test('a tournament layout draws the distances its card prints', async ({ page })
   await expect(dialog.getByText('For tilted terrain', { exact: false })).toHaveCount(0)
 })
 
-test('a mission map zooms by button and by pinch', async ({ browser }) => {
-  const context = await browser.newContext({ hasTouch: true })
-  const page = await context.newPage()
+/** The large map of a mission's second layout, and the width it is drawn at. */
+async function openedMap(page: Page) {
   await page.goto('/missions/chapter-approved-2026-2027/matchups/purge-the-foe/purge-the-foe')
   const dialog = page.getByRole('dialog')
   await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout B: Tipping Point' }).click())
   const board = dialog.locator('svg[aria-label]').first()
-  const width = async () => Math.round((await board.boundingBox())!.width)
+  return { dialog, board, width: async () => Math.round((await board.boundingBox())!.width) }
+}
+
+test('a mission map zooms by button', async ({ page }) => {
+  const { dialog, width } = await openedMap(page)
   const whole = await width()
   await dialog.getByRole('button', { name: 'Zoom in', exact: true }).click()
   await expect.poll(width).toBeGreaterThan(whole * 1.4)
   await dialog.getByRole('button', { name: 'Whole map', exact: true }).click()
   await expect.poll(width).toBe(whole)
+})
 
+test('a mission map zooms by pinch on a phone', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true })
+  const { dialog, board, width } = await openedMap(await context.newPage())
+  const whole = await width()
   const box = (await board.boundingBox())!
   const middle = { x: box.x + box.width / 2, y: box.y + 150 }
-  const session = await context.newCDPSession(page)
+  const session = await context.newCDPSession(context.pages()[0])
   const spread = (type: 'touchStart' | 'touchMove', apart: number) =>
     session.send('Input.dispatchTouchEvent', {
       type,
@@ -853,6 +861,8 @@ test('a mission map zooms by button and by pinch', async ({ browser }) => {
   await spread('touchMove', 80)
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect.poll(width).toBeGreaterThan(whole * 1.7)
+  await dialog.getByRole('button', { name: 'Whole map', exact: true }).click()
+  await expect.poll(width).toBe(whole)
 })
 
 test('Tipping Point shows five layout objectives with a shared central area', async ({ page }) => {
