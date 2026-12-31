@@ -951,7 +951,11 @@ function builtLinesOf(
         printed,
       )
       const lines = linesOn(printed, onLines)
-      if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
+      if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) {
+        const printedWounds = vsLinesWounds(printedLines)
+        const wounds = isCustomPick({ custom }) || fielded !== printedWounds ? fielded : undefined
+        return { modelLines: lines, ...(wounds === undefined ? {} : { wounds }) }
+      }
     }
     return {
       modelLines: linesOn(null),
