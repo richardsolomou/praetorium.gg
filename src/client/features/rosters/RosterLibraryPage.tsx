@@ -18,6 +18,7 @@ import { useAccountPrompt } from './AccountPrompt'
 import { GUEST_PATH, type GuestDraft, guestRosterSummary } from './guestDraft'
 import { useGuestRosterRow } from './GuestRoster'
 import { useNewRoster } from './newRoster'
+import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
 import { DEFAULT_ROSTER_ROWS, keepRosterNotices, keepRosterRows, useRosterCookieChoice } from './rosterCookie'
 import { NO_ROSTER_NOTICES, ROSTER_GROUPING_COOKIE, ROSTER_SORT_COOKIE, type RosterNotices } from '../../../contracts/rosterCookies'
 import { PageContent } from '../../components/Page'
@@ -648,6 +649,9 @@ export function RosterLibraryPage({
           {/* Only areas that render take part in the gap, so an absent strip leaves no space behind. */}
           <div className="mt-2 flex flex-col gap-6">
             <div className="space-y-3 empty:hidden">
+              {me && !libraryPending && !libraryError ? (
+                <SavedCopyNotice queryKey={savedRosterSummariesQuery().queryKey} onRetry={() => void savedResult.refetch()} />
+              ) : null}
               {libraryError ? (
                 <PageState
                   headingLevel={2}

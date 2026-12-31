@@ -9,6 +9,7 @@ const profile = vi.hoisted(() => {
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   playerProfile: () => profile.read(),
+  homeRosters: () => Promise.reject(new TypeError('Failed to fetch')),
 }))
 vi.mock('../../../server/functions', () => ({ listGroups: async () => Promise.reject(new TypeError('Failed to fetch')) }))
 vi.mock('../../../server/functions/offline', () => ({}))
@@ -43,4 +44,16 @@ it.each([
   const client = seededClient()
   await expect(loadHome(client)).resolves.toEqual({ now: expect.any(Number) })
   expect(client.getQueryData(playerProfileQuery('alice').queryKey)).toEqual(cached)
+})
+
+it('opens on the battles when the rosters cannot be read, which their own section then says', async () => {
+  const client = seededClient()
+  client.removeQueries({ queryKey: homeRostersKey() })
+  await expect(loadHome(client)).resolves.toEqual({ now: expect.any(Number) })
+})
+
+it('leaves a player the server knows no roster of to the browser, whose device may hold their first', async () => {
+  const client = seededClient()
+  await loadHome(client)
+  expect(client.getQueryData(homeRostersKey())).toBeUndefined()
 })

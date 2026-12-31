@@ -92,6 +92,7 @@ export function ArmyChooser({ view, sides, attachRoster, onChangeSize, pending, 
         orSmaller={team}
         selectedId={choosing?.rosterId ?? null}
         loading={rosterQuery.isPending}
+        unread={rosterQuery.isLoadingError ? rosterQuery : null}
         pending={pending}
         busyId={bringing}
         onChoose={(savedRoster, rosterProblem) => {
@@ -100,7 +101,7 @@ export function ArmyChooser({ view, sides, attachRoster, onChangeSize, pending, 
           else void attach(savedRoster)
         }}
         onChangeSize={onChangeSize}
-        error={rosterQuery.error ? errorMessage(rosterQuery.error) : problem}
+        error={rosterQuery.isRefetchError ? errorMessage(rosterQuery.error) : problem}
       />
       <WaiverConfirmDialog
         roster={confirming}
