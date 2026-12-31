@@ -45,16 +45,6 @@ describe('roster pick schema', () => {
 })
 
 describe('command schema', () => {
-  it('keeps a unit whose models are named with every weapon they hold', () => {
-    const lines = ['Deathwatch Marksman Bolt Carbine, Special-issue Bolt Pistol', 'Stalker Bolt Rifle, Bolt Pistol'].map((held) => ({
-      name: `Deathwatch Veteran with ${held} and Knives and Fists`,
-      models: 5,
-      wargear: [{ name: 'Knives and Fists', count: 5 }],
-    }))
-    const unit = { key: '0', name: 'Aquila Kill Team', points: 180, models: 10, modelLines: lines, kindLines: lines }
-    expect(stored(commandSchema, attached({ units: [unit] }))).toMatchObject({ roster: { built: { units: [unit] } } })
-  })
-
   it('reads an army waiving a rule only a later version knows, without that waiver', () => {
     expect(commandSchema.parse(attached({ waivedRules: ['later-rule', 'warlord'] }))).toMatchObject({
       roster: { built: { waivedRules: ['warlord'] } },

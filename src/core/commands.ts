@@ -62,8 +62,6 @@ const rosterLimit = z.number().int().min(0).max(POINTS_BUDGET_MAX)
 export const clockLimitMinutes = z.number().int().min(5).max(300)
 export const reportedVp = z.number().int().min(0).max(999)
 const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
-/** A name the data prints or builds, which outgrows a roster's: a model is named with every weapon it holds. */
-const label = z.string().min(1).max(200)
 
 /** Also caps the options, moments and entries one rule's limits name. */
 export const CHOICE_LIMITS_MAX = 24
@@ -130,7 +128,7 @@ const modelLine = z
 export const kindLinesSchema = z
   .array(
     z.object({
-      name: label,
+      name: name,
       models: z.number().int().min(1).max(100),
       wargear: z.array(z.object({ name: name, count: z.number().int().min(1).max(100) })).max(KIND_LINE_PIECES_MAX),
     }),
@@ -339,6 +337,7 @@ const stratagem = stratagemSchema.extend({
   detachment: detachmentLabel.optional(),
   sharedWith: z.array(detachmentLabel).max(3).optional(),
 })
+const label = z.string().min(1).max(200)
 const choice = z.object({ id: label, name: label })
 /**
  * Keeps a battle on a retired rules version opening as played once its catalogue is gone; only the freeze writes it, and it
@@ -529,7 +528,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 modelLines: z
                   .array(
                     z.object({
-                      name: label,
+                      name: name,
                       models: z.number().int().min(1).max(100),
                       model: z.string().max(200).optional(),
                       wounds: z.number().int().min(1).max(100).optional(),
