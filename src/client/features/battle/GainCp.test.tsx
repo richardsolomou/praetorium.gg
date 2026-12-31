@@ -12,7 +12,7 @@ afterEach(() => unmount())
 
 const items = () => [...document.body.querySelectorAll('[role="menuitem"]')]
 
-it('says under a claim when its CP comes and what to roll, and nothing under one VS Data doesn’t type', async () => {
+it('says under a claim when its CP comes and what to roll, nothing under one VS Data doesn’t type, and sends its record', async () => {
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   unmount = () => {
@@ -25,7 +25,7 @@ it('says under a claim when its CP comes and what to roll, and nothing under one
     eventCpGains: [],
     claimCpGains: [
       { ability: 'Command Uplink', terms: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
-      { ability: 'Labyrinthine Cunning' },
+      { ability: 'Labyrinthine Cunning', rule: 'ability:host.cunning' },
     ],
   } as unknown as Side
   const send = vi.fn()
@@ -38,6 +38,12 @@ it('says under a claim when its CP comes and what to roll, and nothing under one
       .slice(0, 2)
       .map((item) => item.textContent),
   ).toEqual(['Gain 1 CP from Command UplinkA Stratagem targets its unit · roll 5+', 'Gain 1 CP from Labyrinthine Cunning'])
-  await act(async () => (items()[0] as HTMLElement).click())
-  expect(send).toHaveBeenCalledWith({ kind: 'adjust-cp', delta: 1, playerId: 'alice', claim: 'Command Uplink' })
+  await act(async () => (items()[1] as HTMLElement).click())
+  expect(send).toHaveBeenCalledWith({
+    kind: 'adjust-cp',
+    delta: 1,
+    playerId: 'alice',
+    claim: 'Labyrinthine Cunning',
+    rule: 'ability:host.cunning',
+  })
 })

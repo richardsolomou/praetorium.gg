@@ -8,6 +8,7 @@ import {
   type JoinRole,
   type KindLine,
   type ModelLine,
+  type OwnUnitEmbarking,
   pointsBudgetOf,
   type Roster,
   strategicReserveLimit,
@@ -76,6 +77,7 @@ type PricedRoster = {
     arrivesEarly?: boolean
     embarksWithBodyguard?: boolean
     embarkedSpace?: number
+    embarksWithOwnUnit?: OwnUnitEmbarking
     transport?: boolean
   }[]
 }
@@ -234,6 +236,15 @@ export function frozenUnits(
       ...(unit.arrivesEarly ? { arrivesEarly: true } : {}),
       ...(unit.embarksWithBodyguard ? { embarksWithBodyguard: true } : {}),
       ...(unit.embarkedSpace ? { embarkedSpace: unit.embarkedSpace } : {}),
+      ...(unit.embarksWithOwnUnit
+        ? {
+            embarksWithOwnUnit: {
+              ...unit.embarksWithOwnUnit,
+              models: [...unit.embarksWithOwnUnit.models],
+              keywords: [...unit.embarksWithOwnUnit.keywords],
+            },
+          }
+        : {}),
       ...(unit.transport ? { transport: true } : {}),
       ...(startsByPick.has(unit.key) ? { plannedStart: startsByPick.get(unit.key) } : {}),
       ...(facts && {
