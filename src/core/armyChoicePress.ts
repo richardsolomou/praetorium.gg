@@ -1,3 +1,4 @@
+import { type ChoiceRuleLookup, combatChoiceRule } from './choiceRule'
 import {
   armyChoiceStanding,
   armyChoiceUsesOf,
@@ -45,7 +46,7 @@ export function armyChoicePress(
   label: string,
   rolled?: boolean,
 ): ArmyChoicePress {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const limit = choiceLimitOf(limits, rule)
   const selection = limit?.selection
   const uses = armyChoiceUsesOf(allUses, rule)
@@ -67,7 +68,7 @@ export function armyChoicePress(
   const option = pressed ? null : label
   const change = { option, ...(alongside.length ? { alongside } : {}), ...(option === null ? {} : how) }
   if (option === null) return { change }
-  const added: ArmyChoiceUse = { rule, option, ...clock.now, ...how }
+  const added: ArmyChoiceUse = { ...rule, option, ...clock.now, ...how }
   const removed = thisRound.filter((use) => !stays.includes(use))
   const blocked = choiceChangeBlocks(limit, uses, clock, { removed, added: [added] }).get(option)
   return { change, ...(blocked ? { blocked } : {}) }
@@ -84,7 +85,7 @@ export function datasheetArmyPress(
   clock: ChoiceClock,
   label: string,
 ): ArmyChoicePress | null {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const limit = choiceLimitOf(limits, rule)
   if (!limit || (!limit.selection && !limit.allActive)) return null
   const { selection } = limit
@@ -120,7 +121,7 @@ function setPress(
   label: string,
   how: { rolled?: boolean },
 ): ArmyChoicePress {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
   const activeIn = (uses: readonly ArmyChoiceUse[]) => armyChoiceStanding(limits, rule, uses, clock, []).active.map(labelOf)
   const active = activeIn(allUses)
@@ -131,19 +132,24 @@ function setPress(
   const carry = carriedOver(limit, () => armyChoiceUsesOf(allUses, rule), clock)
   const carried = others
     .filter((other) => !thisRound.some((use) => labelOf(use.option) === other))
-    .map((other): ArmyChoiceUse => ({ rule, option: other, ...clock.now, ...(carry(other) ? { carried: true } : {}) }))
+    .map((other): ArmyChoiceUse => ({ ...rule, option: other, ...clock.now, ...(carry(other) ? { carried: true } : {}) }))
   if (option === null) {
     const after = [...allUses.filter((use) => !thisRound.includes(use)), ...thisRound.filter(kept), ...carried]
     return activeIn(after).includes(label) ? { change, blocked: 'locked' } : { change }
   }
-  const added: ArmyChoiceUse = { rule, option, ...clock.now, ...how }
+  const added: ArmyChoiceUse = { ...rule, option, ...clock.now, ...how }
   const removed = thisRound.filter((use) => !kept(use))
   const blocked = choiceChangeBlocks(limit, armyChoiceUsesOf(allUses, rule), clock, { removed, added: [added, ...carried] }).get(option)
   return { change, ...(blocked ? { blocked } : {}) }
 }
 
 /** Chosen and rolled options never mix at one moment, so the Choose / Rolled switch follows the window's pick. */
-export function momentPickRolled(allUses: readonly ArmyChoiceUse[], rule: string, selection: ChoiceSelection, clock: ChoiceClock) {
+export function momentPickRolled(
+  allUses: readonly ArmyChoiceUse[],
+  rule: ChoiceRuleLookup,
+  selection: ChoiceSelection,
+  clock: ChoiceClock,
+) {
   const inWindow = inChoiceWindow(selection, clock)
   const use = armyChoiceUsesOf(allUses, rule).find((each) => each.completed === undefined && inWindow(each))
   return use ? { rolled: use.rolled } : null
@@ -164,7 +170,7 @@ export function nextPickRound(selection: ChoiceSelection, round: number) {
  * The latest use not yet completed, of `part` alone where only that part holds, sent as its own option with `rolled`
  * unchanged, as validation requires.
  */
-export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: string, part?: ChoicePart) {
+export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: ChoiceRuleLookup, part?: ChoicePart) {
   const use = armyChoiceUsesOf(allUses, rule).findLast((each) => each.completed === undefined && (!part || inPart(part, each.option)))
   if (!use) return null
   return {

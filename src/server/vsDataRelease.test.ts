@@ -1029,7 +1029,8 @@ it('keeps a rule’s options beside each pick limit, naming every rule a limit i
     Object.fromEntries(
       Object.entries(textFactsOfVsData(effects[`ability:space-marines.test.${member}`])).filter(([fact]) => read.has(fact)),
     )
-  const own = { rule: 'Combat Doctrines', to: 'unit' }
+  const target = { rule: 'Combat Doctrines', ruleRecord: `ability:${doctrines.id}` }
+  const own = { ...target, to: 'unit' }
   const kept = { offeredOptions: ['Doctrines'], battleChoiceAllowances: [{ options: 'Doctrines', extra: 1 }], choicePicks: [own] }
   expect(Object.keys(limits).map(factsOf)).toEqual([
     {
@@ -1039,15 +1040,13 @@ it('keeps a rule’s options beside each pick limit, naming every rule a limit i
         at: [{ moment: 'battle-start' }, { moment: 'phase-start', phase: 'command', turn: 'your-turn', rounds: [1, 2, 4] }],
       },
     },
-    { ...kept, choiceExtraUses: [{ rule: 'Combat Doctrines', options: ['Assault Doctrine'], count: 1, whileArmyHas: ['MARNEUS CALGAR'] }] },
-    { ...kept, choicePicks: [own, { ...unitsPick, rule: 'Combat Doctrines' }] },
+    { ...kept, choiceExtraUses: [{ ...target, options: ['Assault Doctrine'], count: 1, whileArmyHas: ['MARNEUS CALGAR'] }] },
+    { ...kept, choicePicks: [own, { ...unitsPick, ...target }] },
     {
       ...kept,
-      choiceOverrides: [
-        { rule: 'Combat Doctrines', selection: { ...eachRound, at: [{ moment: 'round-start', phase: null, turn: 'either' }] } },
-      ],
+      choiceOverrides: [{ ...target, selection: { ...eachRound, at: [{ moment: 'round-start', phase: null, turn: 'either' }] } }],
     },
-    { ...kept, choiceRestrictions: [{ rule: 'Combat Doctrines', only: ['Assault Doctrine'], units: ['DEATH COMPANY'] }] },
+    { ...kept, choiceRestrictions: [{ ...target, only: ['Assault Doctrine'], units: ['DEATH COMPANY'] }] },
   ])
 })
 
@@ -1101,6 +1100,7 @@ it('compiles a selection in parts at Read Mission Objectives, and an override of
       choiceOverrides: [
         {
           rule: 'Code Chivalric',
+          ruleRecord: `ability:${code.id}`,
           selection: {
             ...whole,
             at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],

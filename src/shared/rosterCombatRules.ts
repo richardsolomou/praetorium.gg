@@ -1,3 +1,4 @@
+import { combatChoiceRule } from '../core/choiceRule'
 import { distance } from 'fastest-levenshtein'
 import {
   joinsArmyByRule,
@@ -172,7 +173,7 @@ const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | '
 
 /**
  * As a second Order: each allowance from the unit's or its leaders' own records, matched to the
- * rules it widens by name.
+ * category of options it widens.
  */
 function battleChoiceAllowancesFor(
   combatant: { selected: Datasheet; rules: CombatRule[]; companions: { selected: Datasheet }[] },
@@ -183,16 +184,15 @@ function battleChoiceAllowancesFor(
       (ability) => abilityRecordFacts(loaded, ability, sheet.id)?.battleChoiceAllowances ?? [],
     ),
   )
-  const offered = combatant.rules.map((rule) => ({
-    name: rule.name,
-    options: ((rule.vsDataId && vsRecordFactsOf(loaded, `ability:${rule.vsDataId}`)?.offeredOptions) || []).map((options) =>
-      options.toLowerCase(),
-    ),
-  }))
-  return allowancesWhile(stated, combatant.companions.length > 0).map((allowance) => ({
-    ...allowance,
-    rules: offered.filter((rule) => rule.options.includes(allowance.options.toLowerCase())).map((rule) => rule.name),
-  }))
+  const offered = combatant.rules.map((rule) => {
+    const target = combatChoiceRule(rule)
+    const facts = target.ruleRecord ? vsRecordFactsOf(loaded, target.ruleRecord as VsRuleKey) : undefined
+    return { target, options: (facts?.offeredOptions ?? []).map((options) => options.toLowerCase()) }
+  })
+  return allowancesWhile(stated, combatant.companions.length > 0).map((allowance) => {
+    const targets = offered.filter(({ options }) => options.includes(allowance.options.toLowerCase())).map(({ target }) => target)
+    return { ...allowance, rules: targets.map(({ rule }) => rule), targets }
+  })
 }
 
 /**
@@ -913,8 +913,10 @@ function rosterCombatRules(
       ...(sheet.modelKeywords ?? []).flatMap((group) => group.keywords),
       ...keywords.filter((keyword) => !sheet.keywords.includes(keyword)),
     ]
+    const targets = vsFacts?.choicePicks?.filter(({ ruleRecord }) => ruleRecord !== undefined)
     const placed: CombatRule = {
       ...rule,
+      ...(targets?.length ? { choiceTargets: targets.map(({ rule: name, ruleRecord }) => ({ rule: name, ruleRecord })) } : {}),
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
         (kind) =>
           modelProfiles.length &&
@@ -1001,6 +1003,7 @@ function rosterCombatRules(
         source: sheet.name,
         description: ability.description ?? '',
         scope: 'unit',
+        ...(record ? { choiceRuleRecord: record } : {}),
         ...summaryOf(ability, selectedPick),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         // VS carriers hold wargear abilities by the sheet's id, so its bearer-only effects reach its
@@ -1062,6 +1065,7 @@ function rosterCombatRules(
           source: source!.name,
           description: ability.description ?? '',
           scope: 'nearby',
+          ...(ability.vsDataId ? { choiceRuleRecord: `ability:${ability.vsDataId}` } : {}),
           ...summaryOf(ability, data.picks[unit.pickIndex]!),
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
           ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),

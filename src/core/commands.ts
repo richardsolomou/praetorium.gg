@@ -57,6 +57,7 @@ const storedWaivedRules = z.preprocess(
 )
 /** VS Data's IDs run past 64 characters. */
 const ruleId = z.string().min(1).max(128)
+const vsId = z.string().min(1).max(256)
 const rosterLimit = z.number().int().min(0).max(POINTS_BUDGET_MAX)
 /** Minutes per side for the whole battle. */
 export const clockLimitMinutes = z.number().int().min(5).max(300)
@@ -99,6 +100,7 @@ const choiceSelectionSchema = z.object({
 /** Only fielding writes these, and it drops any this refuses. */
 export const choiceLimitSchema = z.object({
   rule: name,
+  ruleRecord: vsId.optional(),
   selection: choiceSelectionSchema.optional(),
   selectionFrom: name.optional(),
   extraUses: z
@@ -137,7 +139,6 @@ export const kindLinesSchema = z
   .max(MODEL_LINES_MAX)
 export { id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
 export const detachmentIdSchema = z.string().min(1).max(128)
-const vsId = z.string().min(1).max(256)
 
 /** The stored list returns the same shape (`savedCustom`). */
 export const customUnitSchema = z.object({
@@ -654,6 +655,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('use-army-choice'),
     rule: name,
+    ruleRecord: vsId.optional(),
     option: name.nullable(),
     // Options used this round that stay used beside it, for a rule that allows more than one at once.
     alongside: z.array(name).min(1).max(ARMY_CHOICE_ALONGSIDE_MAX).optional(),

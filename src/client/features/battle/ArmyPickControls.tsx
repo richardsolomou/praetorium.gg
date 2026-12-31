@@ -1,3 +1,4 @@
+import { combatChoiceRule } from '../../../core/choiceRule'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -9,7 +10,7 @@ import type { ArmyPickFields, SendPick } from './ArmyPickRow'
 
 /** What a pick's row reads of its options: their names, and the army's uses of each under whichever spelling was saved. */
 export function readPickOptions(army: Army, choice: BattleChoice) {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const uses = armyChoiceUsesOf(army.choiceUses, rule)
   const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
   const usesOf = (label: string) => uses.filter((use) => labelOf(use.option) === label)
@@ -17,7 +18,7 @@ export function readPickOptions(army: Army, choice: BattleChoice) {
     rule,
     limits: army.roster?.built?.choiceLimits,
     labels: choice.options.map(({ label }) => label),
-    short: battleChipLabels(rule, choice.options),
+    short: battleChipLabels(rule.rule, choice.options),
     nameOf: (label: string) => choice.options.find((option) => option.label === label)?.name ?? label,
     labelOf,
     usesOf,

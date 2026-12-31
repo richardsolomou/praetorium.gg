@@ -1,3 +1,4 @@
+import { type ChoiceRuleLookup, exactChoiceName, sameChoiceRule } from './choiceRule'
 import { z } from 'zod'
 import { attachedUnits, standingAttachments } from './attachedUnits'
 
@@ -38,11 +39,14 @@ const contains = (outer: readonly number[], inner: readonly number[]) => inner.e
 function keptFor(
   key: string,
   whole: readonly number[],
-  rule: string,
+  rule: ChoiceRuleLookup,
 ): { places: readonly number[]; fielding?: number; after: number } | undefined {
-  const suffix = `:${rule}`
-  if (!key.endsWith(suffix)) return undefined
-  const head = key.slice(0, -suffix.length)
+  const split = key.indexOf(':')
+  if (split < 0) return undefined
+  const name = key.slice(split + 1)
+  const stored = name.startsWith('@') ? { rule: name, ruleRecord: name.slice(1) } : name
+  if (!sameChoiceRule(stored, rule, exactChoiceName)) return undefined
+  const head = key.slice(0, split)
   if (/^\d+$/.test(head)) return whole.includes(Number(head)) ? { places: whole, after: -1 } : undefined
   const part = /^\[(\d+(?:,\d+)*)\](?:@(\d+)\/(\d+))?$/.exec(head)
   const places = part?.[1]?.split(',').map(Number)
@@ -66,7 +70,14 @@ function newest(shown: Shown, group: readonly number[]) {
  * group left standing on its newest pick, so a part cut off keeps what the unit showed and a returned unit takes the newest any part
  * made.
  */
-function replayed(units: Units, whole: readonly number[], rule: string, battle: PicksBattle, picked: string[], from: number): Shown {
+function replayed(
+  units: Units,
+  whole: readonly number[],
+  rule: ChoiceRuleLookup,
+  battle: PicksBattle,
+  picked: string[],
+  from: number,
+): Shown {
   const shown: Shown = new Map(whole.map((place) => [place, { options: picked, order: -1 }]))
   // Keys are newest last and the sort is stable, so picks made after the same change keep their order.
   const picks = Object.entries(units)
@@ -105,12 +116,16 @@ function replayed(units: Units, whole: readonly number[], rule: string, battle: 
 }
 
 /** A pick made on any part of an Attached unit is the whole unit's, until a loss cuts it apart (`replayed`); a clear is an empty pick. */
-export function unitPicksOf(units: Units, standing: Placed, pickIndex: number, rule: string, battle?: PicksBattle) {
+export function unitPicksOf(units: Units, standing: Placed, pickIndex: number, rule: ChoiceRuleLookup, battle?: PicksBattle) {
   const whole = partsOf(battle?.fielded ?? standing, pickIndex)
   if (!whole.length) return undefined
   // Before the whole unit had a key of its own, a pick was kept under the first part's.
-  const [hostKey, ...partKeys] = whole.map((place) => `${place}:${rule}`)
-  const wholeKey = units[hostKey!] ? hostKey : partKeys.find((key) => units[key]?.length)
+  const names =
+    typeof rule === 'string' || !rule.ruleRecord ? [typeof rule === 'string' ? rule : rule.rule] : [`@${rule.ruleRecord}`, rule.rule]
+  const [host, ...parts] = whole
+  const wholeKey =
+    names.map((name) => `${host}:${name}`).find((key) => units[key]) ??
+    parts.flatMap((place) => names.map((name) => `${place}:${name}`)).find((key) => units[key]?.length)
   const picked = (wholeKey && units[wholeKey]) || []
   // Every writer puts its key last, so a part's pick kept before the whole unit's is the older one.
   const from = wholeKey ? Object.keys(units).indexOf(wholeKey) + 1 : 0
@@ -124,16 +139,24 @@ export function unitPicksOf(units: Units, standing: Placed, pickIndex: number, r
  * A pick for the whole unit replaces every part's; a cut-off part keeps its pick, even an empty one, keyed by the unit's newest loss or
  * return, and replaces only its own earlier pick after the same change.
  */
-export function withUnitPicks(units: Units, standing: Placed, pickIndex: number, rule: string, options: string[], battle?: PicksBattle) {
+export function withUnitPicks(
+  units: Units,
+  standing: Placed,
+  pickIndex: number,
+  rule: ChoiceRuleLookup,
+  options: string[],
+  battle?: PicksBattle,
+) {
   const whole = partsOf(battle?.fielded ?? standing, pickIndex)
   if (!whole.length) return units
   const group = battle ? partsOf(standing, pickIndex) : whole
+  const name = typeof rule === 'string' ? rule : rule.ruleRecord ? `@${rule.ruleRecord}` : rule.rule
   if (!battle || group.length === whole.length) {
     const next = Object.fromEntries(Object.entries(units).filter(([key]) => !keptFor(key, whole, rule)))
-    return options.length ? { ...next, [`${whole[0]}:${rule}`]: options } : next
+    return options.length ? { ...next, [`${whole[0]}:${name}`]: options } : next
   }
   const after = Math.max(0, ...whole.flatMap((place) => battle.changes[place] ?? []))
-  const own = `[${[...group].sort((a, b) => a - b).join(',')}]@${battle.fielding}/${after}:${rule}`
+  const own = `[${[...group].sort((a, b) => a - b).join(',')}]@${battle.fielding}/${after}:${name}`
   // Written last, which is how a reader tells which of two picks is newer.
   const next = Object.fromEntries(Object.entries(units).filter(([key]) => key !== own))
   return { ...next, [own]: options }

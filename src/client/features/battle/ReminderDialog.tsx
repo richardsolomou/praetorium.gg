@@ -34,7 +34,7 @@ export function ReminderDialog({
   summarySource: (reminder: RosterReminder) => ReminderSummarySource
   onDismiss: (reminders: readonly RosterReminder[], scope: ReminderDismissalScope) => void
   onDone: () => void
-  choiceUses?: Omit<ComponentProps<typeof ReminderChoiceUses>, 'rule'>
+  choiceUses?: Omit<ComponentProps<typeof ReminderChoiceUses>, 'rule' | 'ruleRecord'>
   /** For the reminders that ask which units go into Strategic Reserves. */
   reserves?: {
     units: readonly UnitState[]
@@ -81,7 +81,13 @@ export function ReminderDialog({
                 ) : (
                   <ReminderRule reminder={reminder} source={summarySource(reminder)} />
                 )}
-                {choiceUses ? <ReminderChoiceUses {...choiceUses} rule={reminder.ability} /> : null}
+                {choiceUses ? (
+                  <ReminderChoiceUses
+                    {...choiceUses}
+                    rule={reminder.ability}
+                    ruleRecord={reminder.vsDataId ? `ability:${reminder.vsDataId}` : undefined}
+                  />
+                ) : null}
                 {reserves && leaving.length ? (
                   <UnitTicks
                     legend={`Units to put into Strategic Reserves with ${reminder.ability}`}

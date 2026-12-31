@@ -1,3 +1,4 @@
+import { type ChoiceRule, type ChoiceRuleLookup, choiceRuleKey, combatChoiceRule, exactChoiceName, sameChoiceRule } from './choiceRule'
 import { armyChoiceActive, type ChoiceClock, type FrozenChoiceLimit } from './armyChoiceLimits'
 import type { ArmyChoiceUse } from './battle'
 import { type BattleChoice, battleChoices, savedBattleChoice } from './battleChoices'
@@ -21,11 +22,11 @@ export const recordsArmyUses = (choice: BattleChoice) =>
 export const armyWideChoices = (units: readonly ({ rules: readonly CombatRule[] } | null | undefined)[]): BattleChoice[] =>
   uniqueBy(
     units.flatMap((unit) => (unit ? battleChoices(unit.rules.filter((rule) => rule.scope !== 'stratagem')).filter(recordsArmyUses) : [])),
-    (choice) => choice.rule.name,
+    (choice) => choiceRuleKey(combatChoiceRule(choice.rule)),
   )
 
 /** Ignores the list's limits, so read it only through `armyPickShown`. */
-const latestRoundPicks = (uses: readonly ArmyChoiceUse[], rule: string): string[] => {
+const latestRoundPicks = (uses: readonly ArmyChoiceUse[], rule: ChoiceRuleLookup): string[] => {
   const army = choiceUsesOf(uses, rule)
   const round = army.at(-1)?.round
   return army.flatMap((use) => (use.round === round ? [use.option] : []))
@@ -41,7 +42,7 @@ export function armyPickShown(
   limits: readonly FrozenChoiceLimit[] | undefined,
   clock: ChoiceClock | null,
 ): string[] {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const active =
     clock &&
     armyChoiceActive(
@@ -55,15 +56,17 @@ export function armyPickShown(
 }
 
 /** The army's own, never one unit's. */
-export const choiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: string) =>
-  uses.filter((use) => use.rule === rule && use.unitKey === undefined)
+export const choiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: ChoiceRuleLookup) =>
+  uses.filter((use) => sameChoiceRule(use, rule, exactChoiceName) && use.unitKey === undefined)
 
 /**
  * One line can stand for several units, as a squad and its destroyed leader: each round reads the unit that recorded last,
  * and uses naming a source are read apart by it.
  */
-export const choiceUsesAcross = (uses: readonly ArmyChoiceUse[], rule: string, unitKeys: readonly string[]) => {
-  const each = uses.filter((use) => use.rule === rule && use.unitKey !== undefined && unitKeys.includes(use.unitKey))
+export const choiceUsesAcross = (uses: readonly ArmyChoiceUse[], rule: ChoiceRuleLookup, unitKeys: readonly string[]) => {
+  const each = uses.filter(
+    (use) => sameChoiceRule(use, rule, exactChoiceName) && use.unitKey !== undefined && unitKeys.includes(use.unitKey),
+  )
   return each.filter((use) => use.unitKey === each.findLast((later) => later.round === use.round && later.source === use.source)!.unitKey)
 }
 
@@ -71,7 +74,7 @@ export const choiceUsesAcross = (uses: readonly ArmyChoiceUse[], rule: string, u
 export const pressedChoiceOptions = (now: readonly string[], option: string, limit: number): string[] =>
   now.includes(option) ? now.filter((used) => used !== option) : [...now, option].slice(-limit)
 
-export type ChoiceUseChange = { option: string | null; alongside?: string[] }
+export type ChoiceUseChange = Pick<ChoiceRule, 'ruleRecord'> & { option: string | null; alongside?: string[] }
 
 /** A rule allowing one sends no `alongside`, as every use did before that field. */
 export function choiceUseChange(now: readonly string[], next: readonly string[]): ChoiceUseChange {

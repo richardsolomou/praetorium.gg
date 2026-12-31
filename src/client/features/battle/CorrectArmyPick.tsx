@@ -1,3 +1,4 @@
+import { combatChoiceRule } from '../../../core/choiceRule'
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -54,12 +55,12 @@ const ofPart = (part: ChoicePart | undefined) => (option: string) => !part || in
  */
 export function armyPickCorrectable(army: Army, choice: BattleChoice, battle: ChoiceBattle, clock: ChoiceClock, part?: ChoicePart) {
   const limits = army.roster?.built?.choiceLimits
-  const whole = choiceLimitOf(limits, choice.rule.name)?.selection
+  const whole = choiceLimitOf(limits, combatChoiceRule(choice.rule))?.selection
   if (!whole) return false
   const selection = part ? partSelection(whole, part) : whole
   if (selection.repeat === 'free' && !selection.stacks && selection.lasts !== 'battle' && selection.lasts !== 'until-completed')
     return false
-  const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name).filter((use) => ofPart(part)(use.option))
+  const uses = armyChoiceUsesOf(army.choiceUses, combatChoiceRule(choice.rule)).filter((use) => ofPart(part)(use.option))
   return (
     uses.length > 0 ||
     addMoments(army, choice, selection, choicePickMoments(choice, limits, battle, army.playerId, clock), clock, part).length > 0
@@ -79,7 +80,7 @@ function addMoments(
   clock: ChoiceClock,
   part?: ChoicePart,
 ) {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const labels = choice.options.map(({ label }) => label)
   const limits = army.roster?.built?.choiceLimits
   const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels)
@@ -127,7 +128,7 @@ export function CorrectArmyPick({
   const [open, setOpen] = useState(false)
   const limits = army.roster?.built?.choiceLimits
   // A Gift carried into a round beside Final Ingredient's is no pick of its own: the round that picked it is the one to correct.
-  const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name).filter((use) => !use.carried && ofPart(part)(use.option))
+  const uses = armyChoiceUsesOf(army.choiceUses, combatChoiceRule(choice.rule)).filter((use) => !use.carried && ofPart(part)(use.option))
   const moments = choicePickMoments(choice, limits, battle, army.playerId, clock)
   return (
     <>
@@ -176,12 +177,12 @@ function CorrectDialog({
   onClose: () => void
   part?: ChoicePart
 }) {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const limits = army.roster?.built?.choiceLimits
   const whole = choiceLimitOf(limits, rule)!.selection!
   const selection = part ? partSelection(whole, part) : whole
   const labels = choice.options.map(({ label }) => label).filter(ofPart(part))
-  const short = battleChipLabels(rule, choice.options)
+  const short = battleChipLabels(rule.rule, choice.options)
   const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
   const shortOf = (option: string) => short.get(labelOf(option)) ?? option
   // A late pick names an earlier moment; a move may also name the one now.
@@ -279,7 +280,7 @@ function CorrectDialog({
 
   return (
     <ConfirmDialog
-      title={part ? `Correct ${rule}’s ${part.name}?` : `Correct ${rule}?`}
+      title={part ? `Correct ${rule.rule}’s ${part.name}?` : `Correct ${rule.rule}?`}
       description="Only for a pick recorded by mistake. The battle log shows the change."
       cancel="Cancel"
       confirm="Correct"
@@ -346,13 +347,13 @@ function CorrectDialog({
             ])
           : null}
         {selection.roll && target !== null && !reopen
-          ? group(`How ${rule} was picked`, 'Picked by', [
+          ? group(`How ${rule.rule} was picked`, 'Picked by', [
               toggle(how === false, 'Chosen', () => setRolled(false)),
               toggle(how === true, 'Rolled', () => setRolled(true)),
             ])
           : null}
         {target !== null && !reopen
-          ? group(`What ${rule} should be`, 'Should be', [
+          ? group(`What ${rule.rule} should be`, 'Should be', [
               ...labels.map((label) => {
                 const blocked = label === current ? undefined : fixed(label)?.blocked
                 return toggle(

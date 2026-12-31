@@ -1,3 +1,4 @@
+import { type ChoiceRule, choiceOptionsFor, combatChoiceRule, sameChoiceRule } from './choiceRule'
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
 import { plainQuotes } from './text'
@@ -57,6 +58,10 @@ export type CombatRule = {
    * reads it.
    */
   summaryVsDataId?: string
+  /** The unit's own option menu record, when its combat key uses a different ID. */
+  choiceRuleRecord?: string
+  /** Menus this rule's named activations can reach, from its typed picks. */
+  choiceTargets?: ChoiceRule[]
   /** A player's own ability (`customAbilityRules`), by its writer and place, which no namesake stands for. */
   customAbility?: string
   /**
@@ -287,14 +292,15 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
     const choice = choices[combatRuleKey(rule)] ?? combatRuleDefault(rule)
     return { rule, options: combatRuleChoices(rule), at: choice - 1, ...(choice === BATTLE_PICK ? { pick: rule.battlePick } : {}) }
   })
-  const together = [
-    ...new Set(
-      chosen.flatMap(({ options, at }) => options[at]?.effects.flatMap((effect) => effect.activates ?? []) ?? []).map(combatTextKey),
-    ),
-  ]
+  const activations = chosen.flatMap(({ rule, options, at }) => {
+    const labels = options[at]?.effects.flatMap((effect) => effect.activates ?? []).map(combatTextKey)
+    return labels?.length ? [{ labels, targets: rule.choiceTargets }] : []
+  })
   return [
     ...new Map(
       chosen.flatMap(({ rule, options, at, pick }) => {
+        const target = combatChoiceRule(rule)
+        const together = [...new Set(activations.flatMap(({ labels, targets }) => (activatesChoiceOf(targets, target) ? labels : [])))]
         const missing = pick && together.filter((name) => !pick.options.some((option) => combatTextKey(option) === name))
         // The options another active rule keeps on join a battle's pick, as Adept of the Codex keeps Tactical Doctrine.
         const picked = pick && (missing?.length ? battlePickOf(rule, [...pick.options, ...missing]) : pick)
@@ -547,13 +553,17 @@ export function battlePickOf(rule: CombatRule, options: readonly string[]): Batt
   return { options: picked.map(({ option }) => option), effects: picked.flatMap(({ effects }) => effects) }
 }
 
-/** By rule name, as the choice each starts on (`battlePickOf`). */
+/** Where VS Data supplies no menu target, its activation only names the options. */
+export const activatesChoiceOf = (targets: readonly ChoiceRule[] | undefined, target: ChoiceRule) =>
+  !targets?.length || targets.some((candidate) => sameChoiceRule(candidate, target, combatTextKey))
+
+/** Loads the options on which each rule starts (`battlePickOf`). */
 export function withBattlePicks(
   rules: readonly CombatRule[],
   picks: Readonly<Record<string, readonly string[]>> | undefined,
 ): CombatRule[] {
   return rules.map((rule) => {
-    const options = rule.scope === 'stratagem' ? undefined : picks?.[rule.name]
+    const options = rule.scope === 'stratagem' ? undefined : choiceOptionsFor(picks, combatChoiceRule(rule))
     const battlePick = options?.length ? battlePickOf(rule, options) : null
     return battlePick ? { ...rule, battlePick } : rule
   })

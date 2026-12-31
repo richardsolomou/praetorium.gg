@@ -456,21 +456,22 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
-    // Options name the rule they are about by name, as a reference does; one the identity names no rule for keeps its
-    // key, which matches none.
+    // Older readers validate options strictly. Keep the names there and put the matching
+    // kind:id keys beside the block, in the same order as its entries.
     const options = optionsMembersSchema.safeParse(blocks.options)
-    if (options.success)
+    if (options.success) {
+      const optionRuleRecords: Record<string, string[]> = {}
       blocks.options = Object.fromEntries(
         Object.entries(options.data).map(([member, value]) => {
           const entries = RULE_NAMING_OPTIONS.has(member) ? namingRulesSchema.safeParse(value) : null
-          return [
-            member,
-            entries?.success
-              ? entries.data.map((entry) => ({ ...entry, rule: names.get(vsDataKey(entry.rule)) ?? vsDataKey(entry.rule) }))
-              : value,
-          ]
+          if (!entries?.success) return [member, value]
+          const records = entries.data.map(({ rule }) => vsDataKey(rule))
+          optionRuleRecords[member] = records
+          return [member, entries.data.map((entry, index) => ({ ...entry, rule: names.get(records[index]!) ?? records[index]! }))]
         }),
       )
+      if (Object.keys(optionRuleRecords).length) blocks.optionRuleRecords = optionRuleRecords
+    }
     if (blocks.combat) blocks.combat = withWargearNames(blocks.combat, (id) => names.get(vsDataKey({ kind: 'wargear', id })))
     // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types; a test for the unit
     // the When names needs the event, its `after`, that names it.
@@ -490,6 +491,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
         throw new Error(
           `${vsDataKey(parsed.data!)}: its attachment block gives a role Praetorium cannot place (${read.error.issues.map((issue) => issue.message).join('; ')})`,
         )
+      if (block === 'options') delete blocks.optionRuleRecords
       blocks[block] = { unresolved: `Praetorium cannot read this ${block} block` }
     }
     effects[vsDataKey(parsed.data!)] = blocks

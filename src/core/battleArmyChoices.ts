@@ -1,3 +1,4 @@
+import { type ChoiceRule, exactChoiceName, sameChoiceRule } from './choiceRule'
 import { refuse, sameSide } from './battlePrimitives'
 import {
   armyChoiceUsesOf,
@@ -24,12 +25,17 @@ export function roundChoiceUses(
 ): ArmyChoiceUse[] {
   return player.choiceUses.filter(
     (use) =>
-      use.rule === command.rule &&
+      sameChoiceRule(use, command, exactChoiceName) &&
       use.unitKey === command.unitKey &&
       use.source === command.source &&
       use.round === state.round &&
       (use.completed === undefined || use.completed > state.round),
   )
+}
+
+const choiceIdentity = ({ rule, ruleRecord }: ChoiceRule, previous?: ChoiceRule): ChoiceRule => {
+  const record = ruleRecord ?? previous?.ruleRecord
+  return { rule, ...(record ? { ruleRecord: record } : {}) }
 }
 
 export function applyArmyChoice(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
@@ -46,7 +52,7 @@ export function applyArmyChoice(state: BattleState, player: PlayerState, command
     // The copies later rounds carried of a moved use follow it, and those it now comes after go.
     const carries = correctedCarries(player.choiceUses, corrected, command.option, round)
     const late: ArmyChoiceUse = {
-      rule: command.rule,
+      ...choiceIdentity(command, corrected || undefined),
       option: command.option,
       round,
       phase,
@@ -56,7 +62,9 @@ export function applyArmyChoice(state: BattleState, player: PlayerState, command
     }
     const order = choiceUseOrder(state)
     const uses = player.choiceUses.filter((use) => use !== corrected).flatMap((use) => carriedAs(carries, use))
-    const later = uses.findIndex((use) => use.rule === late.rule && use.unitKey === undefined && order(use) > order(late))
+    const later = uses.findIndex(
+      (use) => sameChoiceRule(use, late, exactChoiceName) && use.unitKey === undefined && order(use) > order(late),
+    )
     uses.splice(later < 0 ? uses.length : later, 0, late)
     player.choiceUses = uses
     return
@@ -71,6 +79,7 @@ export function applyArmyChoice(state: BattleState, player: PlayerState, command
       return [
         {
           ...correctedFields(use, command.option),
+          ...(command.ruleRecord ? { ruleRecord: command.ruleRecord } : {}),
           option: command.option,
           ...(command.rolled === undefined ? {} : { rolled: command.rolled }),
         },
@@ -86,7 +95,10 @@ export function applyArmyChoice(state: BattleState, player: PlayerState, command
     const own = option === command.option
     player.choiceUses.push(
       (own ? undefined : now.findLast((use) => use.option === option)) ?? {
-        rule: command.rule,
+        ...choiceIdentity(
+          command,
+          now.findLast((use) => use.option === option),
+        ),
         option,
         round: state.round,
         phase: state.phase,
@@ -113,11 +125,7 @@ function armyCarriedOver(state: BattleState, player: PlayerState, command: Extra
   if (command.unitKey !== undefined || !command.alongside?.length) return () => false
   const clock = armyChoiceClock(state, player)
   if (!clock) return () => false
-  return carriedOver(
-    choiceLimitOf(player.roster?.built?.choiceLimits, command.rule),
-    () => armyChoiceUsesOf(player.choiceUses, command.rule),
-    clock,
-  )
+  return carriedOver(choiceLimitOf(player.roster?.built?.choiceLimits, command), () => armyChoiceUsesOf(player.choiceUses, command), clock)
 }
 
 function correctedFields(use: ArmyChoiceUse, option: string) {
@@ -147,8 +155,8 @@ export function markOverLimit(state: BattleState) {
     const marks = new Map<ArmyChoiceUse, ChoiceBlock>()
     // Once per limit, never per spelling a log gives its rule, or a hostile log could multiply the checks.
     for (const limit of limits) {
-      if (choiceLimitOf(limits, limit.rule) !== limit) continue
-      const uses = armyChoiceUsesOf(player.choiceUses, limit.rule)
+      if (choiceLimitOf(limits, limit) !== limit) continue
+      const uses = armyChoiceUsesOf(player.choiceUses, limit)
       if (uses.length) for (const [use, mark] of overLimitUses(limit, uses, clock)) marks.set(use, mark)
     }
     if (marks.size) player.choiceUses = player.choiceUses.map((use) => (marks.has(use) ? { ...use, overLimit: marks.get(use) } : use))
@@ -164,7 +172,7 @@ const ARMY_CHOICE_USES_MAX = 200
 export function choiceUsesFullRefusal(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
   if (command.unitKey !== undefined || command.corrects) return null
   const adds = command.missed ? 1 : roundChoiceOptions(command).length - roundChoiceUses(state, player, command).length
-  return adds > 0 && armyChoiceUsesOf(player.choiceUses, command.rule).length + adds > ARMY_CHOICE_USES_MAX
+  return adds > 0 && armyChoiceUsesOf(player.choiceUses, command).length + adds > ARMY_CHOICE_USES_MAX
     ? refuse('choice-uses-full', `the army has recorded as many uses of ${command.rule} as a battle can hold`)
     : null
 }
@@ -177,7 +185,7 @@ const correctedChoiceUse = (
   // A unit's pick given by two sources may hold one option twice in a round.
   player.choiceUses.findLast(
     (use) =>
-      use.rule === command.rule &&
+      sameChoiceRule(use, command, exactChoiceName) &&
       use.unitKey === command.unitKey &&
       use.source === command.source &&
       use.round === corrects.round &&
@@ -265,16 +273,16 @@ export function missedChoiceRefusal(
  * completion never spend the army's.
  */
 function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
-  const limit = choiceLimitOf(player.roster?.built?.choiceLimits, command.rule)
+  const limit = choiceLimitOf(player.roster?.built?.choiceLimits, command)
   const clock = armyChoiceClock(state, player)
   if (!limit || command.unitKey !== undefined || command.corrects?.completes || !clock) return new Map<string, ChoiceBlock>()
   const { now } = clock
-  const uses = armyChoiceUsesOf(player.choiceUses, command.rule)
+  const uses = armyChoiceUsesOf(player.choiceUses, command)
   const rolled = command.rolled === undefined ? {} : { rolled: command.rolled }
   const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
   if (command.missed || corrected) {
     if (command.option === null || (command.corrects && !corrected)) return new Map<string, ChoiceBlock>()
-    const { rolled: _, overLimit: _stale, carried: _carried, ...kept } = corrected ?? { rule: command.rule, round: now.round }
+    const { rolled: _, overLimit: _stale, carried: _carried, ...kept } = corrected ?? { ...choiceIdentity(command), round: now.round }
     // As the fold does: a correction in place keeps the carry of a use left on its option, and one recorded late is new.
     const carried = !command.missed && corrected && correctedFields(corrected, command.option).carried
     const added = { ...kept, ...command.missed, option: command.option, ...rolled, ...(carried ? { carried } : {}) }
@@ -293,7 +301,15 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
   const added = next.flatMap((option) => {
     if (kept(option)) return []
     const own = option === command.option
-    return [{ rule: command.rule, option, ...now, ...(own ? rolled : {}), ...(!own && carried(option) ? { carried: true as const } : {}) }]
+    return [
+      {
+        ...choiceIdentity(command),
+        option,
+        ...now,
+        ...(own ? rolled : {}),
+        ...(!own && carried(option) ? { carried: true as const } : {}),
+      },
+    ]
   })
   return choiceChangeBlocks(limit, uses, clock, { removed: round.filter((use) => !kept(use.option)), added })
 }
@@ -308,7 +324,7 @@ export function pickLimitRefusal(
   if (queued) return null
   const [blocked] = armyChoiceBlocks(state, player, command)
   if (!blocked) return null
-  const selection = choiceLimitOf(player.roster?.built?.choiceLimits, command.rule)?.selection
+  const selection = choiceLimitOf(player.roster?.built?.choiceLimits, command)?.selection
   // A current device never offers this, so whoever meets it is on an older app or lost a race with another device.
   return refuse(
     'pick-limit',

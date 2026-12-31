@@ -368,7 +368,19 @@ function rosterFactsOf(roster: BlockRead<'roster'>): Pick<TextFacts, 'unitGenera
   }
 }
 
-function optionFactsOf(options: NonNullable<BlockRead<'options'>>): TextFacts {
+const optionRuleRecordsSchema = z.object({
+  picks: z.array(z.string().min(1)).optional(),
+  extraUses: z.array(z.string().min(1)).optional(),
+  overrides: z.array(z.string().min(1)).optional(),
+  restricts: z.array(z.string().min(1)).optional(),
+})
+
+function optionFactsOf(options: NonNullable<BlockRead<'options'>>, identities: unknown): TextFacts {
+  const records = optionRuleRecordsSchema.safeParse(identities).data
+  const withRecords = <T>(entries: T[], member: keyof NonNullable<typeof records>) => {
+    const keys = records?.[member]
+    return keys?.length === entries.length ? entries.map((entry, index) => ({ ...entry, ruleRecord: keys[index]! })) : entries
+  }
   return {
     ...(options.offered ? { offeredOptions: options.offered } : {}),
     ...(options.allowances
@@ -380,13 +392,18 @@ function optionFactsOf(options: NonNullable<BlockRead<'options'>>): TextFacts {
           })),
         }
       : {}),
-    ...(options.picks ? { choicePicks: options.picks } : {}),
+    ...(options.picks ? { choicePicks: withRecords(options.picks, 'picks') } : {}),
     ...(options.selection ? { choiceSelection: choiceSelectionOf(options.selection) } : {}),
-    ...(options.extraUses ? { choiceExtraUses: options.extraUses } : {}),
+    ...(options.extraUses ? { choiceExtraUses: withRecords(options.extraUses, 'extraUses') } : {}),
     ...(options.overrides
-      ? { choiceOverrides: options.overrides.map(({ rule, selection }) => ({ rule, selection: choiceSelectionOf(selection) })) }
+      ? {
+          choiceOverrides: withRecords(options.overrides, 'overrides').map(({ selection, ...rule }) => ({
+            ...rule,
+            selection: choiceSelectionOf(selection),
+          })),
+        }
       : {}),
-    ...(options.restricts ? { choiceRestrictions: options.restricts } : {}),
+    ...(options.restricts ? { choiceRestrictions: withRecords(options.restricts, 'restricts') } : {}),
   }
 }
 
@@ -539,7 +556,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         }
       : {}),
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
-    ...(options ? optionFactsOf(options) : {}),
+    ...(options ? optionFactsOf(options, blocks.optionRuleRecords) : {}),
     ...(references ? { references } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),

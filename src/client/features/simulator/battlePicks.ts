@@ -1,3 +1,4 @@
+import { choiceRuleKey, combatChoiceRule } from '../../../core/choiceRule'
 import { useQueries } from '@tanstack/react-query'
 import { recordsArmyUses } from '../../../core/armyChoiceUses'
 import { type BattleChoice, battleChoices, type StratagemChoicePick } from '../../../core/battleChoices'
@@ -38,13 +39,13 @@ export function battleUnitPicks(
           const combatant = combatants[placed[player.units.findIndex((unit) => unit.key === key)]?.key ?? -1]
           return combatant ? battleChoices(combatant.rules).map(pickedAlone).filter(recordsArmyUses) : []
         }),
-        (choice) => choice.rule.name,
+        (choice) => choiceRuleKey(combatChoiceRule(choice.rule)),
       )
       const source = { ...line, key: line.keys[0]!, army, limits: built?.choiceLimits, clock, round: view.round }
       const picks = Object.fromEntries(
         choices.flatMap((choice) => {
           const { active } = readUnitPick(choice, uses, source)
-          return active.length ? [[choice.rule.name, eachOption(choice, active)]] : []
+          return active.length ? [[choiceRuleKey(combatChoiceRule(choice.rule)), eachOption(choice, active)]] : []
         }),
       )
       return Object.keys(picks).length ? line.keys.map((key) => [key, picks] as const) : []
