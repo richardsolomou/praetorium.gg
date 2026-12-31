@@ -1,5 +1,15 @@
 # praetorium
 
+## 1.6.0 (2026-12-31)
+
+### Minor Changes
+
+- ff9b6a2: [rosters] Planning a deployment on a phone keeps the key, sight and named units in view under the map.
+
+### Patch Changes
+
+- ff9b6a2: [rosters] Plan deployment and Plan reserves lose their empty space, and what a picked unit can't see is shaded from the start.
+
 ## 1.5.1 (2026-12-31)
 
 ### Patch Changes
