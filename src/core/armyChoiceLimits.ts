@@ -1,3 +1,4 @@
+import { legacyOptionLabelMatches } from './choiceOption'
 import type { ArmyChoiceUse, BattleMoment, PlayerId } from './battle'
 import { PHASES, type Phase } from './battlePhases'
 import type { ChoicePart, ChoiceSelection } from './battleChoices'
@@ -41,7 +42,7 @@ const timed = (use: ArmyChoiceUse): use is Timed => use.phase !== undefined && t
 const momentOf = ({ round, phase, turn }: Timed): BattleMoment => ({ round, phase, turn })
 
 /** The panel and VS Data print the same option with different case and quotes. */
-export const sameOption = (left: string, right: string) => key(left) === key(right)
+export const sameOption = (left: string, right: string) => legacyOptionLabelMatches(left, right)
 const unique = (names: readonly string[]) => uniqueBy(names, key)
 
 export const choiceLimitOf = (limits: readonly FrozenChoiceLimit[] | undefined, rule: ChoiceRuleLookup) =>

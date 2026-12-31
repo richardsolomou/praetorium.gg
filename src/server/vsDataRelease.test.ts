@@ -1,3 +1,5 @@
+import { battleChoices, savedBattleChoice } from '../core/battleChoices'
+import { activeCombatRules, combatRuleKey, type CombatRule } from '../core/combatRules'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -993,6 +995,72 @@ it('keeps each record’s effect blocks beside its summaries, naming the rules t
   const { effects } = compacted([ability], 'MFM 1.6', [{ kind: 'core-ability', id: 'deep-strike', name: 'Deep Strike' }])
   expect(effects).toEqual({
     'ability:necrons.test.phase-shift': { reminder: { timings: [{ at: 'turn-start', turn: 'own' }] }, references: ['Deep Strike'] },
+  })
+})
+
+it('joins option activations only to their menu and reads earlier saved labels', () => {
+  const menu = { kind: 'ability', id: 'test.stances' }
+  const first = { id: 'first', label: 'New stance', aliases: ['Old stance'] }
+  const second = { id: 'second', label: 'Second stance' }
+  const combat = (choices: object[]) => ({
+    readings: [{ choices, default: 1 }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.one.known': 0 },
+  })
+  const options = combat([
+    { option: first.label, conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], rolls: { hitModifier: 1 } }] },
+    { option: second.label, conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], rolls: { woundModifier: 1 } }] },
+  ])
+  const legacyNames = ['Different source spelling', second.label]
+  const activation = combat([{ conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], activates: legacyNames }] }])
+  const activator = {
+    combat: activation,
+    options: { picks: [{ rule: menu, to: 'unit', options: [legacyNames[0]] }] },
+    optionIdentity: {
+      links: [
+        {
+          rule: menu,
+          options: [{ id: first.id, label: legacyNames[0] }],
+          activates: [{ id: first.id, label: legacyNames[0] }, second],
+        },
+      ],
+      alert: { rule: menu, id: first.id },
+    },
+  }
+  const { effects } = compacted([
+    statingRecord(menu.id, { combat: options, optionIdentity: { choices: [first, second] } }),
+    statingRecord('test.other-stances', { combat: options }),
+    statingRecord('test.activator', activator),
+  ])
+  const ruleOf = (id: string): CombatRule => ({
+    id,
+    vsDataId: id,
+    name: id,
+    source: id,
+    description: '',
+    scope: 'unit',
+    reading: textFactsOfVsData(effects[`ability:${id}`]).combat!.leaves[0],
+  })
+  const [target, other, giver] = [ruleOf(menu.id), ruleOf('test.other-stances'), ruleOf('test.activator')]
+  const choices = battleChoices([target, other, giver])
+  expect(choices.find(({ rule }) => rule === target)?.together?.labels).toEqual([first.label, second.label])
+  expect(choices.find(({ rule }) => rule === other)?.together).toBeUndefined()
+  expect(
+    savedBattleChoice(
+      choices.find(({ rule }) => rule === target)!,
+      ['Old stance'],
+    ),
+  ).toEqual([first.label])
+  const active = activeCombatRules([target, other, giver], { [combatRuleKey(giver)]: 1 })
+  expect(active.find(({ vsDataId }) => vsDataId === menu.id)?.effects).toHaveLength(2)
+  expect(active.find(({ vsDataId }) => vsDataId === other.vsDataId)?.effects).toHaveLength(1)
+
+  const kept = effects['ability:test.activator']
+  expect(kept.combat).toEqual(activation)
+  expect(kept.options.picks[0].options).toEqual([legacyNames[0]])
+  expect(textFactsOfVsData(kept)).toMatchObject({
+    choicePicks: [{ ruleRecord: 'ability:test.stances', options: [first.label] }],
+    choiceAlert: { ruleRecord: 'ability:test.stances', optionId: first.id, label: first.label },
   })
 })
 

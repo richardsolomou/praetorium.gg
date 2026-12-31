@@ -190,7 +190,13 @@ function battleChoiceAllowancesFor(
     return { target, options: (facts?.offeredOptions ?? []).map((options) => options.toLowerCase()) }
   })
   return allowancesWhile(stated, combatant.companions.length > 0).map((allowance) => {
-    const targets = offered.filter(({ options }) => options.includes(allowance.options.toLowerCase())).map(({ target }) => target)
+    const targets = offered
+      .filter(({ target, options }) =>
+        allowance.menuTargets
+          ? allowance.menuTargets.some(({ ruleRecord }) => target.ruleRecord === ruleRecord)
+          : options.includes(allowance.options.toLowerCase()),
+      )
+      .map(({ target }) => target)
     return { ...allowance, rules: targets.map(({ rule }) => rule), targets }
   })
 }

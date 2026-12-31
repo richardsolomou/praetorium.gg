@@ -1,3 +1,4 @@
+import { compactOptionIdentities } from './vsDataOptionIdentity'
 import { COMMAND_PHASE_CP, PAINTED_ARMY_POINTS } from '../core/battle'
 import { FIXED_SECONDARIES } from '../core/battlePrep'
 import { NEW_ORDERS } from '../core/battleStratagems'
@@ -373,7 +374,7 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * Effect blocks by `kind:id`, naming rules by their printed names, which is how Praetorium finds them; a record in the
  * unversioned format has no typed blocks.
  */
-const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award'])
+const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', 'optionIdentity'])
 const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival'])
 const keywordSchema = z.string().min(1)
 /**
@@ -520,7 +521,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const key = vsDataKey(parsed.data!)
     const references = z.array(refSchema).optional().parse(blocks.references)
     Object.assign(blocks, compactSnapShooting(key, facts.data.fields, references))
-    if (!Object.keys(blocks).length) continue
+    if (!Object.keys(blocks).length && !('optionIdentity' in facts.data.fields)) continue
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
     // Older readers validate options strictly. Keep the names there and put the matching
     // kind:id keys beside the block, in the same order as its entries.
@@ -560,8 +561,10 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       if (block === 'options') delete blocks.optionRuleRecords
       blocks[block] = { unresolved: `Praetorium cannot read this ${block} block` }
     }
+    if ('optionIdentity' in facts.data.fields) blocks.optionIdentity = facts.data.fields.optionIdentity
     effects[key] = blocks
   }
+  compactOptionIdentities(effects)
   return effects
 }
 

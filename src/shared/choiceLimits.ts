@@ -1,3 +1,6 @@
+import { activatedMenuOptions, combatChoiceOption } from '../core/combatRules'
+import { sameChoiceOption } from '../core/choiceOption'
+import { uniqueBy } from '../core/collections'
 import type { FrozenChoiceLimit } from '../core/armyChoiceLimits'
 import { fieldedPicks, type Roster } from '../core/battle'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
@@ -49,21 +52,22 @@ const listStratagems = (loaded: LoadedCatalogue, list: { catalogueId: string; de
  * two of its seven options that change a roll.
  */
 const optionsOf = (facts: TextFacts | undefined) =>
-  new Set(
+  uniqueBy(
     (facts?.combat?.leaves ?? [])
       .flatMap((leaf) => (leaf.shown ?? leaf.compiled)?.choices ?? [])
-      .flatMap((choice) => (choice.option ? [key(choice.option)] : [])),
+      .flatMap((choice) => (choice.option ? [combatChoiceOption(choice)] : [])),
+    (option) => option.optionId ?? key(option.label),
   )
 
 /**
  * Only where the rule's default choice activates them for the whole army, not for some units or
  * ones a player selects, as Paragons of Terror does every Harbingers of Dread option.
  */
-function alwaysActivated(facts: TextFacts | undefined) {
+function alwaysActivated(facts: TextFacts | undefined, target: ChoiceRule) {
   return (facts?.combat?.leaves ?? []).flatMap((leaf) => {
     const compiled = leaf.compiled
     const choice = compiled?.choices[compiled.defaultChoice - 1]
-    return choice && !choice.units && !choice.selected ? choice.effects.flatMap((effect) => effect.activates ?? []).map(key) : []
+    return choice && !choice.units && !choice.selected ? activatedMenuOptions(choice.effects, undefined, target) : []
   })
 }
 
@@ -140,13 +144,13 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
       )
       const options = optionsOf(target.facts)
       const allActive =
-        options.size > 1
+        options.length > 1
           ? rules.find(({ facts }) => {
               if (facts === target.facts) return false
               const typed = facts?.choicePicks?.filter((pick) => pick.ruleRecord)
               if (typed?.length && !aimed(typed).some((pick) => pick.all && pick.to === 'army' && pick.with !== 'adds')) return false
-              const activated = new Set(alwaysActivated(facts))
-              return [...options].every((option) => activated.has(option))
+              const activated = alwaysActivated(facts, identity)
+              return options.every((option) => activated.some((wanted) => sameChoiceOption(option, wanted)))
             })
           : undefined
       if (!selection && !extraUses.length && !restrictions.length && !allActive) continue

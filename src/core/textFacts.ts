@@ -1,3 +1,4 @@
+import type { MenuOption } from './choiceOption'
 import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
@@ -185,6 +186,8 @@ export type TextFacts = {
   /** As a second Order, with the options offered by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]
+  /** The option a unit must have active before this rule can alert. */
+  choiceAlert?: MenuOption
   /**
    * Picks of another rule's options beside the army's, for the rule's unit or one friendly unit it selects (Strategic
    * Acumen, Master Tactician); a pick for a Stratagem's target, units by keyword or the army is carried though no reader
