@@ -1,43 +1,71 @@
-import type { DeploymentPlan } from '../../../../contracts/deploymentPlans'
+import type { DeploymentPlacements, DeploymentPlan } from '../../../../contracts/deploymentPlans'
 import { attachedUnitList } from '../../../../core/attachedUnits'
+import { digestOf } from '../../../../core/battleParts'
+import type { RosterPick } from '../../../../core/roster'
+import { normalisePicks } from '../../rosters/rosterPicks'
 import type { PlannerUnit } from './useRosterBases'
 
-/** Whether a saved plan still places its roster: `unknown` while a unit's bases load or couldn't be read. */
-export type PlanFit = 'fits' | 'stale' | 'unknown'
+/** What each unit of a roster is, in pick order: a digest of how it is built, then its datasheet. */
+export const unitIdentities = (picks: readonly RosterPick[]) =>
+  normalisePicks(picks).map(
+    ({ entryId, models, choices, spreads, toggles, vs }) =>
+      `${digestOf(JSON.stringify([models, choices, spreads, toggles, vs]))} ${entryId}`,
+  )
 
-/**
- * A catalogue update can change a pick's bases while the stored units stay the same, so the server's `unitsChanged` alone
- * can't tell.
- */
-export function planFit(plan: Pick<DeploymentPlan, 'unitsChanged' | 'placements'>, units: readonly PlannerUnit[]): PlanFit {
-  if (plan.unitsChanged) return 'stale'
-  let unknown = false
-  for (const placed of plan.placements.units) {
-    const unit = units.find((each) => each.pick === placed.pick)
-    if (!unit) return 'stale'
-    if (unit.bases === undefined || unit.failed) unknown = true
-    else if (unit.bases?.length !== placed.models.length || placed.models.some((model, index) => model.base !== unit.bases![index]!.key))
-      return 'stale'
-  }
-  return unknown ? 'unknown' : 'fits'
+const datasheetOf = (identity: string) => identity.slice(identity.indexOf(' ') + 1)
+
+/** The longest run of units the two rosters share in the same order, as pairs of their places. */
+function sharedRun(before: readonly string[], now: readonly string[]) {
+  const longest = Array.from({ length: before.length + 1 }, () => Array.from({ length: now.length + 1 }, () => 0))
+  for (let from = before.length - 1; from >= 0; from--)
+    for (let to = now.length - 1; to >= 0; to--)
+      longest[from]![to] =
+        before[from] === now[to] ? longest[from + 1]![to + 1]! + 1 : Math.max(longest[from + 1]![to]!, longest[from]![to + 1]!)
+  const pairs: [number, number][] = []
+  for (let from = 0, to = 0; from < before.length && to < now.length;)
+    if (before[from] === now[to]) pairs.push([from++, to++])
+    else if (longest[from + 1]![to]! >= longest[from]![to + 1]!) from++
+    else to++
+  return pairs
 }
 
-/**
- * Whether a saved plan was placed on the battlefield the board draws: `unknown` where neither the server nor the device
- * can tell, `waiting` where the server says it was placed on the layout it serves now while this device still draws an
- * older one.
- */
-export type LayoutFit = 'same' | 'changed' | 'waiting' | 'unknown'
+const placesOf = (identity: string, lineup: readonly string[]) => [...lineup.keys()].filter((at) => lineup[at] === identity)
 
 /**
- * A plan never puts its models on a battlefield it wasn't placed on, where they may stand outside its zones or inside its
- * terrain, so one placed on a newer layout than this device draws waits for the download.
+ * Where each unit of a roster stands once it has changed, by its place before. Units built alike keep their order while there are as many
+ * of them. Where there are not, the units both rosters hold in the same order tell which went or came. Then a unit that moved finds
+ * itself, and one built otherwise since is the next of its datasheet left over.
  */
-export function layoutFit(plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFingerprint'>, drawn: string | undefined): LayoutFit {
-  if (plan.layoutChanged) return 'changed'
-  if (plan.layoutFingerprint && drawn && plan.layoutFingerprint !== drawn) return plan.layoutChanged === false ? 'waiting' : 'changed'
-  if (plan.layoutFingerprint && drawn) return 'same'
-  return plan.layoutChanged === false ? 'same' : 'unknown'
+export function unitsAfter(before: readonly string[], now: readonly string[]): ReadonlyMap<number, number> {
+  const found = new Map<number, number>()
+  for (const identity of new Set(before)) {
+    const [were, are] = [placesOf(identity, before), placesOf(identity, now)]
+    if (were.length === are.length) were.forEach((from, at) => found.set(from, are[at]!))
+  }
+  for (const [from, to] of sharedRun(before, now))
+    if (placesOf(before[from]!, before).length !== placesOf(before[from]!, now).length) found.set(from, to)
+  const free = new Set(now.keys())
+  for (const to of found.values()) free.delete(to)
+  for (const same of [(identity: string) => identity, datasheetOf])
+    for (const [from, identity] of before.entries()) {
+      if (found.has(from)) continue
+      const to = [...free].find((at) => same(now[at]!) === same(identity))
+      if (to === undefined) continue
+      found.set(from, to)
+      free.delete(to)
+    }
+  return found
+}
+
+/** A saved plan's placements on the roster as it is now (`now`): each follows its unit, or leaves with it. */
+export function followUnits({ units, lineup }: DeploymentPlacements, now: readonly string[]): DeploymentPlacements['units'] {
+  // A plan saved before the lineup was stored has only its units' places to go by.
+  if (!lineup) return units
+  const after = unitsAfter(lineup, now)
+  return units.flatMap((unit) => {
+    const pick = after.get(unit.pick)
+    return pick === undefined ? [] : [{ ...unit, pick }]
+  })
 }
 
 /** A plan saved before fingerprints counts as placed on the battlefield drawn (`drawn`, null until the board knows it). */

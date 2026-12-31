@@ -1,27 +1,13 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
-import {
-  type DeploymentPlanSave,
-  type PlannedLayout,
-  plannedLayoutKey,
-  plannedLayoutOf,
-  type DeploymentPlan as SavedPlan,
-} from '../../../contracts/deploymentPlans'
-import {
-  deleteDeploymentPlan,
-  deploymentPlan,
-  deploymentPlans,
-  deploymentPlanUnits,
-  lastPlannedLayout,
-  saveDeploymentPlan,
-} from '../../functions'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type PlannedLayout, plannedLayoutKey, plannedLayoutOf, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
+import { deploymentPlan, lastPlannedLayout } from '../../functions'
 import type { Deployment, TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
 import { battlefieldDigest } from '../../../shared/battlefieldDigest'
-import { AFTER_WRITE } from '../../productSignals'
-import { deploymentPlanKey, deploymentPlansKey, deploymentPlanUnitsKey, lastPlannedLayoutKey } from '../../queries'
-import { errorMessage } from '../../queryClient'
+import { deploymentPlanKey, lastPlannedLayoutKey } from '../../queries'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
+import { followUnits, unitIdentities, unitsAfter } from '../reference/missions/deploymentPlans'
+import { type PlanAutosave, planAutosaveOf } from './planAutosave'
 import type { KeyedPick } from './rosterPicks'
 
 /**
@@ -37,60 +23,61 @@ export type DeploymentPlans = {
   plan: (layout: PlannedLayout) => KeptBoard | undefined
   /** Makes the layout the one the planner reopens on, and keeps its board once the player has worked on it. */
   keep: (layout: PlannedLayout, board: KeptBoard | null) => void
+  autosave: PlanAutosave
 }
 
 /**
- * Kept with the board, so the board and the plan it saves over never come apart; `opened` is the plan as it was opened,
- * which says whether it's stale.
- */
-export type PlanIdentity = { planId: string; name: string; opened: SavedPlan | null }
-/**
  * `battlefield` is the fingerprint its placements were made on (`battlefieldDigest`), as a layout can be revised or a
- * device can draw an older download; null until the board knows the battlefield it draws.
+ * device can draw an older download; null until the board knows the battlefield it draws. `apart` from the saved plan, which couldn't
+ * be read, it is never saved over it. `edit` stands for the player's last change, which alone is saved.
  */
-export type KeptBoard = { plan: DeploymentPlan; battlefield: string | null; identity: PlanIdentity }
+export type KeptBoard = { plan: DeploymentPlan; battlefield: string | null; apart: boolean; edit?: object }
 
 const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
 
-/** Who each of the roster's units is, in pick order. */
-type Lineup = { takenIn: number; picks: readonly KeyedPick[]; units: readonly string[] }
+/**
+ * Who each of the roster's units is, in pick order: a name of its own, then what it is now (`unitIdentities`). `copy` counts the copies
+ * of the roster taken in from elsewhere, and starts each name.
+ */
+type Lineup = { takenIn: number; copy: number; picks: readonly KeyedPick[]; units: readonly string[] }
+
+const nameOf = (unit: string) => unit.slice(0, unit.indexOf(' '))
+const identityOf = (unit: string) => unit.slice(unit.indexOf(' ') + 1)
+const copyOf = (units: readonly string[]) => units[0]?.split('/', 1)[0]
 
 /**
  * A pick's key names its unit between take-ins, which renumber: the editor's own setup save (`own`) of as many units
- * keeps the names by position, while a copy saved elsewhere names every unit afresh, as identical squads can't be told
- * apart.
+ * keeps the names by position, while a copy saved elsewhere names every unit afresh.
  */
 function lineupAfter(previous: Lineup | null, picks: readonly KeyedPick[], takenIn: number, own: boolean): Lineup {
-  const fresh = (pick: KeyedPick) => `${takenIn}:${pick.key}`
-  if (!previous) return { takenIn, picks, units: picks.map(fresh) }
-  if (previous.takenIn === takenIn) {
-    const named = new Map(previous.picks.map((pick, at) => [pick.key, previous.units[at]!]))
-    return { takenIn, picks, units: picks.map((pick) => named.get(pick.key) ?? fresh(pick)) }
-  }
-  const kept = own && picks.length === previous.picks.length
-  return { takenIn, picks, units: picks.map((pick, at) => (kept ? previous.units[at]! : fresh(pick))) }
+  const kept = own && picks.length === previous?.picks.length
+  const copy = !previous ? 0 : previous.takenIn === takenIn || kept ? previous.copy : previous.copy + 1
+  const named =
+    previous?.takenIn === takenIn ? new Map(previous.picks.map((pick, at) => [pick.key, nameOf(previous.units[at]!)])) : undefined
+  const names = picks.map((pick, at) =>
+    previous && kept && !named ? nameOf(previous.units[at]!) : (named?.get(pick.key) ?? `${copy}/${takenIn}:${pick.key}`),
+  )
+  return { takenIn, copy, picks, units: unitIdentities(picks).map((identity, at) => `${names[at]} ${identity}`) }
 }
 
 /**
- * Each placement follows its unit or leaves with it, and a saved plan whose units changed reads as stale, as the server
- * will say on the next read, so Save can't write over it.
+ * Each placement follows its unit or leaves with it. A copy of the roster saved elsewhere names every unit afresh, so there they follow
+ * what each unit is.
  */
 function moved(board: KeptBoard, from: readonly string[], to: readonly string[]): KeptBoard {
-  if (from === to || from.join('\n') === to.join('\n')) return board
-  const { opened } = board.identity
-  return {
-    ...board,
-    plan: {
-      side: board.plan.side,
-      units: board.plan.units.flatMap(({ pick, models }) => {
-        const unit = from[pick]
-        const at = unit === undefined ? -1 : to.indexOf(unit)
-        return at < 0 ? [] : [{ pick: at, models }]
-      }),
-    },
-    identity: opened ? { ...board.identity, opened: { ...opened, unitsChanged: true } } : board.identity,
-  }
+  if (from === to) return board
+  const [before, now] = [from.map(nameOf), to.map(nameOf)]
+  if (before.join('\n') === now.join('\n')) return board
+  const after =
+    copyOf(from) === copyOf(to)
+      ? new Map(before.map((name, at) => [at, now.indexOf(name)]))
+      : unitsAfter(from.map(identityOf), to.map(identityOf))
+  const units = board.plan.units.flatMap((unit) => {
+    const pick = after.get(unit.pick) ?? -1
+    return pick < 0 ? [] : [{ ...unit, pick }]
+  })
+  return { ...board, plan: { side: board.plan.side, units } }
 }
 
 /**
@@ -113,6 +100,13 @@ export function useDeploymentPlans(
     setLineup(current)
     if (own && lineup.takenIn !== takenIn) setOwn(false)
   }
+  const queryClient = useQueryClient()
+  const [autosave] = useState(() => planAutosaveOf(queryClient))
+  useEffect(() => {
+    // One that failed as the player left, or was held through a sign-out, is tried again as they come back.
+    autosave.retry()
+    return autosave.flush
+  }, [autosave])
   // Boards change only with the units, not with every edit to one of them.
   const named = current.units.join('\n')
   const boards = useMemo(() => {
@@ -122,14 +116,26 @@ export function useDeploymentPlans(
       last: () => kept.current.last,
       plan: (layout: PlannedLayout) => {
         const found = kept.current.byLayout.get(plannedLayoutKey(layout))
-        return found && moved(found.board, found.units, units)
+        if (found) return moved(found.board, found.units, units)
+        // Changed before the player last left the roster, and still to be saved.
+        const waiting = rosterId ? autosave.waiting(rosterId, plannedLayoutKey(layout)) : null
+        if (!waiting) return undefined
+        const { side, placements, layoutFingerprint } = waiting.plan
+        const plan = { side, units: followUnits(placements, units.map(identityOf)) }
+        return { plan, battlefield: layoutFingerprint, apart: false, edit: waiting.edit }
       },
       keep: (layout: PlannedLayout, board: KeptBoard | null) => {
         kept.current.last = layout
         if (board) kept.current.byLayout.set(plannedLayoutKey(layout), { board, units })
       },
     }
-  }, [named])
+  }, [named, rosterId, autosave])
+  // Every board follows each change as it comes, open or not, as what a unit is can only be told from the lineup just before.
+  useEffect(() => {
+    const { byLayout } = kept.current
+    for (const [layout, { board, units }] of byLayout)
+      byLayout.set(layout, { board: moved(board, units, boards.units), units: boards.units })
+  }, [boards])
   // Read when the planner opens, so an editor that never plans asks nothing.
   const saved = useQuery({ ...lastPlannedLayoutQuery(rosterId ?? ''), enabled: Boolean(rosterId) && planning, retry: false })
   // A failed read reopens on the first step, like a roster never planned.
@@ -143,8 +149,9 @@ export function useDeploymentPlans(
       last: () => boards.last() ?? plannedLayoutOf(savedLayout),
       plan: boards.plan,
       keep: boards.keep,
+      autosave,
     }),
-    [boards, rosterId, ready, savedLayout],
+    [boards, rosterId, ready, savedLayout, autosave],
   )
   const ownSave = useCallback(() => setOwn(true), [])
   return { plans, ownSave }
@@ -176,104 +183,48 @@ export function useBoardPlan(
     current = { ...held, units: plans.units, board: unplaced ? { ...board, battlefield: drawn } : board }
     setHeld(current)
   }
-  // Kept only once worked on, so a board opened after a failed read still takes the newest plan next time.
+  // Kept only once worked on, so any other board takes the saved plan again next time.
   useEffect(() => plans.keep(planned, current.worked ? current.board : null), [plans, planned, current])
-  const setPlan = useCallback<Dispatch<SetStateAction<DeploymentPlan>>>(
-    (next) =>
+  /** `tidied` is a change the player didn't make, which alone neither keeps nor saves the board. */
+  const setPlan = useCallback(
+    (next: SetStateAction<DeploymentPlan>, tidied = false) =>
       setHeld((was) => {
         const plan = typeof next === 'function' ? next(shownPlan(was.board, drawn)) : next
         // A placement made before the battlefield on screen has a fingerprint would carry none, or that of the geometry
         // drawn before; clearing places nothing, so it goes ahead.
         if (drawn === undefined && plan.units.length) return was
-        return { ...was, worked: true, board: { ...was.board, plan, battlefield: drawn ?? null } }
+        const board = { ...was.board, plan, battlefield: drawn ?? null }
+        return tidied ? { ...was, board } : { ...was, worked: true, board: { ...board, edit: {} } }
       }),
     [drawn],
-  )
-  /** Puts a saved plan's placements on the board, with the battlefield they were placed on. */
-  const openPlan = useCallback(
-    (plan: DeploymentPlan, battlefield: string | null) =>
-      setHeld((was) => ({ ...was, worked: true, board: { ...was.board, plan, battlefield } })),
-    [],
-  )
-  const setIdentity = useCallback(
-    (next: (identity: PlanIdentity) => PlanIdentity) =>
-      setHeld((was) => ({ ...was, worked: true, board: { ...was.board, identity: next(was.board.identity) } })),
-    [],
   )
   const { board } = current
   const plan = useMemo(() => shownPlan(board, drawn), [board, drawn])
   // While the fingerprint is worked out the board shows nothing, but nothing counts as placed on another battlefield yet.
-  return { plan, identity: board.identity, hidden: drawn !== undefined && plan !== board.plan, setPlan, openPlan, setIdentity }
+  return { plan, worked: current.worked, edit: board.edit, hidden: drawn !== undefined && plan !== board.plan, setPlan }
 }
 
 /**
- * Read once on opening and sent with every save, so a save on units that changed elsewhere since is refused rather than
- * stored against units its placements weren't made on.
+ * Read afresh, since a cached copy can predate a save and the board never takes a later answer once it's open. One that `failed` is not
+ * an empty layout: a board opened in its place could be saved over it.
  */
-export function usePlannedUnits(rosterId: string | undefined, synced: boolean) {
-  return useQuery({
-    queryKey: deploymentPlanUnitsKey(rosterId ?? ''),
-    queryFn: () => deploymentPlanUnits({ data: { rosterId: rosterId ?? '' } }),
-    enabled: Boolean(rosterId) && synced,
-    staleTime: Infinity,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    retry: false,
-  })
-}
-
-const savedPlansQuery = (rosterId: string, layoutId: string) =>
-  queryOptions({ queryKey: deploymentPlansKey(rosterId, layoutId), queryFn: () => deploymentPlans({ data: { rosterId, layoutId } }) })
-
-const savedPlanQuery = (id: string) => queryOptions({ queryKey: deploymentPlanKey(id), queryFn: () => deploymentPlan({ data: { id } }) })
-
-/**
- * Both reads are fresh, since a cached copy can predate a save and the board never takes a later answer once it's open;
- * a failed read opens an empty board.
- */
-export function useNewestPlan(
-  rosterId: string | undefined,
-  layoutId: string,
-  enabled: boolean,
-): { ready: boolean; plan: SavedPlan | null } {
-  const list = useQuery({
-    ...savedPlansQuery(rosterId ?? '', layoutId),
+export function useSavedPlan(rosterId: string | undefined, layoutId: string, enabled: boolean) {
+  const read = useQuery({
+    queryKey: deploymentPlanKey(rosterId ?? '', layoutId),
+    queryFn: () => deploymentPlan({ data: { rosterId: rosterId ?? '', layoutId } }),
     enabled: Boolean(rosterId) && enabled,
     staleTime: 0,
     retry: false,
   })
-  const newest = list.isFetchedAfterMount ? list.data?.[0] : undefined
-  const plan = useQuery({ ...savedPlanQuery(newest?.id ?? ''), enabled: Boolean(newest) && enabled, staleTime: 0, retry: false })
-  if (!rosterId || !enabled) return { ready: true, plan: null }
-  if (!list.isFetchedAfterMount) return { ready: false, plan: null }
-  if (list.isError || !newest) return { ready: true, plan: null }
-  if (!plan.isFetchedAfterMount) return { ready: false, plan: null }
-  return { ready: true, plan: plan.isError ? null : (plan.data ?? null) }
-}
-
-/** A save is never queued on the device, so a failed one says why and the board stays as it is. */
-export function useSavedPlans(rosterId: string | undefined, layoutId: string) {
-  const queryClient = useQueryClient()
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['deployment-plans'] }, AFTER_WRITE),
-      queryClient.invalidateQueries({ queryKey: ['deployment-plan'] }, AFTER_WRITE),
-    ])
+  // The first answer stays: a later read, or one that fails, never takes the board from under the player.
+  const [answer, setAnswer] = useState<{ plan: SavedPlan | null } | null>(null)
+  if (!answer && read.isSuccess && read.isFetchedAfterMount) setAnswer({ plan: read.data })
+  const asked = Boolean(rosterId) && enabled
   return {
-    list: useQuery({ ...savedPlansQuery(rosterId ?? '', layoutId), enabled: Boolean(rosterId) }),
-    save: useMutation({
-      mutationFn: (plan: DeploymentPlanSave) => saveDeploymentPlan({ data: plan }),
-      onSuccess: () => toast.success('Plan saved.'),
-      onError: (error) => toast.error(errorMessage(error)),
-      onSettled: refresh,
-    }),
-    remove: useMutation({ mutationFn: (id: string) => deleteDeploymentPlan({ data: { id } }), onSettled: refresh }),
-    /** The list refreshes beside the plan, so its rows say as the opened plan does whether the roster's units changed. */
-    open: (id: string) => {
-      void queryClient.invalidateQueries({ queryKey: deploymentPlansKey(rosterId ?? '', layoutId) })
-      return queryClient.query({ ...savedPlanQuery(id), staleTime: 0 })
-    },
+    ready: !asked || answer !== null,
+    plan: answer?.plan ?? null,
+    failed: asked && !answer && read.isError,
+    retry: () => void read.refetch(),
   }
 }
 

@@ -1,7 +1,8 @@
 import { hash } from 'node:crypto'
-import { and, gt, inArray } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { session } from '../../../db/authSchema'
+import { deploymentPlans } from '../../../db/schema'
 import {
   DEFAULT_PUSH_NOTIFICATIONS,
   NOTICE_ID,
@@ -149,63 +150,55 @@ const unitsChangedOf = (roster: { picks: string; userId: string } | null, reader
 /** Null for a plan saved before fingerprints were. */
 const layoutFingerprintOf = (plan: { layoutFingerprint?: string | null }) => plan.layoutFingerprint ?? null
 
-export const deploymentPlansByRoster = readProcedure(
-  { userId: t.string(), rosterId: t.string(), layoutId: t.string() },
-  async (tx, { userId, rosterId, layoutId }) => {
-    const plans = (await tx.db.deploymentPlans.userId.filter(userId)).filter(
-      (plan) => plan.rosterId === rosterId && plan.layoutId === layoutId,
-    )
-    if (!plans.length) return []
-    const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId), userId)
-    return plans
-      .toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))
-      .map((plan) => ({
-        id: plan.id,
-        name: plan.name,
-        side: plan.side,
-        savedAt: plan.savedAt,
-        unitsChanged: unitsChanged(plan),
-        layoutFingerprint: layoutFingerprintOf(plan),
-      }))
-  },
-)
+/** The player's plans of a roster, newest first, read in SQL as any number of others can plan a shared one. */
+const plansOf = (sql: Context['sql'], userId: string, rosterId: string, ...where: SQL[]) =>
+  sql
+    .select()
+    .from(deploymentPlans)
+    .where(and(eq(deploymentPlans.rosterId, rosterId), eq(deploymentPlans.userId, userId), ...where))
+    .orderBy(desc(deploymentPlans.savedAt), deploymentPlans.id)
+    .limit(1)
+
+/**
+ * The player's plan of the roster on the layout. Plans were once saved by name, several to a layout: the newest is the one, and the
+ * others stay stored, unread.
+ */
+const planOn = async (sql: Context['sql'], userId: string, rosterId: string, layoutId: string) =>
+  (await plansOf(sql, userId, rosterId, eq(deploymentPlans.layoutId, layoutId)))[0]
 
 export const lastDeploymentPlanLayout = readProcedure({ userId: t.string(), rosterId: t.string() }, async (tx, { userId, rosterId }) => {
-  const plans = (await tx.db.deploymentPlans.userId.filter(userId)).filter((plan) => plan.rosterId === rosterId)
-  return plans.toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))[0]?.layoutId ?? null
+  return (await plansOf(tx.sql, userId, rosterId))[0]?.layoutId ?? null
 })
 
-export const deploymentPlanUnits = readProcedure({ rosterId: t.string() }, async (tx, { rosterId }) => {
-  const roster = await tx.db.rosters.id.find(rosterId)
-  return roster ? rosterUnits(roster.picks) : null
+export const deploymentPlanRosters = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
+  return [...new Set((await tx.db.deploymentPlans.userId.filter(userId)).map((plan) => plan.rosterId))]
 })
 
-export const deploymentPlanRosterCounts = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
-  const counts = new Map<string, number>()
-  for (const plan of await tx.db.deploymentPlans.userId.filter(userId)) counts.set(plan.rosterId, (counts.get(plan.rosterId) ?? 0) + 1)
-  return [...counts].map(([rosterId, plans]) => ({ rosterId, plans }))
-})
-
-export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
-  const plan = await tx.db.deploymentPlans.id.find(id)
-  if (plan?.userId !== userId) return null
-  const { rosterId, layoutId, name, side, savedAt, placements } = plan
-  const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId), userId)(plan)
-  const layoutFingerprint = layoutFingerprintOf(plan)
-  return { id, rosterId, layoutId, layoutFingerprint, name, side, savedAt, unitsChanged, placements: JSON.parse(placements) as unknown }
-})
+export const deploymentPlanOf = readProcedure(
+  { userId: t.string(), rosterId: t.string(), layoutId: t.string() },
+  async (tx, { userId, rosterId, layoutId }) => {
+    const plan = await planOn(tx.sql, userId, rosterId, layoutId)
+    if (!plan) return null
+    return {
+      side: plan.side,
+      unitsChanged: unitsChangedOf(await tx.db.rosters.id.find(rosterId), userId)(plan),
+      layoutFingerprint: layoutFingerprintOf(plan),
+      placements: JSON.parse(plan.placements) as unknown,
+    }
+  },
+)
 
 // Unbounded: hidden plans don't count toward the limit, so a player can keep plans on more hidden rosters than it allows.
 const hiddenRosterIdsSchema = z.array(z.string().max(128))
 
 /**
- * Plans on `hiddenRosterIds`, rosters the player can no longer open, don't count towards the limit, since they can't see them to
- * delete them.
+ * Plans on `hiddenRosterIds`, rosters the player can no longer open, don't count towards the limit, since they can't delete those
+ * rosters. `id` is the plan's where the layout has none yet.
  */
 export const saveDeploymentPlan = procedure(
-  { userId: t.string(), payload: t.string(), hiddenRosterIds: t.string() },
+  { id: t.string(), userId: t.string(), payload: t.string(), hiddenRosterIds: t.string() },
   async (ctx, input) => {
-    if (!validId(input.userId)) throw new SenderError('Invalid deployment plan')
+    if (!validId(input.userId) || !validId(input.id)) throw new SenderError('Invalid deployment plan')
     const plan = decodePayload(deploymentPlanSaveSchema, input.payload, 'Invalid deployment plan')
     const hidden = new Set(decodePayload(hiddenRosterIdsSchema, input.hiddenRosterIds, 'Invalid deployment plan'))
     // Read in this transaction, so a save racing the account's or roster's deletion conflicts and leaves no plan behind, and the
@@ -213,42 +206,32 @@ export const saveDeploymentPlan = procedure(
     if (await userDeleted(ctx, input.userId)) throw new SenderError('Invalid user ID')
     const roster = await ctx.db.rosters.id.find(plan.rosterId)
     if (!roster) return 'refused'
-    const current = await ctx.db.deploymentPlans.id.find(plan.id)
-    if (current && (current.userId !== input.userId || current.rosterId !== plan.rosterId || current.layoutId !== plan.layoutId))
-      return 'refused'
-    const units = rosterUnits(roster.picks)
-    if (plan.rosterUnits !== units) return 'changed'
+    const current = await planOn(ctx.sql, input.userId, plan.rosterId, plan.layoutId)
     const now = ctx.now
     const row = {
-      id: plan.id,
+      id: current?.id ?? input.id,
       userId: input.userId,
       rosterId: plan.rosterId,
-      rosterUnits: units,
+      rosterUnits: rosterUnits(roster.picks),
       layoutId: plan.layoutId,
-      // The service checked it against the battlefield served now; a release from before it leaves it out.
+      // The service checked it against the battlefield served now.
       layoutFingerprint: plan.layoutFingerprint,
       side: plan.side,
-      name: plan.name,
+      // Plans once had names; the column stays for those.
+      name: current?.name ?? '',
       placements: JSON.stringify(plan.placements),
       savedAt: now,
     }
     if (current) await ctx.db.deploymentPlans.id.update({ ...row, createdAt: current.createdAt })
-    else if (
-      (await ctx.db.deploymentPlans.userId.filter(input.userId)).filter((kept) => !hidden.has(kept.rosterId)).length >= DEPLOYMENT_PLANS_MAX
-    )
-      return 'full'
-    else await ctx.db.deploymentPlans.insert({ ...row, createdAt: now })
+    else {
+      const kept = (await ctx.db.deploymentPlans.userId.filter(input.userId)).filter((each) => !hidden.has(each.rosterId))
+      if (new Set(kept.map((each) => `${each.rosterId}/${each.layoutId}`)).size >= DEPLOYMENT_PLANS_MAX) return 'full'
+      await ctx.db.deploymentPlans.insert({ ...row, createdAt: now })
+    }
     await touchProduct(ctx, input.userId, 'deployment-plans')
-    return 'saved'
+    return current ? 'saved' : 'created'
   },
 )
-
-export const deleteDeploymentPlan = procedure({ id: t.string(), userId: t.string() }, async (ctx, { id, userId }) => {
-  if ((await ctx.db.deploymentPlans.id.find(id))?.userId !== userId) return false
-  await ctx.db.deploymentPlans.id.delete(id)
-  await touchProduct(ctx, userId, 'deployment-plans')
-  return true
-})
 
 export const recentMatchupsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await recentMatchupsOf(tx, userId)).map(({ shared, attacker, defender, at }) => ({ shared, attacker, defender, at }))
