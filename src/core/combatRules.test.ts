@@ -554,7 +554,9 @@ describe('combat rule effects', () => {
       expect(combatWeapons(granted, ['Infantry'], 'melee')[0]?.weapon?.sustained).toBe(2)
     })
     it("counts a leader's leading ability as its own once it reaches the unit it leads", () => {
-      const lethal = recorded([{ label: 'Rule', effects: [{ ...rangedAttack, keyword: 'Lethal Hits' }] }])
+      // A leading ability starts on, as its record reads it while the leader leads.
+      const choices = [{ label: 'Rule', effects: [{ ...rangedAttack, keyword: 'Lethal Hits' }] }]
+      const lethal = recorded(choices, { compiled: { choices, defaultChoice: 1 } })
       const leading = judgedCombatRule(
         ruleFixture(''),
         { origin: 'own', attached: true, keywords: [], unitKeywords: [], supportKeywords: [] },
