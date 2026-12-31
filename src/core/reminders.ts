@@ -369,6 +369,7 @@ export function reserveTimings(facts: ReservesFacts, held = true): ReminderTimin
     return facts.departure.samePhase
       ? []
       : facts.departure.timings.filter(({ phase, turn }) => phase !== 'movement' || turn === 'opponent-turn')
+  if (facts?.arrival) return []
   if (!facts?.references?.includes('Strategic Reserves')) return []
   return (facts.reminder?.timings ?? []).filter(
     (timing) => endsFighting(timing) || (held && timing.phase === 'command' && timing.turn !== 'opponent-turn'),

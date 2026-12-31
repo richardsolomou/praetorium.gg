@@ -230,12 +230,15 @@ function withReserves(
   const own = reminder.timings.filter((timing) => !timings.some((each) => JSON.stringify(each) === JSON.stringify(timing)))
   const printedOn = reminder.key.startsWith('faction:') && !reminder.unit
   const holders = held.flatMap(([unit, abilities]) => (abilities.some(({ record }) => record === reminder.vsDataId) ? [unit] : []))
-  const named = facts?.departure?.to === 'friendly' ? facts.departure.keywords : undefined
-  const units = named
-    ? fielded.flatMap(({ key, keywords = [] }) => (named.some((selector) => matchesKeywordSelector(selector, keywords)) ? [key] : []))
-    : printedOn
-      ? holders
-      : undefined
+  const departure = facts?.departure
+  const units =
+    departure?.to === 'friendly'
+      ? fielded.flatMap(({ key, keywords = [] }) =>
+          !departure.keywords || departure.keywords.some((selector) => matchesKeywordSelector(selector, keywords)) ? [key] : [],
+        )
+      : printedOn
+        ? holders
+        : undefined
   return {
     ...reminder,
     timings: [...timings, ...own].slice(0, REMINDER_TIMINGS_MAX),

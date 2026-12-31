@@ -98,6 +98,7 @@ describe('command schema', () => {
             upgrades: [],
             joined: [{ label: 'Leading', name: 'Immortals' }],
             strategicReserveExempt: true,
+            arrivesEarly: true,
             transportRule: 'This model has a transport capacity of 12 models.',
           },
           {
