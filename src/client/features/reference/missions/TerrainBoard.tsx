@@ -63,6 +63,9 @@ export const measurementColours = {
   mat: { border: 'data-[pressed]:border-measure-mat', text: 'text-measure-mat', fill: 'fill-measure-mat', stroke: 'stroke-measure-mat' },
 } satisfies Record<MeasurementSource | 'edges', { border?: string; text?: string; fill: string; stroke: string }>
 
+export const TRACED_NOTE =
+  'The walls, ruins, and objectives are traced from published diagrams that print no placement distances, so those positions are approximate.'
+
 export function TerrainBoard({
   layout,
   deployment,
@@ -72,6 +75,7 @@ export function TerrainBoard({
   show = publishedOnly,
   ariaLabel,
   overlay,
+  bare = false,
 }: {
   layout: { name: string; pieces: TerrainPiece[]; geometry: TerrainGeometry | null; publisherUrl?: string }
   templates: TerrainTemplate[]
@@ -86,6 +90,8 @@ export function TerrainBoard({
   ariaLabel?: string
   /** Drawn over the terrain in board inches, as the deployment planner's bases are. */
   overlay?: ReactNode
+  /** Leaves out the note under a traced layout, for a page that says it elsewhere. */
+  bare?: boolean
 }) {
   const patternId = useId().replaceAll(':', '')
   const board = layout.geometry?.board ?? { width: 60, height: 44 }
@@ -246,14 +252,11 @@ export function TerrainBoard({
       </g>
     </svg>
   )
-  if (!detailed || !layout.publisherUrl) return svg
+  if (!detailed || !layout.publisherUrl || bare) return svg
   return (
     <figure className="contents">
       {svg}
-      <figcaption className="mt-2 text-sm text-dim">
-        The walls, ruins, and objectives are traced from published diagrams that print no placement distances, so those positions are
-        approximate.
-      </figcaption>
+      <figcaption className="mt-2 text-sm text-dim">{TRACED_NOTE}</figcaption>
     </figure>
   )
 }
