@@ -6,6 +6,7 @@ import { Drawer, DrawerContent, DrawerTitle } from '../../../components/Drawer'
 import { afterPaint } from '../../../afterPaint'
 import { useCompactChrome } from '../../shell/useCompactChrome'
 import { useMediaQuery } from '../../../useMediaQuery'
+import { plainDashes } from '../../../../core/text'
 import { LOADOUT_INLINE } from './useRosterPanes'
 
 type Props = {
@@ -145,6 +146,11 @@ export function Pane({
     }
   }, [compactLoadout, open, screen])
 
+  // A long name breaks at its hyphens, which VS Data can write as ones that never break, and a word too long for a
+  // narrow phone's header is smaller rather than split.
+  const name = plainDashes(title)
+  const titleClass = `min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere ${/[^\s-]{14}/.test(name) ? 'max-[22rem]:text-sm' : ''}`
+
   const body = (
     <>
       {/* The loadout's deeper bottom padding holds the reason its size stepper gives at the cap, which hangs under it. */}
@@ -155,8 +161,8 @@ export function Pane({
         } ${CLOSERS[variant]} ${customising ? CUSTOMISING_EDGE : ''}`}
       >
         {drawer ? (
-          <DrawerTitle ref={heading} className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">
-            {title}
+          <DrawerTitle ref={heading} className={titleClass}>
+            {name}
           </DrawerTitle>
         ) : (
           <h2
@@ -164,9 +170,9 @@ export function Pane({
             // Where focus goes when a control inside the pane takes itself away, such as a customisation's Done.
             data-pane-title
             tabIndex={-1}
-            className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere outline-none"
+            className={`${titleClass} outline-none`}
           >
-            {title}
+            {name}
           </h2>
         )}
         {tools ? (
