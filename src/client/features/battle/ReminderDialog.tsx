@@ -3,8 +3,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import type { UnitState } from '../../../core/battle'
-import { attachedUnits, joinedWith } from '../../../core/attachedUnits'
-import { attachedUnitLabels, unitsToReserves } from '../../../core/battleUnits'
+import { unitsToReserves } from '../../../core/battleUnits'
 import { groupedReminders, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
 import { RuleText } from '../../components/RuleText'
@@ -16,6 +15,7 @@ import { MISSION_ACTION_REMINDER_PREFIX } from '../../missionActionReminders'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { ReminderChoiceUses } from './ArmyChoiceUses'
+import { UnitTicks } from './UnitTicks'
 import { type ComponentProps, useState } from 'react'
 
 export function ReminderDialog({
@@ -83,10 +83,10 @@ export function ReminderDialog({
                 )}
                 {choiceUses ? <ReminderChoiceUses {...choiceUses} rule={reminder.ability} /> : null}
                 {reserves && leaving.length ? (
-                  <LeavingUnits
-                    ability={reminder.ability}
+                  <UnitTicks
+                    legend={`Units to put into Strategic Reserves with ${reminder.ability}`}
                     army={reserves.units}
-                    leaving={leaving}
+                    units={leaving}
                     ticked={ticked}
                     disabled={reserves.pending}
                     onTick={tick}
@@ -111,49 +111,6 @@ export function ReminderDialog({
         </DialogFooter>
       </BattleDialogContent>
     </BattlePromptDialog>
-  )
-}
-
-function LeavingUnits({
-  ability,
-  army,
-  leaving,
-  ticked,
-  disabled,
-  onTick,
-}: {
-  ability: string
-  army: readonly UnitState[]
-  leaving: readonly UnitState[]
-  ticked: ReadonlySet<string>
-  disabled: boolean
-  onTick: (key: string, on: boolean) => void
-}) {
-  return (
-    <fieldset className="mt-2">
-      <legend className="sr-only">Units to put into Strategic Reserves with {ability}</legend>
-      {leaving.map((unit) => {
-        const { name, joined } = attachedUnitLabels(army, {
-          host: unit,
-          joined: attachedUnits(army, unit.key).filter((each) => each !== unit && !each.destroyed),
-        })
-        return (
-          <label key={unit.key} className="flex min-h-11 cursor-pointer items-center gap-3 border-t border-edge py-1.5 text-sm">
-            <input
-              type="checkbox"
-              className="size-5 shrink-0 accent-parchment"
-              checked={ticked.has(unit.key)}
-              disabled={disabled}
-              onChange={(event) => onTick(unit.key, event.target.checked)}
-            />
-            <span className="min-w-0">
-              <span className="block text-bone">{name}</span>
-              {joined.length ? <span className="block text-xs text-dim">{joinedWith(joined)}</span> : null}
-            </span>
-          </label>
-        )
-      })}
-    </fieldset>
   )
 }
 

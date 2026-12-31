@@ -58,11 +58,22 @@ describe('battle combat rosters', () => {
     value.units[1] = unit(1, 'squad', { destroyed: true, alive: 0 })
     expect(battleCombatRoster(value)!.picks[2]!.attachedTo).toBeUndefined()
   })
-  it('excludes units in strategic reserves and their buffs, keeping units in deep strike', () => {
+  it('offers units off the table, whose rules reach only themselves and the units attached to them', () => {
     const value = player()
-    value.units[1]!.formation = 'deep-strike'
+    value.roster.built.picks.push({ entryId: 'reserve' }, { entryId: 'escort', attachedTo: 3 })
+    value.units.push(unit(3, 'reserve', { formation: 'deep-strike' }), unit(4, 'escort', { formation: 'deep-strike' }))
+    const roster = battleCombatRoster(value)!
+    expect(comparedUnits(roster)).toEqual([1, 3])
+    expect([inactivePicks(roster, 1), inactivePicks(roster, 3)]).toEqual([[0, 3, 4], [0]])
+    const { reads, placed } = unitReads(roster, [1, 3])
+    expect(placed.map(({ read }) => reads[read]!.inactivePicks)).toEqual([[0, 3, 4], [0]])
+  })
+  it('starts on a unit on the table, and on one off it only where none is', () => {
+    const value = player()
+    value.units[1]!.formation = 'strategic-reserves'
+    expect(battleCombatRoster(value)!.pickIndex).toBe(2)
     value.units[2]!.formation = 'strategic-reserves'
-    expect(battleCombatRoster(value)!.battle?.units.map((member) => member.available)).toEqual([false, true, false])
+    expect(battleCombatRoster(value)!.pickIndex).toBe(1)
   })
   it('brings destroyed units back at full strength once the battle is over', () =>
     expect(battleCombatRoster(player(), true)!.battle?.units[0]).toMatchObject({ available: true, models: 5, damage: 0 }))
@@ -188,9 +199,9 @@ describe('a split unit in the simulator', () => {
     ])
   })
 
-  it('keeps the squad’s rules while either half can be simulated, and its leader standing once his half is not', () => {
+  it('keeps the squad’s rules while either half is on the table, and its leader standing once his half is not', () => {
     const embarked = battleCombatRoster(split({ formation: 'embarked' }))!
-    expect([comparedUnits(embarked), inactivePicks(embarked)]).toEqual([[3], [0]])
+    expect([comparedUnits(embarked), inactivePicks(embarked)]).toEqual([[1, 3], [0]])
     const fallen = battleCombatRoster(split({}, { destroyed: true, alive: 0 }))!
     expect([comparedUnits(fallen), inactivePicks(fallen), fallen.picks[2]!.attachedTo]).toEqual([[1, 2], [0], undefined])
   })

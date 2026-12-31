@@ -17,8 +17,8 @@ export type UnitFormation = (typeof UNIT_FORMATIONS)[number]
 export const strategicReserveLimit = (pointsLimit: number) => Math.floor(pointsLimit / 2)
 const startsInStrategicReserves = (formation: UnitFormation) => formation === 'strategic-reserves' || formation === 'deep-strike'
 
-/** A unit in Deep Strike counts as on the table, since players set it down without telling the app. */
-export const onTheTable = (unit: Pick<UnitState, 'formation'>) => unit.formation === 'battlefield' || unit.formation === 'deep-strike'
+/** A unit in reserves, Deep Strike among them, or a transport stays off the table until its player says it arrived. */
+export const onTheTable = (unit: Pick<UnitState, 'formation'>) => unit.formation === 'battlefield'
 
 type ReserveUnit = Pick<
   UnitState,
@@ -439,3 +439,12 @@ export function unitsToReserves<T extends UnitState>(units: readonly T[], remind
     return onTheTable(host) && standing.length > 0 && (!places || standing.some((unit) => places.includes(fieldedPlace(units, unit))))
   })
 }
+
+/** Units may arrive from reserves from this battle round, and those that never did are destroyed as the last one ends. */
+export const ARRIVAL_ROUNDS = { first: 2, last: 3 } as const
+
+/** The units that can still arrive from reserves, each by the unit the ones attached to it move with. */
+export const unitsInReserves = <T extends UnitState>(units: readonly T[]): T[] =>
+  [...new Set(units.map((unit) => attachedHost(units, unit)))].filter(
+    (host) => startsInStrategicReserves(host.formation) && attachedUnits(units, host.key).some((unit) => !unit.destroyed),
+  )

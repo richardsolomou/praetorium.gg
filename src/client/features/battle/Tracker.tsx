@@ -13,15 +13,17 @@ import type { CommandProblem, RosterAttachment, SendCommand } from './useCommand
 import { useScoringDrafts } from './scoringDrafts'
 import type { ReminderDismissalScope } from './reminderDismissals'
 import { useSideRules } from './sideRules'
-import { sideName, type Side, type SideMission, sides } from '../../sides'
+import { type Army, sideName, type Side, type SideMission, sides } from '../../sides'
 import type { BattleClock } from '../../../core/battleClock'
 import type { ReportEntry } from '../../../core/battleReport'
+import { ARRIVAL_ROUNDS, unitsInReserves } from '../../../core/battleUnits'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
 import { movesToReserves, phaseName, type RosterReminder } from '../../../core/reminders'
 import { useWatchBattle } from './useWatchBattle'
 import { BattleMenu } from './BattleMenu'
 import { type MissedActionDraft, MissedActionDialog } from './MissedActionDialog'
 import { ReminderDialog } from './ReminderDialog'
+import { ArrivalsDialog, arrivalsDismissalKey } from './ArrivalsDialog'
 import { CpGainDialog, cpGainDismissalKey } from './CpGainDialog'
 import { reminderSummarySource } from './reminderSummaries'
 import type { WhenDrawn } from '../../../contracts/missions'
@@ -95,7 +97,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   const [missedDraft, setMissedDraft] = useState<MissedActionDraft | null>(null)
   const [noteFocusRequest, setNoteFocusRequest] = useState<number | null>(null)
   const [promptMinimized, registerMinimized] = useMinimizedPrompts()
-  const [movingToReserves, setMovingToReserves] = useState(false)
+  const [movingUnits, setMovingUnits] = useState(false)
   const [skippedChoices, setSkippedChoices] = useState<ReadonlySet<string>>(new Set())
   const sendAction: SendCommand = useCallback(
     (command, options) => {
@@ -337,24 +339,28 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     if (reminderShown?.reminders.some(asksForReserves)) posthog.capture('battle_reserves_prompt_answered', { answer, moved })
   }
   // Each unit is its own command, so each undoes on its own; one that doesn't land leaves the window asking about the rest.
-  const moveToReserves = (unitKeys: readonly string[]) => {
-    if (!viewer || !reminderShown) return
-    setMovingToReserves(true)
+  const moveUnits = (playerId: string, unitKeys: readonly string[], formation: 'strategic-reserves' | 'battlefield', moved: () => void) => {
+    setMovingUnits(true)
     unitKeys.forEach((unitKey, at) =>
       sendAction(
-        { kind: 'set-unit-formation', unitKey, formation: 'strategic-reserves', playerId: viewer.id },
+        { kind: 'set-unit-formation', unitKey, formation, playerId },
         at < unitKeys.length - 1
           ? undefined
           : {
               complete: (appended) => {
-                setMovingToReserves(false)
-                if (!appended) return
-                reservesAnswered('moved', unitKeys.length)
-                dismissReminders(reminderShown.reminders, 'phase', unitKeys.length)
+                setMovingUnits(false)
+                if (appended) moved()
               },
             },
       ),
     )
+  }
+  const moveToReserves = (unitKeys: readonly string[]) => {
+    if (!viewer || !reminderShown) return
+    moveUnits(viewer.id, unitKeys, 'strategic-reserves', () => {
+      reservesAnswered('moved', unitKeys.length)
+      dismissReminders(reminderShown.reminders, 'phase', unitKeys.length)
+    })
   }
   // Asked only once every other prompt and reminder has closed, the side in its turn first; skips are kept
   // with the reminders' dismissals, so a reload doesn't ask again.
@@ -367,6 +373,27 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
           .toSorted((left, right) => Number(right.isActive) - Number(left.isActive))[0]
       : undefined
   const cpGainDue = cpGainSide && undismissedCpGain(cpGainSide)
+  // One army at a time, asked again only next turn; a unit a rule brings in earlier or later arrives from Units.
+  const arriving =
+    reminders.ready &&
+    !reminders.prompt &&
+    !deciding &&
+    !cpGainDue &&
+    view.status === 'playing' &&
+    view.phase === 'movement' &&
+    view.round >= ARRIVAL_ROUNDS.first
+      ? active?.armies.find(
+          (army) =>
+            army.played &&
+            unitsInReserves(army.units).length > 0 &&
+            !reminders.isDismissed(arrivalsDismissalKey(army.playerId), reminders.context),
+        )
+      : undefined
+  const playedArmies = table.flatMap((side) => side.armies).filter((army) => army.played).length
+  const arrivalsAnswered = (army: Army, moved: number) => {
+    posthog.capture('battle_arrivals_prompt_answered', { answer: moved ? 'moved' : 'kept', moved })
+    reminders.dismiss(arrivalsDismissalKey(army.playerId), 'phase', reminders.context)
+  }
 
   return (
     <BattleSetupProvider value={setup.active ? setup : null}>
@@ -648,7 +675,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                   units: viewer.units,
                   asks: asksForReserves,
                   pending,
-                  moving: movingToReserves,
+                  moving: movingUnits,
                   onMove: moveToReserves,
                 }
               }
@@ -674,6 +701,22 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
               pending={pending}
               send={send}
               onSkip={(scope) => reminders.dismiss(cpGainDismissalKey(cpGainSide.index, cpGainDue.ability), scope, reminders.context)}
+            />
+          ) : null}
+          {arriving ? (
+            <ArrivalsDialog
+              key={`${turnKey}:${arriving.playerId}`}
+              army={arriving.units}
+              waiting={unitsInReserves(arriving.units)}
+              // Playing more than one army, the player is told whose units these are.
+              moment={`${playedArmies > 1 ? `${arriving.playerName} · ` : ''}Round ${view.round} · ${phaseName(view.phase)} phase`}
+              lastRound={view.round === ARRIVAL_ROUNDS.last}
+              pending={pending}
+              moving={movingUnits}
+              onArrive={(unitKeys) =>
+                moveUnits(arriving.playerId, unitKeys, 'battlefield', () => arrivalsAnswered(arriving, unitKeys.length))
+              }
+              onKeep={() => arrivalsAnswered(arriving, 0)}
             />
           ) : null}
           {attachRoster && setup.active ? (

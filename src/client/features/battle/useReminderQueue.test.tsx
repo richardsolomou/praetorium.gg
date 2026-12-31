@@ -277,7 +277,7 @@ describe('a rule that can put units into Strategic Reserves', () => {
     expect(queue.prompt).toBeNull()
   })
 
-  it('counts a unit in Deep Strike as on the table, since players set it down without telling the app', () => {
+  it('never asks about a unit still in Deep Strike', () => {
     const entries = [...fielded()]
     const { roster: fieldedArmy } = entries[0]![1] as Extract<Command, { kind: 'attach-roster' }>
     fieldedArmy.built = {
@@ -287,7 +287,7 @@ describe('a rule that can put units into Strategic Reserves', () => {
     entries.splice(2, 0, [BOB, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' }])
     show(battle(entries, { viewer: BOB }))
     show(battle([...entries, ...passed], { viewer: BOB }))
-    expect(keys()).toEqual(['tunnelling'])
+    expect(queue.prompt).toBeNull()
   })
 
   it('asks after an older alert left open while the opponent passes phase by phase', () => {

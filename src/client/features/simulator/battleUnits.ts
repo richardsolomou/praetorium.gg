@@ -1,3 +1,4 @@
+import { attachedUnit } from '../../../core/attachedUnits'
 import type { RosterPick } from '../../../core/roster'
 import { rosterCombatIndices } from '../../../core/rosterCombatTable'
 import type { CombatRoster } from './useCombatant'
@@ -19,13 +20,6 @@ export function joinedHalf({ picks, battle }: Fielded, unitIndex: number): numbe
   return host === undefined ? undefined : (unit.joins ?? joinedHalf({ picks, battle }, host))
 }
 
-const pickAvailable = (roster: Fielded, pickIndex: number) =>
-  roster.battle!.units.some((unit, index) => unit.available && unitPick(roster, index) === pickIndex)
-
-/** A battle army's picks with no unit to simulate, whose rules reach nobody. */
-export const inactivePicks = (roster: Fielded) =>
-  roster.battle ? roster.picks.flatMap((_, index) => (pickAvailable(roster, index) ? [] : [index])) : []
-
 /**
  * A half of a split unit holds only those that joined it, while the list attaches them to the one pick
  * both halves read.
@@ -40,6 +34,29 @@ export function unitPicks(roster: Fielded, unitIndex: number): readonly RosterPi
   )
 }
 
+const picksWithout = (
+  { picks, battle }: Fielded,
+  plays: (unit: NonNullable<Fielded['battle']>['units'][number], pickIndex: number) => boolean,
+) =>
+  battle
+    ? picks.flatMap((_, at) =>
+        battle.units.some((unit, index) => unit.available && unitPick({ picks, battle }, index) === at && plays(unit, at)) ? [] : [at],
+      )
+    : []
+
+/** A battle army's picks with no unit to simulate. */
+export const gonePicks = (roster: Fielded) => picksWithout(roster, () => true)
+
+/**
+ * The picks of a battle army whose rules don't reach the unit read, or any unit on the table where none is named: the gone ones, and
+ * those off the table but for the unit's own and the ones attached to it.
+ */
+export function inactivePicks(roster: Fielded, unitIndex?: number): number[] {
+  const pickIndex = unitIndex === undefined ? undefined : unitPick(roster, unitIndex)
+  const own = pickIndex === undefined ? [] : [pickIndex, ...attachedUnit(unitPicks(roster, unitIndex!), pickIndex)]
+  return picksWithout(roster, (unit, at) => !unit.offTable || own.includes(at))
+}
+
 export function comparedUnits(roster: CombatRoster): number[] {
   const { battle, picks, only, pickIndex } = roster
   const units = rosterCombatIndices(picks)
@@ -50,16 +67,20 @@ export function comparedUnits(roster: CombatRoster): number[] {
 /**
  * One request holds one state of each pick's attachment and a battle's freeze answers a request whole or
  * not at all, so each half of a led split unit, and a Leader whose half has fallen, is read in one of its
- * own and never sends the rest of the army to the catalogue.
+ * own and never sends the rest of the army to the catalogue. So is each unit off the table, whose rules only its own read holds.
  */
 export function unitReads(roster: CombatRoster, unitIndices: readonly number[]) {
   const units = roster.battle?.units ?? []
   const led = new Set(units.flatMap(({ joins }) => (joins === undefined ? [] : [unitPick(roster, joins)])))
-  const reads: { picks: readonly RosterPick[]; pickIndices: number[] }[] = [{ picks: roster.picks, pickIndices: [] }]
+  const reads: { picks: readonly RosterPick[]; pickIndices: number[]; inactivePicks: number[] }[] = [
+    { picks: roster.picks, pickIndices: [], inactivePicks: inactivePicks(roster) },
+  ]
   const placed = unitIndices.map((unitIndex) => {
     const pickIndex = unitPick(roster, unitIndex)
-    const apart = units[unitIndex]?.joins !== undefined || led.has(pickIndex)
-    const read = apart ? reads.push({ picks: unitPicks(roster, unitIndex), pickIndices: [] }) - 1 : 0
+    const apart = units[unitIndex]?.joins !== undefined || led.has(pickIndex) || units[unitIndex]?.offTable
+    const read = apart
+      ? reads.push({ picks: unitPicks(roster, unitIndex), pickIndices: [], inactivePicks: inactivePicks(roster, unitIndex) }) - 1
+      : 0
     const asked = reads[read]!.pickIndices
     const at = asked.includes(pickIndex) ? asked.indexOf(pickIndex) : asked.push(pickIndex) - 1
     return { unitIndex, read, at }

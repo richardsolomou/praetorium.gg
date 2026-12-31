@@ -42,7 +42,13 @@ Some army rules have you pick an option during the battle, such as **Combat Doct
 
 Open **Units** under a player's name. Remove models and wounds as they fall, or mark the unit **Destroyed**.
 
-Units in reserves or transports show **Arrive** or **Disembark**.
+## Units in reserves
+
+From round 2, you're asked which units arrive from strategic reserves or deep strike as your Movement phase starts.
+
+If one arrives at another time, open **Units** and press **Arrive**. Units in transports show **Disembark**.
+
+You can simulate a unit before it arrives.
 
 ## Threats
 

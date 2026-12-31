@@ -5,7 +5,7 @@ import { COMBAT_BATCH_SIZE } from '../../../contracts/combatCalculation'
 import { errorMessage } from '../../queryClient'
 import { forEachConcurrently } from '../../../shared/forEachConcurrently'
 import { noExclusions, strongestWeaponPreferences, type CombatAnswer, type CombatRequest } from '../../../core/combatMatchup'
-import { comparedUnits, inactivePicks, unitReads } from './battleUnits'
+import { comparedUnits, unitReads } from './battleUnits'
 import type { CombatRoster } from './useCombatant'
 import { readRosterCombatCache, writeRosterCombatCache } from './rosterCombatCache'
 import { rosterCombatSnapshot, type RosterCombatUnit } from './rosterCombat'
@@ -55,7 +55,7 @@ export async function runRosterCombat({
         }
         try {
           const answers = await Promise.all(
-            reads.map(async ({ picks, pickIndices }) =>
+            reads.map(async ({ picks, pickIndices, inactivePicks }) =>
               pickIndices.length
                 ? await combatantDatasheets({
                     signal,
@@ -64,7 +64,7 @@ export async function runRosterCombat({
                       detachmentIds: [...roster.detachmentIds],
                       picks: [...picks],
                       pickIndices,
-                      inactivePicks: inactivePicks(roster),
+                      inactivePicks,
                       // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
                       ...(roster.battle?.army ? { battle: roster.battle.army, fielded: true } : {}),
                     },
