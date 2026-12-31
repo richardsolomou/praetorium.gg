@@ -45,9 +45,18 @@ runs:
           (( attempt < 20 )) || { echo "::error::Could not silence restore errors"; exit 1; }
           sleep 0.25
         done
-        gunzip -c "$DUMP" 2> /dev/null |
+        # pg_restore can stop at the last selected table. Drain the remaining archive so pipefail
+        # preserves gzip integrity errors without failing a successful selective restore on SIGPIPE.
+        if ! gunzip -c "$DUMP" 2> /dev/null | (
+          status=0
           docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error "${restore[@]}" > /dev/null 2>&1 ||
-          { echo "::error::The selected tables could not be restored"; exit 1; }
+            status=$?
+          cat > /dev/null 2>&1 || exit 1
+          exit "$status"
+        ); then
+          echo "::error::The selected tables could not be restored"
+          exit 1
+        fi
         for table in "${tables[@]}"; do
           [[ "$(sql "SELECT to_regclass('public.$table') IS NOT NULL")" == t ]] || { echo "::error::The backup has no $table table"; exit 1; }
         done
