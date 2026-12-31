@@ -40,12 +40,9 @@ function hasCombatProse(frozen: FrozenCombat): boolean {
   })
 }
 
-function auditRoster(roster: Roster, cached: string | null, needed: { combat: boolean; transport: boolean }) {
-  if (!roster.built) return
-  const frozen = roster.frozenCombat ?? (cached !== null ? frozenCombatSchema.parse(JSON.parse(cached)) : undefined)
-  if (frozen && fieldedPicks(roster.built)?.length && hasCombatProse(frozen)) needed.combat = true
-  const units = fieldedUnits(roster.built.units)
-  if (units.some((unit) => !unit.transportCapacity && printedTransport(unit.transportRule) !== null)) needed.transport = true
+function hasTransportProse(roster: Roster): boolean {
+  const units = fieldedUnits(roster.built?.units ?? [])
+  return units.some((unit) => !unit.transportCapacity && printedTransport(unit.transportRule) !== null)
 }
 
 /** Fold the dependency flags over every stored attachment and sealed list. No row data reaches the result. */
@@ -56,11 +53,18 @@ export async function auditStoredRules(lines: AsyncIterable<string> | Iterable<s
     if (ended) throw new Error('Rows after the end of the stored rules audit input')
     const row = rowSchema.parse(JSON.parse(line))
     if (row === 'end') ended = true
-    else if (row[0] === 'sealed') auditRoster(parseRosterSnapshot(row[1]), null, needed)
-    else {
+    else if (row[0] === 'sealed') {
+      // Planning reads the sealed units, but the server rebuilds combat when the list is fielded.
+      if (hasTransportProse(parseRosterSnapshot(row[1]))) needed.transport = true
+    } else {
       const command = commandSchema.parse(JSON.parse(row[1]))
       if (command.kind !== 'attach-roster') throw new Error('Unexpected command in stored rules audit')
-      auditRoster(command.roster, row[2], needed)
+      const { roster } = command
+      if (hasTransportProse(roster)) needed.transport = true
+      if (roster.built && fieldedPicks(roster.built)?.length) {
+        const frozen = roster.frozenCombat ?? (row[2] !== null ? frozenCombatSchema.parse(JSON.parse(row[2])) : undefined)
+        if (frozen && hasCombatProse(frozen)) needed.combat = true
+      }
     }
   }
   if (!ended) throw new Error('Incomplete stored rules audit input')

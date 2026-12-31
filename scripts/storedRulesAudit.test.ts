@@ -60,6 +60,10 @@ describe('stored rules audit', () => {
     expect(await audit(battleRow(attach(inline), freeze(rule)))).toBe(expected('not needed', 'not needed'))
   })
 
+  it('does not count a stale combat freeze on a sealed roster that would be rebuilt when fielded', async () => {
+    expect(await audit(JSON.stringify(['sealed', JSON.stringify(attach(freeze(rule)).roster)]))).toBe(expected('not needed', 'not needed'))
+  })
+
   it.each([
     capacity,
     'This model has a transport capacity of 1 INFANTRY unit.',
