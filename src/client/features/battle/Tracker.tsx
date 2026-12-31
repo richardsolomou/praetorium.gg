@@ -744,17 +744,17 @@ type UnitMoveAsk = {
 
 /**
  * What the armies this device plays may have moved into or out of reserves without saying so. A Stratagem's question outlives its phase,
- * which the other player can end before it is answered, so it is kept by how often the Stratagem was used.
+ * which the other player can end before it is answered, so it is kept by the use itself, and one undone and used again is asked about again.
  */
 function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | undefined): UnitMoveAsk[] {
   const used = table.flatMap((side) =>
-    side.stratagems.flatMap(({ key, name, detachment, sharedWith, reserves, uses, recentUses }) =>
-      reserves && recentUses
+    side.stratagems.flatMap(({ key, name, detachment, sharedWith, reserves, lastUse }) =>
+      reserves && lastUse !== undefined
         ? side.armies
             // An ally's Detachment never moves the other ally's units.
             .filter((army) => army.played && playsStratagem({ detachment, sharedWith }, armyRulesRequest(army.roster).detachmentNames))
             .map((army) => ({
-              key: `stratagem-moves|${army.playerId}|${key}|${uses}`,
+              key: `stratagem-moves|${army.playerId}|${key}|${lastUse}`,
               scope: 'battle' as const,
               direction: reserves,
               army,

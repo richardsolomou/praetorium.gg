@@ -106,6 +106,7 @@ export function applyStratagemUse(
   state: BattleState,
   player: PlayerState,
   stratagem: Stratagem,
+  seq: number,
   overriddenCost?: number,
   missed?: BattleMoment,
 ) {
@@ -114,7 +115,15 @@ export function applyStratagemUse(
   player.cpSpent += spent
   recordCpChange(state, player, -spent, missed)
   const moment = missed ?? { round: state.round, phase: state.phase, turn: state.activePlayerId }
-  player.uses.push({ key: stratagem.key, name: stratagem.name, cp: spent, round: moment.round, phase: moment.phase, turn: moment.turn })
+  player.uses.push({
+    seq,
+    key: stratagem.key,
+    name: stratagem.name,
+    cp: spent,
+    round: moment.round,
+    phase: moment.phase,
+    turn: moment.turn,
+  })
 }
 
 /** The bound on a missed spend. */

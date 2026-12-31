@@ -547,6 +547,21 @@ it('asks which units a Stratagem moved even once its phase has passed', async ()
   await settles(() => expect(opened()).toContain('Tick the units arriving this turn.'))
 }, 15_000)
 
+it('asks again about a Stratagem undone and used again', async () => {
+  const stratagems = [{ key: 'angelic-descent', name: 'Angelic Descent', cp: 0, limit: 'phase' as const, reserves: 'to-reserves' as const }]
+  const start = waitingBattle({ stratagems }).filter(([, command]) => command.kind !== 'set-unit-formation')
+  const use: [string, Command] = [ALICE, { kind: 'use-stratagem', key: 'angelic-descent' }]
+  const used: Entries = [...start, use]
+  const { show, press, settles } = await renderBattle(used)
+  await settles(() => expect(opened()).toContain('Angelic Descent'))
+  await press('Keep all')
+  await settles(() => expect(opened()).not.toContain('Angelic Descent'))
+  const undone: Entries = [...used, [ALICE, { kind: 'undo', target: used.length }]]
+  await show(undone)
+  await show([...undone, use])
+  await settles(() => expect(opened()).toContain('Angelic Descent'))
+}, 15_000)
+
 it('asks an ally about a Stratagem their own list holds, and never about one only the other ally brought', async () => {
   const both = 'Warhost · Seer Council'
   const pathCard = (name: string) => ({

@@ -932,7 +932,7 @@ export type ArmyChoiceUse = {
 }
 
 /** `name` and `cp` as they were at the time, so a later pool or price change cannot rewrite them. */
-type StratagemUse = { key: string; name: string; cp: number; round: number; phase: Phase; turn: PlayerId | null }
+type StratagemUse = { seq: number; key: string; name: string; cp: number; round: number; phase: Phase; turn: PlayerId | null }
 
 export const BATTLE_STATUSES = ['setup', 'playing', 'finished'] as const
 export type BattleStatus = (typeof BATTLE_STATUSES)[number]
@@ -2166,7 +2166,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'use-stratagem': {
       const stratagem = player.stratagems.find((candidate) => candidate.key === command.key)
       if (!stratagem) return
-      applyStratagemUse(state, player, stratagem, command.cp, command.missed)
+      applyStratagemUse(state, player, stratagem, seq, command.cp, command.missed)
       return
     }
     case 'use-new-orders': {
@@ -2174,7 +2174,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const stratagem =
         command.stratagemKey === undefined ? NEW_ORDERS : player.stratagems.find((candidate) => candidate.key === command.stratagemKey)
       if (!stratagem) return
-      applyStratagemUse(state, player, stratagem, command.cp)
+      applyStratagemUse(state, player, stratagem, seq, command.cp)
       if (!player.secondariesDrawnThisTurn.includes(command.secondaryKey)) player.additionalSecondaryDrawsThisTurn += 1
       player.secondaryStatus = { ...player.secondaryStatus, [command.secondaryKey]: 'discarded' }
       player.secondariesDrawnThisTurn = player.secondariesDrawnThisTurn.filter((key) => key !== command.secondaryKey)
