@@ -1198,7 +1198,6 @@ function addListedRules(
         vsDataId: rule.id,
       },
       { origin: orders ? 'army' : 'listed' },
-      undefined,
       facts,
     )
   }
@@ -1228,7 +1227,6 @@ function addListedRules(
         vsDataId: stratagem.vsDataId,
       },
       { origin: 'listed' },
-      undefined,
       recordedFacts,
     )
   }
@@ -1254,7 +1252,6 @@ function addListedRules(
             vsDataId: rule.id,
           },
           { origin: 'listed' },
-          undefined,
           facts,
         )
     }
