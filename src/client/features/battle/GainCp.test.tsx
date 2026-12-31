@@ -23,6 +23,7 @@ it('says under a claim when its CP comes and what to roll, nothing under one VS 
     captain: { id: 'alice' },
     canGainCp: true,
     eventCpGains: [],
+    exemptCpGains: [],
     claimCpGains: [
       { ability: 'Command Uplink', terms: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
       { ability: 'Labyrinthine Cunning', rule: 'ability:host.cunning' },

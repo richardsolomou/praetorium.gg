@@ -42,13 +42,16 @@ export function sameLoggedCommand(logged: Command, replayed: Command) {
 }
 
 /**
- * An older server strips the optional rule record from a CP claim or a pick. Match a newer device's retry to the
- * name-only command that landed.
+ * An older server strips optional attribution from a CP claim or a pick. Match a newer device's retry to
+ * the command that landed.
  */
 function asLogged(logged: Command, replayed: Command): Command {
-  if (logged.kind === 'adjust-cp' && replayed.kind === 'adjust-cp' && logged.rule === undefined) {
-    const { rule: _rule, ...command } = replayed
-    return command
+  if (logged.kind === 'adjust-cp' && replayed.kind === 'adjust-cp') {
+    return {
+      ...replayed,
+      ...(logged.rule === undefined ? { rule: undefined } : {}),
+      ...(logged.exemptClaim === undefined ? { exemptClaim: undefined } : {}),
+    }
   }
   if (logged.kind === 'use-army-choice' && replayed.kind === 'use-army-choice' && logged.ruleRecord === undefined) {
     const { ruleRecord: _record, ...command } = replayed
@@ -67,7 +70,14 @@ function withoutServiceFreeze(command: Command) {
   } = rosterWithoutPlan(rosterWithoutUnitNotes(command.roster))
   if (!roster.built) return { ...command, roster }
   // The service freezes CP gains from the picks (`withFrozenCpGains`), so they differ only where the releases freeze them differently.
-  const { waivedRules: _waived, choiceLimits: _limits, eventCpGains: _events, claimCpGains: _claims, ...built } = roster.built
+  const {
+    waivedRules: _waived,
+    choiceLimits: _limits,
+    eventCpGains: _events,
+    claimCpGains: _claims,
+    exemptCpGains: _exempt,
+    ...built
+  } = roster.built
   const units = built.units.map(({ splitsUnit: _splits, cpGains: _gains, wounds: _wounds, ...unit }) => ({
     ...unit,
     ...(unit.wargear ? { wargear: unit.wargear.map(withoutGearRecords) } : {}),

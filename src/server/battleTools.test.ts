@@ -230,6 +230,33 @@ it('lets an agent record an exempt command point gain that leaves the round’s 
   }
 })
 
+it('lets an agent record a named exempt gain from the battle view after spending the round’s extra CP', async () => {
+  const { service, battles, token } = await begun()
+  const history = battles.get(token)!
+  const fielded = history.log.find(({ command }) => command.kind === 'attach-roster' && command.roster.name === 'Ultramarines')!.command
+  if (fielded.kind !== 'attach-roster') throw new Error('Expected the fielded roster')
+  const code = { ability: 'Code Chivalric', rule: 'ability:imperial-knights.code-chivalric' }
+  fielded.roster.built!.exemptCpGains = [{ ...code, cpInstead: 2 }]
+  const seq = history.log.at(-1)!.seq
+  await service.submit(token, ANNA, seq, { kind: 'adjust-cp', delta: 1 })
+
+  const screen = await service.screen(token, ANNA)
+  const state = reduceBattle([ANNA, BEN], history.log)
+  seatedBattle.mockResolvedValueOnce({ screen, state })
+  submit.mockImplementation((...args: Parameters<typeof service.submit>) => service.submit(...args))
+  try {
+    const read = await call(ANNA, 'get_my_battle', { token })
+    const player = read.result.structuredContent.battle.players.find(({ id }: { id: string }) => id === ANNA)
+    expect(player).toMatchObject({ canGainCp: false, exemptCpGains: [{ ...code, amounts: [1, 2] }] })
+    const gain = { kind: 'adjust-cp', exempt: true, delta: player.exemptCpGains[0].amounts[1], exemptClaim: code }
+    const write = await call(ANNA, 'submit_battle_action', { token, expectedSeq: seq + 1, command: gain })
+    expect(write.result.structuredContent.result.outcome).toBe('appended')
+    expect(history.log.at(-1)?.command).toEqual(gain)
+  } finally {
+    submit.mockReset()
+  }
+})
+
 it('refuses a misspelled command point field rather than dropping it into an ordinary gain on the sender’s seat', async () => {
   const { service, battles, token } = await begun()
   // Route submits to the real service, so anything the tool let through would append as the server does.

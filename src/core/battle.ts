@@ -79,6 +79,7 @@ import {
   type FrozenClaimCpGain,
   type FrozenCpGain,
   type FrozenEventCpGain,
+  type FrozenExemptCpGain,
   sameCpRule,
 } from './abilityCp'
 import { type SplitsUnit, type UnitSplit, unitsAfterSplit, unitSplitRefusal } from './unitSplit'
@@ -117,6 +118,7 @@ import {
   dueAbilityCpGains,
   eventAbilityCpGains,
   heldClaimCpGains,
+  exemptAbilityCpGains,
 } from './battleCp'
 
 export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
@@ -284,6 +286,7 @@ export type BuiltRoster = {
   eventCpGains?: FrozenEventCpGain[]
   /** The 1 CP its units' and Detachments' rules gain on a roll, an event or a choice; absent from older logs. */
   claimCpGains?: FrozenClaimCpGain[]
+  exemptCpGains?: FrozenExemptCpGain[]
   /** How the army picks its rules' options (`withFrozenChoiceLimits`); absent from older logs and for a rule nothing limits. */
   choiceLimits?: FrozenChoiceLimit[]
   /**
@@ -1494,10 +1497,22 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     case 'adjust-cp': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'command points move in whole steps')
-      // Ability, exempt and late gains all measure against the round's allowance, which a manually tracked battle doesn't keep.
+      const { exemptClaim } = command
       const named = command.ability ?? command.claim
-      if ((named !== undefined || command.exempt || command.missed) && state.settings.manual)
+      if ((named !== undefined || command.exempt || exemptClaim || command.missed) && state.settings.manual)
         return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
+      if (exemptClaim) {
+        if (!command.exempt || named !== undefined || command.rule !== undefined)
+          return refuse('invalid-amount', 'an exempt command point is claimed from one exempt ability')
+        if (command.missed) return refuse('missed-unsupported', 'an ability’s command point is claimed in the battle round it comes')
+        const held = exemptAbilityCpGains(state, player.side).filter(
+          (gain) => gain.rule === exemptClaim.rule && gain.ability === exemptClaim.ability,
+        )
+        if (!held.length) return refuse('ability-not-due', 'that ability gains no command point now')
+        if (!held.some(({ amounts }) => amounts.includes(command.delta)))
+          return refuse('invalid-amount', 'that ability does not gain that many command points')
+        return null
+      }
       if (command.exempt) {
         if (named !== undefined) return refuse('invalid-amount', 'an ability’s command point counts towards the battle round’s limit')
         if (command.delta < 1 || command.delta > MAX_EXEMPT_CP)

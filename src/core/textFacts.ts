@@ -6,7 +6,7 @@ import type { SnapShootingProfile } from './combat'
 import type { CombatStratagem, CombatTarget } from './combatRules'
 import type { ReminderSuggestion, ReminderTiming } from './reminders'
 import type { SplitsUnit } from './unitSplit'
-import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
+import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain, FrozenExemptCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 
 /** `successfulRequired` where the roll must also hit, which a hit modifier can stop. */
@@ -162,6 +162,7 @@ export type TextFacts = {
    */
   cpGainClaim?: true
   cpGainTerms?: CpGainTerms
+  cpGainExempt?: Pick<FrozenExemptCpGain, 'cpInstead'>
   /**
    * By VS Data's `embarking`: its models can ride where another unit can, or as other models within the named transports.
    */

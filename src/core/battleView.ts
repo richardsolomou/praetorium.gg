@@ -35,7 +35,16 @@ import {
   refereeSeat,
   type Refusal,
 } from './battle'
-import { dueAbilityCpGains, type DueCpGain, claimAbilityCpGains, type ClaimCpGain, eventAbilityCpGains, type EventCpGain } from './battleCp'
+import {
+  dueAbilityCpGains,
+  type DueCpGain,
+  claimAbilityCpGains,
+  type ClaimCpGain,
+  eventAbilityCpGains,
+  type EventCpGain,
+  exemptAbilityCpGains,
+  type ExemptCpGain,
+} from './battleCp'
 import { NEW_ORDERS, newOrdersRefusal, type ReservesMove, type StratagemLimit } from './battleStratagems'
 import { battleUnitCounts } from './attachedUnits'
 import { battleSetupStanding, type BattleSetupStanding, type SetupMission } from './battleSetup'
@@ -150,6 +159,8 @@ export type BattleView = {
     eventCpGains?: EventCpGain[]
     /** Absent from an older server's view. */
     claimCpGains?: ClaimCpGain[]
+    /** Absent from an older server's view. */
+    exemptCpGains?: ExemptCpGain[]
     primary: number
     secondary: number
     total: number
@@ -353,6 +364,7 @@ export function battleView(
         dueCpGains: dueAbilityCpGains(state, player.side),
         eventCpGains: eventAbilityCpGains(state, player.side),
         claimCpGains: claimAbilityCpGains(state, player.side),
+        exemptCpGains: exemptAbilityCpGains(state, player.side),
         primary: resources.primary,
         secondary: resources.secondary,
         total: resources.primary + resources.secondary + (state.status === 'setup' ? 0 : sidePaintedPoints(state, player.side)),
