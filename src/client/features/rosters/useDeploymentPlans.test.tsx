@@ -230,7 +230,8 @@ it('puts a plan’s models back once the board draws the battlefield they were p
   expect(editor.board!.plan.units).toEqual([at(0, 10)])
 })
 
-it('asks before the page goes with a change unsaved, and not otherwise', () => {
+it('asks before the page goes with a change unsaved, and not otherwise', async () => {
+  saves.mockResolvedValueOnce(null)
   show([SQUAD], true)
   /** What the browser reads to decide: Chrome before 119 asks for `returnValue` alone. */
   const leave = () => {
@@ -248,6 +249,9 @@ it('asks before the page goes with a change unsaved, and not otherwise', () => {
   }
   editor.plans.autosave.save(plan, {})
   expect(leave()).toEqual({ prevented: true, returnValue: true })
+  // Leaving sent it, so there is nothing left to ask about.
+  await act(async () => {})
+  expect(leave()).toEqual({ prevented: false })
 })
 
 it('shows a change still to be saved when the player comes back to the roster, and never sends it for another player', async () => {
