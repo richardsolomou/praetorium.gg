@@ -35,6 +35,11 @@ describe('a saved plan’s placements on a roster that changed', () => {
     expect(followUnits(saved, now('squad-10', 'squad-5'))).toEqual([at(1, 'squad-5', 1), at(0, 'squad-10', 2)])
   })
 
+  it('keep the order of squads built alike as a unit before them goes', () => {
+    const saved = [at(1, 'squad', 1), at(2, 'squad', 2), at(3, 'rhino', 3)]
+    expect(followUnits(saved, now('squad', 'squad', 'rhino'))).toEqual([at(0, 'squad', 1), at(1, 'squad', 2), at(2, 'rhino', 3)])
+  })
+
   it('stay with a unit built otherwise since, beside one that was not', () => {
     const saved = [at(0, 'squad-5', 1), at(1, 'squad-10', 2)]
     expect(followUnits(saved, now('squad-5', 'squad-10b'))).toEqual(saved)

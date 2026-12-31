@@ -22,22 +22,31 @@ export const unitIdentities = (picks: readonly RosterPick[]): UnitIdentity[] =>
 export function followUnits(units: DeploymentPlacements['units'], now: readonly UnitIdentity[]): DeploymentPlacements['units'] {
   // A plan saved before datasheets were stored has only its units' places to go by.
   if (units.some((unit) => unit.entry === undefined)) return units
-  const ordered = units.toSorted((left, right) => left.pick - right.pick)
+  type Unit = (typeof units)[number]
+  const alike = (unit: Unit, at: number) => now[at]?.entry === unit.entry
+  const same = (unit: Unit, at: number) => alike(unit, at) && now[at]!.build === unit.build
+  if (units.every((unit) => same(unit, unit.pick))) return units
   const free = new Set(now.keys())
-  const found = new Map<number, number>()
-  const claim = (matches: (unit: (typeof units)[number], at: number) => boolean) => {
-    for (const unit of ordered) {
-      if (found.has(unit.pick)) continue
-      const pick = [unit.pick, ...free].find((at) => free.has(at) && matches(unit, at))
-      if (pick === undefined) continue
-      found.set(unit.pick, pick)
-      free.delete(pick)
-    }
+  const found = new Map<Unit, number>()
+  const claim = (unit: Unit, pick: number | undefined) => {
+    if (pick === undefined) return
+    found.set(unit, pick)
+    free.delete(pick)
   }
-  claim((unit, at) => now[at]!.entry === unit.entry && now[at]!.build === unit.build)
-  claim((unit, at) => now[at]!.entry === unit.entry)
-  return ordered.flatMap((unit) => {
-    const pick = found.get(unit.pick)
+  const ordered = units.toSorted((left, right) => left.pick - right.pick)
+  for (const unit of ordered)
+    claim(
+      unit,
+      [...free].find((at) => same(unit, at)),
+    )
+  for (const unit of ordered)
+    if (!found.has(unit))
+      claim(
+        unit,
+        [unit.pick, ...free].find((at) => free.has(at) && alike(unit, at)),
+      )
+  return units.flatMap((unit) => {
+    const pick = found.get(unit)
     return pick === undefined ? [] : [{ ...unit, pick }]
   })
 }
