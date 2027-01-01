@@ -1,5 +1,5 @@
 import type { CombatJudging, CombatReading, CombatRule, CombatRuleChoice, CombatText } from './combatRules'
-import { combatTextKey, normalizeCombatText, type RuleQuestion, ruleAnswers, UNSTATED_CONDITION } from './combatRuleCompiler'
+import { combatTextKey, normalizeCombatText, type RuleQuestion, ruleAnswers, UNSTATED_CONDITION } from './combatRuleText'
 import { combatKeywordPhraseMatches } from './combatKeywords'
 import { carriesAll, carriesNeeded } from './combatLoadout'
 
@@ -29,7 +29,7 @@ const SOURCE = '\u0000source\u0000'
 const placementKey = (rule: Pick<CombatRule, 'scope' | 'models' | 'keywords' | 'phases'>) =>
   `${rule.scope}:${rule.models === 1 ? 1 : 0}:${rule.keywords ? 1 : 0}${rule.phases?.length ? `:${rule.phases.join('+')}` : ''}`
 
-/** A label's words come from the text as the compiler reads it, so this matches whatever printing it was read from. */
+/** Match labels across punctuation and markup differences. */
 const comparable = (text: string) => normalizeCombatText(text).toLowerCase()
 
 /** Replaces each part that repeats a clause of the rule's words, for whoever gets no rules text. */

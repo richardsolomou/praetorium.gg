@@ -1,7 +1,7 @@
 import { legacyOptionLabelMatches, sameChoiceOption, type ChoiceOption } from './choiceOption'
 import { type ChoiceRule, combatChoiceRule, sameChoiceRule, exactChoiceName, uniqueChoiceRules } from './choiceRule'
 import { uniqueBy } from './collections'
-import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleCompiler'
+import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleText'
 import {
   type ActiveCombatRule,
   activatedMenuOptions,

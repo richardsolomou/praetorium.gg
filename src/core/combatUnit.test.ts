@@ -9,7 +9,6 @@ import { namespaceCarriers, namespaceSheet } from './combatLoadouts'
 import { combatMatchup, noExclusions } from './combatMatchup'
 import {
   activeCombatRules,
-  combatRuleChoices,
   combatRuleHasAppliedSharedDefence,
   withModelAttacks,
   type CombatRule,
@@ -207,14 +206,7 @@ it('keeps a leader’s damage reduction on its defence group', () => {
   leader.rules = [
     {
       name: 'Resilience',
-      effects: combatRuleChoices({
-        id: 'resilience',
-        name: 'Resilience',
-        source: 'Leader',
-        scope: 'unit',
-        models: 1,
-        description: 'Each time an attack is allocated to this model, subtract 1 from the Damage characteristic of that attack.',
-      })[0]!.effects,
+      effects: [{ role: 'defender', phases: ['ranged', 'melee'], damageReduction: 1 }],
     },
   ]
   squad.companions = [leader]

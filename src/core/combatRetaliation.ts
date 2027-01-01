@@ -2,7 +2,7 @@ import { calculateCombat, type CombatInput, type CombatResult, type CombatWorkBu
 import { combatKeywordPhraseMatches } from './combatKeywords'
 import { carriedCount, type CombatCarrier } from './combatLoadout'
 import { combatMatchup, type CombatantSnapshot, JOINT_COMBINATIONS, noExclusions, weaponChoice } from './combatMatchup'
-import { combatTextKey } from './combatRuleCompiler'
+import { combatTextKey } from './combatRuleText'
 import { type ActiveCombatRule, type CombatRuleEffect, fightsBack, withBearerEffects } from './combatRules'
 import { combatAtHealth } from './combatSurvivors'
 import type { CombatMember } from './combatUnit'

@@ -1,3 +1,4 @@
+import { routineChoicesFixture } from '../../../core/combat.fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -306,14 +307,6 @@ describe('the picks a battle datasheet is read with', () => {
       choices: [],
     })
     const sheet = datasheetFixture({ id: 'technomancer', slug: 'technomancer', name: 'Technomancer', profiles: [] })
-    const routines = {
-      id: 'unit:routines',
-      name: 'Routines',
-      source: 'Unit ability',
-      scope: 'unit',
-      description:
-        'In your Command phase, if this unit is on the battlefield, you can select one routine from those listed below for that unit to enter. Once a unit enters a routine, it remains in that routine until it enters a different one.\n- Strike Routine: Add 2 to the Attacks characteristic of ranged weapons equipped by models in this unit.\n- Guard Routine: Add 1 to the Toughness characteristic of models in this unit.',
-    }
     const queryClient = new QueryClient()
     queryClient.setQueryData(setupPriceQuery({ ...list, detachmentIds: [], fielded: { at: undefined } }, picks).queryKey, {
       units: [pricedUnit(0, 'wraiths'), pricedUnit(1, 'technomancer')],
@@ -325,7 +318,7 @@ describe('the picks a battle datasheet is read with', () => {
     })
     // The fallen Wraiths are read as inactive, so none of their rules reach the Technomancer.
     queryClient.setQueryData(combatantDatasheetQuery('necrons', 'technomancer', [], standing, 1, [0], { at: undefined }).queryKey, {
-      rules: [routines],
+      rules: [routineChoicesFixture],
       battleChoiceAllowances: [],
     } as never)
     queryClient.setQueryData(meQuery().queryKey, { id: 'player' } as never)

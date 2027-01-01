@@ -3,7 +3,7 @@ import { remember } from '../core/collections'
 import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
-import { ACTIVATED_CONDITION, combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
+import { ACTIVATED_CONDITION, combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleText'
 import type { TextFacts } from '../core/textFacts'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import type {

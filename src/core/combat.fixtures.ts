@@ -1,5 +1,5 @@
 import type { CombatWeapon, DiceExpression } from './combat'
-import type { CombatRule } from './combatRules'
+import type { CombatRule, CombatRuleChoice } from './combatRules'
 
 export const flat = (bonus: number): DiceExpression => ({ dice: 0, sides: 6, bonus })
 export const D3: DiceExpression = { dice: 1, sides: 3, bonus: 0 }
@@ -40,4 +40,50 @@ export const ruleFixture = (description: string, extra: Partial<CombatRule> = {}
   models: 1,
   description,
   ...extra,
+})
+
+/** A menu recorded on a combat projection, including old freezes with a typed reading. */
+const menuReading = (choices: CombatRuleChoice[]): NonNullable<CombatRule['reading']> => ({
+  compiled: { choices, defaultChoice: 0 },
+  legacy: [],
+  legacyDefault: 0,
+  roles: ['attacker', 'defender'],
+})
+
+export const battleStancesFixture: CombatRule = ruleFixture('', {
+  id: 'army:stances',
+  name: 'Battle Stances',
+  source: 'Army rule',
+  reading: menuReading([
+    {
+      label: 'HOLD STANCE',
+      option: 'HOLD STANCE',
+      armyWide: true,
+      effects: [{ role: 'attacker', phases: ['ranged'], keyword: 'Heavy' }],
+    },
+    {
+      label: 'ADVANCE STANCE',
+      option: 'ADVANCE STANCE',
+      armyWide: true,
+      effects: [{ role: 'defender', phases: ['ranged', 'melee'], toughness: 1 }],
+    },
+  ]),
+})
+
+export const routineChoicesFixture: CombatRule = ruleFixture('', {
+  id: 'unit:routines',
+  name: 'Routines',
+  source: 'Unit ability',
+  reading: menuReading([
+    {
+      label: 'Strike Routine',
+      option: 'Strike Routine',
+      effects: [{ role: 'attacker', phases: ['ranged'], characteristic: { kind: 'attacks', add: 2 } }],
+    },
+    {
+      label: 'Guard Routine',
+      option: 'Guard Routine',
+      effects: [{ role: 'defender', phases: ['ranged', 'melee'], toughness: 1 }],
+    },
+  ]),
 })

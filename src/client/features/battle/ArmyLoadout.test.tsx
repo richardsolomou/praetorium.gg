@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { battleStancesFixture } from '../../../core/combat.fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -11,21 +12,12 @@ import { ArmyLoadout } from './ArmyLoadout'
 const BOOK = 'b654-a18a-ea1-3bf2'
 const panels = vi.hoisted(() => [] as Record<string, unknown>[])
 /** The squad as its battle froze it: the army's Battle Stances, and its own pick of one beside the army's. */
-const FROZEN_SQUAD = vi.hoisted(() => ({
-  rules: [
-    {
-      id: 'army:stances',
-      name: 'Battle Stances',
-      source: 'Army rule',
-      scope: 'unit',
-      description:
-        'At the start of the battle round, you can select one of the Battle Stances below. Until the end of the battle round, that Battle Stance is active for your army, and all units from your army that have the Battle Stances ability gain the relevant abilities shown below.\n\n### HOLD STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[HEAVY]** ability.\n\n### ADVANCE STANCE\n\n■ Add 1 to the Toughness characteristic of models in this unit.',
-    },
-  ],
+const frozenSquad = {
+  rules: [battleStancesFixture],
   battleChoiceAllowances: [],
   battleChoicePicks: [{ rule: 'Battle Stances', to: 'unit', source: 'Tactical Acumen' }],
   selected: { keywords: ['Infantry'] },
-}))
+}
 
 vi.mock('../../queries', () => ({
   setupPriceQuery: (built: { catalogueId: string }) => ({
@@ -49,7 +41,7 @@ vi.mock('../../queries', () => ({
   // Only the battle's frozen copy of the army reads a unit once its rules version has left the snapshot.
   combatantDatasheetQuery: (...args: unknown[]) => ({
     queryKey: ['combatant-datasheet', ...args],
-    queryFn: async () => (args[7] ? FROZEN_SQUAD : null),
+    queryFn: async () => (args[7] ? frozenSquad : null),
   }),
   meQuery: () => ({ queryKey: ['me'], queryFn: async () => null }),
   battleChoicesQuery: (scope: string) => ({ queryKey: ['battle-choices', scope], queryFn: async () => null }),

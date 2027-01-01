@@ -66,6 +66,14 @@ it('says on a targeting limit’s line what it does at the distance set', () => 
   expect(container.textContent).toContain('Targetable only within 18" · no shooting at 24"')
 })
 
+it('lists a text-only saved rule under Not calculated without a switch', () => {
+  const { container } = shown([{ ...rule('Drill', []), reading: undefined, description: 'Add 1 to this unit’s Hit rolls.' }], {
+    Drill: ['Active'],
+  })
+  expect(container.querySelector('[aria-label="Attacker not calculated"]')?.textContent).toContain('Drill')
+  expect(container.querySelector('[role="switch"]')).toBeNull()
+})
+
 it('shows two options a battle recorded together as the rule’s choice, named as on the datasheet and marked as picked in the battle', () => {
   const doctrina = rule('Doctrina Imperatives', [option('Protector Imperative', 'Heavy'), option('Conqueror Imperative', 'Assault')])
   const { container } = shown([doctrina], { 'Doctrina Imperatives': ['Protector Imperative', 'Conqueror Imperative'] })

@@ -4,7 +4,7 @@ import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerabl
 import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
 import { adjustedCharacteristic } from '../core/combatRules'
-import { combatTextKey } from '../core/combatRuleCompiler'
+import { combatTextKey } from '../core/combatRuleText'
 import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches } from '../core/combatKeywords'
 import { countBy, remember, uniqueBy } from '../core/collections'
 import type { Selection } from '../core/roster'

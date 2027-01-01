@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { routineChoicesFixture } from '../../../core/combat.fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -13,18 +14,9 @@ import { loadoutPicksBattle, standingLoadoutPicks } from './ArmyLoadout'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const routines = {
-  id: 'unit:routines',
-  name: 'Routines',
-  source: 'Unit ability',
-  scope: 'unit',
-  description:
-    'In your Command phase, if this unit is on the battlefield, you can select one routine from those listed below for that unit to enter. Once a unit enters a routine, it remains in that routine until it enters a different one.\n- Strike Routine: Add 2 to the Attacks characteristic of ranged weapons equipped by models in this unit.\n- Guard Routine: Add 1 to the Toughness characteristic of models in this unit.',
-}
-
 /** The Cryptek's own rule, which reaches the Warriors only while the Cryptek stands. */
 const rites = {
-  ...routines,
+  ...routineChoicesFixture,
   id: 'roster:rites',
   name: 'Rites',
   source: 'Cryptek',
@@ -83,7 +75,7 @@ function table(scope: string) {
       const inactive = destroyed.filter((index) => index !== pickIndex)
       const key = combatantDatasheetQuery('necrons', entryId, [], standing, pickIndex, inactive, { at: undefined }).queryKey
       queryClient.setQueryData(key, {
-        rules: pickIndex === WARRIORS && !inactive.includes(CRYPTEK) ? [routines, rites] : [routines],
+        rules: pickIndex === WARRIORS && !inactive.includes(CRYPTEK) ? [routineChoicesFixture, rites] : [routineChoicesFixture],
         battleChoiceAllowances: [],
       } as never)
     }

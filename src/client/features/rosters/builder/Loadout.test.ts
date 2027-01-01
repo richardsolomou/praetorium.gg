@@ -1,3 +1,4 @@
+import { battleStancesFixture } from '../../../../core/combat.fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -374,16 +375,8 @@ it("reads an allied unit's battle choices with its list's book, as the simulator
     carriers: [],
   }
   queryClient.setQueryData(loadoutDatasheetsQuery('ally-book', 'ally', [], picks, 0, undefined, false, 'list-book').queryKey, sheets)
-  const stances = {
-    id: 'army:stances',
-    name: 'Battle Stances',
-    source: 'Army rule',
-    scope: 'unit',
-    description:
-      'At the start of the battle round, you can select one of the Battle Stances below. Until the end of the battle round, that Battle Stance is active for your army, and all units from your army that have the Battle Stances ability gain the relevant abilities shown below.\n\n### HOLD STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[HEAVY]** ability.\n\n### ADVANCE STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[ASSAULT]** ability.',
-  }
   queryClient.setQueryData(combatantDatasheetQuery('list-book', 'ally', [], picks, 0).queryKey, {
-    rules: [stances],
+    rules: [battleStancesFixture],
     battleChoiceAllowances: [],
   } as never)
   const markup = renderToStaticMarkup(
