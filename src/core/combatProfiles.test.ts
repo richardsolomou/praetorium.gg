@@ -404,6 +404,12 @@ describe('automatic combat loadouts', () => {
     const against = (target: string[]) => selected(plan(profiles, armed('Melta rifle'), { target }))
     expect([against(['Infantry']), against(['Vehicle'])]).toEqual([[['➤ Melta rifle', 1]], [['➤ Melta rifle - Hunter', 1]]])
   })
+  it('fires a typed unrestricted profile even if its name looks like a Hunter profile', () => {
+    const profile = gun('Rifle HUNTER:Monster')
+    const carriers = [{ ...armed('Rifle')[0]!, weapons: [{ name: 'Rifle', count: 1, profileIds: [profile.id] }] }]
+    expect(selected(plan([{ ...profile, onlyAgainst: [] }], carriers, { target: ['Infantry'] }))).toEqual([[profile.name, 1]])
+    expect(selected(plan([profile], carriers, { target: ['Infantry'] }))).toEqual([])
+  })
   it('limits assault shooting to assault weapons', () => {
     const profiles = [gun('Rifle'), gun('Bolter', 1, 'Assault'), gun('Sidearm', 1, 'Pistol')]
     const carriers = armed('Rifle', 'Bolter', 'Sidearm')

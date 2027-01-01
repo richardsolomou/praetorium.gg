@@ -4,6 +4,7 @@ import type { CharacteristicChange, TextFacts, VsRecordFacts } from '../core/tex
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
+import { vsDataReleaseAtLeast } from '../core/vsDataConstruction'
 import { changesByCopies } from '../core/vsDataRoster'
 import { normalizedName } from '../core/name'
 import { byId as profilesById, countBy } from '../core/collections'
@@ -31,7 +32,7 @@ const LABELS = {
  */
 export const vsWeaponLineProfile = (line: WeaponLine, facts?: VsRecordFacts): Datasheet['profiles'][number] => ({
   id: line.id,
-  name: line.onlyAgainst
+  name: line.onlyAgainst?.length
     ? `${line.name.replace(/\s+-\s+hunter$/i, '')} HUNTER:${line.onlyAgainst.map(printedKeyword).join('/')}`
     : line.name,
   type: line.melee ? 'Melee Weapons' : 'Ranged Weapons',
@@ -55,12 +56,6 @@ function conversionOf(line: Pick<WeaponLine, 'keywordRecords'>, facts: VsRecordF
 
 export const vsGivenWeaponProfile = (id: string, { weapon, profile }: NonNullable<TextFacts['givenWeapon']>, glossary: readonly string[]) =>
   vsWeaponLineProfile({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon })
-
-/**
- * A profiles index a device saved before lines typed `unknownTargets` holds a Hunter mode with no
- * targets by its name alone, as VS Data names the mode.
- */
-const savedWithoutTargets = (line: WeaponLine) => !line.onlyAgainst && / - hunter$/i.test(line.name)
 
 /** In the order VS Data prints them. */
 function weaponLinesOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
@@ -88,9 +83,8 @@ function firingLines(carriers: readonly CombatCarrier[], readable: readonly Weap
 }
 
 /**
- * Leaves out a line a fight cannot read: a Hunter mode whose targets VS Data types a gap for, as the
- * Indomitors' Melta Rifle's, and two of one wargear's lines in a phase named alike with the same
- * targets, as a Deathwing chainfist's.
+ * Leaves out a line whose targets VS Data types a gap for, as the Indomitors' Hunter Melta Rifle's.
+ * Each other current mode stands by its profile ID.
  */
 export function vsDataFiring(
   index: VsProfilesIndex | undefined,
@@ -100,6 +94,12 @@ export function vsDataFiring(
   facts?: VsRecordFacts,
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } {
   const lines = weaponLinesOf(index, catalogueId, entryId)
+  const readable = vsDataReleaseAtLeast(index?.release, 19) ? lines.filter((line) => !line.unknownTargets) : legacyReadableLines(lines)
+  return { weapons: readable.map((line) => vsWeaponLineProfile(line, facts)), carriers: firingLines(carriers, readable, lines) }
+}
+
+/** An older index may only name a Hunter whose targets it lacks, or print an ambiguous pair of modes. */
+function legacyReadableLines(lines: readonly WeaponLine[]) {
   const alike = (line: WeaponLine) =>
     JSON.stringify([
       line.wargear,
@@ -110,10 +110,10 @@ export function vsDataFiring(
       line.withAbilities?.toSorted(),
     ])
   const named = countBy(lines, alike)
-  const readable = lines.filter(
-    (line) => !line.unknownTargets && !savedWithoutTargets(line) && (!line.wargear || named.get(alike(line)) === 1),
+  return lines.filter(
+    (line) =>
+      !line.unknownTargets && (line.onlyAgainst || !/ - hunter$/i.test(line.name)) && (!line.wargear || named.get(alike(line)) === 1),
   )
-  return { weapons: readable.map((line) => vsWeaponLineProfile(line, facts)), carriers: firingLines(carriers, readable, lines) }
 }
 
 /**

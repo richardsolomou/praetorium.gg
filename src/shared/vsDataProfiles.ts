@@ -1,5 +1,6 @@
 import type { DatasheetCharacteristicKind } from '../core/datasheet'
 import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
+import { vsDataReleaseAtLeast } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
 import { wargearKey } from '../core/wargearNames'
 import { same } from './vsDataModelNames'
@@ -14,7 +15,7 @@ export type VsStatValues = Partial<Record<DatasheetCharacteristicKind, string>>
 type UnitLine = { id: string; name: string; models?: string[]; modelIds?: string[]; values: VsStatValues; saves: InvulnerableSave[] }
 /**
  * `id` is the VS Data weapon profile's record, `wargear` the piece it is a profile of, and
- * `onlyAgainst` the target keywords it is limited to.
+ * `onlyAgainst` the target keywords it is limited to, empty for an unrestricted profile in a current index.
  */
 export type WeaponLine = {
   /**
@@ -39,6 +40,8 @@ export type WeaponLine = {
 }
 /** By the BSData entry IDs saved lists hold. */
 export type VsProfilesIndex = {
+  /** Absent from downloads whose firing lines were read by name. */
+  release?: string
   /** Keyed as `idsIn` keys units; a book key VS Data prints no lines for is null. */
   units: Record<string, string | null>
   /**
@@ -198,6 +201,7 @@ export function vsProfilesIndex(
   nameOf: (entryId: string) => string | undefined,
   books: Readonly<Record<string, string>> = {},
 ): VsProfilesIndex {
+  const typedTargets = vsDataReleaseAtLeast(definitions.release, 19)
   const named = (kind: 'model' | 'wargear', id: string) => definitions.get(kind, id)?.name
   const lines: VsProfilesIndex['lines'] = {}
   const linesOf = (unit: string): VsProfilesIndex['lines'][string] => {
@@ -237,7 +241,7 @@ export function vsProfilesIndex(
         name: printed,
         ...(data.wargear ? { wargear: data.wargear } : {}),
         ...(namesWargear ? {} : { equipmentName: wargear }),
-        ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
+        ...(typedTargets || data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst ?? [] } : {}),
         ...(data.baseProfile && data.withAbilities?.length ? { baseProfile: data.baseProfile, withAbilities: data.withAbilities } : {}),
         ...(data.gaps?.some((gap) => gap.field === 'onlyAgainst') ? { unknownTargets: true as const } : {}),
         ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
@@ -282,7 +286,7 @@ export function vsProfilesIndex(
     const found = linesOf(id)
     if (found.unit.length || found.weapons.length) lines[id] = found
   }
-  return { units: joined, lines, ...(Object.keys(battleFromDatasheet).length ? { battleFromDatasheet } : {}) }
+  return { release: definitions.release, units: joined, lines, ...(Object.keys(battleFromDatasheet).length ? { battleFromDatasheet } : {}) }
 }
 
 /**
