@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.11.3 (2027-01-01)
+
+### Patch Changes
+
+- b8e1c59: [battles] Set up a battle one step at a time: every step is listed in order and stays open until you finish it.
+- b8e1c59: [battles] Setup windows ask one clear thing each: compare battlefield layouts in tabs, pick 2v1 outright, mark every unit placed.
+
 ## 1.11.2 (2027-01-01)
 
 ### Patch Changes
