@@ -849,6 +849,21 @@ test('a mission map zooms by button', async ({ page }) => {
   await expect.poll(width).toBe(whole)
 })
 
+test('a mission map fills the screen with the whole board, and Back returns to the map it opened from', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { dialog, board } = await openedMap(page)
+  // Its lower half is below the dialog's edge, which is what full screen is for.
+  await expect(board).not.toBeInViewport({ ratio: 0.95 })
+  await dialog.getByRole('button', { name: 'Full screen', exact: true }).click()
+  const full = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Zoom in', exact: true }) })
+  await expect(full.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0)
+  await expect(full.locator('svg[aria-label]').first()).toBeInViewport({ ratio: 1 })
+  await full.getByRole('button', { name: 'Mat ruler', exact: true }).click()
+  await page.goBack()
+  await expect(dialog.getByRole('button', { name: 'Full screen', exact: true })).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'Mat ruler', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('a mission map zooms by pinch on a phone', async ({ browser }) => {
   const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true })
   const page = await context.newPage()

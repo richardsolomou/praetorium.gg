@@ -29,9 +29,19 @@ function pressedBase(target: EventTarget): PressedBase | null {
  * A board to pinch, or to zoom with a trackpad. With a `bar` of controls over it, a mouse or keyboard gets
  * buttons there too. At full size one finger still scrolls the dialog the board is in, so it never traps the page.
  * With `touch`, for a board that has the screen to itself, it never scrolls: every press is that board's. `--board-foot` is the
- * height of what else lies over its foot.
+ * height of what else lies over its foot, and `zoomButtons` puts a mouse's or keyboard's buttons there.
  */
-export function BoardZoom({ bar, touch, children }: { bar?: ReactNode; touch?: BoardTouch; children: ReactNode }) {
+export function BoardZoom({
+  bar,
+  touch,
+  zoomButtons = false,
+  children,
+}: {
+  bar?: ReactNode
+  touch?: BoardTouch
+  zoomButtons?: boolean
+  children: ReactNode
+}) {
   const frame = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
   const pointers = useRef(new Map<number, Point>())
@@ -107,6 +117,17 @@ export function BoardZoom({ bar, touch, children }: { bar?: ReactNode; touch?: B
     return () => observer.disconnect()
   }, [])
 
+  const stepButtons = (
+    <>
+      <Button variant="outline" size="icon-sm" aria-label="Zoom out" disabled={view.scale === 1} onClick={() => step(1 / ZOOM_STEP)}>
+        <Minus />
+      </Button>
+      <Button variant="outline" size="icon-sm" aria-label="Zoom in" disabled={view.scale === MAX_ZOOM} onClick={() => step(ZOOM_STEP)}>
+        <Plus />
+      </Button>
+    </>
+  )
+
   const board = (
     <div
       ref={frame}
@@ -171,15 +192,18 @@ export function BoardZoom({ bar, touch, children }: { bar?: ReactNode; touch?: B
       >
         {children}
       </div>
-      {touch && view.scale > 1 ? (
-        <Button
-          variant="outline"
-          className="absolute right-2 bottom-[calc(var(--board-foot,0px)+--spacing(2))] bg-panel"
+      {touch && (zoomButtons || view.scale > 1) ? (
+        <div
+          className="absolute right-2 bottom-[calc(var(--board-foot,0px)+--spacing(2))] flex items-center gap-2"
           onPointerDown={(event) => event.stopPropagation()}
-          onClick={whole}
         >
-          Whole map
-        </Button>
+          {view.scale > 1 ? (
+            <Button variant="outline" className="bg-panel" onClick={whole}>
+              Whole map
+            </Button>
+          ) : null}
+          {zoomButtons ? <div className="flex gap-2 *:bg-panel pointer-coarse:sr-only">{stepButtons}</div> : null}
+        </div>
       ) : null}
     </div>
   )
@@ -196,12 +220,7 @@ export function BoardZoom({ bar, touch, children }: { bar?: ReactNode; touch?: B
               Whole map
             </Button>
           ) : null}
-          <Button variant="outline" size="icon-sm" aria-label="Zoom out" disabled={view.scale === 1} onClick={() => step(1 / ZOOM_STEP)}>
-            <Minus />
-          </Button>
-          <Button variant="outline" size="icon-sm" aria-label="Zoom in" disabled={view.scale === MAX_ZOOM} onClick={() => step(ZOOM_STEP)}>
-            <Plus />
-          </Button>
+          {stepButtons}
         </div>
       </div>
       <div className="relative">

@@ -1,12 +1,13 @@
-import { Eye, MoveRight, Square, SquareCheck } from 'lucide-react'
+import { Eye, Maximize, MoveRight, Square, SquareCheck } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../../components/Dialog'
 import { measurementColours, type MeasurementSource, TerrainBoard, TRACED_NOTE } from './TerrainBoard'
 import { useScrollEdges } from '../../../scrollEdges'
-import { BoardZoom } from './BoardZoom'
+import { BoardZoom, type BoardTouch } from './BoardZoom'
 import {
   deploymentObjectiveMarkers,
   isWorkedOut,
@@ -25,6 +26,9 @@ const sourceNames: Record<MeasurementSource, string> = {
   mat: 'Mat ruler',
   published: 'Published distances',
 }
+
+/** Nothing on the board moves, so a drag only looks around it. */
+const LOOK_ONLY: BoardTouch = { drag: () => null, undo: () => {}, tap: () => {} }
 
 const pressed = 'data-[pressed]:bg-bone/10 data-[pressed]:text-bone'
 
@@ -49,10 +53,11 @@ type Props = {
   ariaLabel?: string
 }
 
-export function TerrainLayoutDialogContent({ title, description, layout, deployment, templates, ariaLabel }: Props) {
+export function TerrainLayoutDialogContent(props: Props) {
+  const { title, description, layout, deployment, templates, ariaLabel } = props
   const measures = useMeasurements(['published'])
   return (
-    <DialogContent size="lg">
+    <DialogContent size="lg" actions={<FullScreenLayout {...props} measures={measures} />}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
@@ -77,6 +82,52 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
         <TerrainKey layout={layout} deployment={deployment} show={measures.show} />
       </DialogBody>
     </DialogContent>
+  )
+}
+
+/**
+ * The whole board at once, as large as the window holds it: it is taller than it is wide, so the dialog beneath scrolls it on a wide
+ * screen. It stays upright there too, so its words do. A narrower window leaves the measurements to that dialog and gives the board the room.
+ */
+function FullScreenLayout({ title, description, layout, deployment, templates, ariaLabel, measures }: Props & { measures: Measures }) {
+  return (
+    <Dialog sheet={false}>
+      <DialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Full screen" />}>
+        <Maximize />
+      </DialogTrigger>
+      <DialogContent size="full">
+        <DialogHeader className="flex-row items-center gap-x-6 py-2">
+          <div className="min-w-0">
+            <DialogTitle className="truncate text-base">{title}</DialogTitle>
+            <DialogDescription className="truncate text-xs">{description}</DialogDescription>
+          </div>
+          <div className="shrink-0 max-lg:hidden">
+            <MeasureToggles layout={layout} deployment={deployment} measures={measures} />
+          </div>
+        </DialogHeader>
+        <div className="flex min-h-0 flex-1">
+          <BoardZoom touch={LOOK_ONLY} zoomButtons>
+            <TerrainBoard
+              layout={layout}
+              deployment={deployment}
+              templates={templates}
+              className="size-full rounded-none border-0"
+              detailed
+              show={measures.show}
+              ariaLabel={ariaLabel}
+              bare
+            />
+          </BoardZoom>
+          <DialogBody className="w-80 flex-none border-l border-edge max-lg:hidden">
+            <TerrainKey layout={layout} deployment={deployment} show={measures.show} />
+            {layout.publisherUrl ? <p className="text-sm text-dim">{TRACED_NOTE}</p> : null}
+          </DialogBody>
+        </div>
+        <div className="shrink-0 border-t border-edge lg:hidden">
+          <TerrainKeyLine layout={layout} deployment={deployment} />
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
