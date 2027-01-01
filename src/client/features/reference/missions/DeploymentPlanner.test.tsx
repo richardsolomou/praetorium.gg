@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, type ReactNode, useState } from 'react'
+import { act, type ComponentProps, type ReactNode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
@@ -46,6 +46,11 @@ afterEach(async () => {
 const seen = (held: DeploymentPlan) => {
   plan = held
 }
+const addMines: ComponentProps<typeof DeploymentPlanner>['addUnit'] = (onAdd) => (
+  <button type="button" onClick={() => onAdd({ name: 'Spore Mines', bases: MINES })}>
+    Add mines
+  </button>
+)
 const drawBoard = (overlay: ReactNode) => <svg>{overlay}</svg>
 
 function Planner({
@@ -76,11 +81,7 @@ function Planner({
         shade={false}
         onShade={() => {}}
         onPlan={setPlan}
-        addUnit={(onAdd) => (
-          <button type="button" onClick={() => onAdd({ name: 'Spore Mines', bases: MINES })}>
-            Add mines
-          </button>
-        )}
+        addUnit={addMines}
       />
       <Toaster />
     </TooltipProvider>
