@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.11.10 (2027-01-01)
+
+### Patch Changes
+
+- f84b0ad: [simulator] Focus fire carries defensive Stratagems forward when their effects cover each attacker.
+
 ## 1.11.9 (2027-01-01)
 
 ### Patch Changes
