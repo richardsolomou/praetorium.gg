@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.16.0 (2027-01-01)
+
+### Minor Changes
+
+- 1a8ffbd: [rosters] Copy a code for your roster and paste it into Tabletop Simulator, in the app too, without moving a file.
+
 ## 1.15.1 (2027-01-01)
 
 ### Patch Changes
