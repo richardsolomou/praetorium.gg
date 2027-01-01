@@ -648,6 +648,7 @@ const wireCommands = z.discriminatedUnion('kind', [
                       ability: name,
                       cp: z.union([z.object({ set: z.int().min(0) }), z.object({ add: z.int() })]).optional(),
                       limit: z.enum(STRATAGEM_LIMITS).exclude(['unlimited']).optional(),
+                      perTarget: z.enum(STRATAGEM_LIMITS).exclude(['unlimited']).optional(),
                       armyLimit: z.literal(true).optional(),
                       sharedLimit: z.literal(true).optional(),
                       otherUses: z.enum(['ignored', 'uncounted']).optional(),

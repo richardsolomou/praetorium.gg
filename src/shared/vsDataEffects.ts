@@ -581,7 +581,20 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const duration = stratagemCombat?.duration ?? (statedCombat ? statedDuration : undefined)
   const overwatchHits = overwatchHitsOf(coreStratagems)
   const coreStratagemUses = coreStratagems.flatMap<NonNullable<TextFacts['coreStratagemUses']>[number]>(
-    ({ stratagem, target, denied, cp, otherUses, limit, armyLimit, sharedLimit, withinInches, recipientKeywords, excludedKeywords }) => {
+    ({
+      stratagem,
+      target,
+      denied,
+      cp,
+      otherUses,
+      limit,
+      perTarget,
+      armyLimit,
+      sharedLimit,
+      withinInches,
+      recipientKeywords,
+      excludedKeywords,
+    }) => {
       const friendly =
         target === 'friendly' && withinInches !== undefined ? { withinInches, recipientKeywords, excludedKeywords } : undefined
       if (denied || (target !== 'unit' && !friendly) || (!cp && !otherUses)) return []
@@ -591,6 +604,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
           cp,
           otherUses,
           limit,
+          ...(target === 'unit' && perTarget ? { perTarget } : {}),
           armyLimit,
           ...(friendly ? { friendly } : {}),
           ...(sharedLimit ? { sharedLimit } : {}),
