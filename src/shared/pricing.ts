@@ -1353,7 +1353,9 @@ function calculatePointsRoster(
               attachedUnits: () =>
                 others.flatMap((key) => {
                   const other = pickedByKey.get(key)
-                  return other ? [{ keywords: grantKeywordsOf(other), names: [other.name], host: key === host }] : []
+                  return other
+                    ? [{ keywords: grantKeywordsOf(other), names: [other.name], host: key === host, unit: other.vs.unit.unit }]
+                    : []
                 }),
             }
           : {}),

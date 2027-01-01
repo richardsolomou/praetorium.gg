@@ -69,9 +69,10 @@ function listsArmyRule(loaded: LoadedCatalogue, catalogueId: string, name: strin
 export function grantedArmyRuleOf(
   loaded: LoadedCatalogue,
   catalogueId: string,
-  ability: Pick<Datasheet['abilities'][number], 'id' | 'name' | 'factionAbility' | 'grantRecord'>,
+  ability: Pick<Datasheet['abilities'][number], 'id' | 'name' | 'factionAbility' | 'grantRecord' | 'grantLocalId'>,
 ) {
   if (ability.grantRecord) return ability.factionAbility ? ability.grantRecord : undefined
+  if (ability.grantLocalId) return undefined
   return ability.id.startsWith('granted:') ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
 }
 
@@ -100,7 +101,7 @@ export function describeDatasheetAbilities(
   const describeAbility = (ability: (typeof visibleAbilities)[number]) => {
     const description =
       ability.description ??
-      (ability.kind === 'core' && ability.source
+      (ability.kind === 'core' && ability.source && !ability.grantLocalId
         ? rulesNamed(loaded, [ability.name]).toSorted((left, right) => right.name.length - left.name.length)[0]?.description || null
         : null)
     const vsFacts = abilityRecordFacts(loaded, ability, sheet.id)
@@ -174,6 +175,7 @@ const weaponKeywords = (profiles: Datasheet['profiles']) =>
  * `Feel No Pain 5+`.
  */
 function wordlessAbilityFacts(loaded: LoadedCatalogue, catalogueId: string, sheet: string, ability: Datasheet['abilities'][number]) {
+  if (ability.grantLocalId) return undefined
   const own = abilityRecordFacts(loaded, ability, sheet) ?? grantedRecordFacts(loaded, ability.grantRecord)
   if (own) return own
   const core = typedCoreRuleKey(ability)
@@ -201,7 +203,7 @@ const typedCoreRuleKey = ({ core, id }: Datasheet['abilities'][number]): VsRuleK
   core ? `core-ability:${core.ability}` : id.startsWith('core-ability:') ? `core-ability:${id.slice('core-ability:'.length)}` : undefined
 
 function coreRuleFacts(loaded: LoadedCatalogue, ability: Datasheet['abilities'][number]) {
-  if (ability.kind !== 'core') return undefined
+  if (ability.kind !== 'core' || ability.grantLocalId) return undefined
   const core = typedCoreRuleKey(ability)
   if (core) return vsRecordFactsOf(loaded, core)
   const has = (key: string) => key.startsWith('core-ability:') && Boolean(vsRecordFactsOf(loaded, key as VsRuleKey))

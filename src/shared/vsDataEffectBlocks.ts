@@ -151,6 +151,34 @@ const effectSchema = z.strictObject({
   regainWounds: z.union([z.int().min(1), diceSchema]).optional(),
 })
 export type VsDataEffect = z.infer<typeof effectSchema>
+export const stratagemTargetRemaindersSchema = z
+  .array(
+    z.strictObject({
+      alternative: z.union([z.literal(0), z.literal(1)]).optional(),
+      member: z.int().nonnegative().optional(),
+      scope: z.enum(['selection-only', 'can-affect-effects']),
+    }),
+  )
+  .min(1)
+
+export const grantIdentitiesSchema = z
+  .array(
+    z
+      .strictObject({
+        grant: z.int().nonnegative(),
+        normalized: z.literal(true).optional(),
+        localId: z
+          .string()
+          .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/)
+          .optional(),
+        counterpartUnits: z
+          .array(z.strictObject({ kind: z.literal('unit'), id: z.string().min(1) }))
+          .min(1)
+          .optional(),
+      })
+      .refine(({ localId, counterpartUnits }) => localId !== undefined || counterpartUnits !== undefined),
+  )
+  .min(1)
 const sourcedCover = ({ coverFrom, role, attacks, rolls }: VsDataEffect) =>
   !coverFrom || (role === 'defender' && attacks.join() === 'ranged' && rolls?.cover === true)
 

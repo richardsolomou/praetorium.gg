@@ -135,7 +135,7 @@ export type DatasheetContext = {
    */
   leads?: () => boolean
   /** Used in place of `companions`' trees, where a unit with no catalogue tree has none. */
-  attachedUnits?: () => readonly { keywords: readonly string[]; names: readonly string[]; host: boolean }[]
+  attachedUnits?: () => readonly { keywords: readonly string[]; names: readonly string[]; host: boolean; unit?: string }[]
   /** The pick's VS Data unit where `vsAtSelection` gives none, as in pricing. */
   vsUnit?: VsRosterUnit
   /** The VS Data of the release that built the pick; the list's where absent. */
@@ -254,15 +254,18 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
     return (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) => {
       if (!grantedOutright(grant)) return []
       const partly = grant.recipient === 'bearer' && !grant.keyword && !borneByEveryModel(share)
-      if (partly && !heldPerModel(grant.written, grant.core)) return []
+      if (partly && (grant.localId || !heldPerModel(grant.written, grant.core))) return []
+      const source = vsAbilityId(ability)
+      const local = grant.localId && grantLocalKey(source, grant.localId)
       return [
         {
-          id: `granted:${vsAbilityId(ability)}:${abilityKey(grant.written)}`,
+          id: local || `granted:${source}:${abilityKey(grant.written)}`,
           name: grant.written,
           source: names?.[ability] ?? ability,
           description: null,
           kind: 'core' as const,
           ...(grant.core ? { core: grant.core } : {}),
+          ...(local ? { grantLocalId: local, ...(grant.statedIn ? { grantStatedIn: grant.statedIn } : {}) } : {}),
           ...(partly ? { condition: onBearers(share) } : {}),
           ...(grant.keyword ? { keyword: true as const } : {}),
         },
@@ -276,6 +279,7 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
  * its keywords (`splitGrantedKeywords`).
  */
 type GrantedChip = Datasheet['abilities'][number] & { keyword?: true }
+const grantLocalKey = (source: string, local: string) => `granted:${source}:local:${local}`
 
 /**
  * A keyword granted under a condition or to some models stays a chip, as the keyword line names
@@ -404,7 +408,7 @@ type DetachmentGrantHolder = {
   /** False for the bodyguard unit itself and for a unit supporting it. */
   leads: () => boolean
 }
-type DetachmentGrantCompanion = { keywords: readonly string[]; names: readonly string[]; host: boolean }
+type DetachmentGrantCompanion = { keywords: readonly string[]; names: readonly string[]; host: boolean; unit?: string }
 
 const factionAbilitiesCache = new WeakMap<object, ReadonlySet<string>>()
 function vsFactionAbilities(loaded: LoadedCatalogue): ReadonlySet<string> {
@@ -463,6 +467,7 @@ function abilitiesFromDetachments(
       condition?: string
       conditional?: true
       option?: string
+      local?: string
       sources: Set<string>
       ids: Set<string>
       records: Set<string | undefined>
@@ -477,18 +482,20 @@ function abilitiesFromDetachments(
       if (grant.recipient === 'models' && !matchesKeywordSelector(grant.models, keywords)) return false
       return unitNamed(grant.recipients)
     })
-    const beside = reaching.some((grant) => grant.attached || grant.target !== undefined) ? others() : []
+    const beside = reaching.some((grant) => grant.attached || grant.target !== undefined || grant.counterpartUnits) ? others() : []
     // A counterpart is matched only by the keywords of the units beside it, so an unattached unit
     // meets none, nor does a companion named Tech-Priest without the keyword.
     const references = beside.flatMap((unit) => unit.keywords)
     // VS Data names each ability as printed (`named`), so a name only containing a deployment
     // ability, as Localised Stealth Projectors, stays whole.
-    for (const grant of parsedAbilityGrants({ matched: true, grants: reaching }, attached, [], true, references)) {
+    const unitIds = beside.flatMap(({ unit }) => (unit ? [unit] : []))
+    for (const grant of parsedAbilityGrants({ matched: true, grants: reaching }, attached, [], true, references, unitIds)) {
       if (typedGrantRemoved(grant, removed)) continue
       const limited = Boolean(grant.condition || grant.option || grant.conditional)
       // By its whole name, so Protocol (Alpha) and Protocol (Beta) stay two abilities.
+      const local = grant.localId && grantLocalKey(vsAbilityId(rule.id), grant.localId)
       const key = JSON.stringify([
-        grant.name.trim().toLowerCase(),
+        local ?? grant.name.trim().toLowerCase(),
         grant.models?.toLowerCase() ?? '',
         grant.condition ?? '',
         limited,
@@ -500,6 +507,7 @@ function abilitiesFromDetachments(
         condition: grant.condition,
         conditional: grant.conditional,
         option: grant.option,
+        local,
         sources: new Set(),
         ids: new Set(),
         records: new Set(),
@@ -514,36 +522,39 @@ function abilitiesFromDetachments(
       found.set(key, granted)
     }
   }
-  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records, stated: statedIn, cores }) => {
-    const rules = [...sources].toSorted()
-    // VS Data types no words for a further condition, so the chip names the rules whose summaries
-    // give it.
-    const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
-      .filter(Boolean)
-      .join(' ')
-    // One rule can give abilities of one name to the unit, to some models, or under a condition, so
-    // the ID holds all three whole.
-    const scope = JSON.stringify([name, models ?? '', stated])
-    // Kept only where every rule giving the ability links the same record.
-    const record = records.size === 1 ? [...records][0] : undefined
-    // The rule whose summary states an ability with no record of its own, for the chip's text
-    // alone, as that record's other facts are the granting rule's.
-    const statedBy = !record && statedIn.size === 1 ? [...statedIn][0] : undefined
-    const core = stated ? undefined : typedCore(cores)
-    return {
-      id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
-      name: stated && !name.endsWith('*') ? `${name}*` : name,
-      source: rules.join(', '),
-      description: null,
-      kind: 'core' as const,
-      ...(core ? { core } : {}),
-      ...(record ? { grantRecord: record } : {}),
-      ...(statedBy ? { grantStatedIn: statedBy } : {}),
-      ...(record && vsFactionAbilities(loaded).has(record) ? { factionAbility: true as const } : {}),
-      ...(models ? { models } : {}),
-      ...(stated ? { condition: stated } : {}),
-    }
-  })
+  return [...found.values()].map(
+    ({ name, models, condition, conditional, option, local, sources, ids, records, stated: statedIn, cores }) => {
+      const rules = [...sources].toSorted()
+      // VS Data types no words for a further condition, so the chip names the rules whose summaries
+      // give it.
+      const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
+        .filter(Boolean)
+        .join(' ')
+      // One rule can give abilities of one name to the unit, to some models, or under a condition, so
+      // the ID holds all three whole.
+      const scope = local ? JSON.stringify([models, condition, conditional, option]) : JSON.stringify([name, models ?? '', stated])
+      // Kept only where every rule giving the ability links the same record.
+      const record = records.size === 1 ? [...records][0] : undefined
+      // The rule whose summary states an ability with no record of its own, for the chip's text
+      // alone, as that record's other facts are the granting rule's.
+      const statedBy = !record && statedIn.size === 1 ? [...statedIn][0] : undefined
+      const core = stated ? undefined : typedCore(cores)
+      return {
+        id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
+        name: stated && !name.endsWith('*') ? `${name}*` : name,
+        source: rules.join(', '),
+        description: null,
+        kind: 'core' as const,
+        ...(core ? { core } : {}),
+        ...(local ? { grantLocalId: local } : {}),
+        ...(record ? { grantRecord: record } : {}),
+        ...(statedBy ? { grantStatedIn: statedBy } : {}),
+        ...(record && vsFactionAbilities(loaded).has(record) ? { factionAbility: true as const } : {}),
+        ...(models ? { models } : {}),
+        ...(stated ? { condition: stated } : {}),
+      }
+    },
+  )
 }
 
 type DetachmentGrantContext = Pick<
@@ -622,11 +633,12 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
           keywords: unit.keywords.map(selectorKeyword),
           names: unit.names.map(normalizeKeywordSelector),
           host: unit.host,
+          unit: unit.unit,
         }))
       return companionIndexes.map((companion) => {
         const picked = context.vsAtSelection?.[companion]
         const vs = picked ? vsCompanionOf(loaded, context, picked) : null
-        return { keywords: vs?.keywords ?? [], names: vs?.names ?? [], host: companion === context.host }
+        return { keywords: vs?.keywords ?? [], names: vs?.names ?? [], host: companion === context.host, unit: picked?.unit }
       })
     },
     // The role is the one the list's check gives it in this army, so a unit that supports there, as
@@ -843,10 +855,10 @@ function vsReferencesAt(
   loaded: LoadedCatalogue,
   context: Pick<DatasheetContext, 'vsAtSelection' | 'vsRoster' | 'vsDefinitions'>,
   at: number,
-): string[] {
+) {
   const picked = context.vsAtSelection?.[at]
   const companion = picked && vsCompanionOf(loaded, context, picked, undefined, context.vsDefinitions ?? vsDefinitionsOf(loaded))
-  return companion ? [...companion.names, ...companion.keywords] : []
+  return companion && picked ? { names: [...companion.names, ...companion.keywords], unit: picked.unit } : null
 }
 
 function vsKeywordNamesAt(
@@ -873,10 +885,15 @@ function grantHolder(held: Datasheet['abilities']) {
   type Ability = Datasheet['abilities'][number]
   const named = (name: string) => name.normalize('NFKC').replaceAll(/\s+/g, ' ').trim().toLowerCase()
   const same = (ability: Ability, grant: Ability) => {
+    if (ability.grantLocalId || grant.grantLocalId) return ability.grantLocalId === grant.grantLocalId
     const record = ability.vsDataId ?? ability.grantRecord
     const granted = grant.vsDataId ?? grant.grantRecord
     if (record && granted) return record === granted
-    if (ability.core && grant.core) return JSON.stringify(ability.core) === JSON.stringify(grant.core)
+    if (ability.core && grant.core) {
+      const { record: _heldRecord, ...heldCore } = ability.core
+      const { record: _grantRecord, ...grantedCore } = grant.core
+      return JSON.stringify(heldCore) === JSON.stringify(grantedCore)
+    }
     return named(ability.name) === named(grant.name)
   }
   const outright = (ability: Ability) => !ability.models && !ability.condition && !ability.name.trim().endsWith('*')
@@ -895,7 +912,7 @@ function grantedAbilitiesInAttachedUnit(
   companionIndexes: readonly number[],
   holdingAt: (at: number) => ReturnType<typeof vsHoldingAt>,
   selectedKeywordNames: () => readonly string[] | undefined,
-  vsReferencesOf: (at: number) => readonly string[],
+  vsReferencesOf: (at: number) => { names: readonly string[]; unit: string } | null,
   removed: readonly AbilityRemoval[],
 ): GrantedChip[] {
   if (unitSelectionIndex === undefined) return []
@@ -908,6 +925,7 @@ function grantedAbilitiesInAttachedUnit(
       condition?: string
       conditional?: true
       option?: string
+      local?: string
       bearers?: string
       sources: Set<string>
       ids: Set<string>
@@ -917,9 +935,8 @@ function grantedAbilitiesInAttachedUnit(
   >()
   const selectedKeywords = new Set(selectedKeywordNames() ?? [])
   const character = selectedKeywords.has('character')
-  const referencesAt = (at: number) => [...new Set(vsReferencesOf(at))]
-  const selectedReferences = referencesAt(unitSelectionIndex)
-  const companionReferences = companionIndexes.flatMap((at) => referencesAt(at))
+  const selectedReferences = [vsReferencesOf(unitSelectionIndex)]
+  const companionReferences = companionIndexes.map(vsReferencesOf)
   const take = (
     grants: ReturnType<typeof parsedAbilityGrants>,
     origin: 'self' | 'companion',
@@ -930,25 +947,27 @@ function grantedAbilitiesInAttachedUnit(
     for (const grant of grants) {
       if (typedGrantRemoved(grant, removed)) continue
       // A Detachment rule naming the units it is for grants itself, and is shown already.
-      if (origin === 'self' && abilityKey(grant.name) === abilityKey(rule.name)) continue
+      if (origin === 'self' && !grant.localId && abilityKey(grant.name) === abilityKey(rule.name)) continue
       if (grant.recipient === 'bearer' && origin !== 'self') continue
       // What only some models bear is no unit's ability, except a keyword, which reaches the unit
       // from any model, and one that holds model by model, as Deadly Demise.
       const held = grant.recipient === 'bearer' && !grant.keyword ? share() : undefined
       const bearers = held && !borneByEveryModel(held) ? onBearers(held) : undefined
-      if (bearers && !heldPerModel(grant.name, grant.core)) continue
+      if (bearers && (grant.localId || !heldPerModel(grant.name, grant.core))) continue
       if (grant.recipient === 'leader' && (origin !== 'companion' || !character)) continue
       if (grant.recipient === 'models' && (origin !== 'companion' || !selectedKeywords.has(grant.models!.toLowerCase()))) continue
       const name = (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name
       // Keyed by the name the chip shows, so a profile's "feel no pain 4+*" and VS Data's "Feel No
       // Pain 4+" for one rule make one chip.
-      const key = `${name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}:${bearers ?? ''}`
+      const local = grant.localId && grantLocalKey(rule.id, grant.localId)
+      const key = `${local ?? name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}:${bearers ?? ''}`
       const granted = found.get(key) ?? {
         name,
         models: grant.models,
         condition: grant.condition,
         conditional: grant.conditional,
         option: grant.option,
+        local,
         bearers,
         sources: new Set(),
         ids: new Set(),
@@ -965,8 +984,10 @@ function grantedAbilitiesInAttachedUnit(
     }
   }
   const collect = (indexes: readonly number[], origin: 'self' | 'companion') => {
+    const counterparts = (origin === 'self' ? companionReferences : selectedReferences).filter((entry) => entry !== null)
+    const references = [...new Set(counterparts.flatMap(({ names }) => names))]
+    const unitIds = counterparts.map(({ unit }) => unit)
     for (const at of indexes) {
-      const references = origin === 'self' ? companionReferences : selectedReferences
       const holding = holdingAt(at)
       if (!holding) continue
       // A wargear piece's outright grant to its own unit is already on the sheet
@@ -983,6 +1004,7 @@ function grantedAbilitiesInAttachedUnit(
           names,
           true,
           references,
+          unitIds,
         )
         take(grants, origin, { id: vsAbilityId(ability), name }, () => (holding.carried.has(ability) ? holding.share(ability) : undefined))
       }
@@ -991,34 +1013,40 @@ function grantedAbilitiesInAttachedUnit(
   collect([unitSelectionIndex], 'self')
   collect(companionIndexes, 'companion')
   const baseId = (ids: Set<string>) => `granted:${[...ids].toSorted().join(':')}`
-  const sharing = countBy(found.values(), ({ ids }) => baseId(ids))
-  return [...found.values()].map(({ name, keyword, models, condition, conditional, option, bearers, sources, ids, texts, cores }) => {
-    const rules = [...sources].toSorted()
-    // For the ability's text alone, so what a rule grants gains no CP or combat fact.
-    const text = texts.size === 1 ? [...texts][0] : undefined
-    // VS Data types no words for a further condition, so the chip names the rules whose summaries
-    // give it; its typed ability is left off where the simulator applies the limit through that
-    // rule's own effects or option.
-    const core = condition || option ? undefined : typedCore(cores)
-    const stated = [bearers, condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
-      .filter(Boolean)
-      .join(' ')
-    // One rule can give several abilities, as Deep Strike and Scouts 6", so the ID then holds the
-    // name, models and condition whole.
-    const id = baseId(ids)
-    return {
-      id: (sharing.get(id) ?? 0) > 1 ? `${id}:${JSON.stringify([name, models ?? '', stated])}` : id,
-      name,
-      source: rules.join(', '),
-      description: null,
-      kind: 'core' as const,
-      ...(core ? { core } : {}),
-      ...(text ? { grantStatedIn: text } : {}),
-      ...(models ? { models } : {}),
-      ...(stated ? { condition: stated } : {}),
-      ...(keyword ? { keyword } : {}),
-    }
-  })
+  const sharing = countBy(found.values(), ({ ids, local }) => local ?? baseId(ids))
+  return [...found.values()].map(
+    ({ name, keyword, models, condition, conditional, option, local, bearers, sources, ids, texts, cores }) => {
+      const rules = [...sources].toSorted()
+      // For the ability's text alone, so what a rule grants gains no CP or combat fact.
+      const text = texts.size === 1 ? [...texts][0] : undefined
+      // VS Data types no words for a further condition, so the chip names the rules whose summaries
+      // give it; its typed ability is left off where the simulator applies the limit through that
+      // rule's own effects or option.
+      const core = condition || option ? undefined : typedCore(cores)
+      const stated = [bearers, condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
+        .filter(Boolean)
+        .join(' ')
+      // One rule can give several abilities, as Deep Strike and Scouts 6", so the ID then holds the
+      // name, models and condition whole.
+      const id = local ?? baseId(ids)
+      return {
+        id:
+          (sharing.get(id) ?? 0) > 1
+            ? `${id}:${JSON.stringify(local ? [models, condition, conditional, option, bearers] : [name, models ?? '', stated])}`
+            : id,
+        name,
+        source: rules.join(', '),
+        description: null,
+        kind: 'core' as const,
+        ...(core ? { core } : {}),
+        ...(local ? { grantLocalId: local } : {}),
+        ...(text ? { grantStatedIn: text } : {}),
+        ...(models ? { models } : {}),
+        ...(stated ? { condition: stated } : {}),
+        ...(keyword ? { keyword } : {}),
+      }
+    },
+  )
 }
 
 // A chip can combine a typed grant with a namesake, or hide its type because the simulator reads

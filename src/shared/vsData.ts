@@ -6,6 +6,8 @@ import { idsIn } from './vsDataPoints'
 export const VS_DATA_ATTRIBUTION = 'Rules data from VS Data'
 
 const refSchema = z.object({ kind: z.string().min(1), id: z.string().min(1) })
+export const vsDataSharedBySchema = z.strictObject({ kind: z.enum(['army', 'datasheet-group']) })
+export type VsDataSharedBy = z.infer<typeof vsDataSharedBySchema>
 export type VsDataRef = z.infer<typeof refSchema>
 
 const rulesVersionSchema = z.object({ edition: z.string().min(1), update: z.string().min(1) })
@@ -514,6 +516,7 @@ export const vsDataSummariesSchema = z.object({
   units: z.record(z.string(), vsDataUnitSchema).default({}),
   /** By VS Data id, in printed order. */
   offers: z.record(z.string(), z.array(z.string())).optional(),
+  sharedBy: z.record(z.string(), vsDataSharedBySchema).optional(),
   factions: z.record(z.string(), z.string()).default({}),
   /** Imports read lists by these. */
   // A snapshot compacted in an earlier shape reads as having no names rather than no release.

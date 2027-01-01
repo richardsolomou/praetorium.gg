@@ -265,7 +265,7 @@ export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusio
 export type GrantedWeaponKeyword = { keyword: string; profileTypes: string[] }
 
 /** As written: the context it holds in decides whether it applies. */
-export type WrittenAbilityGrant =
+export type WrittenAbilityGrant = (
   | {
       written: string
       recipient: 'bearer' | 'leader' | 'unit'
@@ -308,6 +308,12 @@ export type WrittenAbilityGrant =
       statedIn?: string
       core?: CoreAbility
     }
+) & {
+  /** Stable within the granting rule, for a grant with no record or core identity. */
+  localId?: string
+  /** Unit IDs that can meet the attachment counterpart requirement. */
+  counterpartUnits?: string[]
+}
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 
 /** True with no leader, attachment, target, condition or option to it. */
@@ -316,6 +322,7 @@ export const grantedOutright = (grant: WrittenAbilityGrant): grant is Extract<Wr
   grant.recipient !== 'leader' &&
   !grant.attached &&
   !grant.target &&
+  !grant.counterpartUnits &&
   !grant.linked &&
   !grant.condition &&
   !grant.conditional &&

@@ -44,6 +44,7 @@ import {
   type VsDataEffectsFile,
   vsDataEffectBlocksSchema,
   vsDataEffectsPath,
+  stratagemTargetRemaindersSchema,
 } from '../shared/vsDataEffectBlocks'
 import { hash } from 'node:crypto'
 import fs from 'node:fs'
@@ -70,6 +71,7 @@ import {
   type VsDataRulesVersion,
   vsDataBaseSizeSchema,
   vsDataUnitSchema,
+  vsDataSharedBySchema,
   stratagemPartsSchema,
 } from '../shared/vsData'
 
@@ -108,6 +110,7 @@ const recordSchema = refSchema.extend({
     parts: stratagemPartsSchema.optional(),
     ruleType: z.string().optional(),
     offers: z.array(refSchema).optional(),
+    sharedBy: vsDataSharedBySchema.optional().catch(undefined),
     detachment: z.object({ id: z.string() }).optional(),
     cp: z.number().int().optional(),
     stratagem: z.unknown().optional(),
@@ -404,7 +407,14 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * Effect blocks by `kind:id`, naming rules by their printed names, which is how Praetorium finds them; a record in the
  * unversioned format has no typed blocks.
  */
-const COMPANION_FIELDS = ['optionIdentity', 'combatMetadata', 'combatAttackerScopes', 'weaponUpgradeTargets'] as const
+const COMPANION_FIELDS = [
+  'optionIdentity',
+  'combatMetadata',
+  'combatAttackerScopes',
+  'weaponUpgradeTargets',
+  'grantIdentities',
+  'stratagemTargetRemainders',
+] as const
 const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', 'combatDurationDefaults', ...COMPANION_FIELDS])
 const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival', 'effectDurationDefault'])
 const keywordSchema = z.string().min(1)
@@ -544,18 +554,70 @@ function stratagemCombatDuration(detail: unknown, hasStratagemTarget: boolean, k
   return common
 }
 
-function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown, hasAddressedEffects: boolean) {
+const targetMemberSchema = targetAlternativeSchema.extend({
+  count: z.int().positive().optional(),
+  triggering: z.literal(true).optional(),
+  more: z.literal(true).optional(),
+  allOf: z.never().optional(),
+  oneOf: z.never().optional(),
+  unresolved: z.never().optional(),
+})
+const targetGroupSchema = z.strictObject({ allOf: z.array(targetMemberSchema).min(2) })
+const addressedTargetBranch = z.union([targetGroupSchema, targetMemberSchema])
+const targetWithRemaindersSchema = z.union([
+  z.strictObject({ oneOf: z.tuple([addressedTargetBranch, addressedTargetBranch]) }).transform(({ oneOf }) => ({
+    alternatives: true,
+    branches: oneOf,
+  })),
+  addressedTargetBranch.transform((branch) => ({ alternatives: false, branches: [branch] })),
+])
+
+/** Match the addresses before removing selection requirements from the carry decision. */
+function selectionOnlyRemainders(target: unknown, remainders: unknown) {
+  const parsed = targetWithRemaindersSchema.safeParse(target).data
+  const scopes = stratagemTargetRemaindersSchema.safeParse(remainders).data
+  if (!parsed || !scopes) return false
+  const { alternatives, branches } = parsed
+  const incomplete = branches.flatMap((branch, branchIndex) => {
+    const alternative = alternatives ? branchIndex : undefined
+    return branch.allOf
+      ? branch.allOf.flatMap((leaf, member) => (leaf.more ? [{ alternative, member }] : []))
+      : branch.more
+        ? [{ alternative, member: undefined }]
+        : []
+  })
+  return (
+    branches.every((branch) => {
+      const members = branch.allOf ?? [branch]
+      return members.every(({ side, count, triggering }) => side === 'friendly' && (count !== undefined || triggering === true))
+    }) &&
+    incomplete.length === scopes.length &&
+    incomplete.every(
+      ({ alternative, member }) =>
+        scopes.filter((entry) => entry.alternative === alternative && entry.member === member && entry.scope === 'selection-only')
+          .length === 1,
+    )
+  )
+}
+
+function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown, hasAddressedEffects: boolean, remainders: unknown) {
   const parsed = target?.oneOf
     ? z.array(targetAlternativeSchema).min(1).safeParse(target.oneOf).data
     : z.array(targetAlternativeSchema).safeParse([target]).data
   const sides = parsed?.map(({ side }) => side) ?? []
   // A choice that may select an enemy cannot be assumed to cover attacks from every enemy.
-  const side = sides.includes('enemy') ? 'enemy' : sides.length && sides.every((value) => value === 'friendly') ? 'friendly' : undefined
+  const selectionOnly = hasAddressedEffects && remainders !== undefined && selectionOnlyRemainders(target, remainders)
+  const side = sides.includes('enemy')
+    ? 'enemy'
+    : selectionOnly || (sides.length && sides.every((value) => value === 'friendly'))
+      ? 'friendly'
+      : undefined
   const duration = stratagemCombatDuration(detail, target !== undefined, side !== undefined)
   return {
     ...(side ? { target: side } : {}),
     // A card can name a friendly unit here and leave the affected enemy in the untyped part of its target.
-    ...(hasAddressedEffects && parsed?.some(({ more }) => more) ? { targetIncomplete: true } : {}),
+    ...(hasAddressedEffects && (remainders !== undefined || parsed?.some(({ more }) => more)) ? { targetIncomplete: true } : {}),
+    ...(selectionOnly ? { targetSelectionOnly: true } : {}),
     ...(duration ? { duration } : {}),
   }
 }
@@ -652,7 +714,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (blocks.combat || blocks.stratagemTarget) {
       const hasAddressedEffects = fields.combatMetadata !== undefined || fields.combatAttackerScopes !== undefined
-      const timing = combatTimingOf(target, fields.detail, hasAddressedEffects)
+      const timing = combatTimingOf(target, fields.detail, hasAddressedEffects, fields.stratagemTargetRemainders)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
     if (key === 'core-ability:damaged' && vsDataReleaseAtLeast(release, 17)) {
@@ -1115,6 +1177,18 @@ export function compactVsDataRelease(directory: string, file: string) {
   const offers = records.flatMap(({ kind, id, data }) =>
     kind === 'ability' && data.offers ? [[id, data.offers.map((offered) => offered.id)] as const] : [],
   )
+  const sharedBy = new Map(
+    records.flatMap(({ kind, id, data }) => (kind === 'ability' && data.sharedBy ? [[id, data.sharedBy] as const] : [])),
+  )
+  if (sharedBy.size) {
+    for (const entry of current) {
+      if (entry.kind !== 'ability' || entry.absent || !sharedBy.has(entry.id)) continue
+      for (const ref of entry.references ?? []) {
+        const unit = ref.kind === 'unit' ? units[ref.id] : undefined
+        if (unit && !unit.shared?.includes(entry.id)) (unit.shared ??= []).push(entry.id)
+      }
+    }
+  }
   // A release built from several app data builds names the latest.
   const builds = manifest.categories.flatMap((category) =>
     category.sources.flatMap(({ revision }) => Number(/^data build (\d+)$/.exec(revision ?? '')?.[1]) || []),
@@ -1141,6 +1215,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     ...(absent.detachments.length ? { absentDetachmentRules: absent.detachments } : {}),
     ...(retiredAbilities.length ? { retiredAbilities } : {}),
     ...(offers.length ? { offers: Object.fromEntries(offers) } : {}),
+    ...(sharedBy.size ? { sharedBy: Object.fromEntries(sharedBy) } : {}),
     units,
     names,
     factions: Object.fromEntries(

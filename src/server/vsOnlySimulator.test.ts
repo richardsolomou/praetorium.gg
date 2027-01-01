@@ -243,6 +243,42 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     expect(afterRemoving(namesake)).toEqual([infiltrators])
   })
 
+  it('uses the core slot link when two held records have the same title and attachment role', () => {
+    const support = `${squad}.support`
+    const namesake = `${squad}.other-support`
+    const source = loaded.vsRoster!
+    const unit = source.construction.definitions.unit![squad]!
+    const links = source.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    const construction = source.construction
+    const slot = { ability: 'support', record: { kind: 'ability', id: support } }
+    const attachment = { kind: 'support' as const, names: ['Scout Squad'] }
+    const current = {
+      ...loaded,
+      vsRoster: {
+        ...source,
+        construction: {
+          ...construction,
+          release: '1.20.0',
+          definitions: {
+            ...construction.definitions,
+            unit: {
+              ...construction.definitions.unit,
+              [squad]: record(unit.name, { ...unit.data, abilities: [support, namesake], coreAbilities: [slot] }),
+            },
+          },
+        },
+        abilities: { ...links, names: { ...links.names, [support]: 'Support', [namesake]: 'Support' } },
+        facts: { ...source.facts, [`ability:${support}`]: { attachment }, [`ability:${namesake}`]: { attachment } },
+      },
+    }
+    const typing = vsDefinitionsOf(current)!.get('unit', squad)!
+    const sheet = vsReferenceUnitSheet(current, list.catalogueId, intercessorSquad.entryId, typing)!
+    expect(sheet.abilities.filter(({ name }) => name === 'Support')).toMatchObject([
+      { kind: 'core', vsDataId: support, core: slot },
+      { kind: 'datasheet', vsDataId: namesake },
+    ])
+  })
+
   it('searches its loadouts: one Intercessor in five may take the Grenade Launcher, and carries it', () => {
     const space = combatLoadoutSpace(loaded, { ...list, picks: [swapped], pickIndex: 0 })
     const launcher = space?.choices.flat().find((option) => option.entry === intercessorSquad.grenadeLauncher)

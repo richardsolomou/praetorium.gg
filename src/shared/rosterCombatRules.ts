@@ -175,8 +175,11 @@ function stratagemChoicePicksOf(
  * A core Feel No Pain, which no record states (`FEEL_NO_PAIN_FACTS`), is listed for the defender by
  * its typed ability or its name, starred or not.
  */
-const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'name' | 'core'>) =>
-  ability.kind === 'core' && (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
+const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'name' | 'core' | 'grantLocalId'>) =>
+  ability.kind === 'core' &&
+  !ability.grantLocalId &&
+  !ability.core?.models &&
+  (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
 
 /**
  * As a second Order: each allowance from the unit's or its leaders' own records, matched to the
@@ -1040,6 +1043,7 @@ function rosterCombatRules(
     return ability.kind === 'core' ? `ability:core.${routeSlug(ability.name.replace(/\*$/, ''))}` : undefined
   }
   const namedRecordOf = (ability: (typeof sheet.abilities)[number]): VsRuleKey | undefined => {
+    if (ability.grantLocalId) return undefined
     if (ability.grantRecord)
       return !ability.condition && (ability.factionAbility || ability.grantRecord.startsWith('core.'))
         ? `ability:${ability.grantRecord}`

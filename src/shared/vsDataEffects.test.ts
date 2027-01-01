@@ -747,6 +747,15 @@ it('refuses a cover source on an effect that gives no ranged cover', () => {
   ).toEqual([false, false, false])
 })
 
+it('projects standing Stealth from the typed cover source even when the effect label changes', () => {
+  const cover = { role: 'defender', attacks: ['ranged'], rolls: { cover: true } }
+  const stealth = { ...cover, ability: 'Renamed defence', coverFrom: { kind: 'core-ability', id: 'stealth' } }
+  expect(textFactsOfVsData(always(stealth, cover)).abilityGrants?.grants).toMatchObject([
+    { written: 'Stealth' },
+    { written: 'Benefit of Cover' },
+  ])
+})
+
 it('answers a keyword question VS Data spells with a typographic apostrophe', () => {
   const facts = textFactsOfVsData({
     combat: {

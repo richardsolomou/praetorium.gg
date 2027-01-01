@@ -49,11 +49,12 @@ export function* vsRuleRecordsSteps(
   // A Damaged bracket is filed as a core keyword rule but stands for the unit's own record of it, so it stays.
   const bySheet = only(records.bySheet, (key) => ability(key) || Boolean(key?.startsWith('core-ability:')))
   const names = release.names?.abilities ?? {}
-  // A shared rule no unit owns (`shared.<rule>`, as Strategic Commander) is given to each unit; a
-  // `shared.<unit>.<rule>` record is one unit's card rule.
   const unitRules: Record<string, string[]> = {}
   for (const [unit, { shared }] of Object.entries(release.units))
-    for (const id of shared ?? []) if (id.split('.').length === 2 && names[id]) (unitRules[unit] ??= []).push(id)
+    for (const id of shared ?? []) {
+      const placement = release.sharedBy?.[id]
+      if (names[id] && (placement ? placement.kind === 'army' : legacySharedArmyRule(id))) (unitRules[unit] ??= []).push(id)
+    }
   return {
     facts,
     abilities: {
@@ -61,6 +62,7 @@ export function* vsRuleRecordsSteps(
       names,
       successors: successorAbilitiesIn(release),
       unitRules,
+      ...(release.sharedBy ? { sharedBy: release.sharedBy } : {}),
       ...(release.offers ? { offers: release.offers } : {}),
       shared: Object.fromEntries(
         Object.entries(release.units).flatMap(([unit, held]) => (held.shared?.length ? [[unit, held.shared]] : [])),
@@ -71,6 +73,8 @@ export function* vsRuleRecordsSteps(
 
 /** A few milliseconds' work. */
 const RECORDS_PER_STEP = 50
+/** Earlier releases distinguished a shared army rule from a datasheet rule by its ID. */
+const legacySharedArmyRule = (id: string) => id.split('.').length === 2
 
 const CORE = 'core-ability:'
 const referenceNames = (blocks: Record<string, unknown> | undefined) =>

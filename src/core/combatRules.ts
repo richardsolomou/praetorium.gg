@@ -29,6 +29,8 @@ export type CombatStratagem = {
   limit?: StratagemLimit
   target?: 'friendly' | 'enemy'
   targetIncomplete?: true
+  /** Every unrecorded target condition only limits selection at the trigger. */
+  targetSelectionOnly?: true
   duration?: 'phase' | 'turn'
 }
 

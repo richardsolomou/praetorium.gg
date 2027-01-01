@@ -155,7 +155,8 @@ function carryProblems(
     if (first === undefined || !later.length) continue
 
     const firstPhase = attacks[first]!.phase
-    const knownFriendly = rule.stratagem?.target === 'friendly' && !rule.stratagem.targetIncomplete
+    const knownFriendly =
+      rule.stratagem?.target === 'friendly' && (!rule.stratagem.targetIncomplete || rule.stratagem.targetSelectionOnly === true)
     const sharedDuration = rule.stratagem?.duration ?? chosen.lasts ?? (chosen.usedIn && 'phase')
     const refused = later.find((at) => {
       if (!knownFriendly) return true

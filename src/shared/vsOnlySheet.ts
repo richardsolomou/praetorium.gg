@@ -240,6 +240,9 @@ function vsUnitSheet(
       kind,
       vsDataId: id,
       ...(typed ? { core: typed.core } : {}),
+      ...(typed?.core.models
+        ? { models: typed.core.models.map((model) => definitions.get('model', model)?.name ?? model).join(', ') }
+        : {}),
       ...(offers[id] ? { offers: [...offers[id]] } : {}),
     }
   }
@@ -252,6 +255,9 @@ function vsUnitSheet(
       ...vsHeldAbilities(definitions, picked),
       ...(offered ? carried : []),
       ...(damageLink?.kind === 'ability' ? [damageLink.id] : []),
+      ...(unit.data.coreAbilities ?? []).flatMap((coreSlot) =>
+        coreSlot.ability !== 'damaged' && coreSlot.record?.kind === 'ability' && names[coreSlot.record.id] ? [coreSlot.record.id] : [],
+      ),
     ]),
   ].filter((id) => id !== picked.enhancement && !(recordLinks && firingDeck && id === 'core.firing-deck'))
   const damageRecord =
@@ -266,13 +272,14 @@ function vsUnitSheet(
   const legacyCoreNames = new Set<string>()
   const heldCore = new Map<string, { core: NonNullable<Datasheet['abilities'][number]['core']>; name: string }>()
   const core = (unit.data.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
-    const name = !typed.models && coreName(typed)
+    const linked = typed.record?.kind === 'ability' && held.includes(typed.record.id) ? typed.record.id : undefined
+    const name = (!typed.models || linked) && coreName(typed)
     if (!name) return []
     if (!recordLinks) legacyCoreNames.add(name.toLowerCase())
     const canonical = `core.${typed.ability}`
-    const record = recordLinks ? typedCoreRecord(typed.ability, held, loaded.vsRoster?.facts) : held.find((id) => id === canonical)
+    const record = linked ?? (recordLinks ? typedCoreRecord(typed, held, loaded.vsRoster?.facts) : held.find((id) => id === canonical))
     if (record) {
-      heldCore.set(record, { core: typed, name: record === canonical ? name : nameOf(record) })
+      heldCore.set(record, { core: typed, name: record === canonical || (linked && !isPlainCore(typed.ability)) ? name : nameOf(record) })
       return []
     }
     if (!recordLinks && recorded.has(name.toLowerCase())) return []
@@ -282,14 +289,20 @@ function vsUnitSheet(
   // A record standing for a core ability the unit types prints among those, since one printed with
   // the unit's own would be left out beside the attachments that name the units it joins.
   const heldKind = (id: string): AbilityKind =>
-    carried.has(id) ? 'wargear' : heldCore.has(id) || legacyCoreNames.has(nameOf(id).toLowerCase()) ? 'core' : 'datasheet'
+    heldCore.get(id)?.core.record?.id === id
+      ? 'core'
+      : carried.has(id)
+        ? 'wargear'
+        : heldCore.has(id) || legacyCoreNames.has(nameOf(id).toLowerCase())
+          ? 'core'
+          : 'datasheet'
   // These print among its faction abilities, or its core ones where one is a core ability, as
   // Super-heavy Walker; the unit's own typing or record wins, so one typed for some models doesn't
   // become the whole unit's.
   const unitRules = loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []
   const shared = unitRules.flatMap((id): Datasheet['abilities'] => {
     if (held.includes(id)) return []
-    const rule = id.slice(id.indexOf('.') + 1)
+    const rule = id.startsWith('shared.') ? id.slice('shared.'.length) : ''
     if (!isPlainCore(rule)) return [ability(id, 'faction')]
     const name = coreName({ ability: rule })!
     const typed = unit.data.coreAbilities?.some((each) => each.ability === rule)

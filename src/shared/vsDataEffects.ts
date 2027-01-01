@@ -27,6 +27,7 @@ import {
   type VsDataCondition,
   type combatSchema,
   type grantSchema,
+  grantIdentitiesSchema,
   type keywordGrantSchema,
   type cpGainSchema,
   type coreStratagemsSchema,
@@ -63,7 +64,9 @@ export const STATE_NO_EFFECT = new Set<string>(['references', 'partOf', 'reminde
 const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting', 'coreStratagems'])
 
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
-function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
+type GrantIdentity = z.infer<typeof grantIdentitiesSchema>[number]
+
+function grantOf(grant: z.infer<typeof grantSchema>, identity?: GrantIdentity): WrittenAbilityGrant {
   const qualifiers = {
     ...(grant.against ? { condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` } : {}),
     ...(grant.conditional ? { conditional: true as const } : {}),
@@ -72,10 +75,12 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.record ? { record: grant.record } : {}),
     ...(grant.statedIn ? { statedIn: grant.statedIn } : {}),
     ...(grant.core ? { core: grant.core } : {}),
+    ...(identity?.localId && !grant.record && !grant.core ? { localId: identity.localId } : {}),
   }
   const attachment = {
     ...(grant.whileAttached ? { attached: true as const } : {}),
     ...(grant.counterpart ? { target: grant.counterpart.length ? grant.counterpart.join(' or ') : NONE } : {}),
+    ...(grant.counterpart && identity?.counterpartUnits ? { counterpartUnits: identity.counterpartUnits.map(({ id }) => id) } : {}),
   }
   if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...attachment, ...qualifiers }
   return {
@@ -100,11 +105,15 @@ const held = (grant: { core?: CoreAbility; picked?: object; conditional?: true; 
 const statementOf = (
   abilities: readonly z.infer<typeof grantSchema>[] | null | undefined,
   keywords: readonly z.infer<typeof keywordGrantSchema>[] = [],
+  identities?: ReadonlyMap<number, GrantIdentity>,
 ) =>
   abilities || keywords.length
     ? {
         matched: true,
-        grants: [...(abilities ?? []).filter(held).map(grantOf), ...keywords.filter(held).map(keywordGrantOf)],
+        grants: [
+          ...(abilities ?? []).flatMap((grant, index) => (held(grant) ? [grantOf(grant, identities?.get(index))] : [])),
+          ...keywords.filter(held).map(keywordGrantOf),
+        ],
       }
     : { matched: false, grants: [] }
 
@@ -183,6 +192,7 @@ function reserveSelectionOf(groups: NonNullable<ReturnType<typeof targetGroupsOf
 const stratagemCombatSchema = z.object({
   target: z.enum(['friendly', 'enemy']).optional(),
   targetIncomplete: flag,
+  targetSelectionOnly: flag,
   duration: z.enum(['phase', 'turn']).optional(),
 })
 /**
@@ -325,16 +335,19 @@ function movementFactsOf(movement: NonNullable<BlockRead<'movement'>>): Pick<Tex
 
 /** What the rule's own unit always has, which its datasheet prints. */
 function alwaysGivenBy(combat: z.infer<typeof combatSchema>) {
-  // A datasheet lists the ability an effect always gives the rule's own unit, as Stealth or cover,
-  // which the grants block may leave out. Combat effects supply only its label here. The grants
-  // block is where VS Data states a typed core ability.
+  // Some records state their standing ability only in the combat block.
   const ownTree = combat.trees[combat.contexts['own.many.known'] ?? -1]
   const ownNode = ownTree?.length === 1 ? ownTree[0] : undefined
   const own = ownNode && 'reading' in ownNode ? combat.readings[ownNode.reading] : undefined
   const abilities = uniqueBy(
     (own?.choices?.[0]?.conditions.length ? [] : (own?.choices?.[0]?.effects ?? [])).flatMap((effect) => {
+      const cover = effect.role === 'defender' && effect.rolls?.cover && !effect.weapon
       const ability =
-        effect.ability ?? (effect.role === 'defender' && effect.rolls?.cover && !effect.weapon ? 'Benefit of Cover' : undefined)
+        cover && effect.coverFrom
+          ? effect.coverFrom.id === 'stealth'
+            ? 'Stealth'
+            : 'Benefit of Cover'
+          : legacyShownAbility(effect, Boolean(cover))
       if (!ability || effect.excludedModelKeywords || (effect.modelKeywords?.length ?? 1) > 1) return []
       return [
         effect.modelKeywords ? { ability, to: 'models' as const, models: effect.modelKeywords[0]! } : { ability, to: 'unit' as const },
@@ -360,6 +373,9 @@ function alwaysGivenBy(combat: z.infer<typeof combatSchema>) {
   )
   return { abilities, characteristics }
 }
+
+/** Before cover sources were recorded, a combat block could only name its standing ability. */
+const legacyShownAbility = (effect: { ability?: string }, cover: boolean) => effect.ability ?? (cover ? 'Benefit of Cover' : undefined)
 
 function weaponGrantFactsOf(
   weaponAbilities: NonNullable<BlockRead<'weaponAbilities'>>,
@@ -630,6 +646,13 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
   const optionIdentity = compactOptionIdentitySchema.safeParse(blocks.optionIdentity).data
+  const grantIdentities = blocks.grantIdentities === undefined ? undefined : grantIdentitiesSchema.safeParse(blocks.grantIdentities).data
+  const grantAddresses = (normalized: boolean, count = 0) => {
+    const matches = grantIdentities?.filter((identity) => Boolean(identity.normalized) === normalized && identity.grant < count)
+    if (!matches?.length) return undefined
+    const addresses = new Map(matches.map((identity) => [identity.grant, identity]))
+    return addresses.size === matches.length ? addresses : undefined
+  }
   const combat = blockOf(blocks, 'combat')
   const always = combat && alwaysGivenBy(combat)
   const shown = (always?.abilities ?? []).filter(
@@ -662,9 +685,19 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const departureFromRound = z.int().min(1).max(5).nullable().safeParse(blocks.reserveDepartureFromRound).data
   return {
     ...(grants?.abilities || grants?.keywords || shown.length
-      ? { abilityGrants: statementOf([...(grants?.abilities ?? []), ...shown], grants?.keywords) }
+      ? {
+          abilityGrants: statementOf(
+            [...(grants?.abilities ?? []), ...shown],
+            grants?.keywords,
+            grantAddresses(false, grants?.abilities?.length),
+          ),
+        }
       : {}),
-    ...(grants && grants.normalized !== undefined ? { normalizedAbilityGrants: statementOf(grants.normalized?.abilities) } : {}),
+    ...(grants && grants.normalized !== undefined
+      ? {
+          normalizedAbilityGrants: statementOf(grants.normalized?.abilities, [], grantAddresses(true, grants.normalized?.abilities.length)),
+        }
+      : {}),
     ...detailConditions(blocks),
     ...(removes?.abilities?.length
       ? { abilityRemovals: removes.abilities.map(({ ability, core, to }) => ({ ability, ...(core ? { core } : {}), recipient: to })) }

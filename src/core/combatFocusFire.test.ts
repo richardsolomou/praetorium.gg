@@ -109,6 +109,13 @@ it('carries a typed defence only while a complete friendly use still covers ever
   expect(length(defenderWith(friendly, null), shoots(next))).toBe(1)
   expect(length(defenderWith({ ...friendly, targetIncomplete: true }, 'turn'), shoots(next))).toBe(1)
   expect(length(defenderWith({ ...friendly, target: 'enemy' }, 'turn'), shoots(next))).toBe(1)
+  const selectionOnly = { target: 'friendly', targetIncomplete: true, targetSelectionOnly: true } as const
+  expect(length(defenderWith(selectionOnly, 'phase'), shoots(next))).toBe(2)
+  expect(length(defenderWith(selectionOnly, 'phase'), fights(next))).toBe(1)
+  expect(length(defenderWith(selectionOnly, null), shoots(next))).toBe(1)
+  const triggeringEnemy = stratagem('defender')
+  triggeringEnemy.stratagem = { ...selectionOnly, duration: 'phase' }
+  expect(length(side(unit('1'), [triggeringEnemy]), shoots(next))).toBe(1)
 })
 
 it('counts only steps in phases the defensive Stratagem affects', () => {

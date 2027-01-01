@@ -26,9 +26,9 @@ export function highestToughness(sheet: Datasheet) {
 }
 
 /** VS Data's typed roll (`core`), which a current sheet's core rows and VS Data's Feel No Pain grants hold; null for any other row. */
-export function feelNoPainRoll(ability: Pick<Datasheet['abilities'][number], 'kind' | 'name' | 'core'>): number | null {
+export function feelNoPainRoll(ability: Pick<Datasheet['abilities'][number], 'kind' | 'name' | 'core' | 'grantLocalId'>): number | null {
   if (ability.kind !== 'core') return null
-  if (!ability.core) return savedFeelNoPainRoll(ability.name)
+  if (!ability.core) return ability.grantLocalId ? null : savedFeelNoPainRoll(ability.name)
   return ability.core.ability === 'feel-no-pain' && ability.core.threshold >= 2 && ability.core.threshold <= 6
     ? ability.core.threshold
     : null

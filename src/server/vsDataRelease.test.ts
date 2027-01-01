@@ -10,6 +10,7 @@ import { checkVsDataRelease, compactVsDataRelease, retiredVsDataLine, vsDataRele
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsDataRecordOfBsdata, vsDataSummariesSchema, vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData } from '../shared/vsDataEffects'
+import { parsedAbilityGrants } from '../shared/catalogueAbilityGrants'
 import { vsDataEffectsPath } from '../shared/vsDataEffectBlocks'
 import type { RuleSummaryBlock } from '../contracts/rules'
 import { optionsWithSharedLimits, unitOption } from '../shared/vsDataUnitLines'
@@ -1222,6 +1223,72 @@ it('preserves the incomplete target of a scoped Stratagem without addressed dura
   expect(textFactsOfVsData(effects).stratagemCombat).toEqual({ target: 'friendly', targetIncomplete: true, duration: 'phase' })
 })
 
+it('allows selection-only target remainders only at every incomplete friendly leaf', () => {
+  const friendly = { side: 'friendly', entity: 'unit', count: 1 }
+  const incomplete = { ...friendly, more: true }
+  const first = { alternative: 0, member: 1, scope: 'selection-only' }
+  const second = { alternative: 1, scope: 'selection-only' }
+  const target = { oneOf: [{ allOf: [friendly, incomplete] }, incomplete] }
+  const read = (stratagemTargetRemainders: object[], selected: object = target) =>
+    effectsOf({
+      combat: { unresolved: 'No reading.' },
+      combatAttackerScopes: [{ reading: 0, choice: 0, index: 0, attackerScope: 'all-attackers' }],
+      stratagem: { target: selected },
+      stratagemTargetRemainders,
+    })
+  const complete = read([first, second])
+  expect(complete.stratagemTargetRemainders).toEqual([first, second])
+  expect(textFactsOfVsData(complete).stratagemCombat).toEqual({
+    target: 'friendly',
+    targetIncomplete: true,
+    targetSelectionOnly: true,
+  })
+  for (const effects of [
+    read([first]),
+    read([first, { ...second, scope: 'can-affect-effects' }]),
+    read([first, { ...second, member: 0 }]),
+    read([first, first]),
+    read([first, second], { oneOf: [{ allOf: [{ ...friendly, side: 'enemy' }, incomplete] }, incomplete] }),
+  ]) {
+    expect(textFactsOfVsData(effects).stratagemCombat?.targetSelectionOnly).toBeUndefined()
+  }
+})
+
+it('keeps local grant addresses beside the original grant block', () => {
+  const counterpart = { kind: 'unit', id: 'test.counterpart' }
+  const grants = {
+    abilities: [{ ability: 'Stealth and Infiltrators', to: 'unit', named: true, statedIn: 'test.giver' }],
+    normalized: { abilities: [{ ability: 'Another Gift', to: 'unit', whileAttached: true, counterpart: ['OLD TITLE'] }] },
+  }
+  const grantIdentities = [
+    { grant: 0, localId: 'local-gift' },
+    { grant: 0, normalized: true, counterpartUnits: [counterpart] },
+  ]
+  const effects = effectsOf({ grants, grantIdentities })
+  expect(effects.grants).toEqual(grants)
+  expect(effects.grantIdentities).toEqual(grantIdentities)
+  const facts = textFactsOfVsData(effects)
+  expect(facts.unreadEffects).toBeUndefined()
+  expect(facts.abilityGrants?.grants).toMatchObject([{ localId: 'local-gift', statedIn: 'test.giver' }])
+  expect(facts.normalizedAbilityGrants?.grants).toMatchObject([{ counterpartUnits: [counterpart.id] }])
+  expect(parsedAbilityGrants(facts.abilityGrants, false, [], true)).toEqual([
+    { name: 'Stealth and Infiltrators', recipient: 'unit', localId: 'local-gift', statedIn: 'test.giver' },
+  ])
+  expect(parsedAbilityGrants(facts.normalizedAbilityGrants, true, [], true, ['OLD TITLE'], ['test.namesake'])).toEqual([])
+  expect(parsedAbilityGrants(facts.normalizedAbilityGrants, true, [], true, ['RENAMED'], [counterpart.id])).toHaveLength(1)
+})
+
+it('keeps typed shared placements for the referenced units independently of the ability ID', () => {
+  const units = ['test.first', 'test.second'].map((id) => roster('unit', id, { sizes: [1] }))
+  const references = units.map(({ kind, id }) => ({ kind, id }))
+  const army = { ...record, id: 'test.shared.army', references, data: { ruleType: 'army-rule', sharedBy: { kind: 'army' } } }
+  const group = { ...record, id: 'test.group', references, data: { ruleType: 'unit-ability', sharedBy: { kind: 'datasheet-group' } } }
+  const release = compacted([...units, army, group])
+  expect(release.sharedBy).toEqual({ [army.id]: { kind: 'army' }, [group.id]: { kind: 'datasheet-group' } })
+  expect(release.units['test.first'].shared).toEqual(expect.arrayContaining([army.id, group.id]))
+  expect(release.units['test.second'].shared).toEqual(expect.arrayContaining([army.id, group.id]))
+})
+
 describe('compacting a Stratagem with a linked duration default', () => {
   const rule = { kind: 'core-rule', id: 'units-and-models.persisting-rules-effects' }
   const unresolved = { unresolved: 'The card gives no endpoint.' }
@@ -2259,9 +2326,11 @@ it('compacts core rules that print the CP, Fixed Missions, New Orders, tactical 
     'gives tacticalDraw.draw 3; battles play 2',
   )
   expect(ruled(reserves, { ...share(60), reservesLimit: { percent: 50 } })).toBeUndefined()
-  const exclusions = { detail: { select: { excludeKeywords: ['FORTIFICATIONS', 'TEST KEYWORD'] } } }
-  expect(textFactsOfVsData(ruled(reserves, exclusions)).startingReserveExclusions).toEqual(['FORTIFICATION', 'TEST KEYWORD'])
-  expect(ruled('deploy-armies', exclusions)).toBeUndefined()
+  for (const keyword of ['FORTIFICATION', 'FORTIFICATIONS']) {
+    const exclusions = { detail: { select: { excludeKeywords: [keyword, 'TEST KEYWORD'] } } }
+    expect(textFactsOfVsData(ruled(reserves, exclusions)).startingReserveExclusions).toEqual(['FORTIFICATION', 'TEST KEYWORD'])
+    expect(ruled('deploy-armies', exclusions)).toBeUndefined()
+  }
   expect(() => ruled(reserves, { ...share(50), reservesLimit: { percent: 60 } })).toThrow('gives reservesLimit.percent 60; battles play 50')
   expect(ruled(arriving, { ...rounds(1, 4), reservesArrival: { fromRound: 2, destroyedAfterRound: 3 } })).toBeUndefined()
   expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 1, destroyedAfterRound: 3 } })).toThrow(

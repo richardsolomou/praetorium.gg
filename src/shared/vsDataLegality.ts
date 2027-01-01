@@ -2,7 +2,7 @@ import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, typ
 import { checkVsRoster, type VsProblem, type VsProblemCode, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
 import { bareBookId } from '../core/bareBookId'
-import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
+import { vsDataRecordOfBsdata, type BsdataRecords, type VsDataSharedBy } from './vsData'
 import { isWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
 import { completeSteps, type Steps } from './steps'
@@ -42,6 +42,7 @@ export type VsAbilityLinks = {
   names: Readonly<Record<string, string>>
   successors?: readonly string[]
   unitRules?: Readonly<Record<string, readonly string[]>>
+  sharedBy?: Readonly<Record<string, VsDataSharedBy>>
   /** By VS Data id, in printed order. */
   offers?: Readonly<Record<string, readonly string[]>>
   /**

@@ -95,6 +95,8 @@ export type Datasheet = {
      * rule grants it; read for text and a suggested alert timing, never a CP gain, as the facts are the granting rule's.
      */
     grantStatedIn?: string
+    /** An inline ability identified by the granting rule and a local ID. */
+    grantLocalId?: string
     /**
      * A granted chip shown among the faction abilities, as Strategic Commander; its kind stays core, as readers of granted
      * chips expect.

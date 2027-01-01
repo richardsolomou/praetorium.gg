@@ -187,7 +187,7 @@ export function attachmentOfUntreedPick(
       others.flatMap((index) => {
         const keywords = keywordsOf(index)
         const name = nameOf(index)
-        return keywords ? [{ keywords, names: name ? [name] : [], host: index === host }] : []
+        return keywords ? [{ keywords, names: name ? [name] : [], host: index === host, unit: roster.vsUnits[index]?.unit.unit }] : []
       }),
     leads: () => (leading ??= leadsInList(loaded, data, { ...roster, vsRoster }, pickIndex)),
   }

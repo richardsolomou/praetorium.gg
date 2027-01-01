@@ -24,10 +24,12 @@ function removalByName(removed: string, held: { name?: string; core?: CoreAbilit
 }
 
 /** A held record that can stand for this core slot. A unit's Support slot needs a unique support record. */
-export function typedCoreRecord(ability: CoreAbility['ability'], held: readonly string[], facts?: VsRecordFacts) {
-  const record = `core.${ability}`
+export function typedCoreRecord(slot: CoreAbility, held: readonly string[], facts?: VsRecordFacts) {
+  if (slot.record?.kind === 'ability' && held.includes(slot.record.id)) return slot.record.id
+  if (slot.models) return undefined
+  const record = `core.${slot.ability}`
   if (held.includes(record)) return record
-  if (ability !== 'support') return undefined
+  if (slot.ability !== 'support') return undefined
   const [support, anotherSupport] = held.filter((id) => facts?.[`ability:${id}`]?.attachment?.kind === 'support')
   return anotherSupport === undefined ? support : undefined
 }
@@ -62,13 +64,13 @@ export function removedAbilityIds(
     : undefined
   const typed = (definitions.get('unit', picked.unit)?.data.coreAbilities ?? []).filter((core) => !core.models)
   const shared = (links?.unitRules?.[picked.unit] ?? []).flatMap((id) => {
-    const ability = id.slice(id.indexOf('.') + 1)
+    const ability = id.startsWith('shared.') ? id.slice('shared.'.length) : ''
     return isPlainCore(ability) ? [{ ability }] : []
   })
   const core = [...typed, ...shared].flatMap((each) => {
     const id = `core-ability:${each.ability}`
     if (staysPrinted({ id, core: each })) return []
-    const record = held ? typedCoreRecord(each.ability, held, facts) : legacyCoreRecord(each, own, links?.names)
+    const record = held ? typedCoreRecord(each, held, facts) : legacyCoreRecord(each, own, links?.names)
     return (record ? removed.includes(record) : chosen.has(id)) ? [id] : []
   })
   return [...new Set([...removed, ...core])]

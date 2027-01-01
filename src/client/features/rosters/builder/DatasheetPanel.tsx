@@ -353,10 +353,12 @@ export function AbilitySummary({
             const note = ability.source ? `Added by ${ability.source}` : undefined
             // A faction ability VS Data gives by its record prints no text of its own, nor does one a Detachment's grant
             // links to its record, as Cursed Legion's Strategic Commander.
-            const record = ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined
+            const ownText = ability.vsDataId ?? (ability.grantLocalId ? ability.grantStatedIn : undefined)
+            const record = ownText && catalogueId ? { catalogueId, id: ownText } : undefined
             // A grant whose ability has no record of its own reads the text of the rule that states it.
-            const grantText = ability.grantRecord ?? ability.grantStatedIn
+            const grantText = ability.grantRecord ?? (ability.grantLocalId ? undefined : ability.grantStatedIn)
             const grantRecord = grantText && catalogueId ? { catalogueId, id: grantText } : undefined
+            const chipRules = ability.grantLocalId ? [] : described
             return (
               <span
                 key={ability.id}
@@ -364,7 +366,7 @@ export function AbilitySummary({
               >
                 <Keyword
                   name={ability.name}
-                  rules={described}
+                  rules={chipRules}
                   className={
                     reminders
                       ? // The chip around the label carries the granted colour, which the label's own colour would hide.
@@ -390,7 +392,7 @@ export function AbilitySummary({
                       rule={
                         <KeywordExplanation
                           name={ability.name}
-                          rules={described}
+                          rules={chipRules}
                           note={note}
                           condition={ability.condition}
                           summaryKey={abilityRecordKey(ability)}
