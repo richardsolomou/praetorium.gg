@@ -1,5 +1,18 @@
 # praetorium
 
+## 1.8.17 (2027-01-01)
+
+### Patch Changes
+
+- 8eaaeba: [simulator] Bearer-only bonuses no longer raise other units' wounds or improve their attacks.
+
+## 1.8.16 (2027-01-01)
+
+### Patch Changes
+
+- 1576ab4: [app] See a group before the friend you last played in it when you start a new battle.
+- 1576ab4: [app] Find your groups and friends under their own headings on Home, as on the Friends page.
+
 ## 1.8.15 (2027-01-01)
 
 ### Patch Changes
