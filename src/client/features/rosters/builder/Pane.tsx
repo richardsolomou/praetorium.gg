@@ -149,7 +149,7 @@ export function Pane({
   // A long name breaks at its hyphens, which VS Data can write as ones that never break, and a word too long for a
   // narrow phone's header is smaller rather than split.
   const name = plainDashes(title)
-  const titleClass = `min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere ${/[^\s-]{14}/.test(name) ? 'max-[22rem]:text-sm' : ''}`
+  const titleClass = `min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere ${/[^\s-]{16}/.test(name) ? 'max-[22rem]:text-[0.8125rem]' : ''}`
 
   const body = (
     <>
