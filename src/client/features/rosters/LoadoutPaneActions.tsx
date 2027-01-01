@@ -1,3 +1,4 @@
+import { isWarlordToggle } from '../../../core/unitChoices'
 import { Calculator, Camera, Crown, Ellipsis, FoldVertical, NotebookPen, Plus } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -99,7 +100,7 @@ export function LoadoutPaneActions({
     stepper.current?.querySelector<HTMLElement>(`[aria-label$=" models"]`)?.focus()
   }, [building])
   const limitId = useId()
-  const warlord = unit?.toggles.find((toggle) => toggle.name === 'Warlord')
+  const warlord = unit?.toggles.find(isWarlordToggle)
   const models = frozenUnit?.models ?? unit?.size.models ?? 0
   const bases =
     pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
@@ -180,7 +181,7 @@ export function LoadoutPaneActions({
               aria-pressed={warlord.selected}
               disabled={Boolean(requiredWarlord)}
               className={`${WARLORD} border ${warlord.selected ? 'border-parchment/60 bg-parchment/10 text-parchment' : requiredWarlord ? 'cursor-not-allowed border-edge text-faint' : 'border-edge text-dim hover:border-parchment/60 hover:text-bone'}`}
-              onClick={() => selected !== null && edit.toggle(selected, warlord.key, warlord.name, !warlord.selected)}
+              onClick={() => selected !== null && edit.warlord(selected, warlord.key, !warlord.selected)}
             >
               <Crown className={`size-3.5 ${warlord.selected ? 'fill-current' : ''}`} />
               Warlord
