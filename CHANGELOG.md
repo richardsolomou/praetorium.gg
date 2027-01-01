@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.11.0 (2027-01-01)
+
+### Minor Changes
+
+- 243d6fe: [reference] Open a terrain layout in full screen to see the whole board at once while you set it up.
+
 ## 1.10.8 (2027-01-01)
 
 ### Patch Changes
