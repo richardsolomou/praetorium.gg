@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, baseOfKey, boardShift, clashes, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanModel'
+import {
+  autoPlace,
+  baseOfKey,
+  boardShift,
+  clashes,
+  outOfCoherency,
+  plannedBases,
+  type PlannedBase,
+  rangeOutline,
+  sightAreas,
+} from './deploymentPlanModel'
 import { pointInPolygon } from './terrainGeometry'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
@@ -29,6 +39,45 @@ describe('plannedBases', () => {
     expect(plannedBases(null, 0)).toBeNull()
     expect(plannedBases([need(null, { diameter: 32 })], Number.NaN)).toBeNull()
   })
+})
+
+describe('outOfCoherency', () => {
+  // 25.4mm is an inch, so a base's edge is half an inch from its middle.
+  const line = (base: string, ...spots: number[]) =>
+    spots.map((x, index) => ({ key: String(index), at: { x, y: 0 }, base: baseOfKey(base) }))
+
+  it('measures 2" and 9" between the edges of the bases', () => {
+    expect(outOfCoherency(line('r25.4', 0, 3, 6, 9, 10))).toEqual([])
+    expect(outOfCoherency(line('r25.4', 0, 3.1))).toEqual(['0', '1'])
+    // The two ends are too far apart, while those between reach both.
+    expect(outOfCoherency(line('r25.4', 0, 2, 4, 6, 8, 10.1))).toEqual(['0', '5'])
+  })
+
+  it('measures an oval base by the edge that faces the other', () => {
+    // 4" wide and 2" deep: side by side the long way their edges are 2" apart at 6", and across at 4".
+    const ovals = (x: number, y: number) =>
+      [
+        { x: 0, y: 0 },
+        { x, y },
+      ].map((at, index) => ({ key: String(index), at, base: baseOfKey('o101.6x50.8') }))
+    expect(outOfCoherency(ovals(6, 0))).toEqual([])
+    expect(outOfCoherency(ovals(0, 4))).toEqual([])
+    expect(outOfCoherency(ovals(0, 4.1))).toEqual(['0', '1'])
+  })
+
+  it('never marks a model on its own', () => {
+    expect(outOfCoherency(line('r32', 0))).toEqual([])
+  })
+})
+
+it('draws a range the same distance from an oval base’s edge all the way round', () => {
+  const base = baseOfKey('o101.6x50.8')
+  const rim = Array.from({ length: 3_600 }, (_, step) => {
+    const angle = (step / 3_600) * Math.PI * 2
+    return { x: 2 * Math.cos(angle), y: Math.sin(angle) }
+  })
+  for (const point of rangeOutline(base, 8))
+    expect(Math.min(...rim.map((edge) => Math.hypot(edge.x - point.x, edge.y - point.y)))).toBeCloseTo(8, 3)
 })
 
 describe('autoPlace', () => {

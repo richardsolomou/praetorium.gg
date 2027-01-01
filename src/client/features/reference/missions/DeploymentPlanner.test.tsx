@@ -114,6 +114,56 @@ it('warns of a clash in an icon beside the unit’s name', async () => {
   expect(warning()).not.toBeNull()
 })
 
+const pressNamed = (name: string) =>
+  act(async () =>
+    [...document.querySelectorAll('button')].find((each) => (each.getAttribute('aria-label') ?? each.textContent) === name)!.click(),
+  )
+const pickRow = (name: string) =>
+  act(async () => [...document.querySelectorAll<HTMLElement>('li button')].find((each) => each.textContent?.startsWith(name))!.click())
+
+it('gives a picked unit a range with whoever joined it, and takes it off on a second press', async () => {
+  await render(new Map())
+  await placeAll()
+  await pickRow('Terminators')
+  await pressNamed('8" range')
+  expect(plan.units.map(({ pick, range }) => [pick, range])).toEqual([
+    [0, 8],
+    [1, 8],
+    [2, undefined],
+    [3, undefined],
+  ])
+  await pressNamed('6" range')
+  expect(plan.units.map(({ range }) => range)).toEqual([6, 6, undefined, undefined])
+  await pressNamed('6" range')
+  expect(plan.units.every((placed) => !('range' in placed))).toBe(true)
+  expect(plan.circles).toBeUndefined()
+})
+
+it('puts a circle on the board with no unit picked, and clears it with an undo', async () => {
+  await render(new Map())
+  await pressNamed('6" circle')
+  const ranges = () => plan.circles?.map(({ range }) => range)
+  expect(ranges()).toEqual([6])
+  // It is picked, so the other size changes it.
+  await pressNamed('8" circle')
+  expect(ranges()).toEqual([8])
+  await pressNamed('Clear')
+  expect(ranges()).toBeUndefined()
+  await pressNamed('Undo: Board cleared')
+  expect(ranges()).toEqual([8])
+})
+
+it('warns of models out of coherency', async () => {
+  const models = [0, 1.5, 3, 4.5, 12].map((y) => ({ x: 10, y: 10 + y, base: UNITS[2]!.bases![0]!.key }))
+  await render(new Map(), { side: 'attacker', units: [{ pick: 2, models }] })
+  await pickRow('Intercessors')
+  const warned = [...document.querySelectorAll('button')]
+    .map((each) => each.getAttribute('aria-label'))
+    .find((name) => name?.includes('9"'))
+  // The last is 7.5" from the next one and over 9" from the first two.
+  expect(warned).toBe('3 models are over 2" from the nearest of the unit or over 9" from another')
+})
+
 it('undoes clearing the board, but never once the planner is closed', async () => {
   const press = (name: RegExp) =>
     act(async () =>

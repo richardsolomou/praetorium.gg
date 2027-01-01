@@ -74,4 +74,13 @@ On a phone, tap a unit under the map to place it, then drag it on the map to mov
 
 Pick a unit to shade what it can't see. The **Shade** switch turns this off. Shading ignores height and windows, so treat it as a guide.
 
+### Measure for deep strikes
+
+- Pick a unit and press **6"** or **8"** on the map to see how far it reaches from every model's base. Press again to turn it off.
+- With nothing picked, the same buttons add a circle you can drag anywhere.
+
+Models with a dashed ring are out of coherency, on another model or on a wall. The warning by the unit's name says which.
+
+### Come back to your plan
+
 Signed in, your plan for each layout is saved as you work, and is there when you come back. Units you change or delete leave it, and the rest stay where you put them.

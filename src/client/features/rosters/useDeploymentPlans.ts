@@ -1,6 +1,12 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type PlannedLayout, plannedLayoutKey, plannedLayoutOf, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
+import {
+  nothingPlaced,
+  type PlannedLayout,
+  plannedLayoutKey,
+  plannedLayoutOf,
+  type DeploymentPlan as SavedPlan,
+} from '../../../contracts/deploymentPlans'
 import { deploymentPlan, lastPlannedLayout } from '../../functions'
 import type { Deployment, TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
 import { battlefieldDigest } from '../../../shared/battlefieldDigest'
@@ -77,7 +83,7 @@ function moved(board: KeptBoard, from: readonly string[], to: readonly string[])
     const pick = after.get(unit.pick) ?? -1
     return pick < 0 ? [] : [{ ...unit, pick }]
   })
-  return { ...board, plan: { side: board.plan.side, units } }
+  return { ...board, plan: { ...board.plan, units } }
 }
 
 /**
@@ -121,7 +127,8 @@ export function useDeploymentPlans(
         const waiting = rosterId ? autosave.waiting(rosterId, plannedLayoutKey(layout)) : null
         if (!waiting) return undefined
         const { side, placements, layoutFingerprint } = waiting.plan
-        const plan = { side, units: followUnits(placements, units.map(identityOf)) }
+        const { lineup: _lineup, ...placed } = placements
+        const plan = { ...placed, side, units: followUnits(placements, units.map(identityOf)) }
         return { plan, battlefield: layoutFingerprint, apart: false, edit: waiting.edit }
       },
       keep: (layout: PlannedLayout, board: KeptBoard | null) => {
@@ -160,7 +167,7 @@ export function useDeploymentPlans(
 /** The placements a board shows on the battlefield it draws: none of those placed on another. */
 function shownPlan(board: KeptBoard, drawn: string | undefined): DeploymentPlan {
   const shown = board.battlefield === null || board.battlefield === drawn
-  return shown || !board.plan.units.length ? board.plan : { side: board.plan.side, units: [] }
+  return shown || nothingPlaced(board.plan) ? board.plan : { side: board.plan.side, units: [] }
 }
 
 /**
@@ -192,7 +199,7 @@ export function useBoardPlan(
         const plan = typeof next === 'function' ? next(shownPlan(was.board, drawn)) : next
         // A placement made before the battlefield on screen has a fingerprint would carry none, or that of the geometry
         // drawn before; clearing places nothing, so it goes ahead.
-        if (drawn === undefined && plan.units.length) return was
+        if (drawn === undefined && !nothingPlaced(plan)) return was
         const board = { ...was.board, plan, battlefield: drawn ?? null }
         return tidied ? { ...was, board } : { ...was, worked: true, board: { ...board, edit: {} } }
       }),

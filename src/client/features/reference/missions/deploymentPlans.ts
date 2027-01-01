@@ -72,9 +72,10 @@ export function followUnits({ units, lineup }: DeploymentPlacements, now: readon
 export function plannedPlacements(
   plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFingerprint' | 'placements'>,
   drawn: string | undefined,
-): { units: DeploymentPlan['placements']['units']; battlefield: string | null } {
+): Pick<DeploymentPlacements, 'units' | 'circles'> & { battlefield: string | null } {
   if (plan.layoutChanged) return { units: [], battlefield: drawn ?? null }
-  return { units: plan.placements.units, battlefield: plan.layoutFingerprint ?? drawn ?? null }
+  const { units, circles } = plan.placements
+  return { units, ...(circles && { circles }), battlefield: plan.layoutFingerprint ?? drawn ?? null }
 }
 
 /** A unit as the planner places, selects and moves it: a pick with every pick attached to it, the host first. */

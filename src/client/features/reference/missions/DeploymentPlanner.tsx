@@ -19,7 +19,13 @@ import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import type { DeploymentPlacements } from '../../../../contracts/deploymentPlans'
+import {
+  type DeploymentPlacements,
+  nothingPlaced,
+  PLAN_CIRCLES_MAX,
+  PLAN_RANGES,
+  type PlanRange,
+} from '../../../../contracts/deploymentPlans'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
@@ -28,7 +34,18 @@ import { FillBar } from '../../../components/FillBar'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { usePressTooltip } from '../../../components/HoverTooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/Select'
-import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBase, type Wall, whollyWithin } from './deploymentPlanModel'
+import {
+  autoPlace,
+  baseOfKey,
+  boardShift,
+  clashes,
+  layoutWalls,
+  outOfCoherency,
+  type PlannedBase,
+  type Wall,
+  whollyWithin,
+} from './deploymentPlanModel'
+import { circleLabel, type PlannedCircle, RangeCircle, UnitRange } from './PlannerRanges'
 import { BoardZoom, type BoardTouch, type Press } from './BoardZoom'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
@@ -43,7 +60,7 @@ type Placed = DeploymentPlacements['units'][number]
 type Selection = { pick: number; model: number; onBoard?: boolean }
 /** Models a drag moves: which of each pick's models, by their place in it. */
 type Moving = readonly { pick: number; models: ReadonlySet<number> }[]
-/** One layout's plan: the zone the roster deploys in and where each placed unit's models stand. */
+/** One layout's plan: the zone the roster deploys in, where each placed unit's models stand, and what is measured there. */
 export type DeploymentPlan = DeploymentPlacements & { side: string }
 
 /** How far from a base's middle, in pixels, a finger still means it: half of a 44px target. */
@@ -57,6 +74,7 @@ const STRIKE_FORCE_BOARD = { width: 60, height: 44 }
 const NO_FOOTPRINTS: Point[][] = []
 const NO_WALLS: Wall[] = []
 const NO_UNITS: readonly PlannerUnit[] = []
+const NO_CIRCLES: readonly PlannedCircle[] = []
 
 export type PlannerHeader = (parts?: { detail: { short: string; full: string } }) => ReactNode
 
@@ -118,17 +136,37 @@ export function DeploymentPlanner({
   planStatus?: ReactNode
 }) {
   const [selected, setSelected] = useState<Selection | null>(null)
+  // By its place in the plan; a unit and a circle are never both picked.
+  const [circleAt, setCircleAt] = useState<number | null>(null)
+  const select = (next: Selection | null) => {
+    setSelected(next)
+    setCircleAt(null)
+  }
+  const selectCircle = (at: number) => {
+    setSelected(null)
+    setCircleAt(at)
+  }
   const [dragOne, setDragOne] = useState(false)
   // The list gives its room to the board, for placing small bases.
   const [enlarged, setEnlarged] = useState(false)
   const [dragged, setDragged] = useState(false)
   const layerRef = useRef<SVGGElement>(null)
-  const beforeDrag = useRef<{ placed: Placed[]; selected: Selection | null }>({ placed: [], selected: null })
+  const boardRef = useRef<HTMLDivElement>(null)
+  const beforeDrag = useRef<{ placed: Placed[]; circles: readonly PlannedCircle[]; selected: Selection | null; circleAt: number | null }>({
+    placed: [],
+    circles: NO_CIRCLES,
+    selected: null,
+    circleAt: null,
+  })
   const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
   const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
   const stored = plan.units
   const setPlaced = (next: (current: Placed[]) => Placed[], tidied = false) =>
     onPlan((current) => ({ ...current, units: next(current.units) }), tidied)
+  const circles: readonly PlannedCircle[] = plan.circles ?? NO_CIRCLES
+  const circle = circleAt === null ? undefined : circles[circleAt]
+  const setCircles = (next: (current: readonly PlannedCircle[]) => readonly PlannedCircle[]) =>
+    onPlan((current) => ({ ...current, circles: [...next(current.circles ?? NO_CIRCLES)] }))
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
   const units = roster ?? NO_UNITS
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
@@ -165,19 +203,21 @@ export function DeploymentPlanner({
     current.filter((other) => !group.members.some((member) => member.pick === other.pick))
   // A list names a group; selecting it selects the first of its models on the board.
   const selectGroup = (group: PlannerGroup) =>
-    setSelected({ pick: (group.members.find((member) => isPlaced(member.pick)) ?? group).pick, model: 0 })
+    select({ pick: (group.members.find((member) => isPlaced(member.pick)) ?? group).pick, model: 0 })
   const undoId = useId()
   useEffect(() => () => void toast.dismiss(undoId), [undoId])
   /** For what throws away places the player chose one by one. */
   const undoable = (message: string) => {
-    if (stored.length) undoToast(undoId, message, `Undo: ${message}`, () => onPlan(plan))
+    if (!nothingPlaced(plan)) undoToast(undoId, message, `Undo: ${message}`, () => onPlan(plan))
   }
   const clear = () => {
     undoable('Board cleared')
-    setPlaced(() => [])
-    setSelected(null)
+    onPlan({ side: plan.side, units: [] })
+    select(null)
   }
 
+  const rangeOf = (group: PlannerGroup, from: readonly Placed[]) =>
+    from.find((unit) => unit.range && group.members.some((member) => member.pick === unit.pick))?.range
   const placing = (group: PlannerGroup, before: Placed[]): Placed[] => {
     // Members already down stay where they are; a member's placement that no longer fits is replaced.
     const inGroup = (pick: number) => group.members.some((member) => member.pick === pick)
@@ -196,19 +236,24 @@ export function DeploymentPlanner({
       footprints,
     )
     let next = 0
+    const range = rangeOf(group, before)
     return [
       ...current,
-      ...members.map((member) => ({ pick: member.pick, models: member.bases!.map((base) => ({ ...spots[next++]!, base: base.key })) })),
+      ...members.map((member) => ({
+        pick: member.pick,
+        models: member.bases!.map((base) => ({ ...spots[next++]!, base: base.key })),
+        ...(range && { range }),
+      })),
     ]
   }
   const place = (group: PlannerGroup) => {
     setPlaced((current) => placing(group, current))
-    setSelected({ pick: (group.members.find((member) => member.bases?.length) ?? group).pick, model: 0 })
+    select({ pick: (group.members.find((member) => member.bases?.length) ?? group).pick, model: 0 })
   }
   const remove = (group: PlannerGroup) => {
     undoable(`${group.name} taken off`)
     setPlaced((current) => withoutGroup(current, group))
-    if (selected && groupOf(selected.pick) === group) setSelected(null)
+    if (selected && groupOf(selected.pick) === group) select(null)
   }
   const placeAll = () =>
     setPlaced((current) =>
@@ -236,6 +281,14 @@ export function DeploymentPlanner({
     walls,
   )
 
+  const groupsDown = groups.flatMap((group) => {
+    const models = placed
+      .filter((unit) => group.members.some((member) => member.pick === unit.pick))
+      .flatMap((unit) => unit.models.map((model, index) => ({ key: `${unit.pick}-${index}`, at: model, base: baseOfKey(model.base) })))
+    return models.length ? [{ group, models, range: rangeOf(group, placed) }] : []
+  })
+  const scattered = new Set(groupsDown.flatMap(({ models }) => outOfCoherency(models)))
+
   const selectedUnit = selected ? unitOf(selected.pick) : undefined
   const selectedGroup = selected ? groupOf(selected.pick) : undefined
   const selectedModels = selected ? placed.find((unit) => unit.pick === selected.pick)?.models : undefined
@@ -258,7 +311,8 @@ export function DeploymentPlanner({
           )
           .reduce((count, member) => count + (member.bases?.length ?? 0), selected.model)
       : 0
-  const misplaced = <MisplacedIcon outside={outside} overlaps={overlaps} zone={zone.name} />
+  const apart = groupModels.filter(({ key }) => scattered.has(key)).length
+  const misplaced = <MisplacedIcon outside={outside} overlaps={overlaps} apart={apart} zone={zone.name} />
   const selectedBase = selected ? selectedUnit?.bases?.[selected.model] : undefined
   const selectedAt = selected ? selectedModels?.[selected.model] : undefined
   const viewer = selectedAt && selectedBase ? viewerOf(selectedAt, selectedBase) : null
@@ -299,29 +353,90 @@ export function DeploymentPlanner({
     'sticky top-[calc(var(--gutter)*-1)] z-10 -mx-(--gutter) flex min-h-[calc(--spacing(12)+1px)] min-w-0 flex-wrap items-center justify-between gap-3 border-b border-edge bg-popover/95 px-(--gutter) py-2 backdrop-blur'
   const stripHint = <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
   const deselect = (
-    <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Deselect" onClick={() => setSelected(null)}>
+    <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Deselect" onClick={() => select(null)}>
       <X />
     </Button>
   )
-  const toolbar =
-    showing && selectedUnit && selected ? (
-      <div className={strip}>
-        <div className="flex min-w-40 flex-1 items-center gap-1">
-          <p className="min-w-0 truncate text-sm">
-            <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
-            <span className="text-xs text-dim">
-              · {modelText(selectedGroup ?? selectedUnit, selectedGroup ? groupIndex : selected.model)}
-            </span>
-          </p>
-          {misplaced}
-        </div>
-        {sightSwitch}
-        {dragToggle}
-        {deselect}
-      </div>
-    ) : (
-      <div className={strip}>{stripHint}</div>
+  const range = circle?.range ?? (showing && selectedGroup ? rangeOf(selectedGroup, placed) : undefined)
+  const removeCircle = () => {
+    setCircles((current) => current.filter((_, at) => at !== circleAt))
+    setCircleAt(null)
+  }
+  /** Sizes what is picked, or takes the range off it where it has that one; with nothing picked, puts a circle on the board. */
+  const pressRange = (next: PlanRange) => {
+    if (circle) {
+      if (next === circle.range) removeCircle()
+      else setCircles((current) => current.map((each, at) => (at === circleAt ? { ...each, range: next } : each)))
+    } else if (showing && selectedGroup)
+      setPlaced((current) =>
+        current.map((unit) => {
+          if (!selectedGroup.members.some((member) => member.pick === unit.pick)) return unit
+          const { range: _range, ...rest } = unit
+          return next === range ? rest : { ...rest, range: next }
+        }),
+      )
+    else {
+      const at = freeSpot(seenMiddle(boardRef.current, layerRef.current, boardSize), circles, boardSize)
+      setCircles((current) => [...current, { ...at, range: next }])
+      selectCircle(circles.length)
+    }
+  }
+  const moveCircle = (index: number, delta: Point) =>
+    setCircles((current) =>
+      current.map((each, at) => {
+        if (at !== index) return each
+        const shift = boardShift([each], delta, boardSize)
+        return { ...each, x: each.x + shift.x, y: each.y + shift.y }
+      }),
     )
+  const rangeButtons = (
+    <fieldset aria-label="Range" className="pointer-events-auto flex flex-col gap-1.5">
+      {PLAN_RANGES.map((each) => (
+        <Button
+          key={each}
+          variant="outline"
+          size="icon"
+          className={cn('readout size-11 bg-panel text-sm', range === each && 'border-parchment/60 bg-raised text-parchment')}
+          aria-label={`${each}" ${showing ? 'range' : 'circle'}`}
+          aria-pressed={range === each}
+          disabled={!circle && !showing && circles.length >= PLAN_CIRCLES_MAX}
+          onClick={() => pressRange(each)}
+        >
+          {each}"
+        </Button>
+      ))}
+    </fieldset>
+  )
+  const toolbar = circle ? (
+    <div className={strip}>
+      <p className="min-w-40 flex-1 text-sm font-semibold text-bone">{circle.range}" circle</p>
+      <Button variant="outline" size="sm" onClick={removeCircle}>
+        <Trash2 /> Remove
+      </Button>
+      {deselect}
+    </div>
+  ) : showing && selectedUnit && selected ? (
+    <div className={strip}>
+      <div className="flex min-w-40 flex-1 items-center gap-1">
+        <p className="min-w-0 truncate text-sm">
+          <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
+          <span className="text-xs text-dim">
+            · {modelText(selectedGroup ?? selectedUnit, selectedGroup ? groupIndex : selected.model)}
+          </span>
+        </p>
+        {misplaced}
+      </div>
+      {sightSwitch}
+      {dragToggle}
+      {deselect}
+    </div>
+  ) : (
+    <div className={strip}>{stripHint}</div>
+  )
+
+  // The board is drawn turned a quarter, so its text turns back.
+  const turn = deploymentNeedsFlip(zones, boardSize) ? -90 : 90
+  const labelSize = header ? (enlarged ? 1.7 : 2.3) : 1.2
 
   // Drawn on the base nearest the middle of each unit, large enough for a phone, whose board is under half the size.
   const boardNumbers = groups.flatMap((group) => {
@@ -333,7 +448,7 @@ export function DeploymentPlanner({
     }
     const away = (model: Point) => Math.hypot(model.x - middle.x, model.y - middle.y)
     const at = models.reduce((nearest, model) => (away(model) < away(nearest) ? model : nearest))
-    return [{ pick: group.pick, number: numberOf(group), x: at.x, y: at.y, size: header ? (enlarged ? 1.7 : 2.3) : 1.2 }]
+    return [{ pick: group.pick, number: numberOf(group), x: at.x, y: at.y, size: labelSize }]
   })
   const movingFrom = ({ pick, model }: Selection): Moving =>
     dragOne
@@ -342,6 +457,19 @@ export function DeploymentPlanner({
           const down = placed.find((each) => each.pick === member.pick)
           return down ? [{ pick: member.pick, models: new Set(down.models.map((_, index) => index)) }] : []
         })
+  /** The circle a finger means by its middle or its label. The picked one comes before a model it lies over. */
+  const meantCircle = (at: Press, base: Selection | null) => {
+    const scale = layerRef.current?.getScreenCTM()
+    if (!scale) return null
+    const point = boardPoint(layerRef.current, at)
+    const [nearest] = circles
+      .flatMap((each, index) =>
+        [each, circleLabel(each, turn)].map((spot) => ({ index, away: Math.hypot(spot.x - point.x, spot.y - point.y) })),
+      )
+      .filter(({ index, away }) => away * Math.hypot(scale.a, scale.b) <= FINGER_REACH && (!base || index === circleAt))
+      .sort((a, b) => Number(b.index === circleAt) - Number(a.index === circleAt) || a.away - b.away)
+    return nearest?.index ?? null
+  }
   /** The model a finger means: the one under it, or the nearest within reach, as a small base is far narrower than a fingertip. */
   const meant = (at: Press, base: Selection | null) => {
     const scale = layerRef.current?.getScreenCTM()
@@ -356,41 +484,71 @@ export function DeploymentPlanner({
   }
   const touch: BoardTouch = {
     drag: (from, base) => {
-      const target = meant(from, base)
-      if (!target) return null
-      const moving = movingFrom(target)
-      beforeDrag.current = { placed: placed.filter((unit) => moving.some((each) => each.pick === unit.pick)), selected }
-      setSelected({ ...target, onBoard: true })
-      setDragged(true)
+      const held = meantCircle(from, base)
+      const target = held === null ? meant(from, base) : null
+      if (held === null && !target) return null
+      const moving = target ? movingFrom(target) : []
+      beforeDrag.current = { placed: placed.filter((unit) => moving.some((each) => each.pick === unit.pick)), circles, selected, circleAt }
+      if (target) {
+        select({ ...target, onBoard: true })
+        setDragged(true)
+      } else if (held !== null) selectCircle(held)
       let last = boardPoint(layerRef.current, from)
       return (event) => {
         const point = boardPoint(layerRef.current, event)
-        move(moving, { x: point.x - last.x, y: point.y - last.y })
+        const delta = { x: point.x - last.x, y: point.y - last.y }
+        if (held === null) move(moving, delta)
+        else moveCircle(held, delta)
         last = point
       }
     },
     undo: () => {
       const before = beforeDrag.current
-      setPlaced((current) => current.map((unit) => before.placed.find((each) => each.pick === unit.pick) ?? unit))
+      if (before.placed.length) setPlaced((current) => current.map((unit) => before.placed.find((each) => each.pick === unit.pick) ?? unit))
+      else setCircles(() => before.circles)
       setSelected(before.selected)
+      setCircleAt(before.circleAt)
     },
     tap: (at, base) => {
+      const held = meantCircle(at, base)
+      if (held !== null) return selectCircle(held)
       const target = meant(at, base)
-      setSelected(target && { ...target, onBoard: true })
+      select(target && { ...target, onBoard: true })
     },
   }
+  const marked = new Set([...clashing, ...scattered])
+  // The picked one lies over the models, so it can be dragged off one it was centred on.
+  const drawCircles = (picked: boolean) =>
+    circles.map((each, at) =>
+      (at === circleAt) === picked ? (
+        <RangeCircle
+          // oxlint-disable-next-line react/no-array-index-key -- A circle has no identity but its place in the plan.
+          key={at}
+          circle={each}
+          current={picked}
+          turn={turn}
+          labelSize={labelSize}
+          toBoard={(event) => boardPoint(layerRef.current, event)}
+          onPick={header ? undefined : () => selectCircle(at)}
+          onMove={(delta) => moveCircle(at, delta)}
+        />
+      ) : null,
+    )
   const layer = (
     <>
       {/* Mounted only while the shade is on, so turning it off forgets the shade and turning it on never shows an old one. */}
       {sightOf && geometry && selection ? (
         <LiveSight geometry={geometry} board={boardSize} selection={selection} viewers={sightOf} />
       ) : null}
+      {groupsDown.map(({ group, models, range: reach }) =>
+        reach ? <UnitRange key={group.pick} models={models} range={reach} turn={turn} labelSize={labelSize} /> : null,
+      )}
+      {drawCircles(false)}
       <PlannerLayer
         placed={placed}
         numbers={boardNumbers}
-        // The board is drawn turned a quarter, so its text turns back.
-        turn={deploymentNeedsFlip(zones, boardSize) ? -90 : 90}
-        clashing={clashing}
+        turn={turn}
+        marked={marked}
         unitOf={unitOf}
         side={side}
         selected={selected}
@@ -400,18 +558,19 @@ export function DeploymentPlanner({
           header
             ? undefined
             : (at) => {
-                setSelected({ ...at, onBoard: true })
+                select({ ...at, onBoard: true })
                 return movingFrom(at)
               }
         }
         onMove={move}
       />
+      {drawCircles(true)}
     </>
   )
   const changeSide = (next: string) => {
     undoable('Side changed, board cleared')
     onPlan({ side: next, units: [] })
-    setSelected(null)
+    select(null)
   }
   const sideSelect = zones.length > 1 ? <SideSelect zones={zones} side={side} onSide={changeSide} /> : null
   // Until every unit's bases are in, Place all would skip the ones still loading.
@@ -422,7 +581,7 @@ export function DeploymentPlanner({
     </Button>
   )
   const clearButton = (
-    <Button variant="ghost" size="sm" onClick={clear} disabled={!stored.length}>
+    <Button variant="ghost" size="sm" onClick={clear} disabled={nothingPlaced(plan)}>
       Clear
     </Button>
   )
@@ -520,7 +679,13 @@ export function DeploymentPlanner({
             {/* No gap between them, so the strip reads as the board's own top edge. */}
             <div>
               {toolbar}
-              <BoardZoom>{board(layer)}</BoardZoom>
+              {/* Kept in reach of a board taller than the window, under the strip. */}
+              <div className="pointer-events-none sticky top-12 z-10 flex h-0 justify-end pr-3">
+                <div className="pt-3">{rangeButtons}</div>
+              </div>
+              <div ref={boardRef}>
+                <BoardZoom>{board(layer)}</BoardZoom>
+              </div>
             </div>
             {legend}
             {sightNote}
@@ -544,6 +709,12 @@ export function DeploymentPlanner({
       </div>
     )
 
+  const pickedBar = cn(
+    'flex h-12 shrink-0 items-center gap-1 border-edge pr-1 pl-3',
+    enlarged
+      ? 'absolute right-2 bottom-[calc(100%+--spacing(2))] left-15 rounded-md border bg-panel sideways:static sideways:rounded-none sideways:border-0 sideways:border-t'
+      : 'border-t',
+  )
   const placeable = toPlace.some((group) => group.bases?.length)
   const hint = onBoard.length ? 'Drag a unit to move it' : placeable && !enlarged ? 'Tap a unit in the list to place it' : null
 
@@ -553,15 +724,17 @@ export function DeploymentPlanner({
       {/* A phone on its side has no height for a list under the map, so it stands beside it. */}
       <div className="flex min-h-0 flex-1 flex-col sideways:flex-row">
         <div
+          ref={boardRef}
           className={cn(
             'relative flex min-h-[45%] flex-[5_1_0%] flex-col',
-            enlarged && showing && '[--board-foot:--spacing(14)] sideways:[--board-foot:0px]',
+            enlarged && (showing || circle) && '[--board-foot:--spacing(14)] sideways:[--board-foot:0px]',
           )}
         >
           <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
+          <div className="absolute top-2 right-2">{rangeButtons}</div>
           {/* All lie over the map rather than beside it, as none may move it. The note is in the list, unless that is put away. */}
           {planNote && enlarged ? (
-            <div className="absolute inset-x-2 top-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-sm sideways:hidden">
+            <div className="absolute top-2 right-15 left-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-sm sideways:hidden">
               {planNote}
             </div>
           ) : null}
@@ -608,15 +781,22 @@ export function DeploymentPlanner({
             </section>
           </FadedBody>
           {/* Under the list, so picking a unit moves nothing in it; over an enlarged map, which it would otherwise shrink. */}
+          {circle ? (
+            <div className={pickedBar}>
+              <p className="min-w-0 flex-1 text-sm font-semibold text-bone">{circle.range}" circle</p>
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-11"
+                aria-label={`Remove ${circle.range}" circle`}
+                onClick={removeCircle}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          ) : null}
           {showing && selectedUnit && selected && selectedGroup ? (
-            <div
-              className={cn(
-                'flex h-12 shrink-0 items-center gap-1 border-edge pr-1 pl-3',
-                enlarged
-                  ? 'absolute right-2 bottom-[calc(100%+--spacing(2))] left-15 rounded-md border bg-panel sideways:static sideways:rounded-none sideways:border-0 sideways:border-t'
-                  : 'border-t',
-              )}
-            >
+            <div className={pickedBar}>
               <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-bone">
                 {numberOf(selectedGroup)} · {selectedGroup.name}
               </p>
@@ -659,11 +839,12 @@ const viewerOf = (at: Point, base: PlannedBase): SightInput['viewer'] => ({
 })
 
 /** Its room is kept while nothing is wrong, so a unit dragged in and out of a clash never moves what is around it. */
-function MisplacedIcon({ outside, overlaps, zone }: { outside: number; overlaps: number; zone: string }) {
+function MisplacedIcon({ outside, overlaps, apart, zone }: { outside: number; overlaps: number; apart: number; zone: string }) {
   const { open, onOpenChange, show } = usePressTooltip()
   const problems = [
     outside ? `${outside} ${outside === 1 ? 'model is' : 'models are'} not wholly in ${zone}` : null,
     overlaps ? `${overlaps} ${overlaps === 1 ? 'model stands' : 'models stand'} on another model or a wall` : null,
+    apart ? `${apart} ${apart === 1 ? 'model is' : 'models are'} over 2" from the nearest of the unit or over 9" from another` : null,
   ].filter((problem) => problem !== null)
   if (!problems.length) return <span className="size-8 shrink-0" aria-hidden />
   return (
@@ -848,12 +1029,31 @@ function boardPoint(layer: SVGGElement | null, event: { clientX: number; clientY
   return { x: point.x, y: point.y }
 }
 
+/** The middle of what shows of the board, in its inches, which can be zoomed or taller than the window. */
+function seenMiddle(frame: HTMLElement | null, layer: SVGGElement | null, board: { width: number; height: number }): Point {
+  if (!frame || !layer) return { x: board.width / 2, y: board.height / 2 }
+  const box = frame.getBoundingClientRect()
+  const view = frame.closest('[data-slot="dialog-body"]')?.getBoundingClientRect() ?? box
+  const middle = boardPoint(layer, {
+    clientX: (box.left + box.right) / 2,
+    clientY: (Math.max(box.top, view.top) + Math.min(box.bottom, view.bottom)) / 2,
+  })
+  return { x: Math.min(board.width, Math.max(0, middle.x)), y: Math.min(board.height, Math.max(0, middle.y)) }
+}
+
+/** Beside any circle already there, as one drawn exactly over another can't be seen. */
+function freeSpot(at: Point, circles: readonly PlannedCircle[], board: { width: number; height: number }): Point {
+  const taken = circles.some((each) => Math.hypot(each.x - at.x, each.y - at.y) < 1)
+  const next = { x: at.x + 2, y: at.y + 2 }
+  return taken && next.x <= board.width && next.y <= board.height ? freeSpot(next, circles, board) : at
+}
+
 /** Drawn to scale in board inches. */
 function PlannerLayer({
   placed,
   numbers,
   turn,
-  clashing,
+  marked,
   unitOf,
   side,
   selected,
@@ -867,8 +1067,8 @@ function PlannerLayer({
   numbers: readonly { pick: number; number: number; x: number; y: number; size: number }[]
   /** The turn, in degrees, that stands a number upright. */
   turn: number
-  /** The models, `pick-index`, standing on another model's base or a wall. */
-  clashing: ReadonlySet<string>
+  /** The models, `pick-index`, that can't stand where they do. */
+  marked: ReadonlySet<string>
   unitOf: (pick: number) => PlannerUnit | undefined
   side: string
   selected: Selection | null
@@ -902,7 +1102,7 @@ function PlannerLayer({
           const base = unitOf(unit.pick)?.bases?.[index]
           if (!base) return null
           const inUnit = Boolean(selectedPicks?.includes(unit.pick))
-          const clash = clashing.has(`${unit.pick}-${index}`)
+          const misplaced = marked.has(`${unit.pick}-${index}`)
           const strokeWidth = selected?.pick === unit.pick && selected.model === index ? 0.28 : inUnit ? 0.16 : 0.08
           return (
             <g
@@ -938,7 +1138,7 @@ function PlannerLayer({
                 strokeWidth={strokeWidth}
               />
               {/* Outside the base, so a selected model that can't stand here still shows it is selected. */}
-              {clash ? (
+              {misplaced ? (
                 <ellipse
                   rx={base.width / 2 + 0.25}
                   ry={base.depth / 2 + 0.25}

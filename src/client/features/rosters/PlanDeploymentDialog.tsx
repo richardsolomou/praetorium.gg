@@ -21,7 +21,7 @@ import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { followUnits, plannedPlacements, unitIdentities } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { RESERVES_PLAN, ReservesPlan, type ReservesPlanProps } from './PlanReservesDialog'
-import { type PlannedLayout, plannedLayoutKey, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
+import { nothingPlaced, type PlannedLayout, plannedLayoutKey, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import { type DeploymentPlans, type KeptBoard, useBoardPlan, useDrawnBattlefield, useSavedPlan } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
@@ -392,6 +392,7 @@ function PlanBoard(props: PlanBoardProps) {
       saved.plan && placed
         ? {
             side: saved.plan.side,
+            ...(placed.circles && { circles: placed.circles }),
             units: followUnits({ ...saved.plan.placements, units: placed.units }, unitIdentities(roster.picks)),
           }
         : undefined,
@@ -461,7 +462,8 @@ function PlannedBoard({
   useEffect(() => {
     if (!rosterId || !saves || !edit || hidden || !drawn) return
     const placed = plan.units.filter((unit) => unit.pick < lineup.length)
-    autosave.save({ rosterId, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed, lineup } }, edit)
+    const placements = { units: placed, ...(plan.circles && { circles: plan.circles }), lineup }
+    autosave.save({ rosterId, layoutId, layoutFingerprint: drawn, side: plan.side, placements }, edit)
   }, [autosave, rosterId, saves, edit, hidden, drawn, lineup, layoutId, plan])
   useEffect(() => autosave.flush, [autosave])
   const saving = useSyncExternalStore(
@@ -546,7 +548,7 @@ function boardNote({ apart, hidden, worked, saved }: { apart: boolean; hidden: b
   if (apart) return 'Your saved plan couldn’t be loaded, so changes here aren’t saved.'
   // The server says the plan is on the layout it serves now, so the copy drawn here is the older one.
   if (hidden && opened?.layoutChanged === false) return 'Your plan is on a newer copy of this layout, and comes back once that loads.'
-  if (hidden || (opened?.layoutChanged && opened.placements.units.length))
+  if (hidden || (opened?.layoutChanged && !nothingPlaced(opened.placements)))
     return 'This layout was updated since you planned it. Place your units again.'
   // A plan that holds its roster's lineup follows it; an older one goes by its units' places.
   if (opened?.unitsChanged && opened.placements.units.length && !opened.placements.lineup)

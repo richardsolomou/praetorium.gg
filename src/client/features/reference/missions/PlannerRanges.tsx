@@ -1,0 +1,132 @@
+import { type PointerEvent, useId, useRef } from 'react'
+import type { PlanRange } from '../../../../contracts/deploymentPlans'
+import type { Point } from '../../../../contracts/terrain'
+import { type PlacedBase, rangeOutline } from './deploymentPlanModel'
+import { svgPoints } from './terrainGeometry'
+
+const LINE = 0.18
+/** Room past every board for a range that reaches over its edge. */
+const AROUND = { x: -50, y: -50, width: 300, height: 300 }
+
+export type PlannedCircle = Point & { range: PlanRange }
+
+/** Where a circle's label stands: upright, at its top on the board as drawn, which is turned a quarter. */
+export const circleLabel = ({ x, y, range }: PlannedCircle, turn: number): Point => ({ x: x + (turn > 0 ? -range : range), y })
+
+function RangeLabel({ at, turn, size, range }: { at: Point; turn: number; size: number; range: PlanRange }) {
+  return (
+    <text
+      transform={`translate(${at.x} ${at.y}) rotate(${turn})`}
+      fontSize={size}
+      textAnchor="middle"
+      dominantBaseline="central"
+      className="fill-bone stroke-void font-bold select-none"
+      strokeWidth={size / 6}
+      paintOrder="stroke"
+    >
+      {range}"
+    </text>
+  )
+}
+
+const reached = ({ at, base }: PlacedBase, index: number, range: number) =>
+  base.width === base.depth ? (
+    <circle key={index} cx={at.x} cy={at.y} r={base.width / 2 + range} />
+  ) : (
+    <polygon key={index} points={svgPoints(rangeOutline(base, range))} transform={`translate(${at.x} ${at.y})`} />
+  )
+
+/** What stands within a unit's range, as one outline round all of its models. */
+export function UnitRange({
+  models,
+  range,
+  turn,
+  labelSize,
+}: {
+  models: readonly PlacedBase[]
+  range: PlanRange
+  turn: number
+  labelSize: number
+}) {
+  const id = `planner-range-${useId().replaceAll(':', '')}`
+  const up = turn > 0 ? -1 : 1
+  const edge = ({ at, base }: PlacedBase) => at.x + up * (base.width / 2 + range)
+  const top = models.reduce((highest, model) => (edge(model) * up > edge(highest) * up ? model : highest))
+  return (
+    <g className="pointer-events-none">
+      <mask id={id} maskUnits="userSpaceOnUse" {...AROUND}>
+        <rect {...AROUND} fill="white" />
+        <g fill="black">{models.map((model, index) => reached(model, index, range - LINE))}</g>
+      </mask>
+      <g className="fill-bone" opacity=".14">
+        {models.map((model, index) => reached(model, index, range))}
+      </g>
+      <g className="fill-bone" mask={`url(#${id})`}>
+        {models.map((model, index) => reached(model, index, range))}
+      </g>
+      <RangeLabel at={{ x: edge(top), y: top.at.y }} turn={turn} size={labelSize} range={range} />
+    </g>
+  )
+}
+
+/** A circle measured from its middle, held there or by its label, as a large base can cover the middle. */
+export function RangeCircle({
+  circle,
+  current,
+  turn,
+  labelSize,
+  toBoard,
+  onPick,
+  onMove,
+}: {
+  circle: PlannedCircle
+  current: boolean
+  turn: number
+  labelSize: number
+  toBoard: (event: PointerEvent) => Point
+  /** Absent where the board itself takes every press. */
+  onPick: (() => void) | undefined
+  onMove: (delta: Point) => void
+}) {
+  const last = useRef<Point | null>(null)
+  const end = () => {
+    last.current = null
+  }
+  const label = circleLabel(circle, turn)
+  return (
+    <g data-circle>
+      <circle
+        cx={circle.x}
+        cy={circle.y}
+        r={circle.range - LINE / 2}
+        className="pointer-events-none fill-bone/14 stroke-bone"
+        strokeWidth={current ? LINE * 2 : LINE}
+      />
+      <g
+        className="cursor-grab"
+        style={{ touchAction: 'none' }}
+        onPointerDown={(event) => {
+          if (!onPick) return
+          event.stopPropagation()
+          event.currentTarget.setPointerCapture(event.pointerId)
+          last.current = toBoard(event)
+          onPick()
+        }}
+        onPointerMove={(event) => {
+          if (!last.current) return
+          const point = toBoard(event)
+          onMove({ x: point.x - last.current.x, y: point.y - last.current.y })
+          last.current = point
+        }}
+        onPointerUp={end}
+        onPointerCancel={end}
+      >
+        <title>{`${circle.range}" circle`}</title>
+        <circle cx={circle.x} cy={circle.y} r="1.3" fill="transparent" />
+        <circle cx={label.x} cy={label.y} r="1.3" fill="transparent" />
+        <path d={`M${circle.x - 0.8} ${circle.y}h1.6M${circle.x} ${circle.y - 0.8}v1.6`} className="stroke-bone" strokeWidth=".2" />
+        <RangeLabel at={label} turn={turn} size={labelSize} range={circle.range} />
+      </g>
+    </g>
+  )
+}

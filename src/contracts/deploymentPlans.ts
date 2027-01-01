@@ -9,6 +9,11 @@ const MODELS_MAX = 1_000
  * stand in part.
  */
 const coordinate = z.number().min(-100).max(200)
+/** The distances a deep strike is set up at, in inches. */
+export const PLAN_RANGES = [6, 8] as const
+const planRange = z.literal(PLAN_RANGES)
+export type PlanRange = (typeof PLAN_RANGES)[number]
+export const PLAN_CIRCLES_MAX = 50
 /** Postgres refuses a NUL, and its error would carry the plan into the logs. */
 const text = (max: number) =>
   z
@@ -18,6 +23,8 @@ const text = (max: number) =>
     .refine((value) => !value.includes('\u0000'), 'Text can’t hold a NUL.')
 
 /**
+ * A unit's `range` is drawn round each of its models, and every pick of an attached unit holds the same one; `circles` stand on their own.
+ *
  * `pick` is the pick's stored position in the roster, and each model follows its base expansion
  * (`plannedBases`) with the base it was drawn on, so one that no longer fits its unit can be told.
  * `lineup` says what every unit of the roster was then (`unitIdentities`), which finds the placed
@@ -36,14 +43,21 @@ export const deploymentPlacementsSchema = z.object({
           .array(z.object({ x: coordinate, y: coordinate, base: text(24) }))
           .min(1)
           .max(MODELS_PER_UNIT_MAX),
+        range: planRange.optional(),
       }),
     )
     .max(ROSTER_PICKS_MAX)
     .refine((units) => new Set(units.map((unit) => unit.pick)).size === units.length, 'A unit is placed twice.')
     .refine((units) => units.reduce((total, unit) => total + unit.models.length, 0) <= MODELS_MAX, 'Too many models are placed.'),
+  circles: z
+    .array(z.object({ x: coordinate, y: coordinate, range: planRange }))
+    .max(PLAN_CIRCLES_MAX)
+    .optional(),
   lineup: z.array(text(160)).max(ROSTER_PICKS_MAX).optional(),
 })
 export type DeploymentPlacements = z.infer<typeof deploymentPlacementsSchema>
+
+export const nothingPlaced = ({ units, circles }: DeploymentPlacements) => !units.length && !circles?.length
 
 /** Layouts planned per player, across all their rosters. */
 export const DEPLOYMENT_PLANS_MAX = 1_000
