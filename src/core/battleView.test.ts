@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type BattleState, type Command, reduceBattle, validate } from './battle'
 import { battleReport } from './battleReport'
 import { battleView } from './battleView'
+import { fieldedUnits, unitsMovedByStratagem } from './battleUnits'
 import { ALICE, attachedRoster, BOB, builtRoster, fold, log, NAMES, PLAYERS, roster, setPrep, started, turns } from './battle.fixtures'
 
 const view = (state: BattleState, viewer = ALICE) => battleView({ token: 'abc' }, NAMES, state, viewer)
@@ -428,4 +429,39 @@ it('names the use of a Stratagem that moves units in its own turn and the next, 
   const undone: [string, Command] = [ALICE, { kind: 'undo', target: 5 }]
   expect(lastUse(undone)).toBeUndefined()
   expect(lastUse(undone, [ALICE, { kind: 'use-stratagem', key: 'ingress' }])).toBe(7)
+})
+
+it('freezes a Stratagem round restriction while keeping the earlier pool playable', () => {
+  const stratagem = { key: 'ingress', name: 'Rapid Ingress', cp: 0, limit: 'phase' as const }
+  const playedCard = (card: typeof stratagem & { excludedRounds?: number[] }) =>
+    aliceSide(
+      fold(
+        [ALICE, builtRoster('Ultramarines', ['Intercessors'])],
+        [BOB, roster('Death Guard')],
+        [ALICE, { kind: 'set-prep', stratagems: [card], secondaries: [], primary: null, secondaryMode: 'fixed' }],
+        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      ),
+    ).stratagems[0]
+  expect(playedCard(stratagem)?.refusalAtAnyCost).toBeNull()
+  expect(playedCard({ ...stratagem, excludedRounds: [1] })).toMatchObject({
+    excludedRounds: [1],
+    refusalAtAnyCost: 'Rapid Ingress cannot be used in battle round 1',
+  })
+})
+
+it('matches reserve Stratagems against the standing members of each attached unit', () => {
+  const units = fieldedUnits([
+    { key: 'host', entryId: 'host', name: 'Squad', points: 90, models: 5, keywords: ['LEGIONES DAEMONICA'] },
+    { key: 'leader', entryId: 'leader', name: 'Leader', points: 90, models: 1, attachedTo: 'host', keywords: ['MOUNTED'] },
+    { key: 'aircraft', entryId: 'aircraft', name: 'Flyer', points: 90, models: 1, keywords: ['AIRCRAFT'] },
+  ]).map((unit) => ({ ...unit, formation: 'strategic-reserves' as const }))
+  const choices = (reserveTargets: Parameters<typeof unitsMovedByStratagem>[1]['reserveTargets']) =>
+    unitsMovedByStratagem(units, { reserves: 'from-reserves', reserveTargets }).map(({ key }) => key)
+
+  expect(choices([{ allowed: [['LEGIONES DAEMONICA', 'MOUNTED']], excluded: [] }])).toEqual(['host'])
+  expect(choices([{ allowed: [], excluded: ['AIRCRAFT'] }])).toEqual(['host'])
+  expect(choices([])).toEqual([])
+  expect(choices(undefined)).toEqual(['host', 'aircraft'])
+  units[1]!.destroyed = true
+  expect(choices([{ allowed: [['MOUNTED']], excluded: [] }])).toEqual([])
 })

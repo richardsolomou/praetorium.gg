@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.12 (2027-01-01)
+
+### Patch Changes
+
+- 22a2e81: [reference] Units and Detachments with accented names, like Khârn the Betrayer, open when typed without accents.
+
 ## 1.8.11 (2027-01-01)
 
 ### Patch Changes

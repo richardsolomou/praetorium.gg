@@ -19,9 +19,9 @@ import type { BattleClock } from '../../../core/battleClock'
 import type { ReportEntry } from '../../../core/battleReport'
 import { playsStratagem } from '../../../core/sideStratagems'
 import type { ReservesMove } from '../../../core/battleStratagems'
-import { unitsArriving, unitsInReserves, unitsOnTable } from '../../../core/battleUnits'
+import { unitsArriving, unitsFromReserves, unitsMovedByStratagem } from '../../../core/battleUnits'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
-import { movesToReserves, phaseName, type RosterReminder } from '../../../core/reminders'
+import { movesFromReserves, movesToReserves, phaseName, type RosterReminder } from '../../../core/reminders'
 import { useWatchBattle } from './useWatchBattle'
 import { BattleMenu } from './BattleMenu'
 import { type MissedActionDraft, MissedActionDialog } from './MissedActionDialog'
@@ -328,6 +328,9 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   // Reminders wait behind whatever the player already has open, so a decision in progress is never covered.
   const deciding = covered || activeScoringOpen || owedScoringOpen || discardOpen || drawOpen || missionChoiceOpen
   const reminderShown = deciding ? null : reminders.prompt
+  const arrivalReminder = reminderShown?.reminders.find((reminder) =>
+    movesFromReserves(reminder, reminderShown.timings, reminderShown.context.round),
+  )
   const dismissReminders = (dismissed: readonly RosterReminder[], scope: ReminderDismissalScope, moved = 0) => {
     if (!reminderShown) return
     for (const reminder of dismissed) reminders.dismiss(reminder.key, scope, reminderShown.context)
@@ -649,7 +652,22 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
 
           <RoundSummary mark={roundSummary.mark} view={view} sides={table} onClose={roundSummary.close} />
 
-          {reminderShown ? (
+          {reminderShown && arrivalReminder && viewer ? (
+            <UnitMovesDialog
+              key={`${turnKey}:${arrivalReminder.key}:${reminderShown.moment}`}
+              direction="from-reserves"
+              army={viewer.units}
+              units={unitsFromReserves(viewer.units, arrivalReminder)}
+              moment={`${arrivalReminder.ability} · ${reminderShown.moment}`}
+              advice="Tick the units arriving with this ability."
+              pending={pending}
+              moving={movingUnits}
+              onMove={(unitKeys) =>
+                moveUnits(viewer.id, unitKeys, 'battlefield', () => dismissReminders([arrivalReminder], 'phase', unitKeys.length))
+              }
+              onKeep={() => dismissReminders([arrivalReminder], 'phase')}
+            />
+          ) : reminderShown ? (
             <ReminderDialog
               key={`${reminderShown.context.round}:${reminderShown.context.activePlayerId}:${reminderShown.moment}`}
               reminders={reminderShown.reminders}
@@ -748,7 +766,7 @@ type UnitMoveAsk = {
  */
 function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | undefined): UnitMoveAsk[] {
   const used = table.flatMap((side) =>
-    side.stratagems.flatMap(({ key, name, detachment, sharedWith, reserves, lastUse }) =>
+    side.stratagems.flatMap(({ key, name, detachment, sharedWith, reserves, reserveTargets, lastUse }) =>
       reserves && lastUse !== undefined
         ? side.armies
             // An ally's Detachment never moves the other ally's units.
@@ -758,7 +776,7 @@ function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | u
               scope: 'battle' as const,
               direction: reserves,
               army,
-              units: reserves === 'to-reserves' ? unitsOnTable(army.units) : unitsInReserves(army.units),
+              units: unitsMovedByStratagem(army.units, { reserves, reserveTargets }),
               stratagem: name,
             }))
         : [],

@@ -27,6 +27,7 @@ export function cardOf(stratagem: VsDataStratagem): VsStratagemCard {
     ...(phases.length < PHASES.length ? { phases } : {}),
     turn: TURNS[stratagem.turn],
     ...(stratagem.windows ? { windows: stratagem.windows.map(({ phase, turn }) => ({ phase: phaseOf(phase), turn: TURNS[turn] })) } : {}),
+    ...(stratagem.excludedRounds?.length ? { excludedRounds: stratagem.excludedRounds } : {}),
   }
   const type = stratagem.type ? TYPES[stratagem.type] : stratagem.detachment === null ? 'Core Stratagem' : null
   return { ...timing, type }

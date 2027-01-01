@@ -236,6 +236,32 @@ describe('remindBeforeAdvance', () => {
   })
 })
 
+it('asks for a reserve arrival as the opposing Movement phase ends only while the holder is in reserves', () => {
+  const arrival: ReminderTiming = { moment: 'phase-end', phase: 'movement', turn: 'opponent-turn', fromRound: 1 }
+  const { built } = builtRoster('Orks', ['Boss Snikrot', 'Boyz']).roster
+  const asking = {
+    ...reminder('snikrot', arrival),
+    unit: { index: 0, name: 'Boss Snikrot' },
+    fromReserves: { timings: [arrival] },
+  }
+  const entries: Entries = [
+    [ALICE, roster('Death Guard')],
+    [BOB, army([asking], { built })],
+    [BOB, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
+    BEGIN,
+  ]
+  show(battle([...entries, ...turns(1, ALICE)], { viewer: BOB }))
+  expect(queue.prompt).toBeNull()
+  show(battle([...entries, ...turns(2, ALICE)], { viewer: BOB }))
+  expect(moments()).toEqual(["End of opponent's Movement phase"])
+  show(
+    battle([...entries, ...turns(2, ALICE), [BOB, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'battlefield' }]], {
+      viewer: BOB,
+    }),
+  )
+  expect(queue.prompt).toBeNull()
+})
+
 describe('a rule that can put units into Strategic Reserves', () => {
   const leaving: ReminderTiming = { moment: 'turn-end', phase: null, turn: 'opponent-turn' }
   const fielded = (more: Partial<RosterReminder> = {}): Entries => {
