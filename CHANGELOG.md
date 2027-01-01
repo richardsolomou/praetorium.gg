@@ -1,5 +1,13 @@
 # praetorium
 
+## 1.10.6 (2027-01-01)
+
+### Patch Changes
+
+- 1c5d7cf: [battles] Reserve Stratagem prompts limit how many units you can pick and remind you to check engagement where it matters.
+- 1c5d7cf: [battles] Units that need a special rule to arrive early stay out of the round-one prompt. Record their arrival from Units.
+- 93b8822: [app] See how your roster compares with tournament lists in List stats without the long wait.
+
 ## 1.10.5 (2027-01-01)
 
 ### Patch Changes
