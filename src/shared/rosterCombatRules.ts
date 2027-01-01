@@ -922,8 +922,29 @@ type RuleRead = [rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'atta
  * The VS Data record of a datasheet's ability. Every sheet is built from VS Data, which names each
  * ability's record by its id, so a copy is matched by that id alone, never by a name alike.
  */
-const recordOf = (ability: Pick<Datasheet['abilities'][number], 'vsDataId'>): VsRuleKey | undefined =>
-  ability.vsDataId ? `ability:${ability.vsDataId}` : undefined
+const recordOf = (ability: Pick<Datasheet['abilities'][number], 'vsDataId' | 'core'>): VsRuleKey | undefined =>
+  ability.vsDataId
+    ? `ability:${ability.vsDataId}`
+    : ability.core?.ability === 'damaged' && ability.core.record?.kind === 'core-ability'
+      ? 'core-ability:damaged'
+      : undefined
+
+function sharedDamagedFacts(wounds: number, label: string, facts: TextFacts | undefined): TextFacts | undefined {
+  const modifier = facts?.damagedHitModifier
+  if (modifier === undefined) return facts
+  const choice = {
+    label,
+    woundsRemaining: { min: 1, max: wounds, only: true as const },
+    effects: [{ role: 'attacker' as const, phases: [...COMBAT_PHASES], options: { hitModifier: modifier } }],
+  }
+  return {
+    ...facts,
+    combat: {
+      ...UNREAD_COMBAT,
+      leaves: [{ compiled: { choices: [choice], defaultChoice: 0 }, legacy: [], legacyDefault: 0, roles: ['attacker'] }],
+    },
+  }
+}
 
 function rosterCombatRules(
   loaded: LoadedCatalogue,
@@ -1034,7 +1055,11 @@ function rosterCombatRules(
     // (`weaponRule`).
     if (ability.weaponRule) continue
     const record = recordOf(ability)
-    const facts = record ? vsRecordFactsOf(loaded, record) : undefined
+    const stated = record ? vsRecordFactsOf(loaded, record) : undefined
+    const facts =
+      record === 'core-ability:damaged' && ability.core?.ability === 'damaged'
+        ? sharedDamagedFacts(ability.core.wounds, ability.name, stated)
+        : stated
     // A datasheet's copy of an army rule holds only under the Army Faction its record names, as a War
     // Dog's Harbingers of Dread in a Chaos Knights list; copies a Detachment grants regardless link
     // no record, so they are unaffected.
@@ -1044,11 +1069,11 @@ function rosterCombatRules(
     const core =
       ability.core?.ability ??
       (ability.kind === 'core' && ability.id.startsWith('core-ability:') ? ability.id.slice('core-ability:'.length) : undefined)
-    const typedCore = !ability.vsDataId && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
+    const typedCore = !record && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
     const namedRecord = !record && !ability.description && !typedCore ? namedRecordOf(ability) : undefined
     const choiceRecord = record ?? namedRecord
     const coreRecord = typedCore ? `${CORE_RECORD}${core}` : choiceRecord
-    const vsFacts = ability.vsDataId ? (facts ?? {}) : (typedCore ?? (namedRecord ? vsRecordFactsOf(loaded, namedRecord) : undefined))
+    const vsFacts = record ? (facts ?? {}) : (typedCore ?? (namedRecord ? vsRecordFactsOf(loaded, namedRecord) : undefined))
     // VS Data's shared Feel No Pain record names the rule but states no combat.
     const named = ability.description || vsFacts?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
     if (!ability.description && !vsFacts && !named) continue

@@ -45,7 +45,9 @@ export type StratagemRuleTerms = {
   cp?: { set: number } | { add: number }
   limit?: Exclude<StratagemLimit, 'unlimited'>
   armyLimit?: true
+  sharedLimit?: true
   otherUses?: 'ignored' | 'uncounted'
+  friendly?: { withinInches: number; recipientKeywords?: string[]; excludedKeywords?: string[] }
 }
 export type FrozenStratagemRule = StratagemRuleTerms & { record: string; ability: string }
 export type StratagemRuleUse = { record: string; unitKey: string }
@@ -151,8 +153,15 @@ export function stratagemRefusal(
   if (missed && fewestCpSince(state, player, missed) < cost)
     return refuse('not-enough-cp', 'that would leave too few command points at a later moment')
   const rule = using?.rule
-  if (using && rule?.armyLimit && rule.limit) {
-    const uses = player.uses.filter((use) => use.fromRule?.record === rule.record && use.fromRule.armyId === using.armyId)
+  if (using && rule?.limit && (rule.armyLimit || rule.sharedLimit || rule.friendly)) {
+    const uses = player.uses.filter(
+      ({ fromRule, key }) =>
+        fromRule?.record === rule.record &&
+        fromRule.armyId === using.armyId &&
+        fromRule.sharedLimit === rule.sharedLimit &&
+        (rule.armyLimit || fromRule.unitKey === using.unitKey) &&
+        (rule.sharedLimit || !rule.friendly || key === rule.key),
+    )
     if (limitReached(state, uses, rule.limit, moment))
       return refuse(
         'stratagem-limit',
@@ -200,6 +209,8 @@ export function applyStratagemUse(
         armyId: using.armyId,
         record: using.rule.record,
         ...(using.rule.otherUses && { otherUses: using.rule.otherUses }),
+        ...(using.rule.sharedLimit && { sharedLimit: true as const }),
+        ...((using.rule.sharedLimit || using.rule.friendly) && { unitKey: using.unitKey }),
       },
     }),
   })

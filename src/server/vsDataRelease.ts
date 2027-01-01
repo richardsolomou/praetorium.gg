@@ -14,6 +14,7 @@ import {
   type VsDataDefinitions,
   vsDataConstructionSchema,
   vsDataDefinitions,
+  vsDataReleaseAtLeast,
   vsDataRecordsSchema,
 } from '../core/vsDataConstruction'
 import { abilityKey } from '../shared/vsDataAbilities'
@@ -35,6 +36,7 @@ import { UNNUMBERED_BLAST_DICE } from '../core/combatKeywords'
 import { adjustedCharacteristic } from '../core/combatRules'
 import {
   EFFECT_BLOCKS,
+  readCoreStratagems,
   triggeredBattleShockBlock,
   untriggeringBattleShockBlock,
   type VsDataEffectsFile,
@@ -399,7 +401,8 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * Effect blocks by `kind:id`, naming rules by their printed names, which is how Praetorium finds them; a record in the
  * unversioned format has no typed blocks.
  */
-const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', 'optionIdentity'])
+const COMPANION_FIELDS = ['optionIdentity', 'combatMetadata', 'weaponUpgradeTargets'] as const
+const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', ...COMPANION_FIELDS])
 const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival'])
 const keywordSchema = z.string().min(1)
 /**
@@ -551,7 +554,17 @@ function combatTimingOf(target: Record<string, unknown> | undefined, detail: unk
     ...(duration ? { duration } : {}),
   }
 }
-function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[]) {
+const damagedDetailSchema = z.object({
+  duration: z.literal('while-threshold-met'),
+  modifier: z.object({
+    appliesTo: z.literal('attacks-by-this-model'),
+    operation: z.literal('subtract'),
+    statistic: z.literal('hit-roll'),
+    value: z.int().positive(),
+  }),
+})
+
+function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[], release: string) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
   for (const record of released) {
@@ -587,9 +600,14 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
     const key = vsDataKey(parsed.data!)
+    if (key === 'core-ability:damaged' && vsDataReleaseAtLeast(release, 17)) {
+      const damaged = damagedDetailSchema.safeParse(facts.data.fields.detail).data
+      if (damaged) blocks.damagedHitModifier = -damaged.modifier.value
+    }
     const references = z.array(refSchema).optional().parse(blocks.references)
     Object.assign(blocks, compactSnapShooting(key, facts.data.fields, references))
-    if (!Object.keys(blocks).length && !('optionIdentity' in facts.data.fields)) continue
+    for (const field of COMPANION_FIELDS) if (field in facts.data.fields) blocks[field] = facts.data.fields[field]
+    if (!Object.keys(blocks).length) continue
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
     // Older readers validate options strictly. Keep the names there and put the matching
     // kind:id keys beside the block, in the same order as its entries.
@@ -614,6 +632,17 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       blocks.embarking = selectors
       blocks.embarkingModelIds = modelIds
     }
+    const coreStratagems = readCoreStratagems(blocks.coreStratagems)
+    if (coreStratagems.length && Array.isArray(blocks.coreStratagems)) {
+      // Older clients parse this whole array strictly. A new entry must not hide an old one.
+      const extended = coreStratagems.filter((entry) => entry.target === 'friendly' || entry.sharedLimit)
+      const original = coreStratagems.filter((entry) => !extended.includes(entry))
+      if (original.length < blocks.coreStratagems.length) {
+        if (original.length) blocks.coreStratagems = original
+        else delete blocks.coreStratagems
+      }
+      if (extended.length) blocks.extendedCoreStratagems = extended
+    }
     if (blocks.combat) blocks.combat = withWargearNames(blocks.combat, (id) => names.get(vsDataKey({ kind: 'wargear', id })))
     // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types; a test for the unit
     // the When names needs the event, its `after`, that names it.
@@ -636,7 +665,6 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       if (block === 'options') delete blocks.optionRuleRecords
       blocks[block] = { unresolved: `Praetorium cannot read this ${block} block` }
     }
-    if ('optionIdentity' in facts.data.fields) blocks.optionIdentity = facts.data.fields.optionIdentity
     effects[key] = blocks
   }
   compactOptionIdentities(effects)
@@ -1088,7 +1116,7 @@ export function compactVsDataRelease(directory: string, file: string) {
   const effects: VsDataEffectsFile = {
     release: manifest.release,
     rulesVersion: manifest.rulesVersion,
-    effects: effectsOf(released, manifest.rulesVersion.update, identity),
+    effects: effectsOf(released, manifest.rulesVersion.update, identity, manifest.release),
   }
   fs.writeFileSync(file, `${JSON.stringify(compact)}\n`)
   fs.writeFileSync(vsDataEffectsPath(file), `${JSON.stringify(effects)}\n`)

@@ -1,6 +1,6 @@
 import { choiceTextKey } from './choiceRule'
 
-export type ChoiceOption = { label: string; optionId?: string; aliases?: readonly string[] }
+export type ChoiceOption = { label: string; optionId?: string; ruleRecord?: string; aliases?: readonly string[] }
 export type MenuOption = ChoiceOption & { ruleRecord: string; optionId: string }
 
 /** The sole label fallback for options saved before the catalogue supplied identities. */
@@ -9,7 +9,8 @@ export function legacyOptionLabelMatches(option: ChoiceOption, saved: string, ke
   return [option.label, ...(option.aliases ?? [])].some((label) => key(label) === wanted)
 }
 
-/** Option IDs are local to the menu. Callers with a menu reference check that record first. */
+/** Option IDs are local to the menu. Earlier choices may omit the already-matched menu's record. */
 export function sameChoiceOption(left: ChoiceOption, right: ChoiceOption, key = choiceTextKey): boolean {
+  if (left.ruleRecord && right.ruleRecord && left.ruleRecord !== right.ruleRecord) return false
   return right.optionId === undefined ? legacyOptionLabelMatches(left, right.label, key) : left.optionId === right.optionId
 }

@@ -1148,6 +1148,52 @@ it('joins option activations only to their menu and reads earlier saved labels',
   expect(textFactsOfVsData(kept).choicePicks).toMatchObject([{ ruleRecord: 'ability:test.stances', options: [first.label] }])
 })
 
+it('joins indexed choices and activations after the printed labels change', () => {
+  const menu = { kind: 'ability', id: 'test.menu' }
+  const optionRef = { rule: menu, id: 'one' }
+  const combat = (choice: object) => ({
+    readings: [{ choices: [choice], default: 1 }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.one.known': 0 },
+  })
+  const menuCombat = combat({
+    option: 'Renamed in combat',
+    conditions: [{ kind: 'option' }],
+    effects: [{ role: 'attacker', attacks: ['melee'], rolls: { hitModifier: 1 } }],
+  })
+  const activator = combat({
+    conditions: [],
+    effects: [
+      { role: 'attacker', attacks: ['melee'] },
+      { role: 'attacker', attacks: ['melee'], activates: ['Renamed activation'] },
+    ],
+  })
+  const { effects } = compacted([
+    statingRecord(menu.id, {
+      combat: menuCombat,
+      optionIdentity: { choices: [{ id: optionRef.id, label: 'Renamed on the menu' }] },
+      combatMetadata: [{ reading: 0, choice: 0, optionRef }],
+    }),
+    statingRecord('test.giver', {
+      combat: activator,
+      combatMetadata: [{ reading: 0, choice: 0, effects: [{ index: 1, activatesOptions: [optionRef] }] }],
+    }),
+  ])
+  const ruleOf = (id: string): CombatRule => ({
+    id,
+    vsDataId: id,
+    name: id,
+    source: id,
+    description: '',
+    scope: 'unit',
+    reading: textFactsOfVsData(effects[`ability:${id}`]).combat!.leaves[0],
+  })
+  const [target, giver] = [ruleOf(menu.id), ruleOf('test.giver')]
+  const active = activeCombatRules([target, giver], { [combatRuleKey(target)]: 0, [combatRuleKey(giver)]: 1 })
+  expect(active.find(({ vsDataId }) => vsDataId === menu.id)?.effects).toMatchObject([{ options: { hitModifier: 1 } }])
+  expect(effects['ability:test.giver'].combat).toEqual(activator)
+})
+
 it('holds back an effect block Praetorium cannot read as unresolved', () => {
   const fields = { reminder: { timings: [{ at: 'turn-start', turn: 'own', during: 'the battle' }] } }
   expect(effectsOf(fields).reminder).toEqual({

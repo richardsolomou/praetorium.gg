@@ -138,6 +138,8 @@ export type CombatRuleJudge = {
 export type CombatRuleEffect = {
   role: 'attacker' | 'defender'
   phases: CombatPhase[]
+  /** Null for an explicitly unresolved endpoint. Older readings can omit duration. */
+  lasts?: 'phase' | 'turn' | 'attacks' | 'next-command-phase' | 'next-own-command-phase' | 'next-own-turn' | 'battle' | 'attack' | null
   keyword?: string
   /** A weapon ability the attacks lose; with `keyword`, the one replaces the other. */
   lostKeyword?: string
@@ -245,7 +247,7 @@ export type CombatRuleEffect = {
   coverFrom?: { kind: 'core-ability'; id: string }
   /** Options of the unit's other rules this makes active together, as an enhancement that makes two Doctrina Imperatives active. */
   activates?: string[]
-  activatesOptions?: (MenuOption & { sourceLabel: string })[]
+  activatesOptions?: (MenuOption & { sourceLabel?: string })[]
   /** Holds for the unit whose rule it is, not one it leads. */
   bearerOnly?: true
 }
@@ -257,6 +259,7 @@ export type CombatRuleChoice = {
   /** The named option this choice is one of, as a Doctrina Imperative, where it is not only a condition. */
   option?: string
   optionId?: string
+  optionRuleRecord?: string
   optionAliases?: string[]
   /** One option for the whole army, as a Doctrina Imperative, rather than one for each unit, as an Order. */
   armyWide?: true
@@ -388,7 +391,7 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
  * active for a unit.
  */
 function effectsTogether(
-  options: readonly Pick<CombatRuleChoice, 'label' | 'effects' | 'option' | 'optionId' | 'optionAliases'>[],
+  options: readonly Pick<CombatRuleChoice, 'label' | 'effects' | 'option' | 'optionId' | 'optionRuleRecord' | 'optionAliases'>[],
   at: number,
   wanted: readonly ChoiceOption[],
 ) {
@@ -527,7 +530,10 @@ export function combatTargetAdmits(target: CombatTarget | null, keywords: readon
 const compiledRule = (rule: CombatRule) => rule.reading?.compiled
 const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? []
 
-type ListedChoice = Pick<CombatRuleChoice, 'label' | 'effects' | 'option' | 'optionId' | 'optionAliases' | 'woundsRemaining' | 'lasts'> & {
+type ListedChoice = Pick<
+  CombatRuleChoice,
+  'label' | 'effects' | 'option' | 'optionId' | 'optionRuleRecord' | 'optionAliases' | 'woundsRemaining' | 'lasts'
+> & {
   usedIn?: UsedIn
 }
 
@@ -609,8 +615,13 @@ const listedChoice = ({ label, effects, woundsRemaining, lasts, ...choice }: Com
   ...(lasts ? { lasts } : {}),
 })
 
-const listedOption = ({ option, optionId, optionAliases }: Pick<CombatRuleChoice, 'option' | 'optionId' | 'optionAliases'>) =>
-  optionId ? { option, optionId, optionAliases } : {}
+const listedOption = ({
+  option,
+  optionId,
+  optionRuleRecord,
+  optionAliases,
+}: Pick<CombatRuleChoice, 'option' | 'optionId' | 'optionRuleRecord' | 'optionAliases'>) =>
+  optionId ? { option, optionId, optionRuleRecord, optionAliases } : {}
 
 const usedInLabel = (choice: CombatRuleChoice, phase: CombatPhase) =>
   choiceConditions(choice).some(({ kind }) => kind === 'activated')
@@ -659,10 +670,13 @@ export function battlePickOf(rule: CombatRule, options: readonly string[]): Batt
   return { options: picked.map(({ option }) => option), effects: picked.flatMap(({ effects }) => effects) }
 }
 
-export function combatChoiceOption(choice: Pick<CombatRuleChoice, 'label' | 'option' | 'optionId' | 'optionAliases'>): ChoiceOption {
+export function combatChoiceOption(
+  choice: Pick<CombatRuleChoice, 'label' | 'option' | 'optionId' | 'optionRuleRecord' | 'optionAliases'>,
+): ChoiceOption {
   return {
     label: choice.option ?? choice.label,
     ...(choice.optionId ? { optionId: choice.optionId } : {}),
+    ...(choice.optionRuleRecord ? { ruleRecord: choice.optionRuleRecord } : {}),
     ...(choice.optionAliases ? { aliases: choice.optionAliases } : {}),
   }
 }
@@ -677,7 +691,9 @@ export function activatedMenuOptions(
   return effects.flatMap(({ activates, activatesOptions }) => [
     ...(activatesOptions ?? []).filter(({ ruleRecord }) => ruleRecord === menu.ruleRecord),
     ...(legacy
-      ? (activates ?? []).filter((label) => !activatesOptions?.some(({ sourceLabel }) => sourceLabel === label)).map((label) => ({ label }))
+      ? (activates ?? [])
+          .filter((label) => !activatesOptions?.some(({ sourceLabel }) => sourceLabel === undefined || sourceLabel === label))
+          .map((label) => ({ label }))
       : []),
   ])
 }

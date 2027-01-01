@@ -712,6 +712,39 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
   })
 
+  it('uses the Damaged slot’s linked ability even when its record and name do not say Damaged', () => {
+    const construction = read.vsRoster!.construction
+    const original = construction.definitions.unit![priest.unit]!
+    const id = 'test.record.for-bracket'
+    const links = read.vsRoster!.abilities!
+    const linked: LoadedCatalogue = {
+      ...read,
+      vsRoster: {
+        ...read.vsRoster!,
+        construction: {
+          ...construction,
+          release: '1.17.0',
+          definitions: {
+            ...construction.definitions,
+            unit: {
+              ...construction.definitions.unit,
+              [priest.unit]: record(original.name, {
+                ...original.data,
+                abilities: [id, `${priest.unit}.damaged`],
+                coreAbilities: [{ ability: 'damaged', wounds: 3, record: { kind: 'ability', id } }],
+              }),
+            },
+          },
+        },
+        abilities: { ...links, names: { ...links.names, [id]: 'Wounded', [`${priest.unit}.damaged`]: 'Unrelated' } },
+      },
+    }
+    const sheets = loadout([picked(priest.entryId, sororitas.catalogueId)], 0, linked)
+    expect(sheets.selected?.abilities.filter(({ name }) => name.startsWith('Damaged'))).toMatchObject([
+      { vsDataId: id, name: 'Damaged: 1-3 Wounds Remaining' },
+    ])
+  })
+
   it('prints the distance a core ability is given at with it, as a Ravenwing Darkshroud’s Lone Operative 15"', () => {
     const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1)
     const lone = (sheet: { abilities: { name: string }[] } | null | undefined) =>

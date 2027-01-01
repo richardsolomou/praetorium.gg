@@ -1,6 +1,7 @@
 import type { ChoiceRule } from '../core/choiceRule'
 import {
   combatOptionIdentities,
+  compactCombatMetadataSchema,
   compactOptionIdentitySchema,
   identifiedOptionLabel,
   ownChoiceOption,
@@ -28,6 +29,7 @@ import {
   type keywordGrantSchema,
   type cpGainSchema,
   type coreStratagemsSchema,
+  readCoreStratagems,
   embarkingModelIdsSchema,
   vsDataEffectBlocksSchema,
   EFFECT_BLOCKS,
@@ -55,7 +57,7 @@ const MOVEMENT = {
  * What a rule does outside a fight, beside a record that writes no combat block
  * (`statesElsewhere`).
  */
-const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges', 'coreStratagems'] as const
+const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges'] as const
 export const STATE_NO_EFFECT = new Set<string>(['references', 'partOf', 'reminder', 'combat'])
 const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting'])
 
@@ -534,8 +536,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const reminder = blockOf(blocks, 'reminder')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
   const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
+  const weaponUpgradeTargets = z
+    .array(z.object({ kind: z.literal('wargear'), id: z.string().min(1) }))
+    .min(1)
+    .safeParse(blocks.weaponUpgradeTargets).data
+  const combatMetadata = compactCombatMetadataSchema.safeParse(blocks.combatMetadata).data
+  const damagedHitModifier = z.int().negative().safeParse(blocks.damagedHitModifier).data
   const restores = blockOf(blocks, 'restores')
-  const coreStratagems = blockOf(blocks, 'coreStratagems')
+  const coreStratagems = [...readCoreStratagems(blocks.coreStratagems), ...readCoreStratagems(blocks.extendedCoreStratagems)]
   const enemyChanges = blockOf(blocks, 'enemyChanges')
   const movement = blockOf(blocks, 'movement') ?? []
   const enemyEffects: EnemyEffect[] = [
@@ -569,10 +577,24 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const firstAttack = extraAttacks?.[0]
   const statedDuration = firstAttack?.kind === 'after-destroyed' ? firstAttack.lasts : targeting?.[0]?.lasts
   const duration = stratagemCombat?.duration ?? (statedCombat ? statedDuration : undefined)
-  const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
-  const coreStratagemUses = coreStratagems?.flatMap<NonNullable<TextFacts['coreStratagemUses']>[number]>(
-    ({ stratagem, target, denied, cp, otherUses, limit, armyLimit }) =>
-      target === 'unit' && !denied && (cp || otherUses) ? [{ key: `core.${stratagem}`, cp, otherUses, limit, armyLimit }] : [],
+  const overwatchHits = overwatchHitsOf(coreStratagems)
+  const coreStratagemUses = coreStratagems.flatMap<NonNullable<TextFacts['coreStratagemUses']>[number]>(
+    ({ stratagem, target, denied, cp, otherUses, limit, armyLimit, sharedLimit, withinInches, recipientKeywords, excludedKeywords }) => {
+      const friendly =
+        target === 'friendly' && withinInches !== undefined ? { withinInches, recipientKeywords, excludedKeywords } : undefined
+      if (denied || (target !== 'unit' && !friendly) || (!cp && !otherUses)) return []
+      return [
+        {
+          key: `core.${stratagem}`,
+          cp,
+          otherUses,
+          limit,
+          armyLimit,
+          ...(friendly ? { friendly } : {}),
+          ...(sharedLimit ? { sharedLimit } : {}),
+        },
+      ]
+    },
   )
   const boundaries = reminder?.timings?.map(reminderTimingOf) ?? []
   const timings = reminder?.events
@@ -680,12 +702,20 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
-    ...(weaponUpgrade ? { weaponUpgrade } : {}),
+    ...(weaponUpgrade
+      ? {
+          weaponUpgrade: {
+            ...weaponUpgrade,
+            ...(weaponUpgradeTargets ? { wargear: weaponUpgradeTargets.map(({ id }) => id) } : {}),
+          },
+        }
+      : {}),
+    ...(damagedHitModifier === undefined ? {} : { damagedHitModifier }),
     // Neither a model return nor a heal reaches a simulated fight, so a rule stating only these
     // still acts outside one (`actsOutsideCombat`).
     ...(restores ? { modelReturns: true } : {}),
-    ...(coreStratagems ? { coreStratagemChanges: true } : {}),
-    ...(coreStratagemUses?.length ? { coreStratagemUses } : {}),
+    ...(coreStratagems.length ? { coreStratagemChanges: true } : {}),
+    ...(coreStratagemUses.length ? { coreStratagemUses } : {}),
     ...(blockOf(blocks, 'orders') || blockOf(blocks, 'resources') || blockOf(blocks, 'statuses') ? { armyState: true } : {}),
     ...(enemyEffects.length ? { enemyEffects } : {}),
     // A detection range decides who can be targeted, for the rule's own unit (`targeting`) and an
@@ -725,7 +755,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
-    ...(blocks.combat === undefined && ELSEWHERE.some((block) => blockOf(blocks, block)) ? { statesElsewhere: true } : {}),
+    ...(blocks.combat === undefined && (coreStratagems.length || ELSEWHERE.some((block) => blockOf(blocks, block)))
+      ? { statesElsewhere: true }
+      : {}),
     ...(stratagemTarget && actsOnItsTarget(blocks) ? { stratagemTarget } : {}),
     ...(snapShootingRule !== undefined ? { snapShootingRule } : {}),
     ...(snapShootingProfile ? { snapShootingProfile } : {}),
@@ -736,7 +768,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
       weaponUpgrade && combat && !combat.readings.some((reading) => reading.choices?.length)
         ? null
         : combat
-          ? combatOptionIdentities(combatOf(combat), optionIdentity)
+          ? combatOptionIdentities(combatOf(combat, combatMetadata), optionIdentity)
           : unreadCombat
             ? UNREAD_COMBAT
             : statedCombat,

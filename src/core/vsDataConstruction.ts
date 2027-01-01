@@ -2,7 +2,7 @@ import type { Cost, Detachment, Enhancement, Unit } from 'vs-data/points'
 import type {
   AllegianceData,
   BattleSizeData,
-  CoreAbility,
+  CoreAbility as VsCoreAbility,
   DetachmentData,
   FactionData,
   FactsEnhancementData,
@@ -13,7 +13,19 @@ import type {
 } from 'vs-data/roster'
 import { z } from 'zod'
 
-export type { Bounds, CoreAbility, Counts, FactsEnhancementData as EnhancementData, OptionGroup, Per } from 'vs-data/roster'
+export type { Bounds, Counts, FactsEnhancementData as EnhancementData, OptionGroup, Per } from 'vs-data/roster'
+
+// The package still types the v1.16 roster shape. The release join preserves new optional fields.
+export type CoreAbility =
+  | Exclude<VsCoreAbility, { ability: 'damaged' }>
+  | (Extract<VsCoreAbility, { ability: 'damaged' }> & {
+      record?: { kind: 'ability'; id: string } | { kind: 'core-ability'; id: 'damaged' }
+    })
+
+export function vsDataReleaseAtLeast(release: string | undefined, minor: number): boolean {
+  const version = /(?:^|-)v?(\d+)\.(\d+)\.\d+$/.exec(release ?? '')
+  return Boolean(version && (Number(version[1]) > 1 || (Number(version[1]) === 1 && Number(version[2]) >= minor)))
+}
 
 export const vsDataRecordsSchema = z.record(z.string(), z.object({ name: z.string(), data: z.record(z.string(), z.unknown()) }))
 
@@ -36,7 +48,8 @@ type LinkedDetachmentData = DetachmentData & {
   /** By VS Data id, where the release links them. */
   rules?: string[]
 }
-type LinkedUnitData = UnitData & {
+type LinkedUnitData = Omit<UnitData, 'coreAbilities'> & {
+  coreAbilities?: CoreAbility[]
   /** By VS Data id, where the release links them. */
   abilities?: string[]
   /** By VS Data id, where the release links them (vs-data#359). */
