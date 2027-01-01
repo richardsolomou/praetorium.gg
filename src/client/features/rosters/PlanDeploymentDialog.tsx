@@ -78,6 +78,8 @@ export function PlanDeploymentDialog({
   const loading = !data || !plans.ready
   const slow = useSlow(loading)
   const [openedOn] = useState(tab)
+  // Its first step's size isn't known until then, and a dialog that opened at another would jump to it.
+  const waiting = loading && !slow && openedOn === 'deployment'
   const tabbed = reserves !== undefined
   const onReserves = tabbed && tab === 'reserves'
   const wide = useMediaQuery(WIDE)
@@ -85,8 +87,8 @@ export function PlanDeploymentDialog({
   const [shade, setShade] = useState(true)
   // Held while the player looks at the reserves, or narrows the window, where a board never has the whole screen.
   const [wantsFull, setFull] = useState(false)
-  // One opened as a sheet stays one on a tablet turned wide, and a sheet never fills the screen.
-  const sheet = useOpensSheet(true)
+  // One opened as a sheet stays one on a tablet turned wide, and a sheet never fills the screen. Settled as the dialog itself opens.
+  const sheet = useOpensSheet(!waiting)
   const offersFull = wide && !sheet
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
@@ -298,10 +300,9 @@ export function PlanDeploymentDialog({
     )
   }
 
-  // Its first step's size isn't known until then, and a dialog that opened at another would jump to it.
   const full = Boolean(fullHeader) && !onReserves
   const onMap = (Boolean(mapHeader) || full) && !onReserves
-  if (loading && !slow && openedOn === 'deployment') return null
+  if (waiting) return null
   const deployment = fill && layout ? body : <DialogBody className={layout || !flush ? undefined : 'pt-0'}>{body}</DialogBody>
   return (
     <Dialog
