@@ -89,6 +89,7 @@ import {
   type Stratagem,
   type FrozenStratagemRule,
   type StratagemRuleUse,
+  type StratagemTargetPick,
   isNewOrders,
   NEW_ORDERS,
   newOrdersRefusal,
@@ -675,7 +676,14 @@ export type Command =
       deals?: DealtPrep
     } & OnBehalfOf)
   /** `cp` overrides the printed cost, where the price depends on the board. */
-  | ({ kind: 'use-stratagem'; key: string; cp?: number; ruleUse?: StratagemRuleUse } & OnBehalfOf & Missed)
+  | ({
+      kind: 'use-stratagem'
+      key: string
+      cp?: number
+      ruleUse?: StratagemRuleUse
+      targetPicks?: StratagemTargetPick[]
+    } & OnBehalfOf &
+      Missed)
   /** `stratagemKey` names the New Orders card, only in commands from before the rule replaced it. */
   | ({ kind: 'use-new-orders'; stratagemKey?: string; secondaryKey: string; secondary: Secondary; cp?: number } & OnBehalfOf)
   | ({ kind: 'score-secondary'; key: string; delta: number } & OnBehalfOf)

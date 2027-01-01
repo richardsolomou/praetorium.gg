@@ -17,6 +17,7 @@ const targetSlotSchema = z.object({
 })
 export const stratagemTargetPicksSchema = z.array(targetSlotSchema).min(2).max(10)
 export type StratagemTargetPicks = z.infer<typeof stratagemTargetPicksSchema>
+export type StratagemTargetPick = { unitKey: string; attacked?: true }
 
 export type Stratagem = {
   key: string
@@ -146,7 +147,7 @@ export function newOrdersRefusal(state: BattleState, player: PlayerState, cp?: n
 export function stratagemPicksRefusal(
   stratagem: Pick<Stratagem, 'targetPicks'>,
   units: readonly UnitState[],
-  picks: readonly { unitKey: string; attacked?: true }[],
+  picks: readonly StratagemTargetPick[],
   missed: boolean,
 ): Refusal | null {
   const { targetPicks } = stratagem

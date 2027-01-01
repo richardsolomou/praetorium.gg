@@ -256,9 +256,7 @@ function vsUnitSheet(
   const capacityAbility = capacityId
     ? {
         id: capacityId,
-        only:
-          capacityId !== transport?.splitAbility &&
-          Boolean(capacityFacts && Object.keys(capacityFacts).every((key) => key === 'references')),
+        only: capacityId !== transport?.splitAbility && Object.keys(capacityFacts ?? {}).every((key) => key === 'references'),
       }
     : undefined
   const held = [
