@@ -59,7 +59,7 @@ import { BoardZoom, type BoardTouch, type BoardView, type Press, TAP_SLIP } from
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
 import { undoToast } from '../../rosters/builder/offerUndo'
-import { deploymentNeedsFlip, pointInPolygon, svgPoints } from './terrainGeometry'
+import { boardFacing, pointInPolygon, svgPoints } from './terrainGeometry'
 import { groupComplete as isGroupComplete, type PlannerGroup, plannerGroups } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 
@@ -116,6 +116,7 @@ export function DeploymentPlanner({
   legend,
   keyLine,
   header,
+  fullHeader,
   units: roster,
   starts,
   failed,
@@ -145,6 +146,11 @@ export function DeploymentPlanner({
    * its key stay in sight. It offers neither a side, as layouts are mirrored, nor measurements, which are too small to read there.
    */
   header?: PlannerHeader
+  /**
+   * The dialog's header where the planner has the whole of a wide screen: the board then lies on its side and shows all of itself, and
+   * the measurements stand beside the title to leave it the height.
+   */
+  fullHeader?: (measureRow: ReactNode) => ReactNode
   /** The roster's units, undefined until its price is in. */
   units: readonly PlannerUnit[] | undefined
   /** Where each unit planned to start off the board does, by pick; an attached unit's members all have one. */
@@ -558,8 +564,8 @@ export function DeploymentPlanner({
     <div className={strip}>{stripHint}</div>
   )
 
-  // The board is drawn turned a quarter, so its text turns back.
-  const turn = deploymentNeedsFlip(zones, boardSize) ? -90 : 90
+  // The board is drawn turned, so its text turns back.
+  const turn = boardFacing(zones, boardSize, Boolean(fullHeader)).words
   const labelSize = header ? (enlarged ? 1.7 : 2.3) : 1.2
 
   // Drawn on the base nearest the middle of each unit, large enough for a phone, whose board is under half the size.
@@ -679,13 +685,15 @@ export function DeploymentPlanner({
   // One picked in the list can be out of sight on the board.
   useEffect(() => reveal(selected), [selected])
   const marked = new Set([...clashing, ...scattered])
+  // Where the board has its room to itself, it takes every press (`BoardTouch`).
+  const boardTakesPresses = Boolean(header ?? fullHeader) || ruling
   const handleOf = (each: PlannedCircle, at: number) => ({
     circle: each,
     label: circleLabel(each, turn, boardSize),
     turn,
     labelSize,
     toBoard: (event: { clientX: number; clientY: number }) => boardPoint(layerRef.current, event),
-    onPick: header || ruling ? undefined : () => selectCircle(at),
+    onPick: boardTakesPresses ? undefined : () => selectCircle(at),
     onMove: (delta: Point) => moveCircle(at, delta),
   })
   const layer = (
@@ -712,7 +720,7 @@ export function DeploymentPlanner({
         selectedPicks={selectedGroup ? selectedGroup.members.map((member) => member.pick) : null}
         layer={layerRef}
         onPick={
-          header || ruling
+          boardTakesPresses
             ? undefined
             : (at) => {
                 select({ ...at, onBoard: true })
@@ -805,7 +813,7 @@ export function DeploymentPlanner({
           {unitGroup('On the board', onBoard, 'Nothing placed yet.')}
           {(added?.length ?? 0) < PLAN_ADDED_MAX ? addUnit?.(addToPlan) : null}
           {/* With no tabs over the board, this is also the way to the reserves. */}
-          {undeployed.length || (header && onReserves) ? (
+          {undeployed.length || ((header || fullHeader) && onReserves) ? (
             <section className="ph-no-capture space-y-1">
               <div className="flex min-h-8 items-center justify-between gap-2">
                 <h4 className="eyebrow text-dim">Not deployed · {undeployed.length}</h4>
@@ -832,6 +840,55 @@ export function DeploymentPlanner({
     </section>
   )
 
+  const panel = (
+    <>
+      {sideSelect ? (
+        <section className="space-y-2">
+          <h3 className="rubric text-base">Deploy in</h3>
+          {sideSelect}
+        </section>
+      ) : null}
+      {planNote ? <div className="border-t border-edge pt-3 text-sm">{planNote}</div> : null}
+      {unitList(
+        <div className="flex gap-1">
+          {placeAllButton}
+          {clearButton}
+        </div>,
+      )}
+    </>
+  )
+
+  if (fullHeader)
+    return (
+      <>
+        {fullHeader(measureRow)}
+        <div className="grid min-h-0 flex-auto grid-cols-[minmax(0,1fr)_18rem] grid-rows-[minmax(0,1fr)]">
+          <div className="flex min-h-0 min-w-0 flex-col [--gutter:--spacing(4)]">
+            <div className="shrink-0 px-(--gutter)">{toolbar}</div>
+            {/* The buttons stand beside the board, which would else lose its edge under them. */}
+            <div className="flex min-h-0 flex-1 bg-sunken">
+              <div
+                ref={boardRef}
+                className={cn('flex min-h-0 min-w-0 flex-1 flex-col', ruling && 'cursor-crosshair [&_.cursor-grab]:cursor-crosshair')}
+              >
+                <BoardZoom touch={ruling ? rule : touch} handle={boardView} zoomButtons>
+                  {board(layer, true)}
+                </BoardZoom>
+              </div>
+              <div className="shrink-0 p-3">{rangeButtons}</div>
+            </div>
+          </div>
+          <DialogBody className="overflow-x-hidden border-l border-edge">
+            {panel}
+            <section className="space-y-2 border-t border-edge pt-3">
+              <h3 className="rubric text-base">Key</h3>
+              {legend}
+              {sightNote}
+            </section>
+          </DialogBody>
+        </div>
+      </>
+    )
   if (!header)
     return (
       // Board and panel each scroll on their own, so a long unit list never scrolls the board away.
@@ -870,21 +927,7 @@ export function DeploymentPlanner({
             {sightNote}
           </div>
         </DialogBody>
-        <DialogBody className="overflow-x-hidden border-l border-edge">
-          {sideSelect ? (
-            <section className="space-y-2">
-              <h3 className="rubric text-base">Deploy in</h3>
-              {sideSelect}
-            </section>
-          ) : null}
-          {planNote ? <div className="border-t border-edge pt-3 text-sm">{planNote}</div> : null}
-          {unitList(
-            <div className="flex gap-1">
-              {placeAllButton}
-              {clearButton}
-            </div>,
-          )}
-        </DialogBody>
+        <DialogBody className="overflow-x-hidden border-l border-edge">{panel}</DialogBody>
       </div>
     )
 

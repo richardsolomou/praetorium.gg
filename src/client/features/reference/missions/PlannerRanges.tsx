@@ -22,10 +22,18 @@ const AROUND = { x: -50, y: -50, width: 300, height: 300 }
 
 export type PlannedCircle = Point & { range: PlanRange }
 
-/** Where a circle's label stands: upright, at its top on the board as drawn, which is turned a quarter, or at its foot where that is off it. */
-export const circleLabel = ({ x, y, range }: PlannedCircle, turn: number, board: { width: number }): Point => {
-  const up = turn > 0 ? -range : range
-  return { x: x + up < 0 || x + up > board.width ? x - up : x + up, y }
+/** Which way the foot of the board as drawn lies, in the board's own inches; `turn` is the one that stands words upright. */
+const footward = (turn: number): Point => ({
+  x: -Math.round(Math.sin((turn * Math.PI) / 180)),
+  y: Math.round(Math.cos((turn * Math.PI) / 180)),
+})
+
+/** Where a circle's label stands: at its foot as drawn, or at its top where that is off the board. */
+export const circleLabel = ({ x, y, range }: PlannedCircle, turn: number, board: { width: number; height: number }): Point => {
+  const foot = footward(turn)
+  const at = { x: x + foot.x * range, y: y + foot.y * range }
+  const off = at.x < 0 || at.x > board.width || at.y < 0 || at.y > board.height
+  return off ? { x: x - foot.x * range, y: y - foot.y * range } : at
 }
 
 function RangeLabel({ at, turn, size, range }: { at: Point; turn: number; size: number; range: PlanRange }) {
@@ -64,9 +72,10 @@ export function UnitRange({
   labelSize: number
 }) {
   const id = `planner-range-${useId().replaceAll(':', '')}`
-  const up = turn > 0 ? -1 : 1
-  const edge = ({ at, base }: PlacedBase) => at.x + up * (base.width / 2 + range)
-  const top = models.reduce((highest, model) => (edge(model) * up > edge(highest) * up ? model : highest))
+  const foot = footward(turn)
+  const reachOf = ({ base }: PlacedBase) => (foot.x ? base.width : base.depth) / 2 + range
+  const along = (model: PlacedBase) => model.at.x * foot.x + model.at.y * foot.y + reachOf(model)
+  const lowest = models.reduce((found, model) => (along(model) > along(found) ? model : found))
   return (
     <g className="pointer-events-none">
       <mask id={id} maskUnits="userSpaceOnUse" {...AROUND}>
@@ -79,7 +88,12 @@ export function UnitRange({
       <g className="fill-bone" mask={`url(#${id})`}>
         {models.map((model, index) => reached(model, index, range))}
       </g>
-      <RangeLabel at={{ x: edge(top), y: top.at.y }} turn={turn} size={labelSize} range={range} />
+      <RangeLabel
+        at={{ x: lowest.at.x + foot.x * reachOf(lowest), y: lowest.at.y + foot.y * reachOf(lowest) }}
+        turn={turn}
+        size={labelSize}
+        range={range}
+      />
     </g>
   )
 }

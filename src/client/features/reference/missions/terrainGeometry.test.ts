@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Point } from './terrainGeometry'
 import {
   areaOutlineRuns,
+  boardFacing,
   deploymentNeedsFlip,
   footprintCorners,
   formatInches,
@@ -38,6 +39,35 @@ const openArea = (points: { x: number; y: number }[], markers: { label: string; 
 })
 
 const board = { width: 60, height: 44 }
+
+describe('boardFacing', () => {
+  const strikeForce = { width: 60, height: 44 }
+  const zone = (player: string, x: number) => ({
+    player,
+    name: player,
+    points: [
+      { x, y: 0 },
+      { x: x + 10, y: 0 },
+      { x: x + 10, y: 44 },
+      { x, y: 44 },
+    ],
+  })
+
+  it.each([
+    ['the near end', 0, 50],
+    ['the far end', 50, 0],
+  ])('puts an attacker at %s on top of an upright board and on the left of one on its side', (_, attacker, defender) => {
+    const zones = [zone('attacker', attacker), zone('defender', defender)]
+    const middle = { x: attacker + 5, y: 22 }
+    const upright = boardFacing(zones, strikeForce)
+    expect([upright.width, upright.height, upright.at(middle)]).toEqual([44, 60, { x: 22, y: 5 }])
+    const sideways = boardFacing(zones, strikeForce, true)
+    expect([sideways.width, sideways.height, sideways.at(middle)]).toEqual([60, 44, { x: 5, y: 22 }])
+    // Words turn back by as much as what they stand on was turned.
+    const turned = Number(/rotate\((-?\d+)\)/.exec(sideways.transform ?? 'rotate(0)')![1])
+    expect((turned + sideways.words) % 360).toBe(0)
+  })
+})
 
 describe('outlining a terrain area', () => {
   it('outlines a lone footprint all the way round', () => {
