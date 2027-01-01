@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.10.5 (2027-01-01)
+
+### Patch Changes
+
+- b3259b3: [simulator] Apply lasting defensive Stratagems like Bastion of Faith across multiple attackers in focus fire.
+
 ## 1.10.4 (2027-01-01)
 
 ### Patch Changes
