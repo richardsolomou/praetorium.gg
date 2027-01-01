@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.11.7 (2027-01-01)
+
+### Patch Changes
+
+- 1edad4c: [simulator] Focus fire stops before extending a defensive Stratagem to attacks it might not cover.
+
 ## 1.11.6 (2027-01-01)
 
 ### Patch Changes
