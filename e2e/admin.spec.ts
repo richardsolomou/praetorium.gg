@@ -82,6 +82,9 @@ test('an administrator finds a player, views the app as them and deletes their a
   await players.getByRole('button', { name: `View as ${supportName}`, exact: true }).click()
   await expect(page.getByText(`Viewing as ${supportName}`)).toBeVisible()
   await page.waitForLoadState('networkidle')
+  // Still at the phone's size, where the tabs at the foot must take a press while viewing as a player.
+  await page.getByRole('navigation', { name: 'Application sections' }).getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL('/more')
   await page.goto('/admin')
   await expect(page).toHaveURL('/')
   await page.getByRole('button', { name: 'Exit' }).click()

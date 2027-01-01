@@ -224,6 +224,15 @@ html[data-native-app='true'] [data-spectator-invite] {
   display: none;
 }
 
+html:has([data-viewing-as]) {
+  --viewing-as-strip: 2.75rem;
+}
+
+/* On a phone the open unit covers the roster, but never the way out of viewing as a player. */
+[data-pane='loadout'] {
+  top: var(--viewing-as-strip);
+}
+
 @media (max-width: 1023px) {
   [data-battle-sticky-header] [data-scoreboard] {
     position: static;
@@ -295,12 +304,12 @@ html[data-native-app='true'] main [data-results-summary] {
 }
 
 html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
-  height: calc(100dvh - 4rem);
+  height: calc(100dvh - 4rem - var(--viewing-as-strip));
 }
 
 @media (min-width: 860px) {
   html:not([data-native-app='true']) {
-    --app-header: 0px;
+    --app-header: var(--viewing-as-strip);
     --app-chrome-left: var(--app-rail);
   }
 
@@ -353,7 +362,7 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
   }
 
   html:not([data-native-app='true']) [data-native-app-content][data-immersive='true'] {
-    height: calc(100dvh - 4rem - env(safe-area-inset-bottom));
+    height: calc(100dvh - 4rem - var(--viewing-as-strip) - env(safe-area-inset-bottom));
   }
 
   html:not([data-native-app='true']) [data-replay-timeline] {
@@ -414,16 +423,16 @@ html[data-native-shell='true'] [data-native-app-frame] {
 }
 
 html[data-native-shell='true'] [data-native-app-content][data-immersive='true'] {
-  height: 100dvh !important;
+  height: calc(100dvh - var(--viewing-as-strip)) !important;
 }
 
 html[data-native-shell='true'] [data-scoreboard] {
-  top: 0;
+  top: var(--viewing-as-strip);
 }
 
 html[data-native-shell='true'] [data-battle-sticky-header],
 html[data-native-app='true'] [data-battle-sticky-header] {
-  top: 0;
+  top: var(--viewing-as-strip);
 }
 
 /* The turn bar is pinned below `lg`, so the page ends with exactly its height to spare, after the footer rather than as a gap above it. */
@@ -495,7 +504,7 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   }
 
   html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
-    height: 100dvh;
+    height: calc(100dvh - var(--viewing-as-strip));
   }
 }
 
@@ -904,7 +913,10 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   --side-b-blend: linear-gradient(90deg, var(--color-side-b), var(--color-side-b));
 
   /* The fixed phone header's height, which sticky bars and anchor targets clear; the desktop rail sits beside the page instead. */
-  --app-header: 3rem;
+  --app-header: calc(3rem + var(--viewing-as-strip));
+
+  /* The height of the strip shown above the header while an administrator views as a player; zero without it. */
+  --viewing-as-strip: 0px;
 
   /*
    * The status bar's height a full-screen dialog clears at its top; `src/client/components/Dialog.tsx` offsets its header

@@ -187,7 +187,11 @@ const BATTLE_PAGE = /^\/battles\/[^/]+/
 /** A sign-in page leaves out the bar's own sign-in links, since its form is what they point to. */
 function VisitorBar({ signingIn }: { signingIn: boolean }) {
   return (
-    <header data-web-app-chrome data-print-hide className="sticky top-0 z-30 h-14 w-full border-b border-edge bg-void/95 backdrop-blur">
+    <header
+      data-web-app-chrome
+      data-print-hide
+      className="sticky top-(--viewing-as-strip) z-30 h-14 w-full border-b border-edge bg-void/95 backdrop-blur"
+    >
       <div className="mx-auto flex h-full max-w-6xl items-center gap-6 px-5 sm:px-6">
         <Link
           to="/"
@@ -338,12 +342,13 @@ function AppFrame() {
                 <div data-native-app-frame className={`flex ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
                   {frontDoor ? null : <SiteRail workspace={immersive} />}
                   <div className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
+                    {me?.impersonatedBy ? <ImpersonationBanner name={me.name} email={me.email} /> : null}
                     {frontDoor ? <VisitorBar signingIn={signingIn} /> : null}
                     {immersive ? null : (
                       <header
                         data-mobile-app-header
                         data-print-hide
-                        className="fixed inset-x-0 top-0 z-30 hidden h-12 items-center border-b border-edge bg-sunken/95 px-2 backdrop-blur"
+                        className="fixed inset-x-0 top-(--viewing-as-strip) z-30 hidden h-12 items-center border-b border-edge bg-sunken/95 px-2 backdrop-blur"
                       >
                         <Link
                           to="/"
@@ -387,7 +392,6 @@ function AppFrame() {
                   <OnboardingGuide />
                   {me && !me.name.trim() && !impersonating ? <ShellDisplayNamePrompt /> : null}
                   <ShellSupportPanel />
-                  {me?.impersonatedBy ? <ImpersonationBanner name={me.name} email={me.email} /> : null}
                   <NativePushRegistration />
                   <ReleaseUpdateNotice />
                   {/* An administrator viewing as a player must not use up the player's announcements. */}
