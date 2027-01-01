@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowDown, ArrowRight, BookOpen } from 'lucide-react'
 import { buttonClass } from '../../../components/buttonClass'
-import { dispositionTag, OUTLINE_TAG } from '../../../components/rosterSetup'
+import { dispositionColours, dispositionTag, OUTLINE_TAG } from '../../../components/rosterSetup'
 import { gameReferencesQuery } from '../../../queries'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { RuleSummarySkeleton, RuleSummaryText } from '../../../components/RuleSummaryText'
@@ -44,6 +44,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
     <main className="w-full">
       <PageHeader
         icon={BookOpen}
+        colours={dispositionColours(data.dispositions.map(({ id }) => id)).slice(0, 3)}
         title={pack.name}
         help={<GuideHelp task="reference">Search help</GuideHelp>}
         actions={

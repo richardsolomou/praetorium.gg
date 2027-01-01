@@ -45,6 +45,14 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
   // Every rules version of an army shares its mark, so any of them answers for the family.
   const marks = new Map<string, FactionPresentation>(index?.factions.map((entry) => [editionFamilyId(entry.id), entry]))
   useOpenHashTarget()
+  const changed = (data?.updates ?? []).flatMap((update) =>
+    update.groups.flatMap((group) =>
+      group.factions.flatMap((entry) => {
+        const mark = marks.get(editionFamilyId(entry.catalogueId))
+        return mark ? group.changes.map(() => mark) : []
+      }),
+    ),
+  )
   const [outcome, setOutcome] = useState<ChangeOutcome | null>(null)
   const [sections, setSections] = useState<ChangeSection[]>([])
   // Only what the reader changed: an update without an entry follows its own `open`.
@@ -61,6 +69,7 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
       <PageHeader
         icon={History}
         faction={faction && index?.factions.find((entry) => entry.slug === faction.slug)}
+        listed={faction ? undefined : changed}
         title={faction ? `${faction.name} data updates` : 'Data updates'}
         description={
           faction

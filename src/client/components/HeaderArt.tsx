@@ -1,11 +1,14 @@
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { countBy } from '../../core/collections'
 import { factionColour } from '../../core/factionColours'
 import { FactionMark, type FactionPresentation } from './FactionMark'
 
 const NONE: readonly FactionPresentation[] = []
+/** For a page with an icon and no colours of its own. */
+const PLAIN = 'var(--color-parchment)'
 const FACING = 'absolute top-1/2 -translate-y-1/2'
-/** The newest first; a phone has room for three. */
+/** The most common first; a phone has room for three. */
 const TRAIL = [
   'size-42 opacity-20 sm:size-56',
   'size-26 opacity-15 sm:size-38',
@@ -29,8 +32,8 @@ function glow(colours: readonly string[], facing: boolean, bright: boolean) {
 
 /**
  * What a header is about, faint behind its words: the armies on its page in a glow of their colours, else the page's own
- * icon. Colours only ever come from the page, so a page with none has no glow. It clips itself, so the header can let
- * its rail copy out, and the header is `isolate` to keep it behind.
+ * icon in Field Green. It clips itself, so the header can let its rail copy out, and the header is `isolate` to keep it
+ * behind.
  */
 export function HeaderArt({
   icon: Icon,
@@ -47,7 +50,7 @@ export function HeaderArt({
   colours?: readonly string[]
   /** Sets two armies at the header's two ends, for a header with a side at each. */
   facing?: boolean
-  /** Shows the armies newest first, each older one smaller and fainter behind the last. */
+  /** Shows the armies by how often each comes up in `factions`, each rarer one smaller and fainter behind the last. */
   trail?: boolean
   /** For a header whose controls lie over the emblem. */
   faint?: boolean
@@ -55,11 +58,15 @@ export function HeaderArt({
   bright?: boolean
 }) {
   // One army against itself shows once.
-  const armies = [...new Map(factions.map((faction) => [faction.slug, faction])).values()]
+  const unique = [...new Map(factions.map((faction) => [faction.slug, faction])).values()]
+  const times = countBy(factions, (faction) => faction.slug)
+  // The sort is stable, so armies that come up as often keep the page's own order.
+  const armies = trail ? unique.toSorted((one, other) => times.get(other.slug)! - times.get(one.slug)!) : unique
   const [first, second] = armies
   const emblem = cn(FACING, faint ? 'opacity-6' : 'opacity-20')
   const lights = trail ? armies.slice(0, 3).toReversed() : armies
-  const lit = [...new Set(colours ?? lights.map((faction) => factionColour(faction.slug, faction.displayName)))]
+  const own = colours ?? lights.map((faction) => factionColour(faction.slug, faction.displayName))
+  const lit = own.length ? [...new Set(own)] : Icon ? [PLAIN] : []
   return (
     <div
       aria-hidden

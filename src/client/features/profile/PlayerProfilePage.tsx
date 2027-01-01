@@ -7,6 +7,7 @@ import { byId, countBy } from '../../../core/collections'
 import { PlayerBattles } from './PlayerBattles'
 import type { BattleListSearch } from '../battles/battleSearch'
 import { facetText } from '../../../core/listFilter'
+import { fieldedIn } from '../../battleSummary'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import { PageTabsList } from '../../components/PageTabs'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -106,10 +107,12 @@ export function PlayerProfilePage({ userId, search }: { userId: string; search: 
   const tab = tabs.some((candidate) => candidate.value === search.tab) ? (search.tab as ProfileTab) : tabs[0]!.value
   const mostBuilt = [...countBy(lists, (roster) => roster.catalogueId)].toSorted((one, other) => other[1] - one[1])[0]?.[0]
   const buildsMost = factions.data?.factions.find((faction) => faction.id === mostBuilt) ?? null
+  const armies = fieldedIn(data?.battles ?? [], (id) => id === userId)
   return (
     <main className="w-full">
       <PageHeader
         icon={UserRound}
+        listed={armies.length ? armies : buildsMost ? [buildsMost] : []}
         colours={[sideColour(playerColour(profile)).text]}
         title={
           profile.admin || profile.supporter ? (

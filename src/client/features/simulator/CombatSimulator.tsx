@@ -46,6 +46,8 @@ import {
   type SimulatorContext,
 } from './simulatorSession'
 
+const sidesOf = (state: Pick<SessionState, 'sides'> | null) => (state?.sides ?? []).flatMap((side) => side?.catalogueId ?? []).join(' ')
+
 /** `shared` is the setup it opens with; each change after is reported through `onShare`. */
 export const CombatSimulator = memo(function CombatSimulator({
   shared,
@@ -58,6 +60,8 @@ export const CombatSimulator = memo(function CombatSimulator({
 }) {
   // A restored matchup opens as a new simulation, as a link would.
   const [session, setSession] = useState(() => ({ key: 0, shared }))
+  const [sides, setSides] = useState(() => sidesOf(decodeSimulatorState(shared)))
+  const { data: index } = useQuery(factionIndexQuery())
   const units = useQuery(combatUnitsQuery())
   const example = units.data ? exampleMatchup(units.data) : null
   // The offers its units open with, read before the example is asked for.
@@ -69,6 +73,7 @@ export const CombatSimulator = memo(function CombatSimulator({
   }
   const share = useCallback(
     (state: SessionState | null) => {
+      setSides(sidesOf(state))
       const linkable = state && linkableState(state)
       const encoded = linkable && encodeSimulatorState(linkable)
       onShare(encoded && simulatorLinkFits(encoded) ? encoded : undefined)
@@ -79,6 +84,7 @@ export const CombatSimulator = memo(function CombatSimulator({
     <main className="w-full">
       <PageHeader
         icon={Calculator}
+        factions={sides.split(' ').flatMap((id) => index?.factions.find((entry) => entry.id === id) ?? [])}
         title="Combat simulator"
         help={<GuideHelp task="simulator">First matchup guide</GuideHelp>}
         description="Compare shooting and melee between units or whole rosters. Try an editable example of led Intercessors against Lychguard, or choose your own matchup."
