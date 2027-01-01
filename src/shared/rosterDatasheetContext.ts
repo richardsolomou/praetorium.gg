@@ -108,7 +108,7 @@ export function rosterDatasheetSelections(
 export function leadsInList(
   loaded: LoadedCatalogue,
   data: Parameters<typeof rosterDatasheetSelections>[1],
-  roster: Pick<ReturnType<typeof rosterDatasheetSelections>, 'selections' | 'unitSelections' | 'vsUnits'> & { vsRoster?: VsRoster },
+  roster: Pick<ReturnType<typeof rosterDatasheetSelections>, 'unitSelections' | 'vsUnits'> & { vsRoster?: VsRoster },
   pickIndex: number,
 ): boolean {
   const pick = data.picks[pickIndex]
@@ -133,12 +133,11 @@ export function leadsInList(
     vsUnit: loaded.vs?.saved.unit(list.catalogueId, hostPick.entryId),
   }
   const vsPick = roster.vsUnits[pickIndex]
-  const at = roster.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.selectionIndex
   return (
     attachmentRoleInArmy(
       pick.entryId,
       attachmentIndexFor(loaded, list.catalogueId),
-      (vsPick && vsOwnSelections(loaded, pick.entryId, vsPick)) || (at === undefined ? undefined : roster.selections[at]),
+      vsPick && vsOwnSelections(loaded, pick.entryId, vsPick),
       armyIds(
         data.picks.map((held) => held.entryId),
         data.detachmentIds,
