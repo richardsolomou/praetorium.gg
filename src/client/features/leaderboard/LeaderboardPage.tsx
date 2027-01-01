@@ -20,6 +20,8 @@ export function LeaderboardPage({ faction }: { faction?: string }) {
       <PageHeader
         icon={Medal}
         factions={chosen?.faction ? [chosen.faction] : undefined}
+        // The tables come most played first.
+        listed={chosen ? undefined : data?.factions.map((entry) => entry.faction)}
         title="Leaderboard"
         description="Everyone with a public battle, ranked by rating."
         actions={

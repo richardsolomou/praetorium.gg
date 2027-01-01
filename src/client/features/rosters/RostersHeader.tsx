@@ -9,18 +9,18 @@ export function RostersHeader({
   view,
   description = 'Build, import, organize, and share your armies, or find one your friends and other players made public.',
   help,
-  recent,
+  listed,
   children,
 }: {
   view: RosterView
   description?: string
   help?: ReactNode
-  /** The armies of the tab's lists, newest first; on Discover, in the order it lists them. */
-  recent?: readonly FactionPresentation[]
+  /** The armies of the tab's lists, one for each list. */
+  listed?: readonly FactionPresentation[]
   children: ReactNode
 }) {
   return (
-    <PageHeader icon={ScrollText} title="Rosters" recent={recent} introduction description={description} help={help} actions={children}>
+    <PageHeader icon={ScrollText} title="Rosters" listed={listed} introduction description={description} help={help} actions={children}>
       <RosterViews view={view} />
     </PageHeader>
   )

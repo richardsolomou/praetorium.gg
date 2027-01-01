@@ -41,7 +41,7 @@ export function BattlesOverview() {
     <main className="w-full">
       <PageHeader
         icon={Swords}
-        recent={battles.flatMap((battle) => sideFactions(readerSides(battle, me?.id)))}
+        listed={battles.flatMap((battle) => sideFactions(readerSides(battle, me?.id)))}
         title="Battles"
         introduction
         description="Start a game, pick one up, or watch your friends and others play."

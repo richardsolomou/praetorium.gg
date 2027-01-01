@@ -79,7 +79,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
       {me ? (
         <PageHeader
           icon={Swords}
-          recent={armies}
+          listed={armies}
           title="Battles"
           introduction
           description="Start a game, pick one up, or watch your friends and others play."
@@ -111,7 +111,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
       ) : (
         <PageHeader
           icon={Swords}
-          recent={armies}
+          listed={armies}
           title="Public battles"
           introduction
           description="Watch a game in progress or review a finished battle."
