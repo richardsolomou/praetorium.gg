@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.13.0 (2027-01-01)
+
+### Minor Changes
+
+- 718d7d5: [rosters] Add units that join mid-game, such as Spore Mines, to Plan deployment without changing your list.
+
 ## 1.12.0 (2027-01-01)
 
 ### Minor Changes
