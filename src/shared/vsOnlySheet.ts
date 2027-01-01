@@ -11,7 +11,7 @@ import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, vsHeldCopies, type VsBuiltUnit } from '../core/vsDataBuild'
-import type { Definition, InvulnerableSave, VsDataDefinitions } from '../core/vsDataConstruction'
+import { vsDataReleaseAtLeast, type Definition, type InvulnerableSave, type VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import { ownReferenceRoute, type LoadedCatalogue } from './catalogueIndex'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
@@ -179,9 +179,29 @@ export function vsReferenceUnitSheet(loaded: LoadedCatalogue, catalogueId: strin
   return vsUnitSheet(loaded, catalogueId, entryId, unit, { unit: unit.id }, lines, true)
 }
 
-/** Older releases may name the bracket but supply no typed combat condition. */
-const legacyDamaged = (id: string, names: Readonly<Record<string, string>>) =>
-  id.endsWith('.damaged') || /^damaged\b/i.test(names[id] ?? id)
+/** Catalogue snapshots from before Damaged slots linked their own records. */
+function legacyDamagedRecord(
+  loaded: LoadedCatalogue,
+  held: string[],
+  unit: string,
+  wounds: number,
+  names: Readonly<Record<string, string>>,
+) {
+  const own = held.find((id) => id === `${unit}.damaged`)
+  if (own) return own
+  const damageRecords = held.filter((id) =>
+    vsRecordFactsOf(loaded, `ability:${id}`)?.combat?.leaves.some((leaf) =>
+      [...(leaf.compiled?.choices ?? []), ...(leaf.shown?.choices ?? [])].some(
+        ({ woundsRemaining, effects }) =>
+          woundsRemaining?.only &&
+          woundsRemaining.min === 1 &&
+          woundsRemaining.max === wounds &&
+          effects.some((effect) => effect.role === 'attacker' && effect.options?.hitModifier === -1),
+      ),
+    ),
+  )
+  return damageRecords.length === 1 ? damageRecords[0] : held.find((id) => id.endsWith('.damaged') || /^damaged\b/i.test(names[id] ?? id))
+}
 
 /**
  * With `offered`, every ability the wargear it is offered brings, rather than the pick's; `lines`
@@ -205,7 +225,8 @@ function vsUnitSheet(
   const names = loaded.vsRoster?.abilities?.names ?? {}
   const offers = loaded.vsRoster?.abilities?.offers ?? {}
   const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
-  const wounds = unit.data.coreAbilities?.flatMap((typed) => (typed.ability === 'damaged' ? [typed.wounds] : []))[0]
+  const slot = unit.data.coreAbilities?.find((typed) => typed.ability === 'damaged')
+  const wounds = slot?.wounds
   const damaged = wounds === undefined ? undefined : `Damaged: 1-${wounds} Wounds Remaining`
   const isDamaged = (id: string) => id === damageRecord
   const nameOf = (id: string) => (damaged && isDamaged(id) ? damaged : (names[id] ?? id))
@@ -221,25 +242,20 @@ function vsUnitSheet(
       ...(offers[id] ? { offers: [...offers[id]] } : {}),
     }
   }
-  const held = [...new Set([...vsHeldAbilities(definitions, picked), ...(offered ? carried : [])])].filter(
-    (id) => id !== picked.enhancement,
-  )
-  const damageRecords = damaged
-    ? held.filter((id) =>
-        vsRecordFactsOf(loaded, `ability:${id}`)?.combat?.leaves.some((leaf) =>
-          [...(leaf.compiled?.choices ?? []), ...(leaf.shown?.choices ?? [])].some(
-            ({ woundsRemaining, effects }) =>
-              woundsRemaining?.only &&
-              woundsRemaining.min === 1 &&
-              woundsRemaining.max === wounds &&
-              effects.some((effect) => effect.role === 'attacker' && effect.options?.hitModifier === -1),
-          ),
-        ),
-      )
-    : []
-  // An older Damaged record can supply no combat or a range that differs from the printed bracket.
-  const ownDamage = damaged ? held.find((id) => id === `${unit.id}.damaged`) : undefined
-  const damageRecord = ownDamage ?? (damageRecords.length === 1 ? damageRecords[0] : held.find((id) => legacyDamaged(id, names)))
+  const damageLink = slot?.record
+  const held = [
+    ...new Set([
+      ...vsHeldAbilities(definitions, picked),
+      ...(offered ? carried : []),
+      ...(damageLink?.kind === 'ability' ? [damageLink.id] : []),
+    ]),
+  ].filter((id) => id !== picked.enhancement)
+  const damageRecord =
+    damageLink?.kind === 'ability'
+      ? damageLink.id
+      : !damageLink && wounds !== undefined && !vsDataReleaseAtLeast(definitions.release, 17)
+        ? legacyDamagedRecord(loaded, held, unit.id, wounds, names)
+        : undefined
   // A core ability a record of the unit's own also stands for, as a Ministorum Priest's Support, is
   // read by that record (`heldKind`).
   const recorded = new Set(held.map((id) => (names[id] ?? id).toLowerCase()))
@@ -289,7 +305,15 @@ function vsUnitSheet(
     ...held.map((id) => ability(id, heldKind(id))),
     // A Damaged VS Data types with no record of the unit's own to read it by.
     ...(damaged && !held.some(isDamaged)
-      ? [{ id: 'core-ability:damaged', name: damaged, description: null, kind: 'datasheet' as const }]
+      ? [
+          {
+            id: 'core-ability:damaged',
+            name: damaged,
+            description: null,
+            kind: 'datasheet' as const,
+            ...(damageLink?.kind === 'core-ability' ? { core: slot } : {}),
+          },
+        ]
       : []),
   ]
   // Those its player took away (`removedAbilityIds`) are only named, beside its own.

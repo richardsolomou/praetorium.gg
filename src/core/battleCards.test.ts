@@ -29,6 +29,35 @@ const alice = (state: BattleState) => state.players.find((player) => player.id =
 const aliceSide = (state: BattleState) => battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]!
 
 describe('stratagems', () => {
+  it.each([true, false])('spends one shared discount across both core Stratagems with army scope %s', (armyLimit) => {
+    const keys = ['core.fire-overwatch', 'core.heroic-intervention'] as const
+    const record = 'ability:test.laurels'
+    const friendly = { withinInches: 12, recipientKeywords: ['BATTLELINE'] }
+    const army = builtRoster('Defenders', ['First holder', 'Second holder'])
+    for (const unit of army.roster.built.units) {
+      unit.stratagemRules = keys.map((key) => ({
+        key,
+        record,
+        ability: 'Laurels',
+        cp: { add: -1 },
+        limit: 'battle-round',
+        ...(armyLimit ? { armyLimit: true as const } : {}),
+        sharedLimit: true,
+        friendly,
+      }))
+    }
+    const base = [
+      ...started(army),
+      cardPrep({ stratagems: keys.map((key) => ({ key, name: key, cp: 1, limit: 'phase' })) }),
+    ] satisfies Entry[]
+    const use = (key: string, unitKey: string): Command => ({ kind: 'use-stratagem', key, ruleUse: { unitKey, record } })
+    expect(aliceSide(fold(...base)).stratagems[0]?.ruleUses?.[0]).toMatchObject({ cp: 0, friendly })
+    const spent = fold(...base, [ALICE, use(keys[0], 'u0')])
+    expect(commandRefusal(spent, ALICE, use(keys[1], 'u0'))?.code).toBe('stratagem-limit')
+    expect(commandRefusal(spent, ALICE, use(keys[1], 'u1'))?.code).toBe(armyLimit ? 'stratagem-limit' : undefined)
+    expect(commandRefusal(spent, ALICE, { kind: 'use-stratagem', key: keys[1] })).toBeNull()
+  })
+
   it('records extra Overwatch from its fielded rule and counts only the allowances that rule spends', () => {
     const key = 'core.fire-overwatch'
     const hexmark: FrozenStratagemRule = {

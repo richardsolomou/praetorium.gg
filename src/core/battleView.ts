@@ -54,6 +54,7 @@ import {
   type Stratagem,
   type StratagemLimit,
   type StratagemRuleUse,
+  type StratagemRuleTerms,
 } from './battleStratagems'
 import type { ReserveSelection } from './battleReserveSelection'
 import { battleUnitCounts } from './attachedUnits'
@@ -267,6 +268,7 @@ export type StratagemRuleOption = {
   unit: string
   cp: number
   destroyed: boolean
+  friendly?: StratagemRuleTerms['friendly']
   refusal: string | null
   refusalAtAnyCost?: string | null
 }
@@ -420,7 +422,17 @@ export function battleView(
             const use = { kind: 'use-stratagem' as const, key: stratagem.key, playerId: armyId, ruleUse }
             const refusal = validate(state, player.id, { ...use, cp })
             const refusalAtAnyCost = cp === 0 ? refusal : validate(state, player.id, { ...use, cp: 0 })
-            return { playerId: armyId, ruleUse, cp, ability: rule.ability, unit, destroyed, refusal, refusalAtAnyCost }
+            return {
+              playerId: armyId,
+              ruleUse,
+              cp,
+              ability: rule.ability,
+              unit,
+              destroyed,
+              refusal,
+              refusalAtAnyCost,
+              ...(rule.friendly ? { friendly: rule.friendly } : {}),
+            }
           })
           return {
             ...stratagem,

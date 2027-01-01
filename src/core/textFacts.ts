@@ -156,7 +156,13 @@ export type TextFacts = {
   /** By VS Data's `givenWeapon`: its name and its one profile. */
   givenWeapon?: { weapon: string; profile: Omit<WeaponProfileData, 'unit' | 'wargear' | 'onlyAgainst' | 'gaps'> }
   /** By VS Data's `weaponUpgrade`, applied to one copy of a weapon the bearer has. */
-  weaponUpgrade?: { weapon: string; add: Partial<Record<NonNullable<WeaponChange['characteristic']>['kind'], number>> }
+  weaponUpgrade?: {
+    weapon: string
+    wargear?: string[]
+    add: Partial<Record<NonNullable<WeaponChange['characteristic']>['kind'], number>>
+  }
+  /** Shared Damaged rule's modifier. The datasheet slot supplies the wound limit. */
+  damagedHitModifier?: number
   reminder?: ReminderSuggestion
   /** At a fixed moment, by VS Data's `cpGain`, which a fielded unit holding it freezes. */
   cpGain?: Omit<FrozenCpGain, 'ability'>

@@ -5,6 +5,7 @@ import { withWeaponUpgrade } from './weaponUpgrade'
 const RIFLE = 'cadre.accelerator'
 const loaded = {
   vsRoster: {
+    construction: { release: '1.16.0' },
     facts: {
       [`ability:${RIFLE}`]: {
         weaponUpgrade: { weapon: 'Plasma Rifle', add: { attacks: 1, strength: 2, 'armour-penetration': -1, damage: 1 } },
@@ -24,7 +25,7 @@ const values = [
 /** A lone Commander's sheet and carriers, holding so many plasma rifles beside its burst cannon. */
 const commander = (rifles: number) => {
   const weapon = (id: string, name: string, count: number) => ({ id, name, type: 'Ranged Weapons', count, values })
-  const held = (name: string, count: number, id: string) => ({ name, count, profileIds: [id] })
+  const held = (name: string, count: number, id: string) => ({ name, count, profileIds: [id], wargear: [id.slice(3)] })
   return {
     sheet: datasheetFixture({
       profiles: [...(rifles ? [weapon('vs:rifle', 'Plasma rifle', rifles)] : []), weapon('vs:burst', 'Burst cannon', 1)],
@@ -77,4 +78,20 @@ it('puts the improved line in place of an only copy', () => {
 it('changes nothing for a bearer without the weapon', () => {
   const armed = commander(0)
   expect(withWeaponUpgrade(loaded, RIFLE, armed)).toBe(armed)
+})
+
+it('upgrades the recorded wargear after its name changes with a namesake beside it', () => {
+  const armed = commander(1)
+  armed.carriers[0]!.weapons[0]!.name = 'Renamed weapon'
+  armed.carriers[0]!.weapons[1]!.name = 'Plasma rifle'
+  const linked = {
+    vsRoster: {
+      construction: { release: '1.17.0' },
+      facts: { [`ability:${RIFLE}`]: { weaponUpgrade: { weapon: 'Plasma Rifle', wargear: ['rifle'], add: { strength: 2 } } } },
+    },
+  } as never
+  expect(rows(withWeaponUpgrade(linked, RIFLE, armed)).fires).toEqual([
+    [1, `vs:rifle|upgraded:${RIFLE}`],
+    [1, 'vs:burst'],
+  ])
 })

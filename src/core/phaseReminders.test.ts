@@ -126,6 +126,11 @@ describe('what to remember of a unit', () => {
     expect(read(unitsOf([ability('Spores')], [spores]), 'shooting', false)).toEqual(['Benefit of Cover', 'Stealth (from over 12" away)'])
   })
 
+  it('describes a defence with an effect duration', () => {
+    const ward = rule('Ward', [{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged'], feelNoPain: 5, lasts: 'phase' }] }])
+    expect(read(unitsOf([ability('Ward')], [ward]), 'shooting', false)).toEqual(['Feel No Pain 5+'])
+  })
+
   it('leaves out what an ability always gives where the rest of the line is limited apart from it', () => {
     const phases = ['ranged' as const]
     const tougher = { role: 'defender' as const, phases, condition: 'stronger' as const, options: { woundModifier: -1 } }

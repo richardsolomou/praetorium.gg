@@ -222,7 +222,16 @@ it('records live and missed unit-rule Stratagems at the cost paid on the board',
   const record = 'ability:test.inescapable-death'
   const army = builtRoster('Ours', ['Hexmark Destroyer'])
   army.roster.built.units[0]!.stratagemRules = [
-    { key: fire, record, ability: 'Inescapable Death', cp: { set: 0 }, limit: 'turn', armyLimit: true, otherUses: 'ignored' },
+    {
+      key: fire,
+      record,
+      ability: 'Inescapable Death',
+      cp: { set: 0 },
+      limit: 'turn',
+      armyLimit: true,
+      otherUses: 'ignored',
+      friendly: { withinInches: 6, recipientKeywords: ['TEST KEYWORD'], excludedKeywords: ['VEHICLE'] },
+    },
   ]
   const { sent, adds, press, settles, page } = await renderBattle([
     [ALICE, configure],
@@ -253,6 +262,8 @@ it('records live and missed unit-rule Stratagems at the cost paid on the board',
     await act(async () => element.click())
   }
   await click('[aria-label="Fire Overwatch options"]')
+  const range = 'Friendly TEST KEYWORD units within 6″ except VEHICLE'
+  expect((await find('[role="menuitem"]', 'Inescapable Death')).textContent).toContain(range)
   const otherCosts = await find('[role="menuitem"]', 'Other CP costs')
   await act(async () => {
     otherCosts.focus()
@@ -269,6 +280,7 @@ it('records live and missed unit-rule Stratagems at the cost paid on the board',
   await click('#missed-stratagem')
   await click('[role="option"]', 'Fire Overwatch')
   await click('#missed-stratagem-rule')
+  expect((await find('[role="option"]', 'Inescapable Death')).textContent).toContain(range)
   await click('[role="option"]', 'Inescapable Death')
   await click('[aria-label="More command points"]')
   expect(page()).toContain('Fire Overwatch for 1 CP using Inescapable Death')

@@ -648,7 +648,15 @@ const wireCommands = z.discriminatedUnion('kind', [
                       cp: z.union([z.object({ set: z.int().min(0) }), z.object({ add: z.int() })]).optional(),
                       limit: z.enum(STRATAGEM_LIMITS).exclude(['unlimited']).optional(),
                       armyLimit: z.literal(true).optional(),
+                      sharedLimit: z.literal(true).optional(),
                       otherUses: z.enum(['ignored', 'uncounted']).optional(),
+                      friendly: z
+                        .object({
+                          withinInches: z.int().positive(),
+                          recipientKeywords: z.array(z.string().min(1).max(200)).min(1).max(20).optional(),
+                          excludedKeywords: z.array(z.string().min(1).max(200)).min(1).max(20).optional(),
+                        })
+                        .optional(),
                     }),
                   )
                   .max(STRATAGEM_RULES_PER_UNIT_MAX)

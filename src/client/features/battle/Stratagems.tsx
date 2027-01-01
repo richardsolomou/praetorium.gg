@@ -235,7 +235,13 @@ export const stratagemRuleOptionKey = ({ playerId, ruleUse }: StratagemRuleOptio
 
 export function stratagemRuleOptionLabel(side: Pick<Side, 'armies'>, rule: StratagemRuleOption) {
   const army = side.armies.length > 1 ? side.armies.find(({ playerId }) => playerId === rule.playerId)?.playerName : undefined
-  return [rule.ability, rule.unit, army].filter(Boolean).join(' · ')
+  const { friendly } = rule
+  const recipients = friendly?.recipientKeywords?.join(' or ')
+  const excluded = friendly?.excludedKeywords?.join(' or ')
+  const range =
+    friendly &&
+    `Friendly ${recipients ? `${recipients} ` : ''}units within ${friendly.withinInches}″${excluded ? ` except ${excluded}` : ''}`
+  return [rule.ability, rule.unit, army, range].filter(Boolean).join(' · ')
 }
 
 export function StratagemDetails({
