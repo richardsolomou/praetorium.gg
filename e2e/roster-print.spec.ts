@@ -103,7 +103,7 @@ test('a full saved army prints selected equipment, both detachments and every pa
   await expect(page.getByRole('button', { name: `Account menu for ${PREVIEW_PLAYER_NAME}`, includeHidden: true }).first()).toBeAttached()
   await page.goto('/rosters/preview-necrons-cursed-skyshroud')
   await expect(page.locator('[data-unit]')).toHaveCount(13)
-  await chooseRosterAction(page, 'Export')
+  await chooseRosterAction(page, 'Export as text')
   const exportDialog = page.getByRole('dialog', { name: 'Export roster' })
   const exported = await exportDialog.locator('pre').innerText()
   await exportDialog.getByRole('button', { name: 'Close', exact: true }).click()
@@ -209,7 +209,7 @@ test('a saved mixed-equipment pack agrees with export and the fielded army', asy
   await loadout.getByRole('combobox', { name: 'Swap a Boltgun' }).click()
   await waitForRosterSave(page, () => page.getByRole('option', { name: 'Plague spewer', exact: true }).click())
   const points = await page.locator('[data-stat="points"]').innerText()
-  await chooseRosterAction(page, 'Export')
+  await chooseRosterAction(page, 'Export as text')
   const dialog = page.getByRole('dialog', { name: 'Export roster' })
   const exported = await dialog.locator('pre').innerText()
   // Each kind of model is one line with what it carries.

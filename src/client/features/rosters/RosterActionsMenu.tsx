@@ -5,8 +5,9 @@ import {
   ChartNoAxesColumn,
   CircleHelp,
   Copy,
-  Download,
+  Dices,
   EllipsisVertical,
+  FileText,
   GitBranchPlus,
   Hourglass,
   ListOrdered,
@@ -113,10 +114,18 @@ export function RosterActionsMenu({
       {ownsSaved || guest ? <VisibilityTag visibility={visibility} /> : null}
     </DropdownMenuItem>
   )
-  const exportItem = (
-    <DropdownMenuItem opens disabled={take.isPending || !hasUnits} onClick={() => take.mutate()}>
-      <Download /> Export
-    </DropdownMenuItem>
+  const exportItems = (
+    <>
+      <DropdownMenuItem opens disabled={take.isPending || !hasUnits} onClick={() => take.mutate('readable')}>
+        <FileText /> Export as text
+      </DropdownMenuItem>
+      {/* A Combat Patrol has no Tabletop Simulator file. */}
+      {fixed ? null : (
+        <DropdownMenuItem opens disabled={take.isPending || !hasUnits} onClick={() => take.mutate('ros')}>
+          <Dices /> Export to Tabletop Simulator
+        </DropdownMenuItem>
+      )}
+    </>
   )
 
   const manageItems = ownsSaved ? (
@@ -281,9 +290,9 @@ export function RosterActionsMenu({
         <DropdownMenuContent align="end" className="w-max">
           {prepareSection}
           {playSection}
-          <MenuSection label="Share and copy">
+          <MenuSection label="Share, export and copy">
             {shareItem}
-            {exportItem}
+            {exportItems}
             {copyItems}
           </MenuSection>
           {!fixed || lockItem || manageItems ? <DropdownMenuSeparator /> : null}

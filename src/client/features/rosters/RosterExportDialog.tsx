@@ -21,9 +21,12 @@ import { downloadFile, safeFileName } from '../../downloadFile'
 
 type ExportInput = Parameters<typeof exportRoster>[0]['data']
 type Exported = Awaited<ReturnType<typeof exportRoster>>
-/** The readable export a dialog opens with, and the input it was made from, so the dialog can ask for the file too. */
-export type RosterTextExport = Exported & { input: ExportInput }
-type RosterExportFormat = NonNullable<ExportInput['format']>
+export type RosterExportFormat = NonNullable<ExportInput['format']>
+/**
+ * The readable export a dialog opens with, and the input it was made from, so the dialog can ask for the file too.
+ * `opensOn` is the format the player already chose, which is text where absent.
+ */
+export type RosterTextExport = Exported & { input: ExportInput; opensOn?: RosterExportFormat }
 
 const YELLOWSCRIBE = 'https://yellowscribe.link'
 const YELLOWSCRIBE_MOD = 'https://steamcommunity.com/sharedfiles/filedetails/?id=2920625970'
@@ -50,8 +53,8 @@ export function RosterExportDialog({ exported, onClose }: { exported: RosterText
 
 /** Mounted for one opening, so the format resets and the file is asked for at most once while the dialog is open. */
 function ExportBody({ exported }: { exported: RosterTextExport }) {
-  const [format, setFormat] = useState<RosterExportFormat>('readable')
-  const [wantsFile, setWantsFile] = useState(false)
+  const [format, setFormat] = useState<RosterExportFormat>(exported.opensOn ?? 'readable')
+  const [wantsFile, setWantsFile] = useState(exported.opensOn === 'ros')
   const file = useQuery({
     queryKey: ['roster-export-file', exported.input],
     queryFn: () => exportRoster({ data: { ...exported.input, format: 'ros' } }),

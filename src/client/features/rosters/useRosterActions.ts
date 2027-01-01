@@ -20,7 +20,7 @@ import {
 import { shareLink } from '../../nativeBridge'
 import { invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import type { RosterExchangeCode } from './RosterExchangeDialog'
-import type { RosterTextExport } from './RosterExportDialog'
+import type { RosterExportFormat, RosterTextExport } from './RosterExportDialog'
 import type { RosterSetup } from './RosterSetupDialog'
 import { guestDraftOf, writeGuestDraft } from './guestDraft'
 import { exportInput, type RosterDraft } from './rosterDraft'
@@ -69,9 +69,9 @@ export function useRosterActions({
   const [exchangeCode, setExchangeCode] = useState<RosterExchangeCode | null>(null)
 
   const take = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (opensOn?: RosterExportFormat) => {
       const input = exportInput({ ...setup, picks: annotated }, shownName || 'Roster')
-      return { ...(await exportRoster({ data: input })), input }
+      return { ...(await exportRoster({ data: input })), input, opensOn }
     },
     onSuccess: (exported) => setExportText(exported),
   })
