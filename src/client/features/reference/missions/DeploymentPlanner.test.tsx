@@ -159,12 +159,20 @@ it('drags a circle that isn’t picked in one go, and leaves it once let go', as
     { x: 30, y: 30, range: 8 as const },
   ]
   await render(new Map(), { side: 'attacker', units: [], circles })
-  const pointer = (on: Element, type: string, x: number, y: number) =>
-    act(async () => void on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y })))
+  const pointer = (on: Element, type: string, x: number, y: number, pointerId = 1) =>
+    act(
+      async () =>
+        void on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, isPrimary: pointerId === 1, clientX: x, clientY: y })),
+    )
   const handles = document.querySelectorAll('[data-circle] > g')
   await pointer(handles[1]!, 'pointerdown', 30, 30)
-  // Another finger elsewhere on the board moves nothing of it.
-  await pointer(handles[0]!, 'pointermove', 50, 40)
+  // Another finger on either hold of the same circle, or on another one, neither moves anything nor ends the drag.
+  const over = [...document.querySelectorAll('g.cursor-grab')].findLast((each) => !each.closest('[data-circle]'))!
+  for (const hold of [handles[1]!, over, handles[0]!]) {
+    await pointer(hold, 'pointerdown', 31, 31, 2)
+    await pointer(hold, 'pointermove', 50, 40, 2)
+    await pointer(hold, 'pointerup', 50, 40, 2)
+  }
   await pointer(handles[1]!, 'pointermove', 34, 27)
   await pointer(handles[1]!, 'pointerup', 34, 27)
   await pointer(handles[1]!, 'pointermove', 50, 40)

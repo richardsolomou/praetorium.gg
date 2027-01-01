@@ -563,7 +563,7 @@ export function DeploymentPlanner({
       />
       {/* A second hold on the picked one, over the models, so it can be dragged off one it was centred on. The first stays, as it may
           be what a drag holds. */}
-      {circle && circleAt !== null ? <CircleHandle {...handleOf(circle, circleAt)} /> : null}
+      {circle && circleAt !== null ? <CircleHandle key={circleAt} {...handleOf(circle, circleAt)} /> : null}
     </>
   )
   const changeSide = (next: string) => {
