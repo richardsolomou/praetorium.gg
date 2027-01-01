@@ -15,7 +15,7 @@ const recordKey = ({ kind, id }: RecordRef) => `${kind}:${id}`
 const optionKey = ({ id, record }: Key) => (record ? recordKey(record) : id!)
 
 /** Resolve complete links against this release while every menu's identity is still available. */
-export function compactOptionIdentities(effects: VsDataEffectsFile['effects']) {
+export function compactOptionIdentities(effects: VsDataEffectsFile['effects'], referencesByRecord: ReadonlyMap<string, readonly string[]>) {
   const identities = new Map<string, Identity>()
   for (const [record, blocks] of Object.entries(effects)) {
     if (blocks.optionIdentity === undefined) continue
@@ -23,6 +23,12 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects']) {
     delete blocks.optionIdentity
     if (identity.success) identities.set(record, identity.data)
   }
+  const alertMenus = new Set([...identities.values()].flatMap(({ alert }) => (alert ? [recordKey(alert.rule)] : [])))
+  const statusesOf = (blocks: Record<string, unknown> | undefined) => {
+    const statuses = vsDataEffectBlocksSchema.shape.statuses.safeParse(blocks?.statuses).data
+    return statuses && 'gives' in statuses ? (statuses.gives ?? []).filter(({ to }) => to === 'unit') : []
+  }
+  const statusesByMenu = new Map([...alertMenus].map((record) => [record, statusesOf(effects[record]).map(({ status }) => status)]))
 
   for (const [source, blocks] of Object.entries(effects)) {
     if (blocks.grantIdentities !== undefined) linkGrantOptions(blocks, identities)
@@ -52,13 +58,16 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects']) {
           })) satisfies CompactCombatMetadata)
         : { unresolved: 'Praetorium cannot read this combat metadata' }
     }
-    if (!identity) continue
+    const referencedMenus = (referencesByRecord.get(source) ?? []).filter((record) => alertMenus.has(record))
+    const untimed = referencedMenus.length ? statusesOf(blocks).filter(({ optional, when, after }) => optional && !when && !after) : []
+    const reopens = referencedMenus.filter((record) => untimed.some(({ status }) => statusesByMenu.get(record)?.includes(status)))
+    if (!identity && !reopens.length) continue
     const labelLinks = (rule: RecordRef, links: NonNullable<NonNullable<Identity['links']>[number]['options']>) =>
       links.map(({ label, ...key }) => {
         const { aliases: _aliases, ...target } = optionOf(rule, key)
         return { label, target }
       })
-    const choices = identity.choices?.map(({ label, aliases, ...key }) => ({
+    const choices = identity?.choices?.map(({ label, aliases, ...key }) => ({
       label,
       optionId: optionKey(key),
       ...(aliases ? { aliases } : {}),
@@ -75,7 +84,7 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects']) {
         seen.set(key, optionId)
       }
     }
-    const links = identity.links?.map(({ rule, category, options, activates }) => {
+    const links = identity?.links?.map(({ rule, category, options, activates }) => {
       const ruleRecord = recordKey(rule)
       if (!(ruleRecord in effects)) throw new Error(`${source}: optionIdentity names a missing menu ${ruleRecord}`)
       return {
@@ -85,9 +94,13 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects']) {
         ...(activates ? { activates: labelLinks(rule, activates) } : {}),
       }
     })
+    const alert = identity?.alert && optionOf(identity.alert.rule, identity.alert)
     effects[source]!.optionIdentity = {
       ...(choices ? { choices } : {}),
       ...(links ? { links } : {}),
+      ...(alert ? { alert: { ruleRecord: alert.ruleRecord, optionId: alert.optionId, label: alert.label } } : {}),
+      ...(alertMenus.has(source) ? { recordsUnitOption: true } : {}),
+      ...(reopens.length ? { reopensUnitOptions: reopens } : {}),
     } satisfies CompactOptionIdentity
   }
 }

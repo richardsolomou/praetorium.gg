@@ -3,7 +3,7 @@ import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from './armyC
 import { armyPickShown, choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
 import { attachedUnits } from './attachedUnits'
 import { armyChoiceClock, type ChoiceBattle } from './armyChoicePress'
-import type { ArmyChoiceUse, PlayerId, UnitState } from './battle'
+import type { ArmyChoiceUse, Phase, PlayerId, UnitState } from './battle'
 import type { StratagemLimit } from './battleStratagems'
 import {
   type BattleChoice,
@@ -71,6 +71,32 @@ export function unitChoiceKeys(units: readonly Pick<UnitState, 'key' | 'attached
   return attachedUnits(standing, unitKey)
     .filter((member) => !member.destroyed || member.key === unitKey)
     .map((member) => member.key)
+}
+
+/** A choice recorded at this moment, by option ID. A label-only preference cannot establish the choice. */
+export function unitOptionAt(
+  uses: readonly ArmyChoiceUse[],
+  ruleRecord: string | undefined,
+  keys: readonly string[],
+  at: { round: number; phase: Phase; turn: PlayerId | null },
+) {
+  return uses.findLast(
+    (use) =>
+      use.unitOptionId !== undefined &&
+      use.ruleRecord === ruleRecord &&
+      use.unitKey !== undefined &&
+      keys.includes(use.unitKey) &&
+      use.round === at.round &&
+      use.phase === at.phase &&
+      use.turn === at.turn,
+  )
+}
+
+export const recordsUnitUses = ({ rule, armyWide, options, limit, selected, together }: BattleChoice) =>
+  Boolean(rule.recordsUnitOption && !armyWide && !selected && !together && limit === 1 && options.every(({ optionId }) => optionId))
+
+export function unitOptionLabels(choice: BattleChoice, id: string | undefined) {
+  return id === undefined ? [] : choice.options.flatMap((option) => (option.optionId === id ? [option.label] : []))
 }
 
 /** Leaves out the option another rule makes of several active together, as "Both · Cognitive Reinforcement". */
@@ -542,7 +568,7 @@ export function unitPickPress(group: UnitPickGroup, thisRound: readonly string[]
   return { option: label, ...(group.rolled ? { rolled: true as const } : {}) }
 }
 
-export type UnitPickChange = ChoiceUseChange & { rolled?: true; source?: string }
+export type UnitPickChange = ChoiceUseChange & { rolled?: true; source?: string; unitOptionId?: string | null }
 
 /**
  * Named by the source and member this round's pick was recorded under, exactly as the fold matches them (none for an older

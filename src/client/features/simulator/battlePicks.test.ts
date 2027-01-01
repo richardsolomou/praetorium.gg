@@ -100,6 +100,33 @@ it('starts only the recorded menu on its pick after a rename, even when another 
   expect(withBattlePicks(read[0]!.rules, picks[SQUAD]).map((rule) => rule.battlePick?.options)).toEqual([[TACTICAL], undefined])
 })
 
+it('gives the simulator only this unit’s typed option for the phase being played', () => {
+  const ruleRecord = 'ability:test.unit-menu'
+  const named = doctrines.reading!.compiled!
+  const menu: CombatRule = {
+    ...doctrines,
+    choiceRuleRecord: ruleRecord,
+    recordsUnitOption: true,
+    reading: {
+      ...doctrines.reading!,
+      compiled: {
+        ...named,
+        choices: named.choices.map(({ armyWide: _armyWide, ...choice }, index) => ({ ...choice, optionId: `stance-${index}` })),
+      },
+    },
+  }
+  const read = combatants.map((unit) => ({ ...unit, rules: [menu] }))
+  const picks = projectedPicks(
+    [
+      use('Previous phase', { unitKey: SQUAD, ruleRecord, unitOptionId: 'stance-0' }),
+      use('Previous label', { unitKey: CAPTAIN, phase: 'shooting', ruleRecord, unitOptionId: 'stance-2' }),
+    ],
+    [],
+    read,
+  )
+  expect(picks).toEqual({ [CAPTAIN]: [{ rule: DOCTRINES, ruleRecord, options: [TACTICAL] }] })
+})
+
 describe('the options each unit of a battle’s simulator fights under', () => {
   it('are the army’s pick', () => expect(fought([use(TACTICAL)])).toEqual([[TACTICAL], [TACTICAL], [TACTICAL]]))
 

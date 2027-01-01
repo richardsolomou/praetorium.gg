@@ -180,6 +180,77 @@ describe('what leaves the queue', () => {
   })
 })
 
+it('updates a unit alert from its recorded option, and reads the earlier option again after undo', () => {
+  const requiresUnitOption = { ruleRecord: 'ability:test.stances', optionId: 'hold', label: 'Hold' }
+  const alarms = ['First squad', 'Second squad'].map((name, index) => ({
+    ...reminder(`stance:${index}`, { moment: 'phase-start', phase: 'fight', turn: 'either' }),
+    unit: { name, index },
+    requiresUnitOption,
+  }))
+  const {
+    roster: { built },
+  } = builtRoster('Ultramarines', ['First squad', 'Second squad'])
+  const fight: Entries = [...started(alarms, { built }), ...turns(4, ALICE)]
+  const pick = (option: string, unitOptionId: string): Command => ({
+    kind: 'use-army-choice',
+    rule: 'Renamed stances',
+    ruleRecord: requiresUnitOption.ruleRecord,
+    option,
+    unitOptionId,
+    unitKey: 'u0',
+  })
+  const picked: Entries = [...fight, [ALICE, pick('Renamed Hold', 'hold')]]
+  const changed: Entries = [...picked, [ALICE, pick('Advance', 'advance')]]
+  const shown = () => queue.prompt?.reminders.map((each) => [each.unit?.name, each.requiresUnitOption?.label])
+  show(battle(fight))
+  expect(shown()).toEqual([
+    ['First squad', 'Hold'],
+    ['Second squad', 'Hold'],
+  ])
+  show(battle(picked))
+  expect(shown()).toEqual([
+    ['First squad', undefined],
+    ['Second squad', 'Hold'],
+  ])
+  show(battle(changed))
+  expect(shown()).toEqual([['Second squad', 'Hold']])
+  show(battle([...changed, [ALICE, { kind: 'undo', target: changed.length }]]))
+  expect(shown()).toEqual([
+    ['First squad', undefined],
+    ['Second squad', 'Hold'],
+  ])
+})
+
+it('keeps a different choice conditional for a unit that can pick again in the phase', () => {
+  const {
+    roster: { built },
+  } = builtRoster('Ultramarines', ['Squad'])
+  const alert: RosterReminder = {
+    ...reminder('stance:0', timing('phase-start', 'fight')),
+    unit: { name: 'Squad', index: 0 },
+    requiresUnitOption: { ruleRecord: 'ability:test.stances', optionId: 'hold', label: 'Hold' },
+    unitOptionMayRepeat: true,
+  }
+  show(
+    battle([
+      ...started([alert], { built }),
+      ...turns(4, ALICE),
+      [
+        ALICE,
+        {
+          kind: 'use-army-choice',
+          rule: 'Stances',
+          ruleRecord: 'ability:test.stances',
+          option: 'Advance',
+          unitOptionId: 'advance',
+          unitKey: 'u0',
+        },
+      ],
+    ]),
+  )
+  expect(queue.prompt?.reminders).toEqual([alert])
+})
+
 describe('mission actions', () => {
   const entries: Entries = [
     [ALICE, army([])],

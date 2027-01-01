@@ -10,6 +10,7 @@ import type { SplitsUnit } from './unitSplit'
 import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain, FrozenExemptCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import type { StratagemRuleTerms } from './battleStratagems'
+import type { MenuOption } from './choiceOption'
 
 /** `successfulRequired` where the roll must also hit, which a hit modifier can stop. */
 export type ConversionFacts = { beyondInches: number; criticalHit: number; successfulRequired: boolean }
@@ -97,6 +98,12 @@ export type OverwatchHit = { hitsOn: number; when?: string; led?: true; keywords
 type UnitReach = { to: 'unit' | 'friendly'; keywords?: string[] }
 
 export type TextFacts = {
+  /** The option its holder must choose for an alert to apply. */
+  alertOption?: MenuOption
+  /** Another record's alert reads the logged choice of this menu. */
+  recordsUnitOption?: true
+  /** Linked unit menus whose status this ability can renew outside a fixed window. */
+  reopensUnitOptions?: string[]
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
   reserveExemption?: true

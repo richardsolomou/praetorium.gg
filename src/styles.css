@@ -245,6 +245,21 @@ html:has([data-viewing-as]) {
   html[data-native-shell='true'] [data-minimized-battle-prompt] {
     bottom: 6rem;
   }
+
+  @media (max-height: 480px) {
+    /* On a short screen the minimized prompt takes the disabled turn bar's place. */
+    html:has([data-minimized-battle-prompt]) [data-battle-sticky-header] {
+      position: static;
+    }
+
+    html:has([data-turn-control]) [data-minimized-battle-prompt] {
+      bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+
+    html[data-native-shell='true']:has([data-turn-control]) [data-minimized-battle-prompt] {
+      bottom: 0.75rem;
+    }
+  }
 }
 
 html[data-native-app='true'] [data-mobile-app-header],

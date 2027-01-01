@@ -1110,13 +1110,18 @@ it('joins option activations only to their menu and reads earlier saved labels',
     },
   }
   const { effects } = compacted([
-    statingRecord(menu.id, { combat: options, optionIdentity: { choices: [first, second] } }),
+    statingRecord(menu.id, {
+      combat: options,
+      optionIdentity: { choices: [first, second] },
+      statuses: { gives: [{ status: 'READY', to: 'unit', when: { phase: 'command', start: true, turn: 'own' } }] },
+    }),
     statingRecord('test.other-stances', { combat: options }),
     statingRecord('test.activator', activator),
     statingRecord('test.legacy-activator', {
       combat: combat([{ conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], activates: [first.label] }] }]),
       options: { picks: [{ rule: menu, to: 'unit' }] },
     }),
+    statingRecord('test.reopen-menu', { references: [menu], statuses: { gives: [{ status: 'READY', to: 'unit', optional: true }] } }),
   ])
   const ruleOf = (id: string): CombatRule => ({
     id,
@@ -1143,6 +1148,10 @@ it('joins option activations only to their menu and reads earlier saved labels',
   expect(active.find(({ vsDataId }) => vsDataId === other.vsDataId)?.effects).toHaveLength(1)
 
   const kept = effects['ability:test.activator']
+  expect(textFactsOfVsData(kept).alertOption).toEqual({ ruleRecord: 'ability:test.stances', optionId: first.id, label: first.label })
+  expect(textFactsOfVsData(effects['ability:test.stances']).recordsUnitOption).toBe(true)
+  expect(textFactsOfVsData(effects['ability:test.other-stances']).recordsUnitOption).toBeUndefined()
+  expect(textFactsOfVsData(effects['ability:test.reopen-menu']).reopensUnitOptions).toEqual(['ability:test.stances'])
   expect(kept.combat).toEqual(activation)
   expect(kept.options.picks[0].options).toEqual([first.label])
   expect(giver.reading?.compiled?.choices[0]?.effects[0]?.activates).toEqual(legacyNames)

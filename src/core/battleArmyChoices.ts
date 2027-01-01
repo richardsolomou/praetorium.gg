@@ -13,6 +13,7 @@ import {
 } from './armyChoiceLimits'
 import { PHASES } from './battlePhases'
 import { playedMoment, momentOrder } from './battleMoments'
+import { unitChoiceKeys } from './unitChoicePicks'
 import type { BattleMoment, Command, Refusal, PlayerState, ArmyChoiceUse, BattleState } from './battle'
 
 /**
@@ -29,6 +30,7 @@ export function roundChoiceUses(
       use.unitKey === command.unitKey &&
       use.source === command.source &&
       use.round === state.round &&
+      use.unitOptionId === undefined &&
       (use.completed === undefined || use.completed > state.round),
   )
 }
@@ -39,6 +41,10 @@ const choiceIdentity = ({ rule, ruleRecord }: ChoiceRule, previous?: ChoiceRule)
 }
 
 export function applyArmyChoice(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
+  if (command.unitOptionId !== undefined && command.unitKey) {
+    applyUnitOption(state, player, command)
+    return
+  }
   if (command.corrects?.completes) {
     const completed = correctedChoiceUse(player, command, command.corrects)
     player.choiceUses = player.choiceUses.map((use) => (use === completed ? { ...use, completed: state.round } : use))
@@ -110,6 +116,57 @@ export function applyArmyChoice(state: BattleState, player: PlayerState, command
       },
     )
   }
+}
+
+function unitOptionUses(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
+  const keys = unitChoiceKeys(player.units, command.unitKey!)
+  const current = player.choiceUses.filter(
+    (use) =>
+      use.unitOptionId !== undefined &&
+      use.ruleRecord === command.ruleRecord &&
+      use.unitKey !== undefined &&
+      keys.includes(use.unitKey) &&
+      use.round === state.round &&
+      use.phase === state.phase &&
+      use.turn === state.activePlayerId,
+  )
+  return { keys, current }
+}
+
+export function unitOptionRefusal(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
+  if (
+    !command.unitKey ||
+    !command.ruleRecord ||
+    (command.unitOptionId === null) !== (command.option === null) ||
+    command.alongside ||
+    command.corrects ||
+    command.missed ||
+    command.source
+  )
+    return refuse('invalid-correction', 'a unit option records one pick for the current phase')
+  const { current } = unitOptionUses(state, player, command)
+  if (command.unitOptionId === null && !current.length) return refuse('use-unchanged', 'nothing was picked this phase to take back')
+  if (command.unitOptionId && current.at(-1)?.unitOptionId === command.unitOptionId)
+    return refuse('use-unchanged', 'that option was already picked this phase')
+  return null
+}
+
+function applyUnitOption(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
+  const { keys, current } = unitOptionUses(state, player, command)
+  player.choiceUses = player.choiceUses.filter((use) => !current.includes(use))
+  const { option, unitOptionId } = command
+  if (option === null || !unitOptionId) return
+  // Store the choice on the members as they stood. If the bodyguard falls, the leader still used it this phase.
+  for (const unitKey of keys)
+    player.choiceUses.push({
+      ...choiceIdentity(command),
+      option,
+      unitOptionId,
+      unitKey,
+      round: state.round,
+      phase: state.phase,
+      turn: state.activePlayerId,
+    })
 }
 
 /** The use after a correction: its changed copy, null where a carried one is dropped, else itself. */
@@ -188,6 +245,7 @@ const correctedChoiceUse = (
   player.choiceUses.findLast(
     (use) =>
       sameChoiceRule(use, command, exactChoiceName) &&
+      use.unitOptionId === undefined &&
       use.unitKey === command.unitKey &&
       use.source === command.source &&
       use.round === corrects.round &&

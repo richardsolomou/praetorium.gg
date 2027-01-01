@@ -4,7 +4,7 @@ import { recordsArmyUses } from '../../../core/armyChoiceUses'
 import { type BattleChoice, battleChoices, type StratagemChoicePick } from '../../../core/battleChoices'
 import type { BattleView } from '../../../core/battleView'
 import type { CombatRule, RecordedCombatPick } from '../../../core/combatRules'
-import { readUnitPick, unitPickClock } from '../../../core/unitChoicePicks'
+import { readUnitPick, recordsUnitUses, unitOptionAt, unitOptionLabels, unitPickClock } from '../../../core/unitChoicePicks'
 import { combatantDatasheetQuery } from '../../queries'
 import { armyCombatantsQuery, armyPickSources, fieldedPlacement } from '../battle/armyPickSources'
 
@@ -36,14 +36,21 @@ export function battleUnitPicks(
       const choices = uniqueChoiceRules(
         line.keys.flatMap((key) => {
           const combatant = combatants[placed[player.units.findIndex((unit) => unit.key === key)]?.key ?? -1]
-          return combatant ? battleChoices(combatant.rules).map(pickedAlone).filter(recordsArmyUses) : []
+          return combatant
+            ? battleChoices(combatant.rules)
+                .map(pickedAlone)
+                .filter((choice) => recordsArmyUses(choice) || recordsUnitUses(choice))
+            : []
         }),
         (choice) => combatChoiceRule(choice.rule),
       )
       const source = { ...line, key: line.keys[0]!, army, limits: built?.choiceLimits, clock, round: view.round }
       const picks = choices.flatMap((choice) => {
-        const { active } = readUnitPick(choice, uses, source)
-        return active.length ? [{ ...combatChoiceRule(choice.rule), options: eachOption(choice, active) }] : []
+        const rule = combatChoiceRule(choice.rule)
+        const active = recordsUnitUses(choice)
+          ? unitOptionLabels(choice, clock ? unitOptionAt(uses, rule.ruleRecord, line.keys, clock.now)?.unitOptionId : undefined)
+          : readUnitPick(choice, uses, source).active
+        return active.length ? [{ ...rule, options: eachOption(choice, active) }] : []
       })
       return picks.length ? line.keys.map((key) => [key, picks] as const) : []
     }),

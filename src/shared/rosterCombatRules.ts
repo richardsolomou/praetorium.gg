@@ -982,6 +982,7 @@ function rosterCombatRules(
     const placed: CombatRule = {
       ...rule,
       ...(targets?.length ? { choiceTargets: targets.map(({ rule: name, ruleRecord }) => ({ rule: name, ruleRecord })) } : {}),
+      ...(vsFacts?.recordsUnitOption ? { recordsUnitOption: true } : {}),
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
         (kind) =>
           modelProfiles.length &&

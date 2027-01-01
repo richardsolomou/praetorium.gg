@@ -58,6 +58,7 @@ export const SidePanel = memo(function SidePanel({
   onRecordMissed,
   className = '',
 }: Props) {
+  const held = pending || blocked
   const colours = tint(side.index)
   const setup = useSetup()
   const settingUp = view.status === 'setup'
@@ -66,7 +67,7 @@ export const SidePanel = memo(function SidePanel({
   const cards = {
     view,
     side,
-    pending,
+    pending: held,
     send,
     referenceFor,
     guides,
@@ -84,7 +85,7 @@ export const SidePanel = memo(function SidePanel({
       {side.played && !settingUp ? (
         <GainCp
           side={side}
-          pending={pending}
+          pending={held}
           send={send}
           className="h-8 border-parchment/40 px-2.5 text-xs text-parchment hover:bg-parchment/10"
         />
@@ -100,7 +101,7 @@ export const SidePanel = memo(function SidePanel({
           side={side}
           phase={view.phase}
           coreKeys={coreKeys}
-          pending={pending}
+          pending={held}
           send={send}
           showUnplayable={side.played}
           writtenFor={(key) => writtenFor(side, key)}
@@ -119,7 +120,7 @@ export const SidePanel = memo(function SidePanel({
             token={view.token}
             battle={view}
             actionable={army.played && view.status === 'playing'}
-            pending={pending || blocked}
+            pending={held}
             send={send}
             named={side.armies.length > 1}
           />
@@ -169,7 +170,7 @@ export const SidePanel = memo(function SidePanel({
 
       {!missionsKnown ? null : view.settings.manual ? (
         <>
-          <ManualScore side={side} actionable pending={pending} send={send} />
+          <ManualScore side={side} actionable pending={held} send={send} />
           {reminders}
           {choiceUses}
         </>

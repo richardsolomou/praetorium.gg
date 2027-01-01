@@ -660,6 +660,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     }),
   )
   const effects: VsDataEffectsFile['effects'] = {}
+  const referenceRecords = new Map<string, string[]>()
   for (const { key, kind, ruleType, fields } of typedRecords) {
     const blocks: Record<string, unknown> = Object.fromEntries(
       EFFECT_BLOCKS.flatMap((block) => (block in fields ? [[block, fields[block]]] : [])),
@@ -708,7 +709,11 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     )
       blocks.combatMetadata = withDurationDefault(fields, identityByRecord.get(key), phaseDefaults)
     if (!Object.keys(blocks).length) continue
-    if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
+    if (references) {
+      const records = references.map(vsDataKey)
+      referenceRecords.set(key, records)
+      blocks.references = [...new Set(records.flatMap((record) => names.get(record) ?? []))]
+    }
     // Older readers validate options strictly. Keep the names there and put the matching
     // kind:id keys beside the block, in the same order as its entries.
     const options = optionsMembersSchema.safeParse(blocks.options)
@@ -768,7 +773,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     }
     effects[key] = blocks
   }
-  compactOptionIdentities(effects)
+  compactOptionIdentities(effects, referenceRecords)
   return effects
 }
 
