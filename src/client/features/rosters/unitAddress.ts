@@ -9,7 +9,7 @@ import { facetText, mapFacet, parseFacet, type Facet, type FacetAddress } from '
  * `scarab-swarms.size-3.units-2`; other names, such as an entry ID or an old slug, resolve as a datasheet page address
  * does, to the row listing the unit (`listedAs`) unless the chosen armies list it by different ones.
  */
-export function unitAddressing(units: readonly { id: string; slug: string; listedAs?: string }[]) {
+export function unitAddressing(units: readonly { id: string; slug: string; name?: string; listedAs?: string }[]) {
   const rowsById = groupBy(units, (unit) => unit.id)
   const rowOf = (id: string) => {
     const rows = new Set((rowsById.get(id) ?? []).map((unit) => unit.listedAs ?? id))

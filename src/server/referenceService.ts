@@ -505,7 +505,7 @@ function datasheetRecord(corpus: ReferenceCorpus, id: string) {
   const [, catalogueId, slug = ''] = id.split(':')
   const pages = versionRecords(corpus, catalogueId ?? '').datasheets.flatMap((sheet) => {
     const route = datasheetRoute(sheet)
-    return route.catalogueId === catalogueId ? [{ id: sheet.id, slug: route.slug, sheet }] : []
+    return route.catalogueId === catalogueId ? [{ id: sheet.id, slug: route.slug, name: sheet.name, sheet }] : []
   })
   const page = datasheetPageBySlug(pages, slug)
   const document = page && corpus.byId.get(`datasheet:${catalogueId}:${page.slug}`)
