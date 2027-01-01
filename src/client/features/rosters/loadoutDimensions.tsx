@@ -1,6 +1,6 @@
 import type { Attachment, AttachmentLimits, AttachmentParty } from '../../../core/attach'
 import { newHosts, newJoiners } from '../../../core/attachmentOptions'
-import { isUnitCompositionChoice, VS_ALLEGIANCE } from '../../../core/unitChoices'
+import { isLegacyUnitCompositionChoice, VS_ALLEGIANCE } from '../../../core/unitChoices'
 import { modelCountChoices } from '../../../core/unitShape'
 import { ALONE, isLoadout, parseUnitLike, type Fielded } from '../../../core/fieldedUnits'
 import { routeSlug } from '../../../core/slug'
@@ -37,7 +37,9 @@ export function settableUnits(priced: readonly PricedUnit[], offered: readonly O
     const settable =
       (candidates.find((other) => other.id === unit.entryId)?.limit ?? 3) > 1 ||
       modelCountChoices(unit.size).length > 0 ||
-      unit.choices.some((choice) => choice.key !== VS_ALLEGIANCE && !(unit.size.options?.length && isUnitCompositionChoice(choice))) ||
+      unit.choices.some(
+        (choice) => choice.key !== VS_ALLEGIANCE && !(!unit.vs && unit.size.options?.length && isLegacyUnitCompositionChoice(choice)),
+      ) ||
       newHosts(others, picks, priced, at).length > 0 ||
       newJoiners(others, picks, priced, at).length > 0
     return settable ? [unit.entryId] : []

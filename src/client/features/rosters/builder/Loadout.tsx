@@ -10,7 +10,7 @@ import { type CustomUnit, isCustomPick } from '../../../../core/customUnits'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { RosterPick } from '../../../../core/roster'
-import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_MODELS } from '../../../../core/unitChoices'
+import { isLegacyUnitCompositionChoice, VS_ALLEGIANCE, VS_MODELS } from '../../../../core/unitChoices'
 import { primaryUnitProfile, weaponProfileGroupName, weaponProfileGroups } from '../../../datasheet'
 import { uniqueBy } from '../../../../core/collections'
 import { fieldedWeaponProfiles, heldWeaponAbilities } from '../../../../core/weaponModes'
@@ -652,7 +652,7 @@ function divide(unit: LoadoutUnit): { models: Map<LoadoutModel, Stood>; loose: L
   const carded = new Set([...stood.values()].map((found) => found.option.id))
   const loose = unit.choices.filter(
     (choice) =>
-      !(unit.size.options?.length && isUnitCompositionChoice(choice)) &&
+      !(!unit.vs && unit.size.options?.length && isLegacyUnitCompositionChoice(choice)) &&
       !modelled.has(choice.key) &&
       !choice.options.every((option) => carded.has(option.id)),
   )
