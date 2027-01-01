@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.13.2 (2027-01-01)
+
+### Patch Changes
+
+- 2abd654: [battles] Transport cards with squad-splitting rules stay visible on the phase sheet.
+
 ## 1.13.1 (2027-01-01)
 
 ### Patch Changes
