@@ -248,15 +248,21 @@ export function abilityRemindersFromRosters(
   return [...settings.values()].slice(0, ABILITY_REMINDERS_MAX)
 }
 
+/** Stored account keys use the published slug, including two spellings that differ from the stable record suffix. */
+const DETACHMENT_ALERT_ALIASES: Readonly<Record<string, string>> = {
+  'imperial-knights.questor-forgepact.mechanicus-allies-2': 'mechanicus-allies',
+  'leagues-of-votann.delve-assault-shift.fury-from-the-delve': 'fury-from-the-d-lve',
+}
+
 export function detachmentRuleSubject(
   detachmentId: string,
   rule: { name: string; description: string | null; vsDataId?: string; reminder?: ReminderSuggestion },
 ): ReminderSubject & { kind: 'detachment' } {
-  const legacy = `${detachmentId}/${routeSlug(rule.name)}`
+  const record = rule.vsDataId
+  const key = record ? (DETACHMENT_ALERT_ALIASES[record] ?? record.slice(record.lastIndexOf('.') + 1)) : routeSlug(rule.name)
   return {
-    id: rule.vsDataId ? `${detachmentId}/${rule.vsDataId}` : legacy,
+    id: `${detachmentId}/${key}`,
     kind: 'detachment',
-    ...(rule.vsDataId ? { mergedKeys: [`detachment:${legacy}`] } : {}),
     name: rule.name,
     description: rule.description,
     ...(rule.reminder ? { reminder: rule.reminder } : {}),

@@ -265,19 +265,12 @@ export function fieldingReminders(
 ) {
   const detachments = fieldedDetachments(loaded, rules, roster)
   const descriptions = currentDescriptions(loaded, rules, roster, units, detachments)
-  const detachmentAlerts = new Set(settings.map(({ key }) => key))
-  const shown = new Map(
-    detachments.map(({ id, cards }) => [
-      id,
-      cards.flatMap((card) => {
-        const [key, ...aliases] = alertKeysOf(detachmentRuleSubject(id, card))
-        return key && detachmentAlerts.has(key) ? [key] : [key, ...aliases]
-      }),
-    ]),
-  )
   // A saved alert has no row to turn it off if the Detachment no longer lists its rule.
   const unlisted = (key: string) =>
-    detachments.some(({ id, read }) => read && key.startsWith(`detachment:${id}/`) && !shown.get(id)?.includes(key))
+    detachments.some(
+      ({ id, read, cards }) =>
+        read && key.startsWith(`detachment:${id}/`) && !cards.some((card) => reminderKey(detachmentRuleSubject(id, card)) === key),
+    )
   const current = settings
     .filter((setting) => !unlisted(setting.key))
     .map((setting) => ({ ...setting, description: descriptions.get(setting.key) ?? setting.description }))
@@ -317,22 +310,15 @@ function fieldedDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null, 
   })
 }
 
-/** A saved alert without a record key can still read the rule's former key when its name identifies it. */
+/** By the stable account key of each rule the Detachment plays. */
 function detachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, detachments: readonly FieldedDetachment[]) {
   const records = new Map<string, string>()
   for (const { id, cards, read } of detachments) {
     const recorded = vsDetachmentRules(loaded, catalogueId, id) ?? []
     const ids = new Set(recorded.map((rule) => rule.id))
     const listed = read ? cards : recorded.map((rule) => ({ name: rule.name, description: null, vsDataId: rule.id }))
-    const aliases = new Map<string, string | undefined>()
-    for (const card of listed) {
-      const [key, alias] = alertKeysOf(detachmentRuleSubject(id, card))
-      const record = card.vsDataId && ids.has(card.vsDataId) ? card.vsDataId : undefined
-      if (key && record) records.set(key, record)
-      const legacy = alias ?? key
-      if (legacy) aliases.set(legacy, aliases.has(legacy) ? undefined : record)
-    }
-    for (const [alias, record] of aliases) if (record && !records.has(alias)) records.set(alias, record)
+    for (const card of listed)
+      if (card.vsDataId && ids.has(card.vsDataId)) records.set(reminderKey(detachmentRuleSubject(id, card)), card.vsDataId)
   }
   return records
 }

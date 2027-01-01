@@ -112,7 +112,7 @@ describe('a fielded Detachment rule’s alert', () => {
       vs: vsCurrentOf(vsRoster, 'test'),
     } as unknown as LoadedCatalogue
   }
-  const loaded = readingOf({ 'host.guard.oath': 'Oath of Steel' })
+  const loaded = readingOf({ 'host.guard.oath-of-steel': 'Oath of Steel' })
   const alert = (key: string) => ({ key, ability: key, description: '', timings })
   const fielded = (detachmentIds: string[], keys: string[], reading = loaded, rules: LoadedRules | null = null) =>
     fieldingReminders(reading, rules, { catalogueId: 'cat', detachmentIds, picks: [] }, [], keys.map(alert))
@@ -120,15 +120,15 @@ describe('a fielded Detachment rule’s alert', () => {
   // A rule only VS Data lists has no words to save, so its alert reads by the record alone.
   it('freezes the record of a bought Detachment’s rule under the key its alert was saved by, and none for a card-only rule', () => {
     expect(fielded(['guard'], ['detachment:guard/oath-of-steel', 'detachment:guard/card-only'])).toEqual([
-      { ...alert('detachment:guard/oath-of-steel'), key: 'detachment:guard/oath-of-steel:army', vsDataId: 'host.guard.oath' },
+      { ...alert('detachment:guard/oath-of-steel'), key: 'detachment:guard/oath-of-steel:army', vsDataId: 'host.guard.oath-of-steel' },
       { ...alert('detachment:guard/card-only'), key: 'detachment:guard/card-only:army' },
     ])
   })
 
-  it('prefers a saved record key even when the detachment rule is renamed', () => {
-    const key = 'detachment:guard/host.guard.oath'
-    const renamed = readingOf({ 'host.guard.oath': 'Oath of Iron' })
-    expect(fielded(['guard'], [key], renamed)).toEqual([{ ...alert(key), key: `${key}:army`, vsDataId: 'host.guard.oath' }])
+  it('keeps the saved alert key when the detachment rule is renamed', () => {
+    const key = 'detachment:guard/oath-of-steel'
+    const renamed = readingOf({ 'host.guard.oath-of-steel': 'Oath of Iron' })
+    expect(fielded(['guard'], [key], renamed)).toEqual([{ ...alert(key), key: `${key}:army`, vsDataId: 'host.guard.oath-of-steel' }])
   })
 
   it('alerts for no borrowed Detachment the list does not buy', () => {
@@ -147,7 +147,7 @@ describe('a fielded Detachment rule’s alert', () => {
       dispositions: new Map(),
     } as Partial<LoadedRules> as LoadedRules
     const withGuard = readingOf(
-      { 'host.guard.oath': 'Oath of Steel' },
+      { 'host.guard.oath-of-steel': 'Oath of Steel' },
       {
         sharedSelectionEntries: [
           {
@@ -163,7 +163,7 @@ describe('a fielded Detachment rule’s alert', () => {
     )
     const keys = ['detachment:guard/oath-of-steel', 'detachment:guard/shield-wall']
     expect(fielded(['guard'], keys, withGuard, rules).map(({ key, vsDataId }) => [key, vsDataId])).toEqual([
-      ['detachment:guard/oath-of-steel:army', 'host.guard.oath'],
+      ['detachment:guard/oath-of-steel:army', 'host.guard.oath-of-steel'],
     ])
   })
 
@@ -172,8 +172,11 @@ describe('a fielded Detachment rule’s alert', () => {
     const timing = { moment: 'phase-end' as const, phase: 'fight' as const, turn: 'opponent-turn' as const }
     const arrival = { moment: 'phase-start' as const, phase: 'movement' as const, turn: 'your-turn' as const }
     const withFacts = (facts: object) => {
-      const reading = readingOf({ 'host.guard.oath': 'Oath of Steel' })
-      return { ...reading, vsRoster: { ...reading.vsRoster, facts: { 'ability:host.guard.oath': facts } } } as unknown as LoadedCatalogue
+      const reading = readingOf({ 'host.guard.oath-of-steel': 'Oath of Steel' })
+      return {
+        ...reading,
+        vsRoster: { ...reading.vsRoster, facts: { 'ability:host.guard.oath-of-steel': facts } },
+      } as unknown as LoadedCatalogue
     }
     const enhanced = (facts: object, settings: Parameters<typeof fieldingReminders>[4] = []) =>
       fieldingReminders(
@@ -184,7 +187,7 @@ describe('a fielded Detachment rule’s alert', () => {
           {
             key: 2,
             name: 'Lord',
-            choices: [{ kind: 'enhancement', chosen: 'veil', options: [{ id: 'veil', vsDataId: 'host.guard.oath' }] }],
+            choices: [{ kind: 'enhancement', chosen: 'veil', options: [{ id: 'veil', vsDataId: 'host.guard.oath-of-steel' }] }],
           },
         ],
         settings,
@@ -201,7 +204,7 @@ describe('a fielded Detachment rule’s alert', () => {
           description: '',
           timings: [timing],
           unit: { index: 2, name: 'Lord' },
-          vsDataId: 'host.guard.oath',
+          vsDataId: 'host.guard.oath-of-steel',
           toReserves: { timings: [timing] },
         },
       ])
@@ -244,7 +247,7 @@ describe('a fielded Detachment rule’s alert', () => {
         key: 2,
         name: 'Lord',
         keywords: ['CHARACTER'],
-        choices: [{ kind: 'enhancement' as const, chosen: 'veil', options: [{ id: 'veil', vsDataId: 'host.guard.oath' }] }],
+        choices: [{ kind: 'enhancement' as const, chosen: 'veil', options: [{ id: 'veil', vsDataId: 'host.guard.oath-of-steel' }] }],
       }
       const pioneers = { key: 3, name: 'Pioneers', keywords: ['HERNKYN', 'MOUNTED'], choices: [] }
       const facts = textFactsOfVsData({ reserves: { enters } })
