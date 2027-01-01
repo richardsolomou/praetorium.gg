@@ -26,6 +26,12 @@ vi.mock(import('node:timers/promises'), async (original) => ({
   setTimeout: (async () => undefined) as unknown as typeof import('node:timers/promises').setTimeout,
 }))
 
+// Importing a list needs the whole application, so every list here reads as one the importer can't.
+vi.mock(import('./rosterImport'), async (original) => ({
+  ...(await original()),
+  importRosterInput: () => Promise.reject(new Error('unreadable')),
+}))
+
 const list = (
   id: string,
   catalogueId: string,
@@ -268,13 +274,17 @@ it('compares with the figures an earlier revision measured, and with the lists m
     const imported = { revision: 'old', release: '1.0.0', verdict: null, draft: null, measured: { release: '1.0.0', figures } }
     await fs.writeFile(path.join(directory, 'imported', `${id}.json`), JSON.stringify(imported))
   }
-  // No list's text is on disk, so measuring one again fails.
+  // The one list whose text is on disk, which a new revision imports again; measuring any other again fails.
+  const reimported = ids[1]!
+  await fs.mkdir(path.join(directory, 'lists'))
+  await fs.writeFile(path.join(directory, 'lists', `${reimported}.txt`), 'Roster')
   const store = winningListsStore(
     directory,
     () => loadedCatalogue,
     () => undefined,
   )
   await store.prepare()
+  await store.list(reimported)
 
   expect(await store.comparison('x', 2000)).toMatchObject({ lists: 11, waiting: 1, spreads: { units: { min: 0, max: 9 } } })
 })
