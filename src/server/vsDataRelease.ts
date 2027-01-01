@@ -540,18 +540,16 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
     // Reserve prompts need the card's target even when it also carries a combat block.
     const target = targetedSchema.safeParse(facts.data.fields.stratagem).data?.target
-    if (acts && blocks.reserves && facts.data.fields.stratagem !== undefined)
-      blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
-    else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
-    if (blocks.combat || blocks.stratagemTarget) {
-      const timing = combatTimingOf(target, facts.data.fields.detail)
-      if (Object.keys(timing).length) blocks.stratagemCombat = timing
-    }
-    if (target && !('unresolved' in target) && target.side !== 'enemy' && blocks.reserves) {
+    if (acts && blocks.reserves && facts.data.fields.stratagem !== undefined) {
       // A card can select a model that enables the move without moving that model itself.
       const move = vsDataEffectBlocksSchema.shape.reserves.safeParse(blocks.reserves).data
       const moved = move && !('unresolved' in move) ? (move.enters ?? move.arrives)?.recipientKeywords : undefined
-      blocks.stratagemTarget = moved ? { anyOf: moved.map((selector) => ({ keywords: [selector] })) } : target
+      const friendly = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
+      blocks.stratagemTarget = moved ? { anyOf: moved.map((selector) => ({ keywords: [selector] })) } : friendly
+    } else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
+    if (blocks.combat || blocks.stratagemTarget) {
+      const timing = combatTimingOf(target, facts.data.fields.detail)
+      if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
     const key = vsDataKey(parsed.data!)
     const references = z.array(refSchema).optional().parse(blocks.references)
