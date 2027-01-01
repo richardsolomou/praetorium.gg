@@ -4,32 +4,26 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { pageLinkTabClass, PageLinkTabs } from '../../components/PageTabs'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { BookOpen, Download, EllipsisVertical, ScrollText, Swords, Users } from 'lucide-react'
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { BookOpen, Swords, Users } from 'lucide-react'
 import { buttonClass } from '../../components/buttonClass'
 import { battleFilterActive } from '../../../core/battleFilter'
-import type { Battle } from './battle'
 import { BattleFilters } from './BattleFilters'
 import type { BattleOrder } from '../../../core/battleFilter'
 import { battleFilterOf, type BattleListSearch, type BattlesView } from './battleSearch'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { BattleShelf } from './BattleShelf'
-import { SectionHeading } from '../../components/SectionHeading'
 import { MoreBattles } from './BattleFeedList'
 import { NewBattleButton } from './NewBattleButton'
-import { NewGameDialog } from '../groups/lazyNewGame'
-import { DraftResume } from './DraftResume'
-import { DeleteBattleDialog } from './DeleteBattle'
+import { DraftList, useListedDrafts } from './DraftList'
+import { NoBattles } from './NoBattles'
+import { MoreForBattles } from './MoreForBattles'
+import { TitledShelf, useBattleEndings } from './MyBattleShelves'
 import { readerSides } from './BattleCard'
-import { ImportBattles } from './ImportBattles'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { sideFactions } from '../../battleSummary'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
-import { battlesFrom, battlesQuery, friendBattlesQuery, homeRostersQuery, meQuery, publicBattlesQuery } from '../../queries'
+import { battlesFrom, battlesQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../../queries'
 import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
-import { PublicTables } from '../home/HomeFeed'
 import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 
 const VIEWS: readonly [BattlesView, string][] = [
@@ -41,6 +35,7 @@ const VIEWS: readonly [BattlesView, string][] = [
 /** How many cards each shelf draws before a phone first paints the page: enough to fill its screen. */
 const FIRST_PAINT_CARDS = 3
 
+/** One whole list, to search and filter. `BattlesOverview` shows the head of each and links here. */
 export function BattlesPage({ view: asked, search, order }: { view: BattlesView; search: BattleListSearch; order?: BattleOrder }) {
   const { data: me } = useQuery(meQuery())
   // A visitor has no games of their own and no friends, so every battle they may see is public.
@@ -56,13 +51,14 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
   const feed = useInfiniteQuery({ ...feedQuery, placeholderData: keepPreviousData })
   const battles = battlesFrom(feed.data)
   const armies = battles.flatMap((battle) => sideFactions(readerSides(battle, me?.id)))
-  const [deleting, setDeleting] = useState<Battle | null>(null)
+  const { endings, dialogs } = useBattleEndings()
+  const drafts = useListedDrafts()
   const limit = useLightFirstPaint() ? FIRST_PAINT_CARDS : undefined
   const navigate = useNavigate()
   const go = (next: BattleListSearch, nextOrder: BattleOrder | undefined) =>
     void navigate({
       to: '/battles',
-      search: { ...(view === 'mine' ? {} : { view }), ...(nextOrder ? { order: nextOrder } : {}), ...next },
+      search: { view, ...(nextOrder ? { order: nextOrder } : {}), ...next },
       replace: true,
       resetScroll: false,
     })
@@ -102,7 +98,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
               <Link
                 key={section}
                 to="/battles"
-                search={{ view: section === 'mine' ? undefined : section }}
+                search={{ view: section }}
                 activeOptions={{ exact: true }}
                 aria-current={view === section ? 'page' : undefined}
                 className={pageLinkTabClass(view === section)}
@@ -144,7 +140,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
             updating={feed.isPlaceholderData}
           />
         ) : null}
-        {view === 'mine' && !filtered ? <DraftResume viewerId={me?.id} onDelete={setDeleting} /> : null}
+        {view === 'mine' && !filtered ? <DraftList drafts={drafts} viewerId={me?.id} onDelete={endings.onDelete} /> : null}
         <div className={cn('space-y-6', updatingClass(feed.isPlaceholderData))}>
           {matches ??
             (view === 'mine' ? (
@@ -154,7 +150,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
                     title="In progress"
                     battles={battles.filter((battle) => battle.status !== 'finished')}
                     viewerId={me?.id}
-                    onDelete={setDeleting}
+                    {...endings}
                     limit={limit}
                   />
                   <div>
@@ -162,14 +158,14 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
                       title="Finished"
                       battles={battles.filter((battle) => battle.status === 'finished')}
                       viewerId={me?.id}
-                      onDelete={setDeleting}
+                      {...endings}
                       limit={limit}
                     />
                     {more}
                   </div>
                 </>
               ) : (
-                <FirstBattle />
+                <NoBattles />
               )
             ) : view === 'friends' ? (
               battles.length ? (
@@ -215,94 +211,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
             ))}
         </div>
       </PageContent>
-      <DeleteBattleDialog battle={deleting} onClose={() => setDeleting(null)} />
+      {dialogs}
     </main>
-  )
-}
-
-function TitledShelf({
-  title,
-  battles,
-  viewerId,
-  onDelete,
-  limit,
-}: {
-  title: string
-  battles: readonly Battle[]
-  viewerId?: string
-  onDelete: (battle: Battle) => void
-  limit?: number
-}) {
-  if (!battles.length) return null
-  return (
-    <div>
-      <SectionHeading title={title} count={battles.length} />
-      <div className="phone-bleed">
-        <BattleShelf name={title} battles={battles} viewerId={viewerId} onDelete={onDelete} limit={limit} />
-      </div>
-    </div>
-  )
-}
-
-function MoreForBattles() {
-  const [importing, setImporting] = useState(false)
-  const [starting, setStarting] = useState(false)
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More for battles" />}>
-          <EllipsisVertical />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {/* Where it stays for a player with no roster, whose page asks for one first. */}
-          <DropdownMenuItem opens onClick={() => setStarting(true)}>
-            <Swords /> New battle
-          </DropdownMenuItem>
-          <DropdownMenuItem opens onClick={() => setImporting(true)}>
-            <Download /> Import battles
-          </DropdownMenuItem>
-          <DropdownMenuItem render={<Link to="/battles/sample" />}>
-            <BookOpen /> See a sample
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <ImportBattles open={importing} onOpenChange={setImporting} />
-      <NewGameDialog source="battles" open={starting} onClose={() => setStarting(false)} />
-    </>
-  )
-}
-
-const OTHERS_SHOWN = 3
-
-/** For a player with no battle yet: a roster comes first, then a game, over what others are playing. */
-function FirstBattle() {
-  const { data: rosters } = useQuery(homeRostersQuery())
-  const { data } = useInfiniteQuery(publicBattlesQuery())
-  const games = battlesFrom(data).slice(0, OTHERS_SHOWN)
-  return (
-    <>
-      {rosters?.count === 0 ? (
-        <PageState
-          headingLevel={2}
-          title="Battles start with a roster"
-          explanation="Build one or import it, then track the game here."
-          icon={ScrollText}
-          action={
-            <Link to="/rosters" className={buttonClass()}>
-              <ScrollText /> Build a roster
-            </Link>
-          }
-        />
-      ) : (
-        <PageState
-          headingLevel={2}
-          title="No battles yet"
-          explanation="Praetorium adds your CP, checks stratagems and keeps a replay."
-          icon={Swords}
-          action={<NewBattleButton source="battles" />}
-        />
-      )}
-      {games.length ? <PublicTables battles={games} /> : null}
-    </>
   )
 }
