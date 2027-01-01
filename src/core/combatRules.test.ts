@@ -602,6 +602,9 @@ describe('combat rule effects', () => {
       withBearerEffects({ sheet, rules: activeCombatRules(copies, {}), companions: [{ sheet }] }).rules
     expect(effects([own, other])).toMatchObject([{ ownerPick: 1, effects: [personal, shared] }])
     expect(effects([other, own])).toMatchObject([{ ownerPick: 1, effects: [personal, shared] }])
+    expect(effects([own, { ...other, scope: 'nearby', sharedByMember: undefined }])).toMatchObject([
+      { ownerPick: 1, effects: [personal, shared] },
+    ])
     expect(effects([{ ...own, ownBearer: undefined }, other])).toMatchObject([{ ownerPick: 2, effects: [shared] }])
   })
 

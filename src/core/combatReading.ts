@@ -63,8 +63,9 @@ export function recordedCombatText(facts: CombatFacts | null, foreign = false): 
 function withoutForeignBearerEffects(read: CombatReading, many: CombatReading | null | undefined): CombatReading {
   const effectKey = ({ bearerOnly: _bearerOnly, ...effect }: CombatRuleEffect) => JSON.stringify(effect)
   const choiceKey = ({ effects: _effects, ...choice }: CombatRuleChoice) => JSON.stringify(choice)
-  const withoutBearer = (choices: CombatRuleChoice[], defaultChoice: number, alternatives: CombatRuleChoice[] = []) => {
-    const kept = choices.map((choice) => {
+  let changed = false
+  const withoutBearer = (choices: CombatRuleChoice[], alternatives: CombatRuleChoice[] = []) =>
+    choices.map((choice) => {
       const corresponding = alternatives.find((candidate) => choiceKey(candidate) === choiceKey(choice))?.effects ?? []
       const shared = new Set(corresponding.filter((effect) => !effect.bearerOnly).map(effectKey))
       const personal = new Set(corresponding.filter((effect) => effect.bearerOnly).map(effectKey))
@@ -75,25 +76,19 @@ function withoutForeignBearerEffects(read: CombatReading, many: CombatReading | 
         return shared.has(key) || !personal.has(key)
       })
       if (effects.length === choice.effects.length) return choice
-      return effects.length ? { ...choice, effects } : null
+      changed = true
+      // The same switch can select this option on the owner and on its recipients.
+      return { ...choice, effects }
     })
-    const selected = kept[defaultChoice - 1]
-    const remaining = kept.filter((choice) => choice !== null)
-    return { choices: remaining, defaultChoice: selected ? remaining.indexOf(selected) + 1 : 0 }
-  }
   const compiled = (part: CombatReading['compiled'], alternatives: CombatReading['compiled'] | undefined) =>
-    part && withoutBearer(part.choices, part.defaultChoice, alternatives?.choices)
+    part && { ...part, choices: withoutBearer(part.choices, alternatives?.choices) }
   const active = compiled(read.compiled, many?.compiled)
   const shown = read.shown === undefined ? undefined : compiled(read.shown, many?.shown)
-  const legacy = withoutBearer(read.legacy, read.legacyDefault, many?.legacy)
-  if (!active && !legacy.choices.length && read.legacy.length) return { ...NO_READING, roles: [] }
-  return {
-    ...read,
-    compiled: active,
-    ...(shown === undefined ? {} : { shown }),
-    legacy: legacy.choices,
-    legacyDefault: legacy.defaultChoice,
-  }
+  const legacy = withoutBearer(read.legacy, many?.legacy)
+  if (!changed) return read
+  if (![...(active?.choices ?? []), ...(shown?.choices ?? []), ...legacy].some((choice) => choice.effects.length))
+    return { ...NO_READING, roles: [] }
+  return { ...read, compiled: active, ...(shown === undefined ? {} : { shown }), legacy }
 }
 
 /** Null where none was recorded. */

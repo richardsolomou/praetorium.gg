@@ -359,7 +359,7 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
     if (!effects) continue
     const key = ruleApplicationKey(rule)
     const previous = active.get(key)
-    if (previous?.ownBearer && rule.sharedByMember && previous.rule.ownerPick !== rule.ownerPick) continue
+    if (previous?.ownBearer && (rule.sharedByMember || rule.scope === 'nearby') && previous.rule.ownerPick !== rule.ownerPick) continue
     active.set(key, {
       ownBearer: Boolean(rule.ownBearer && effects.some((effect) => effect.bearerOnly)),
       rule: {
