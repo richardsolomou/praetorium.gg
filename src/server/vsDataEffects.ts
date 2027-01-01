@@ -26,7 +26,7 @@ export function* vsRuleRecordsSteps(
   if (!file || !release || !fs.existsSync(vsDataEffectsPath(file))) return null
   const text = fs.readFileSync(vsDataEffectsPath(file), 'utf8')
   yield
-  const read = (JSON.parse(text) as VsDataEffectsFile).effects
+  const { release: effectRelease, effects: read } = JSON.parse(text) as VsDataEffectsFile
   yield
   const effects = yield* shareRecordsSteps(read)
   yield
@@ -40,7 +40,7 @@ export function* vsRuleRecordsSteps(
       left = RECORDS_PER_STEP
       yield
     }
-    facts[record] = textFactsOfVsData(named(record, blocks))
+    facts[record] = textFactsOfVsData(named(record, blocks), { release: effectRelease, record })
   }
   yield
   const ability = (key: string | null) => key === null || key.startsWith('ability:')
