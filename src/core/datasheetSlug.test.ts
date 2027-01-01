@@ -68,3 +68,25 @@ it('finds a page by the name in a suffixed slug taken from a shorter id group', 
     '9a1-0c2d-3e4f-5a6b',
   )
 })
+
+// An accented letter's slug holds a dash in its place, which nobody guesses: Khârn the Betrayer lives at kh-rn-the-betrayer.
+const kharn = { id: 'a1b2-c3d4-e5f6-0718', slug: 'kh-rn-the-betrayer', name: 'Khârn the Betrayer' }
+
+it('finds a page by the plain spelling of an accented name', () => {
+  expect(datasheetPageBySlug([kharn, master], 'kharn-the-betrayer')).toBe(kharn)
+})
+
+it('finds a page whose accented letter leads its name by the plain spelling', () => {
+  const uthar = { id: 'b2c3-d4e5-f607-1829', slug: 'thar-the-destined', name: 'Úthar the Destined' }
+  expect(datasheetPageBySlug([uthar], 'uthar-the-destined')).toBe(uthar)
+})
+
+it('finds nothing for a plain spelling two pages share', () => {
+  const kahl = { id: 'c3d4-e5f6-0718-293a', slug: 'k-hl-c3d4-e5f', name: 'Kâhl' }
+  const other = { id: 'd4e5-f607-1829-3a4b', slug: 'k-hl-d4e5-f60', name: 'Kåhl' }
+  expect(datasheetPageBySlug([kahl, other], 'kahl')).toBeNull()
+})
+
+it('finds nothing for a name no page has', () => {
+  expect(datasheetPageBySlug([kharn, master], 'world-eaters-rhino')).toBeNull()
+})
