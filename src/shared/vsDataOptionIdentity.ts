@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { legacyOptionLabelMatches, type ChoiceOption } from '../core/choiceOption'
+import { legacyOptionLabelMatches, menuOptionSchema as menuOption, type ChoiceOption } from '../core/choiceOption'
 import type { CombatFacts } from '../core/combatReading'
 
 const text = z.string().regex(/\S/)
@@ -30,10 +30,12 @@ export const optionIdentitySchema = z
   })
   .refine(({ choices, links, alert }) => choices !== undefined || links !== undefined || alert !== undefined)
 
-const menuOption = z.strictObject({ label: text, optionId: text, ruleRecord: text })
 const optionLink = z.strictObject({ label: text, target: menuOption })
 export const compactOptionIdentitySchema = z.object({
   choices: z.array(z.strictObject({ label: text, optionId: text, aliases: z.array(text).optional() })).optional(),
+  alert: menuOption.optional(),
+  recordsUnitOption: z.literal(true).optional(),
+  reopensUnitOptions: z.array(text).optional(),
   links: z
     .array(
       z.strictObject({

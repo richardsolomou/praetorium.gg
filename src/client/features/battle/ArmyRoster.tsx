@@ -120,7 +120,7 @@ export function ArmyRoster({
     setOpen(false)
     onSimulate({ playerId: army.playerId, unitKey })
   }
-  const unitProps: UnitControls = { army, actionable, pending, blocked, send, press }
+  const unitProps: UnitControls = { army, actionable, pending: pending || blocked, blocked, send, press }
   // Allies field one Warlord between them, so only the list whose Warlord leads the side wears the crown.
   const leads = (side.warlord ?? army.playerId) === army.playerId
   const card = (unit: UnitState, inUnit = false) => (
@@ -280,10 +280,11 @@ export function ArmyRoster({
                     unit={selected}
                     seek={seek?.key === selected.key ? seek : undefined}
                     choiceRound={choiceRound}
+                    choicesBlocked={blocked}
                     {...(battle ? { battle } : {})}
                     token={token}
                     recordChoice={
-                      army.played && actionable && !finished && !blocked && !pending && choiceRound > 0
+                      army.played && actionable && !finished && !pending && choiceRound > 0
                         ? (rule, change, unitKey) =>
                             send({
                               kind: 'use-army-choice',

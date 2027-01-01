@@ -53,10 +53,12 @@ function asLogged(logged: Command, replayed: Command): Command {
       ...(logged.exemptClaim === undefined ? { exemptClaim: undefined } : {}),
     }
   }
-  if (logged.kind === 'use-army-choice' && replayed.kind === 'use-army-choice' && logged.ruleRecord === undefined) {
-    const { ruleRecord: _record, ...command } = replayed
-    return command
-  }
+  if (logged.kind === 'use-army-choice' && replayed.kind === 'use-army-choice')
+    return {
+      ...replayed,
+      ...(logged.ruleRecord === undefined ? { ruleRecord: undefined } : {}),
+      ...(logged.unitOptionId === undefined ? { unitOptionId: undefined } : {}),
+    }
   if (logged.kind === 'use-stratagem' && replayed.kind === 'use-stratagem' && logged.ruleUse === undefined) {
     const { ruleUse: _rule, ...command } = replayed
     return command

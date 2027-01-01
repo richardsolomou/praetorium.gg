@@ -37,6 +37,39 @@ it('matches a recorded menu pick to the name-only command an older server logged
   expect(sameLoggedCommand(named, use('Devastator Doctrine'))).toBe(false)
 })
 
+it('matches a unit option resent after an older server kept only the menu record and label', () => {
+  const old = use('Assault Doctrine', { unitKey: 'u0', ruleRecord: 'ability:test.menu' })
+  const picked = { ...old, unitOptionId: 'assault' }
+  expect(sameLoggedCommand(old, picked)).toBe(true)
+  expect(sameLoggedCommand(old, { ...picked, unitKey: 'u1' })).toBe(false)
+  expect(sameLoggedCommand(picked, { ...picked, unitOptionId: 'another-option' })).toBe(false)
+})
+
+it('records a phase’s option on both attached members and preserves the other turn’s pick when cleared', () => {
+  const army = builtRoster('Ultramarines', ['Intercessors', 'Captain'])
+  army.roster.built.units[1]!.attachedTo = 'u0'
+  const current = use('Assault Doctrine', { ruleRecord: 'ability:test.menu', unitKey: 'u0', unitOptionId: 'assault' })
+  const start = opening()
+  start[0] = [ALICE, army]
+  const first: [string, Command][] = [...start, ...turns(4, ALICE), [ALICE, stored(current)]]
+  const second: [string, Command][] = [...first, ...turns(2, ALICE), ...turns(4, BOB), [ALICE, stored(current)]]
+  const clear = { ...current, option: null, unitOptionId: null }
+  const chosen = reduceBattle(PLAYERS, log(...second))
+  const cleared = reduceBattle(PLAYERS, log(...second, [ALICE, stored(clear)]))
+  const picks = (state: typeof chosen) => state.players[0]!.choiceUses.map(({ unitKey, turn }) => [unitKey, turn])
+  expect(picks(chosen)).toEqual([
+    ['u0', ALICE],
+    ['u1', ALICE],
+    ['u0', BOB],
+    ['u1', BOB],
+  ])
+  expect(picks(cleared)).toEqual([
+    ['u0', ALICE],
+    ['u1', ALICE],
+  ])
+  expect(validate(cleared, ALICE, clear)).toBe('nothing was picked this phase to take back')
+})
+
 it('folds a renamed menu’s correction without touching a namesake’s recorded use', () => {
   const ruleRecord = 'ability:space-marines.combat-doctrines'
   const namesake = 'ability:test.combat-doctrines'

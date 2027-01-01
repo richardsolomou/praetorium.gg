@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { battleStancesFixture } from '../../../core/combat.fixtures'
+import { battleStancesFixture, routineChoicesFixture } from '../../../core/combat.fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -12,8 +12,20 @@ import { ArmyLoadout } from './ArmyLoadout'
 const BOOK = 'b654-a18a-ea1-3bf2'
 const panels = vi.hoisted(() => [] as Record<string, unknown>[])
 /** The squad as its battle froze it: the army's Battle Stances, and its own pick of one beside the army's. */
+const routines = routineChoicesFixture.reading!.compiled!
 const frozenSquad = {
-  rules: [battleStancesFixture],
+  rules: [
+    battleStancesFixture,
+    {
+      ...routineChoicesFixture,
+      choiceRuleRecord: 'ability:test.routines',
+      recordsUnitOption: true,
+      reading: {
+        ...routineChoicesFixture.reading!,
+        compiled: { ...routines, choices: routines.choices.map((choice, index) => ({ ...choice, optionId: `routine-${index}` })) },
+      },
+    },
+  ],
   battleChoiceAllowances: [],
   battleChoicePicks: [{ rule: 'Battle Stances', to: 'unit', source: 'Tactical Acumen' }],
   selected: { keywords: ['Infantry'] },
@@ -139,6 +151,49 @@ it("records a unit's own pick from its battle's frozen copy once its rules versi
   expect(recordChoice).toHaveBeenCalledWith(
     expect.objectContaining({ rule: 'Battle Stances' }),
     expect.objectContaining({ option: expect.stringMatching(/advance stance/i) }),
+    'squad',
+  )
+  act(() => root.unmount())
+})
+
+it('can record the typed unit option from its datasheet while a reminder is minimized', async () => {
+  const unit = { key: 'squad', entryId: 'squad', name: 'Intercessor Squad', points: 80, models: 5 } as UnitState
+  const army = {
+    playerId: 'player',
+    rosterId: 'roster',
+    rosterSeq: 3,
+    units: [unit],
+    choiceUses: [],
+    roster: {
+      fieldedAt: 1,
+      built: { catalogueId: 'legacy-rosters~army', detachmentIds: [], disposition: null, limit: 2000, picks: [{ entryId: 'squad' }] },
+    },
+  } as unknown as Army
+  const battle = {
+    status: 'playing' as const,
+    round: 1,
+    phase: 'fight' as const,
+    activePlayerId: 'player',
+    firstPlayerId: 'player',
+    players: [{ id: 'player', side: 0 }],
+  }
+  const recordChoice = vi.fn()
+  const { container, root } = await render(army, unit, {
+    battle,
+    token: 'battle-token',
+    recordChoice,
+    choiceRound: 1,
+    choicesBlocked: true,
+  })
+  const chip = await vi.waitFor(() => {
+    const option = container.querySelector<HTMLButtonElement>('button[aria-label="Guard Routine"]')
+    expect(option?.disabled).toBe(false)
+    return option!
+  })
+  act(() => chip.click())
+  expect(recordChoice).toHaveBeenCalledWith(
+    { rule: 'Routines', ruleRecord: 'ability:test.routines' },
+    { option: 'Guard Routine', unitOptionId: 'routine-1' },
     'squad',
   )
   act(() => root.unmount())

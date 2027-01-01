@@ -62,6 +62,17 @@ describe('the account of the battle', () => {
     ])
   })
 
+  it('reports a unit taking back its pick for this phase', () => {
+    const pick = { kind: 'use-army-choice', rule: 'Martial Ka’tah', ruleRecord: 'ability:test.katah', unitKey: 'u0' } as const
+    const report = lines(
+      ...started(builtRoster('Custodes', ['Wardens'])),
+      ...turns(4, ALICE),
+      [ALICE, { ...pick, option: 'Kaptaris', unitOptionId: 'kaptaris' }],
+      [ALICE, { ...pick, option: null, unitOptionId: null }],
+    )
+    expect(report.at(-1)).toBe('Alice takes back this phase’s Martial Ka’tah pick for their Wardens')
+  })
+
   it('says whether a pick was rolled or chosen, and what a correction of an earlier one changed', () => {
     type Extra = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'option'>
     const doctrine = (option: string | null, extra: Extra = {}): Command => ({

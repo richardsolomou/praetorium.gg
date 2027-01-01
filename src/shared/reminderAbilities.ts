@@ -3,8 +3,10 @@ import {
   chosenReminderAbilities,
   detachmentRuleSubject,
   fieldedReminders,
+  legacyAbilityKey,
   REMINDER_ABILITY_MAX_LENGTH,
   REMINDER_TIMINGS_MAX,
+  ROSTER_REMINDERS_MAX,
   reminderKey,
   reserveTimings,
   savedAbilityReminder,
@@ -13,6 +15,7 @@ import {
   type RosterReminder,
 } from '../core/reminders'
 import { matchesKeywordSelector } from '../core/keywords'
+import { attachedUnit } from '../core/attachedUnits'
 import type { RosterPick } from '../core/roster'
 import type { TextFacts } from '../core/textFacts'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
@@ -289,7 +292,48 @@ export function fieldingReminders(
     warlordRules,
     detachmentRuleRecords(loaded, roster.catalogueId, detachments),
     unitReminderRecords(held, units),
-  ).map((reminder) => withReserves(loaded, reminder, held, units))
+  )
+    .map((reminder) => withReserves(loaded, reminder, held, units))
+    .flatMap((reminder) => withAlertOption(loaded, reminder, held, units, roster.picks))
+    .slice(0, ROSTER_REMINDERS_MAX)
+}
+
+/** A Detachment alert for a chosen option applies to each unit holding the option's menu. */
+function withAlertOption(
+  loaded: LoadedCatalogue,
+  reminder: RosterReminder,
+  held: readonly [number, readonly HeldAbility[]][],
+  units: readonly FieldedUnit[],
+  picks: readonly RosterPick[],
+): RosterReminder[] {
+  const requiresUnitOption = reminder.vsDataId && vsRecordFactsOf(loaded, `ability:${reminder.vsDataId}`)?.alertOption
+  if (!requiresUnitOption) return [reminder]
+  if (reminder.unit) return [{ ...reminder, requiresUnitOption }]
+  const byIndex = new Map(held)
+  const reopens = new Set(
+    held.flatMap(([index, abilities]) =>
+      abilities.some(
+        ({ record }) => record && vsRecordFactsOf(loaded, `ability:${record}`)?.reopensUnitOptions?.includes(requiresUnitOption.ruleRecord),
+      )
+        ? [index]
+        : [],
+    ),
+  )
+  const key = legacyAbilityKey(reminder)
+  return units.flatMap(({ key: index, name }) => {
+    const abilities = byIndex.get(index)
+    if (abilities && !abilities.some(({ record }) => record && `ability:${record}` === requiresUnitOption.ruleRecord)) return []
+    const mayRepeat = [index, ...attachedUnit(picks, index)].some((member) => reopens.has(member))
+    return [
+      {
+        ...reminder,
+        key: `${key}:${index}`,
+        unit: { index, name },
+        requiresUnitOption,
+        ...(mayRepeat ? { unitOptionMayRepeat: true as const } : {}),
+      },
+    ]
+  })
 }
 
 type FieldedDetachment = {

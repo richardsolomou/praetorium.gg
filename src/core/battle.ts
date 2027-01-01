@@ -119,6 +119,7 @@ import {
   missedChoiceRefusal,
   pickLimitRefusal,
   roundChoiceOptions,
+  unitOptionRefusal,
 } from './battleArmyChoices'
 import {
   bonusCpRefusal,
@@ -642,6 +643,8 @@ export type Command =
       rule: string
       ruleRecord?: string
       option: string | null
+      /** A typed unit menu records the option for the current phase. Null clears that phase's pick. */
+      unitOptionId?: string | null
       alongside?: string[]
       rolled?: boolean
       corrects?: { round: number; option: string; completes?: true }
@@ -985,6 +988,7 @@ export type ArmyChoiceUse = {
   rule: string
   ruleRecord?: string
   option: string
+  unitOptionId?: string
   round: number
   phase?: Phase
   turn?: PlayerId | null
@@ -1749,6 +1753,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         return namesAnotherArmy(command, actor)
           ? refuse('unknown-unit', 'that is not one of their units')
           : refuse('unknown-unit', 'that is not one of your units')
+      if (command.unitOptionId !== undefined) return unitOptionRefusal(state, player, command)
       if (command.corrects?.completes) return choiceCompletionRefusal(state, player, command, command.corrects)
       if (command.missed)
         return (

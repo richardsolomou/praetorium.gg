@@ -33,6 +33,9 @@ import { choiceLimitOf } from '../../../../core/armyChoiceLimits'
 import {
   type PickArmy,
   type UnitPickChange,
+  unitOptionAt,
+  unitOptionLabels,
+  recordsUnitUses,
   unitPickRecords,
   type UnitPickShown,
   readUnitPick,
@@ -150,11 +153,15 @@ export function useBattleChoices({
   // The limits the list froze and the army's clock, which the panel reads its picks by too.
   const unit = armyUses?.unit
   const clock = unit?.clock ?? null
+  const loggedUnit = (choice: BattleChoice) => Boolean(armyUses && unit && recordsUnitUses(choice))
+  const pickedUnit = (choice: BattleChoice) =>
+    armyUses && unit && clock ? unitOptionAt(armyUses.uses, combatChoiceRule(choice.rule).ruleRecord, unit.keys, clock.now) : undefined
   const press = (choice: BattleChoice, label: string) =>
     clock && armyUses ? datasheetArmyPress(unit?.limits, choice, armyUses.uses, clock, label) : null
   const pickOf = (choice: BattleChoice) => {
     // What is active as the panel shows it, picks that build up and ended ones alike (`armyPickShown`).
     if (logged(choice)) return armyPickShown(choice, armyUses!.uses, unit?.limits, clock)
+    if (loggedUnit(choice)) return unitOptionLabels(choice, pickedUnit(choice)?.unitOptionId)
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length
@@ -239,19 +246,31 @@ export function useBattleChoices({
       const groups = ownPicks[rule]?.groups ?? []
       const shown = groups[index]
       const choice = choices.find((candidate) => menuKey(candidate.rule) === rule)
-      if (!shown || !unit?.record || !choice) return
+      if (!shown || !unit?.record || !armyUses?.record || !choice) return
       const identity = combatChoiceRule(choice.rule)
       for (const { change, unitKey } of unitPickRecords(groups, index, label)) unit.record(identity, change, unitKey)
     },
     /** Opens a pick for the unit alone of a rule VS Data records none for it, where this device records the unit's uses. */
-    openUnitPick: unit?.record ? (rule: string) => setOpened((current) => new Set([...current, `${unit.key}:${rule}`])) : undefined,
+    openUnitPick:
+      unit?.record && armyUses?.record ? (rule: string) => setOpened((current) => new Set([...current, `${unit.key}:${rule}`])) : undefined,
     /** The army-wide picks the battle records that this device only reads, as an opponent's or a watcher's. */
-    locked: armyUses?.record ? [] : choices.filter(logged).map((choice) => menuKey(choice.rule)),
+    locked: choices
+      .filter((choice) => (logged(choice) && !armyUses?.record) || (loggedUnit(choice) && !unit?.record))
+      .map((choice) => menuKey(choice.rule)),
     refused,
     choose: (rule: string, options: readonly string[]) => {
       const choice = choices.find((candidate) => menuKey(candidate.rule) === rule)
       if (!choice) return
       const target = combatChoiceRule(choice.rule)
+      if (loggedUnit(choice)) {
+        const recorded = pickedUnit(choice)
+        const key = unit?.keys[0]
+        if (!key || !unit?.record || !clock) return
+        const option = choice.options.find(({ label }) => options.includes(label))
+        if (option?.optionId) unit.record(target, { option: option.label, unitOptionId: option.optionId }, key)
+        else if (!options.length && recorded) unit.record(target, { option: null, unitOptionId: null }, key)
+        return
+      }
       if (logged(choice)) {
         // Pressed as on the side panel, which sends nothing its limits refuse.
         const shown = litOf(choice) ?? []

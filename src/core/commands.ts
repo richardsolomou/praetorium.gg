@@ -733,6 +733,7 @@ const wireCommands = z.discriminatedUnion('kind', [
     rule: name,
     ruleRecord: vsId.optional(),
     option: name.nullable(),
+    unitOptionId: vsId.nullable().optional(),
     // Options used this round that stay used beside it, for a rule that allows more than one at once.
     alongside: z.array(name).min(1).max(ARMY_CHOICE_ALONGSIDE_MAX).optional(),
     // Absent when the player didn't say.

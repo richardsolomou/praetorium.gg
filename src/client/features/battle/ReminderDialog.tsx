@@ -5,7 +5,7 @@ import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle 
 import type { UnitState } from '../../../core/battle'
 import { combatChoiceRule } from '../../../core/choiceRule'
 import { unitsToReserves } from '../../../core/battleUnits'
-import { groupedReminders, type RosterReminder } from '../../../core/reminders'
+import { groupedReminders, reminderOptionCondition, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
 import { RuleText } from '../../components/RuleText'
 import { DatasheetUnit } from '../../components/UnitFromVsData'
@@ -77,6 +77,7 @@ export function ReminderDialog({
                   {groups.length > 1 ? <HideFor ability={reminder.ability} onHide={(scope) => onDismiss(members, scope)} /> : null}
                 </div>
                 {units && !leaving.length ? <p className="mt-0.5 text-xs text-dim">{units}</p> : null}
+                {reminder.requiresUnitOption ? <p className="mt-2 text-xs text-bone">{reminderOptionCondition(reminder)}</p> : null}
                 {reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX) ? (
                   <MissionActionText id={reminder.description} />
                 ) : (

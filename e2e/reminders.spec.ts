@@ -21,9 +21,25 @@ import {
   PHONE,
   startBattle,
   openUnits,
+  attachRoster,
+  createBattle,
+  openFieldedUnit,
 } from './account'
-import { battleCommands, battleLog, expectWorkSynced } from './storage'
+import {
+  battleCommands,
+  battleIdFor,
+  battleLog,
+  expectWorkSynced,
+  lastPathSegment,
+  productOperator,
+  seedRoster,
+  userIdFor,
+} from './storage'
 import { screenshot } from './screenshots'
+import { catalogue as catalogueDirectory } from './stackEnv'
+import { loadSnapshot } from '../scripts/lib/catalogueSnapshotLoad'
+import { bookNamed, firstPick, unitNamed } from '../scripts/lib/vsSnapshotPicks'
+import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 
 /** The page fits at desktop and phone widths, leaving the viewport at the phone's. */
 async function fitsBothWidths(page: Page) {
@@ -318,6 +334,107 @@ test('a start-of-phase alert shows again after undoing back into its phase', asy
   await dismiss.click()
   await page.setViewportSize(desktopContext.viewport)
   await expect(page.getByRole('heading', { name: 'shooting phase' })).toBeVisible()
+})
+
+test('a parked Kaptaris reminder accepts a unit choice and holds the phase until answered', async ({ page, context }) => {
+  test.setTimeout(120_000)
+  // Keep the command online so a failed send exercises the retry in the tracker.
+  await context.route('**/offline-reference*', (route) => route.abort('internetdisconnected'))
+  const { email } = await signUp(page, uniqueName('Shadowkeeper'))
+  const { catalogue } = loadSnapshot(catalogueDirectory)
+  const name = 'Shadowkeepers'
+  const unit = 'Custodian Guard Sodality'
+  const ability = 'Favoured Ka’tah: Kaptaris'
+  const ruleRecord = 'ability:adeptus-custodes.martial-katah'
+  const catalogueId = bookNamed(catalogue, 'Imperium - Adeptus Custodes')
+  const detachment = catalogue.detachments.get(catalogueId)!.options.find((each) => each.name === name)!
+  const detachmentIds = [detachment.id]
+  const pick = firstPick(catalogue, { catalogueId, detachmentIds }, unitNamed(catalogue, catalogueId, unit))
+  const alert = vsRecordFactsOf(catalogue, 'ability:adeptus-custodes.shadowkeepers.favoured-katah-kaptaris')?.reminder
+  if (!alert) throw new Error('The catalogue is missing the Kaptaris reminder')
+  const operator = await productOperator()
+  await operator.saveAbilityReminder(
+    await userIdFor(email),
+    { key: `detachment:${detachment.id}/favoured-katah-kaptaris`, ability, description: '', timings: alert.timings },
+    Date.now(),
+  )
+  const setup = { automaticName: false, limit: 1000 }
+  await seedRoster(email, {
+    ...setup,
+    name,
+    catalogueId,
+    detachmentId: JSON.stringify(detachmentIds),
+    disposition: 'take-and-hold',
+    picks: JSON.stringify([pick]),
+  })
+  const opponent = 'Necrons'
+  const opponentId = bookNamed(catalogue, 'Xenos - Necrons')
+  const enemy = catalogue.detachments.get(opponentId)!.options.find((each) => each.name === 'Awakened Dynasty')!
+  await seedRoster(email, {
+    ...setup,
+    name: opponent,
+    catalogueId: opponentId,
+    detachmentId: JSON.stringify([enemy.id]),
+    disposition: 'reconnaissance',
+    picks: '[]',
+  })
+  await createBattle(page, { practice: true, manual: true })
+  await attachRoster(page, name)
+  await attachRoster(page, opponent, { side: 1 })
+  await beginBattle(page)
+  for (let phase = 0; phase < 4; phase++) await advance(page, { dismissReminders: false })
+
+  const fight = page.getByRole('button', { name: 'End the fight phase', exact: true })
+  const reminder = page.getByRole('dialog', { name: 'Battle reminder', exact: true })
+  const condition = 'If the unit picked Kaptaris'
+  const resume = page.getByRole('button', { name: 'Return to prompt', exact: true })
+  const openChoice = async (option: string) => {
+    await reminder.getByRole('button', { name: 'Minimize dialog', exact: true }).click()
+    await expect(fight).toBeDisabled()
+    const sheet = await openFieldedUnit(page, name, unit)
+    return sheet.getByRole('button', { name: option, exact: true })
+  }
+  const closeUnits = async () => {
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-army-roster]')).toBeHidden()
+  }
+  await expect(reminder).toContainText(condition)
+  const kaptaris = await openChoice('Kaptaris')
+  const rpc = '**/_serverFn/**'
+  await page.route(rpc, (route) =>
+    route.request().postData()?.includes('use-army-choice') ? route.abort('internetdisconnected') : route.continue(),
+  )
+  await kaptaris.click()
+  await expect(page.getByText('Check your connection and try again.', { exact: true })).toBeVisible()
+  await expect(kaptaris).toHaveAttribute('aria-pressed', 'false')
+  await page.unroute(rpc)
+  await kaptaris.click()
+  const battle = await battleIdFor(lastPathSegment(page.url()))
+  const lastPick = async () => (await battleCommands(battle)).findLast(({ body }) => body.kind === 'use-army-choice')?.body
+  await expect.poll(lastPick).toMatchObject({ ruleRecord, unitOptionId: 'kaptaris' })
+  await closeUnits()
+  await resume.click()
+  await expect(reminder).toContainText(ability)
+  await expect(reminder).not.toContainText(condition)
+
+  const alternative = await openChoice('Dacatarai')
+  await alternative.click()
+  await expect.poll(lastPick).toMatchObject({ ruleRecord, unitOptionId: 'dacatarai' })
+  await closeUnits()
+  await expect(resume).toBeHidden()
+  await expect(fight).toBeEnabled()
+  await page.getByRole('button', { name: 'Undo latest action', exact: true }).click()
+  await expect(reminder).toContainText(ability)
+  await expect(reminder).not.toContainText(condition)
+
+  const clear = await openChoice('Kaptaris')
+  await clear.click()
+  await expect.poll(lastPick).toMatchObject({ ruleRecord, unitOptionId: null })
+  await closeUnits()
+  await resume.click()
+  await expect(reminder).toContainText(condition)
+  await reminder.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(fight).toBeEnabled()
 })
 
 test('a detachment rule alert covers the whole army', async ({ page }) => {
