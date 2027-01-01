@@ -100,8 +100,8 @@ export type ChoiceOptions = { warlordElsewhere?: true }
 
 const MODEL_COUNT = /^\d+\s+models?$/i
 
-/** Read from the options too, as Wolf Scouts names the group after the unit and its options are model counts and nothing else. */
-export const isUnitCompositionChoice = ({ name, options }: { name: string; options: readonly { name?: string }[] }) =>
+/** Older catalogue groups name their composition, or list only model counts as with Wolf Scouts. VS sizes come from the unit record. */
+export const isLegacyUnitCompositionChoice = ({ name, options }: { name: string; options: readonly { name?: string }[] }) =>
   name.trim().toLowerCase() === 'unit composition' ||
   (options.length > 0 && options.every((option) => MODEL_COUNT.test(option.name?.trim() ?? '')))
 

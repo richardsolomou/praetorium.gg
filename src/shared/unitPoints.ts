@@ -1,7 +1,7 @@
 import { cachedIn } from '../core/collections'
 import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
-import type { UnitChoice } from '../core/unitChoices'
+import { type UnitChoice, VS_ENHANCEMENT, VS_UPGRADE } from '../core/unitChoices'
 import { inBook, type vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
@@ -98,7 +98,7 @@ function filedEnhancement({ data, definitions }: CurrentVsPick, detachmentIds: r
 /** Each as many times as the pick takes it. */
 const specialsOf = (unit: PricedPick) =>
   unit.choices
-    .filter((choice) => /enhancement|upgrade/i.test(choice.name))
+    .filter(({ key }) => key === VS_ENHANCEMENT || key === VS_UPGRADE)
     .flatMap((choice) => choiceOptionsForPricing(choice).filter((option) => option.count > 0))
 
 /** Read by its size alone, so a size VS Data prices by its mix of models stays unpriced. */

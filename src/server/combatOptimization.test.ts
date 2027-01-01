@@ -68,7 +68,7 @@ const vsBook = {
           'host.pair.model': record('Pair', { unit: 'host.pair', min: 2, max: 2, wargear: { 'host.pair.blade': 1 } }),
         },
         'roster-option': {
-          'host.squad.weapon': record('Weapon', {
+          'host.squad.weapon': record('Upgrade', {
             unit: 'host.squad',
             carrier: 'host.squad.model',
             per: 'carrier',
@@ -105,7 +105,7 @@ it('keeps the VS Data loadout an optimised VS pick holds', () => {
   expect(applyOptimizedLoadout(vsRequest.picks, [{ pickIndex: 0, pick: best }])[0]!.vs).toEqual(best.vs)
 })
 
-it('fields each of a VS pick’s weapon options with what VS Data fields for it', () => {
+it('fields a VS weapon option even when its group is named Upgrade', () => {
   const strong = combatLoadoutSpace(vsBook, vsRequest)
     ?.choices.flat()
     .find((option) => option.entry === 'host.squad.strong')

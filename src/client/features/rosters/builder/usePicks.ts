@@ -8,7 +8,7 @@ import type { CustomUnit } from '../../../../core/customUnits'
 import { withHeldVs, withoutTranslation } from '../../../../core/savedPicks'
 import { type UnavailableSelection, withoutUnavailableSelections } from '../../../../core/rosterSelections'
 import {
-  isUnitCompositionChoice,
+  isLegacyUnitCompositionChoice,
   VS_ALLEGIANCE,
   VS_ENHANCEMENT,
   VS_MODELS,
@@ -597,7 +597,7 @@ export function pickEditor(
         const models = step(pick.models ?? unit?.size.models ?? 0)
         const compositions = unit?.size.options?.length
           ? unit.choices.filter(
-              (choice) => choice.bundlesModels || isUnitCompositionChoice({ name: choice.name ?? '', options: choice.options }),
+              (choice) => choice.bundlesModels || isLegacyUnitCompositionChoice({ name: choice.name ?? '', options: choice.options }),
             )
           : []
         const inside = (key: string) => compositions.some((choice) => key === choice.key || key.startsWith(`${choice.key}/`))
