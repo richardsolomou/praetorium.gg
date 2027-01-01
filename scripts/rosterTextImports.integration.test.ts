@@ -1404,6 +1404,15 @@ Knight Castellan: 2 shieldbreaker missile launchers and twin siegebreaker cannon
       ['1x despoiler battle cannon', '1x diabolus heavy stubber', '1x reaper chainsword', '1x daemonbreath meltagun'],
     ],
     [
+      'without a word VS Data has',
+      newRecruit(
+        'Imperium - Adeptus Astartes - Ultramarines',
+        '3x Aggressor Squad (95 pts): 3 with Auto Boltstorm Gauntlets & Fragstorm Launcher, Twin Power Fists',
+      ),
+      'Aggressor Squad',
+      ['3x auto boltstorm gauntlets', '3x fragstorm grenade launcher', '3x twin power fists'],
+    ],
+    [
       'with an ampersand for "and"',
       newRecruit('Xenos - Drukhari', '1x Raider (80 pts): Bladevanes & chainsnares, Disintegrator cannon'),
       'Raider',
