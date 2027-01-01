@@ -122,9 +122,10 @@ export function CircleHandle({
 }) {
   const element = useRef<SVGGElement>(null)
   useEffect(() => holdTouch(element.current), [])
-  const last = useRef<Point | null>(null)
-  const end = () => {
-    last.current = null
+  // Only the first finger down drags a circle: a second can land on the other hold of the same one, or pick another mid-drag.
+  const drag = useRef<{ pointer: number; last: Point } | null>(null)
+  const end = (event: PointerEvent) => {
+    if (drag.current?.pointer === event.pointerId) drag.current = null
   }
   return (
     <g
@@ -134,18 +135,20 @@ export function CircleHandle({
       onPointerDown={(event) => {
         if (!onPick) return
         event.stopPropagation()
+        if (!event.isPrimary) return
         event.currentTarget.setPointerCapture(event.pointerId)
-        last.current = toBoard(event)
+        drag.current = { pointer: event.pointerId, last: toBoard(event) }
         onPick()
       }}
       onPointerMove={(event) => {
-        if (!last.current) return
+        if (drag.current?.pointer !== event.pointerId) return
         const point = toBoard(event)
-        onMove({ x: point.x - last.current.x, y: point.y - last.current.y })
-        last.current = point
+        onMove({ x: point.x - drag.current.last.x, y: point.y - drag.current.last.y })
+        drag.current.last = point
       }}
       onPointerUp={end}
       onPointerCancel={end}
+      onLostPointerCapture={end}
     >
       <title>{`${circle.range}" circle`}</title>
       <circle cx={circle.x} cy={circle.y} r="1.3" fill="transparent" />
