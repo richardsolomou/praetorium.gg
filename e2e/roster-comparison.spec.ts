@@ -228,12 +228,12 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await page.getByRole('button', { name: 'Roster actions', exact: true }).click()
   const menu = page.getByRole('menu')
   await expect(menu.getByRole('menuitem')).toHaveText([
-    'Track a battle',
-    'Test targets',
-    'Plan deployment',
-    'Plan reserves',
-    'Phase sheet',
     'List stats',
+    'Test targets',
+    'Plan reserves',
+    'Plan deployment',
+    'Phase sheet',
+    'Track a battle',
     /Share…\s*Public/,
     'Export',
     'Duplicate',
@@ -245,7 +245,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await expect(menu.getByRole('menuitem', { name: 'Track a battle', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Test targets', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Plan deployment', exact: true })).toHaveAttribute('aria-disabled', 'true')
-  await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Share and copy/])
+  await expect(menu.getByRole('group')).toHaveText([/^Prepare/, /^Play/, /^Share and copy/])
   await expect(menu.getByRole('separator')).toHaveCount(1)
   await screenshot(page, `builder-menu.png`)
   await page.keyboard.press('Escape')
