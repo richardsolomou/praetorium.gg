@@ -50,6 +50,7 @@ export type BattleChoice = {
   limit: number
   /** An option the unit is also in whenever it is in another, as Take Cover! under some officers. */
   also?: string
+  alsoOption?: ReturnType<typeof choiceAllowance>['alsoOption']
 }
 
 export type ChoiceLasts = 'phase' | 'battle-round' | 'next-own-turn' | 'next-own-command-phase' | 'battle' | 'until-completed'
@@ -309,12 +310,15 @@ export const togetherLabel = ({ labels, source }: NonNullable<BattleChoice['toge
 const battleChoiceEffects = (options: BattleChoice['options'], labels: readonly string[]) =>
   options.flatMap((option) => (labels.includes(option.label) ? option.effects : []))
 
-export function battleChoiceActive({ options, together, limit, also }: BattleChoice, picked: readonly string[]) {
+export function battleChoiceActive({ options, together, limit, also, alsoOption }: BattleChoice, picked: readonly string[]) {
   const kept = picked.slice(-limit)
   // Another rule keeps its options active on top of the pick, as Adept of the Codex keeps Tactical Doctrine beside the army's.
   if (together) return battleChoiceEffects(options, [...together.labels, ...kept.filter((label) => !together.labels.includes(label))])
-  const labels = also && kept.length && !kept.includes(also) ? [...kept, also] : kept
-  return labels.length ? battleChoiceEffects(options, labels) : undefined
+  if (!kept.length) return undefined
+  if (alsoOption) {
+    return options.flatMap((option) => (kept.includes(option.label) || sameChoiceOption(option, alsoOption) ? option.effects : []))
+  }
+  return battleChoiceEffects(options, also && !kept.includes(also) ? [...kept, also] : kept)
 }
 
 export function battleChoiceSheet(sheet: Datasheet, active: readonly ActiveCombatRule[]): Datasheet {

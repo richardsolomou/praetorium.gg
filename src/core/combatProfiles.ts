@@ -12,12 +12,18 @@ import {
   type CombatWeapon,
   type CombatPhase,
 } from './combat'
-import { combatKeyword, combatKeywordApplies, KEYWORD_EFFECTS_NOT_MODELLED, normalizeCombatKeyword as normalized } from './combatKeywords'
-import { splitWeaponKeywords } from './ruleReference'
+import {
+  combatKeywordApplies,
+  KEYWORD_EFFECTS_NOT_MODELLED,
+  normalizeCombatKeyword as normalized,
+  weaponKeywordOccurrences,
+  withWeaponKeywordLabels,
+} from './combatKeywords'
 import { joinKey } from './text'
 
 type Profile = ReturnType<typeof datasheetProfilesByKind>['profiles'][number]
-const value = (profile: Profile, kind: DatasheetCharacteristicKind) => profile.values.find((entry) => entry.kind === kind)?.value.trim()
+const characteristic = (profile: Profile, kind: DatasheetCharacteristicKind) => profile.values.find((entry) => entry.kind === kind)
+const value = (profile: Profile, kind: DatasheetCharacteristicKind) => characteristic(profile, kind)?.value.trim()
 const integer = (text: string | undefined) => (text !== undefined && /^-?\d+\+?$/.test(text) ? Number(text.replace('+', '')) : null)
 /** Null when no model prints a number. */
 export function highestToughness(sheet: Datasheet) {
@@ -142,7 +148,7 @@ const parsedWeapons = new RecentlyUsed<string, ReturnType<typeof parseWeapon>>(5
 
 /** Everything but how many are carried. */
 const parsedWeapon = (profile: Profile, targetKeywords: readonly string[], phase: CombatPhase) =>
-  remember(parsedWeapons, JSON.stringify([phase, targetKeywords, profile.name, profile.values]), () =>
+  remember(parsedWeapons, JSON.stringify([phase, targetKeywords, profile.name, profile.values, profile.conversion !== undefined]), () =>
     parseWeapon(profile, targetKeywords, phase),
   )
 
@@ -176,8 +182,8 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
   const range = Number.parseInt(value(profile, 'range') ?? '', 10)
   if (phase === 'ranged' && range > 0) weapon.range = range
   const seen = new Set<string>()
-  for (const written of splitWeaponKeywords(value(profile, 'keywords'))) {
-    const ability = combatKeyword(written)
+  const keywords = characteristic(profile, 'keywords')
+  for (const [index, { label: written, ability }] of weaponKeywordOccurrences(keywords).entries()) {
     if (!ability) {
       unsupported.push(written)
       continue
@@ -240,7 +246,8 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
         weapon.criticalWound = ability.critical!
         break
       case 'conversion':
-        weapon.conversion = 'successfulCriticalHit'
+        if (keywords?.mechanics?.[index] && !profile.conversion) unsupported.push(written)
+        else weapon.conversion = 'successfulCriticalHit'
         break
       case 'assault':
       case 'close-quarters':
@@ -261,8 +268,8 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
 
 /** Each by its printed keyword (`KEYWORD_EFFECTS_NOT_MODELLED`). */
 export const keywordEffectsNotModelled = (profile: Profile) =>
-  splitWeaponKeywords(value(profile, 'keywords')).flatMap((keyword) => {
-    const kind = combatKeyword(keyword)?.kind
+  weaponKeywordOccurrences(characteristic(profile, 'keywords')).flatMap(({ label: keyword, ability }) => {
+    const kind = ability?.kind
     const effect = kind && KEYWORD_EFFECTS_NOT_MODELLED[kind]
     return effect ? [{ keyword, effect }] : []
   })
@@ -326,7 +333,7 @@ const SHOOTING_TYPES = {
 type ShootingType = keyof typeof SHOOTING_TYPES
 
 const has = (profile: Profile, keyword: string) =>
-  splitWeaponKeywords(value(profile, 'keywords')).some((written) => combatKeyword(written)?.kind === keyword)
+  weaponKeywordOccurrences(characteristic(profile, 'keywords')).some(({ ability }) => ability?.kind === keyword)
 /**
  * Only a sheet saved before profiles held VS Data's typed targets, as a battle froze, names them alone, as
  * "Melta Rifle HUNTER:Monster/Vehicle".
@@ -410,28 +417,31 @@ function withChosenAbilities(sheet: Datasheet, targetKeywords: readonly string[]
       ...profile,
       values: profile.values.map((entry) => {
         if (datasheetProfileKind(profile.type) !== `${phase}-weapon` || datasheetCharacteristicKind(entry.name) !== 'keywords') return entry
-        const keywords = [...new Set(splitWeaponKeywords(entry.value))]
-        const applying = keywords.filter((word) => {
-          const parsed = combatKeyword(word)
-          return parsed && combatKeywordApplies(parsed, targetKeywords)
-        })
-        const groups = groupBy(applying, (word) => combatKeyword(word)!.kind)
+        const keywords = uniqueBy(weaponKeywordOccurrences(entry), ({ label }) => label)
+        const applying = keywords.flatMap(({ label, ability }) =>
+          ability && combatKeywordApplies(ability, targetKeywords) ? [{ label, ability }] : [],
+        )
+        const groups = groupBy(applying, ({ ability }) => ability.kind)
         const omitted = new Set<string>()
         for (const [kind, alternatives] of groups) {
           if (alternatives.length < 2 || kind === 'close-quarters') continue
           // Alternatives that differ only in which targets they reach do the same against this one and are no choice.
-          const distinct = uniqueBy(alternatives, (word) => {
-            const { target, ...effect } = combatKeyword(word)!
-            return JSON.stringify(kind === 'anti' ? { ...effect, target } : effect)
-          })
+          const distinct = uniqueBy(alternatives, ({ ability: { target, ...effect } }) =>
+            JSON.stringify(kind === 'anti' ? { ...effect, target } : effect),
+          )
           const selected = choose(
             `${phase}:ability:${profile.id}:${kind}`,
             `${profile.name} · Weapon ability`,
-            distinct.map((word) => ({ value: word, label: word })),
+            distinct.map(({ label }) => ({ value: label, label })),
           )
-          alternatives.filter((word) => word !== selected).forEach((word) => omitted.add(word))
+          alternatives.filter(({ label }) => label !== selected).forEach(({ label }) => omitted.add(label))
         }
-        return omitted.size ? { ...entry, value: keywords.filter((word) => !omitted.has(word)).join(', ') } : entry
+        return omitted.size
+          ? withWeaponKeywordLabels(
+              entry,
+              keywords.flatMap(({ label }) => (omitted.has(label) ? [] : [label])),
+            )
+          : entry
       }),
     })),
   }

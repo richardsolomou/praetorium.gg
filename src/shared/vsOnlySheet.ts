@@ -249,7 +249,18 @@ function vsUnitSheet(
   const damageLink = slot?.record
   const recordLinks = vsDataReleaseAtLeast(definitions.release, 19)
   // VS Data types the number on the transport profile. That row stands for the core record.
-  const firingDeck = definitions.get('transport-profile', unit.id)?.data.firingDeck
+  const transport = definitions.get('transport-profile', unit.id)?.data
+  const firingDeck = transport?.firingDeck
+  const capacityId = transport?.capacityAbility
+  const capacityFacts = capacityId ? vsRecordFactsOf(loaded, `ability:${capacityId}`) : undefined
+  const { references: _capacityReferences, noCombat: _capacityNoCombat, combat: capacityCombat, ...capacityEffects } = capacityFacts ?? {}
+  const capacityAbility = capacityId
+    ? {
+        id: capacityId,
+        only:
+          capacityId !== transport?.splitAbility && !capacityCombat && Object.values(capacityEffects).every((value) => value === undefined),
+      }
+    : undefined
   const held = [
     ...new Set([
       ...vsHeldAbilities(definitions, picked),
@@ -366,6 +377,7 @@ function vsUnitSheet(
     baseSize:
       (vsUnitOf(loaded.vsProfiles, catalogueId, entryId) === unit.id ? baseSizeOf(loaded, entryId) : null) ?? profileBaseSize(profiles),
     transport: null,
+    ...(capacityAbility ? { capacityAbility } : {}),
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
     ...vsLeadsBeside(loaded, catalogueId, entryId),

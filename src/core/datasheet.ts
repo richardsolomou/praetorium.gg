@@ -1,3 +1,4 @@
+import type { WeaponMechanic } from './vsDataConstruction'
 import type { NonMatchedPlayKind } from './name'
 import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
@@ -42,6 +43,8 @@ export type Datasheet = {
       value: string
       baseValue?: string
       modifiers?: string[]
+      /** Indexed by the displayed keyword occurrences. Null is a grant supplied only as a label. */
+      mechanics?: (WeaponMechanic | null)[]
       /** The VS Data rule keys already counted here. Older sheets have display credits alone. */
       modifierRecords?: string[]
     }[]
@@ -161,6 +164,8 @@ export type Datasheet = {
   transport: string | null
   /** Set from the VS Data unit's Transport ability, which `transport` can't say. */
   transportRule?: boolean
+  /** The linked capacity card. A card with independent rules also stays on the phase sheet. */
+  capacityAbility?: { id: string; only: boolean }
   /** For pages that cannot read `composition`'s lines. */
   modelCount?: string
   /** What `transport` states, for rules that cannot read its text. */

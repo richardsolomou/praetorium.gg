@@ -1,3 +1,4 @@
+import { withWeaponKeywordLabels } from '../core/combatKeywords'
 import { byId, remember } from '../core/collections'
 import { type CustomUnit, isCustomPick } from '../core/customUnits'
 import { splitWeaponKeywords } from '../core/ruleReference'
@@ -69,7 +70,13 @@ function customised(lines: Lines, custom: CustomUnit): Lines | null {
 
       const before = inherited && base ? inheritedWeaponValues(line, base, inherited) : {}
       const after = own ? weaponValues(own, line.melee) : {}
-      return { ...line, values: { ...line.values, ...before, ...after } }
+      const values = { ...line.values, ...before, ...after }
+      const mechanics =
+        line.mechanics && values.keywords !== line.values.keywords
+          ? withWeaponKeywordLabels({ value: line.values.keywords ?? '', mechanics: line.mechanics }, splitWeaponKeywords(values.keywords))
+              .mechanics
+          : line.mechanics
+      return { ...line, values, ...(mechanics ? { mechanics } : {}) }
     }),
   }
 }

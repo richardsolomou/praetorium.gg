@@ -72,6 +72,17 @@ export type UnitProfileData = {
   baseSize?: unknown
   gaps?: Gap[]
 }
+/** One occurrence, in the same position as its printed weapon keyword. */
+export type WeaponMechanic =
+  | { unresolved: true }
+  | {
+      mechanic: string
+      rule: string
+      amount?: number | { dice: number; sides: 3 | 6; bonus?: number }
+      threshold?: number
+      target?: { anyOf: string[] } | { noneOf: string[] }
+    }
+
 /** A weapon of several modes has one per mode, each naming its `wargear`. */
 export type WeaponProfileData = {
   unit: string
@@ -83,6 +94,7 @@ export type WeaponProfileData = {
   armourPenetration?: number
   damage?: number | string
   keywords?: string[]
+  mechanics?: WeaponMechanic[]
   /** The variant ability record each keyword reads, by the keyword as `keywords` prints it (vs-data#409). */
   keywordRules?: Record<string, string>
   /** A target must hold any one of these for the profile to be used, as a Hunter mode's. */
@@ -135,25 +147,35 @@ export type AttachmentData = {
  * Each selector is a keyword or a run of them; `byWounds` models take as many places as their Wounds whatever `selectors`
  * say, and ride only that way.
  */
-export type TransportPool = {
+export type TransportKeywordSets = (string[] | { unresolved: true })[]
+type TransportSelectors = { selectors: string[]; selectorTerms?: TransportKeywordSets }
+type TransportCap = TransportSelectors & { limit: number }
+
+export type TransportPool = TransportSelectors & {
   limit: number
   count: 'models' | 'units'
-  selectors: string[]
   maxWounds?: number
-  upTo?: { limit: number; selectors: string[] }[]
-  byWounds?: { limit: number; selectors: string[] }[]
+  upTo?: TransportCap[]
+  byWounds?: TransportCap[]
 }
 /** Holds while one of its models carries the wargear, or while the model itself stands. */
 export type TransportCondition = ({ wargear: string; model?: undefined } | { model: string; wargear?: undefined }) & { pool: TransportPool }
 export type TransportCapacity = {
   loads: TransportPool[][]
   whenEquipped?: TransportCondition[]
-  excluded?: { selectors?: string[]; moreWoundsThan?: number; except?: string[] }[]
-  space?: { selectors?: string[]; moreWoundsThan?: number; size: number }[]
+  excluded?: (Partial<TransportSelectors> & { moreWoundsThan?: number; except?: string[]; exceptTerms?: TransportKeywordSets })[]
+  space?: (Partial<TransportSelectors> & { moreWoundsThan?: number; size: number })[]
   /** By model ID, for models no selector tells apart from the rest of their unit; read before `space`. */
   modelSpace?: { models: string[]; size: number }[]
 }
-export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; splitAbility?: string; gaps?: Gap[] }
+export type TransportProfileData = {
+  unit: string
+  capacity?: TransportCapacity
+  firingDeck?: number
+  splitAbility?: string
+  capacityAbility?: string
+  gaps?: Gap[]
+}
 
 type PlainBase =
   | 'hull'

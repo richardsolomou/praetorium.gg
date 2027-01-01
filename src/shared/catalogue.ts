@@ -5,7 +5,13 @@ import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
 import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleText'
-import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches } from '../core/combatKeywords'
+import {
+  combatKeyword,
+  combatKeywordKind,
+  combatKeywordPhraseMatches,
+  weaponKeywordOccurrences,
+  withWeaponKeywordLabels,
+} from '../core/combatKeywords'
 import { countBy, remember, uniqueBy } from '../core/collections'
 import type { Selection } from '../core/roster'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
@@ -1453,8 +1459,8 @@ function withShownWeaponChanges(
   const weaponHas = (ability: string) => {
     const kind = combatKeywordKind(ability)
     if (!kind) return weaponKeywords().has(ability.toLowerCase())
-    return splitWeaponKeywords(current.find((value) => value.name === 'Keywords')?.value ?? '').some(
-      (keyword) => combatKeyword(keyword)?.kind === kind,
+    return weaponKeywordOccurrences(current.find((value) => value.name === 'Keywords')).some(
+      ({ ability: keyword }) => keyword?.kind === kind,
     )
   }
   // The fewest and most it gives, as the simulator bounds a roll (D3 is 1 to 3).
@@ -1469,9 +1475,11 @@ function withShownWeaponChanges(
     const keywords = current.find((value) => value.name === 'Keywords')
     if (granted?.amount === undefined || granted.target || !keywords) return false
     const [low, high] = bounds(granted.amount)
-    const held = splitWeaponKeywords(keywords.value).map((written) => ({ written, parsed: combatKeyword(written) }))
-    const alike = held.flatMap(({ written, parsed }) =>
-      parsed?.kind === granted.kind && parsed.amount !== undefined && !parsed.target ? [{ written, range: bounds(parsed.amount) }] : [],
+    const held = weaponKeywordOccurrences(keywords)
+    const alike = held.flatMap(({ label, ability }) =>
+      ability?.kind === granted.kind && ability.amount !== undefined && !ability.target
+        ? [{ written: label, range: bounds(ability.amount) }]
+        : [],
     )
     if (!alike.length) return false
     if (alike.some(({ range }) => range[0]! >= high!)) return true
@@ -1480,8 +1488,7 @@ function withShownWeaponChanges(
     current = current.map((value) =>
       value === keywords
         ? {
-            ...value,
-            value: [...held.map(({ written }) => written).filter((written) => !weaker.has(written)), keyword].join(', '),
+            ...withWeaponKeywordLabels(value, [...held.flatMap(({ label }) => (weaker.has(label) ? [] : [label])), keyword]),
             baseValue: value.baseValue ?? value.value,
             modifiers: [...new Set([...(value.modifiers ?? []), source])],
           }
@@ -1712,8 +1719,9 @@ function addGrantedWeaponAbilities(
   const additions = granted.filter((ability) => !printed.has(ability.keyword.toLowerCase()))
   if (!additions.length) return values
   const changed = {
-    ...keywords,
-    value: [...new Set([...splitWeaponKeywords(keywords.value), ...additions.map((ability) => ability.keyword)])].join(', '),
+    ...withWeaponKeywordLabels(keywords, [
+      ...new Set([...splitWeaponKeywords(keywords.value), ...additions.map((ability) => ability.keyword)]),
+    ]),
     baseValue: keywords.baseValue ?? keywords.value,
     modifiers: [...new Set([...(keywords.modifiers ?? []), ...additions.map((ability) => ability.source)])],
   }

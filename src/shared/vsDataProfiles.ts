@@ -39,6 +39,7 @@ export type WeaponLine = {
   unknownTargets?: true
   /** Only for a keyword that is a variant, as `WeaponProfileData.keywordRules`. */
   keywordRecords?: Record<string, string>
+  mechanics?: (NonNullable<WeaponProfileData['mechanics']>[number] | null)[]
 }
 /** By the BSData entry IDs saved lists hold. */
 export type VsProfilesIndex = {
@@ -251,6 +252,7 @@ export function vsProfilesIndex(
             : {}),
         ...(data.baseProfile && data.withAbilities?.length ? { baseProfile: data.baseProfile, withAbilities: data.withAbilities } : {}),
         ...(unknownTargets ? { unknownTargets: true as const } : {}),
+        ...(data.mechanics ? { mechanics: data.mechanics } : {}),
         ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
       }
     })

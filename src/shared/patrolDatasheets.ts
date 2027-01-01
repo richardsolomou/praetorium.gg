@@ -156,6 +156,7 @@ function weaponProfiles(unit: UnitData, glossary: readonly string[], facts: VsRe
             id: `${unit.id}/${at}/${step}`,
             name: mode ? weaponModeName(weapon.name, name) : weapon.name,
             ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
+            ...(data.mechanics ? { mechanics: data.mechanics } : {}),
             ...(data.keywordRules ? { keywordRecords: data.keywordRules } : {}),
           },
           facts,

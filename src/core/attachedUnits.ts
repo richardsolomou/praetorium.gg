@@ -1,3 +1,4 @@
+import type { ScoutsTransport } from './scoutsTransport'
 import { formatList } from './text.ts'
 
 type UnitKey = string | number
@@ -40,7 +41,7 @@ export function attachedHost<T extends Attached<UnitKey>>(units: readonly T[], u
 }
 
 /** A Dedicated Transport makes the Scouts move where it carries only units that have Scouts (`scoutingPassengers`). */
-export function attachedUnitList<T extends Deployable<UnitKey>>(units: readonly T[]): AttachedUnit<T>[] {
+export function attachedUnitList<T extends Deployable<UnitKey>>(units: readonly T[], scoutsTransport?: ScoutsTransport): AttachedUnit<T>[] {
   const folded = units.flatMap((unit) => {
     const [host, ...joined] = attachedUnits(units, unit.key)
     if (!host || host.key !== unit.key) return []
@@ -54,23 +55,27 @@ export function attachedUnitList<T extends Deployable<UnitKey>>(units: readonly 
     ]
   })
   return folded.map((unit) =>
-    !unit.prebattleRules.includes('scouts') && scoutingPassengers(folded, unit.host).length
+    !unit.prebattleRules.includes('scouts') && scoutingPassengers(folded, unit.host, scoutsTransport).length
       ? { ...unit, prebattleRules: [...unit.prebattleRules, 'scouts'] }
       : unit,
   )
 }
 
-const isDedicatedTransport = (unit: Deployable<UnitKey>) =>
-  Boolean(unit.keywords?.some((keyword) => keyword.toLowerCase() === 'dedicated transport'))
+const legacyScoutsTransport: ScoutsTransport = {
+  keyword: 'DEDICATED TRANSPORT',
+  passengers: 'every-model-has-scouts',
+  whollyWithin: 'own-deployment-zone',
+}
 
 /** Those embarked in a Dedicated Transport where every one has Scouts, else none, as the Scouts core rule says. */
 export function scoutingPassengers<T extends Deployable<UnitKey>>(
   units: readonly Pick<AttachedUnit<T>, 'host' | 'joined' | 'prebattleRules'>[],
   transport: T,
+  { keyword, passengers }: ScoutsTransport = legacyScoutsTransport,
 ) {
-  if (!isDedicatedTransport(transport)) return []
+  if (!transport.keywords?.some((held) => held.toUpperCase() === keyword)) return []
   const aboard = units.filter(({ host }) => host.embarkedIn !== undefined && host.embarkedIn === transport.key)
-  return aboard.every((unit) => unit.prebattleRules.includes('scouts')) ? aboard : []
+  return passengers === 'every-model-has-scouts' && aboard.every((unit) => unit.prebattleRules.includes('scouts')) ? aboard : []
 }
 
 export const joinedWith = (joined: readonly string[]) => `with ${formatList(joined)}`

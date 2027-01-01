@@ -260,25 +260,38 @@ it('keeps saved pairs at their numbers and applies the third option only with an
   expect(combatRuleOptionPicks(blessings)?.[5 - 1]).toEqual([0, 2])
 })
 
-it('adds an Orders pair after the old singles and grants the accompanying Order once', () => {
+it.each(['Take Cover!', 'Cover ready!'])('keeps the accompanying Order active when it displays as %s', (label) => {
+  const typed = label !== 'Take Cover!'
+  const ruleRecord = 'ability:astra-militarum.voice-of-command'
   const orders = ruleFixture('', {
     name: 'Voice of Command',
     vsDataId: 'astra-militarum.voice-of-command',
     reading: recorded([
       { label: 'Take Aim!', option: 'Take Aim!', effects: [{ ...rangedAttack, keyword: 'Heavy' }] },
-      { label: 'Take Cover!', option: 'Take Cover!', effects: [{ ...rangedDefence, improveSave: { by: 1, best: 3 } }] },
+      {
+        label,
+        option: label,
+        ...(typed ? { optionId: 'take-cover', optionRuleRecord: ruleRecord } : {}),
+        effects: [{ ...rangedDefence, improveSave: { by: 1, best: 3 } }],
+      },
     ]),
   })
-  const target = { rule: orders.name, ruleRecord: 'ability:astra-militarum.voice-of-command' }
+  const target = { rule: orders.name, ruleRecord }
   const [allowed] = withCombatChoiceAllowances(
     [orders],
     [
       { options: 'Orders', extra: 1, rules: [], targets: [target] },
-      { options: 'Orders', also: 'Take Cover!', rules: [], targets: [target] },
+      {
+        options: 'Orders',
+        also: 'Take Cover!',
+        rules: [],
+        targets: [target],
+        ...(typed ? { menuTargets: [{ ruleRecord, alsoOption: { ruleRecord, optionId: 'take-cover', label: 'Take Cover!' } }] } : {}),
+      },
     ],
   )
   const choices = combatRuleChoices(allowed!)
-  expect(choices.map(({ label }) => label)).toEqual(['Take Aim!', 'Take Cover!', 'Take Aim! and Take Cover!'])
+  expect(choices.map((choice) => choice.label)).toEqual(['Take Aim!', label, `Take Aim! and ${label}`])
   expect(choices.map(({ effects }) => effects.length)).toEqual([2, 1, 2])
 })
 

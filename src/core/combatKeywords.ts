@@ -1,6 +1,8 @@
 import { escapeRegExp } from './text'
 import { diceExpression, type DiceExpression } from './combat'
 import { remember } from './collections'
+import { splitWeaponKeywords } from './ruleReference'
+import type { WeaponMechanic } from './vsDataConstruction'
 
 export const normalizeCombatKeyword = (text: string) =>
   text
@@ -80,6 +82,57 @@ function parseCombatKeyword(text: string): CombatKeyword | null {
     if (against) return { kind: 'anti', critical: Number(anti[2]), target: against }
   }
   return null
+}
+
+type KeywordCharacteristic = { value: string; mechanics?: (WeaponMechanic | null)[] }
+
+function typedCombatKeyword(entry: WeaponMechanic): CombatKeyword | null {
+  if ('unresolved' in entry) return null
+  const mechanic = entry.mechanic
+  const kind = mechanic === 'close-quarters' || mechanic === 'twin-linked' ? mechanic : mechanic.replaceAll('-', ' ')
+  if (!WEAPON_ABILITY_KINDS.includes(kind as KeywordKind)) return null
+  const { amount, threshold, target } = entry
+  // Match the simulator's existing bounds on the number of dice Blast and Cleave add.
+  if ((kind === 'blast' || kind === 'cleave') && (typeof amount !== 'number' || amount > 10)) return null
+  return {
+    kind: kind as KeywordKind,
+    ...(amount === undefined ? {} : { amount: typeof amount === 'number' ? amount : { ...amount, bonus: amount.bonus ?? 0 } }),
+    ...(threshold === undefined ? {} : { critical: threshold }),
+    ...(target
+      ? 'anyOf' in target
+        ? { target: { keywords: target.anyOf.map(normalizeCombatKeyword), excluded: false } }
+        : { target: { keywords: target.noneOf.map(normalizeCombatKeyword), excluded: true } }
+      : {}),
+  }
+}
+
+const typedKeywords = new WeakMap<WeaponMechanic, CombatKeyword | null>()
+
+/** Older profiles and grants supplied as labels still use the printed vocabulary. */
+export function weaponKeywordOccurrences(characteristic: KeywordCharacteristic | undefined) {
+  const mechanics = characteristic?.mechanics
+  return splitWeaponKeywords(characteristic?.value).map((label, index) => {
+    const mechanic = mechanics?.[index]
+    const ability = mechanic
+      ? remember(typedKeywords, mechanic, () => typedCombatKeyword(mechanic))
+      : !mechanics || mechanic === null
+        ? combatKeyword(label)
+        : null
+    return { label, ability }
+  })
+}
+
+/** Filtering a keyword or adding a grant must keep the typed occurrences beside their original labels. */
+export function withWeaponKeywordLabels<T extends KeywordCharacteristic>(characteristic: T, labels: readonly string[]): T {
+  const mechanics = characteristic.mechanics
+  const value = labels.join(', ')
+  if (!mechanics) return { ...characteristic, value }
+  const original = splitWeaponKeywords(characteristic.value).map(normalizeCombatKeyword)
+  return {
+    ...characteristic,
+    value,
+    mechanics: labels.map((label) => mechanics[original.indexOf(normalizeCombatKeyword(label))] ?? null),
+  }
 }
 
 /** Equal however each is printed: BLAST is Blast 1, but no Sustained Hits 2 a 1. */

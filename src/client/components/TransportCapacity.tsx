@@ -15,8 +15,9 @@ export function useTransportCapacity(
   vsUnitId?: string,
 ) {
   const unit = useVsDataUnit(catalogueId, entryId, true, vsUnitId)
-  const summary = useUnitAbilitySummary('Transport', rule)
-  const card = abilities.find((ability) => ability.name.trim().toUpperCase() === 'TRANSPORT')
+  const capacityAbility = unit?.transport?.capacityAbility
+  const summary = useUnitAbilitySummary('Transport', rule && !capacityAbility)
+  const card = capacityAbility ? abilities.find((ability) => ability.vsDataId === capacityAbility) : legacyCapacityCard(abilities)
   // Undefined while the card's summary is asked for, so the capacity does not show and then vanish.
   const statedByCard = useCardSummary(catalogueId, card) !== null
   const deck = unit?.transport?.firingDeck
@@ -38,6 +39,9 @@ export function useTransportCapacity(
     </>
   )
 }
+
+const legacyCapacityCard = (abilities: readonly TransportAbility[]) =>
+  abilities.find((ability) => ability.name.trim().toUpperCase() === 'TRANSPORT')
 
 type TransportAbility = { id?: string; name: string; description?: string | null; vsDataId?: string }
 
