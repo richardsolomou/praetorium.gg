@@ -685,14 +685,10 @@ function attachmentChoicesOf(
   companions: readonly { pickIndex: number; selected: Datasheet }[],
 ) {
   const selectedPick = data.picks[data.pickIndex!]!
-  // A VS pick reads its carried wargear, as the list's price check does, because its catalogue tree
-  // holds only the choices a catalogue entry mirrors.
+  // Each pick reads what its VS Data pick holds, as the list's price check does.
   const selections = data.picks.map((pick, index) => {
     const vs = context.vsUnits[index]
-    const own = vs && vsOwnSelections(loaded, pick.entryId, vs)
-    if (own) return own
-    const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
-    return unit ? context.selections[unit.selectionIndex] : undefined
+    return vs && vsOwnSelections(loaded, pick.entryId, vs)
   })
   const keywords = data.picks.map((_, index) => vsKeywordsAt(loaded, data, context, index) ?? undefined)
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
