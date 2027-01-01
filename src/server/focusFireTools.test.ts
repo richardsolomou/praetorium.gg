@@ -270,16 +270,17 @@ it('keeps one battle-limited Stratagem use when the same roster entry shoots and
   expect(duplicate).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Test Empower is used once per battle') }] })
 })
 
-it('fields a phase-long defensive Stratagem against both shooting units', async () => {
+it('stops at the next shooter when a defensive Stratagem has no attacker scope', async () => {
   const attack = { attacker: squad, phase: 'shooting' } as const
   const attackers = [attack, attack]
   const base = await focusFire({ attackers, defender: target })
   const option = base.defender.rules.find((rule) => rule.id === `stratagem:${screen.key}`)?.options[0]
   expect(option?.choice).toBe(1)
   const screened = await focusFire({ attackers, defender: { ...target, rules: { [`stratagem:${screen.key}`]: 1 } } })
-  expect(screened.status).toBe('estimated')
-  expect(screened.steps.map((step) => step.status)).toEqual(['estimated', 'estimated'])
-  expect(screened.expectedWoundsLost).toBeLessThan(base.expectedWoundsLost!)
+  expect(screened.status).toBe('refused')
+  expect(screened.steps.map((step) => step.status)).toEqual(['estimated', 'refused'])
+  expect(screened.steps[0]?.sofar?.expectedWoundsLost).toBeLessThan(base.steps[0]!.sofar!.expectedWoundsLost)
+  expect(screened.steps[1]?.reasons).toEqual([expect.stringContaining('whether Test Screen still applies')])
 })
 
 it('gives one attacker the result simulate_combat gives its phase', async () => {
