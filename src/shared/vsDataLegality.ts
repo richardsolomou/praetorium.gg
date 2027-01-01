@@ -174,7 +174,7 @@ export type CheckedUnit = {
   entryId: string
   name: string
   size: { models: number; min: number; max: number }
-  toggles: readonly Pick<UnitToggle, 'key' | 'name' | 'selected'>[]
+  toggles: readonly Pick<UnitToggle, 'key' | 'kind' | 'name' | 'selected'>[]
   choices: readonly Pick<UnitChoice, 'name' | 'options'>[]
   /** VS Data checks a unit it fields whole, models and wargear included. */
   vs?: VsRosterUnit

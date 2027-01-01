@@ -764,7 +764,8 @@ describe('the one Warlord', () => {
   })
 
   it('goes to a unit that must be Warlord, from the one already crowned', () => {
-    expect(settledWarlord(picks(0, 1), [character(true), character(true, true)], false)).toEqual({ index: 1, toggle: 'warlord' })
+    const required = { toggles: [{ key: 'captain', kind: 'warlord' as const, name: 'Commander', selected: false, required: true }] }
+    expect(settledWarlord(picks(0, 1), [character(true), required], false)).toEqual({ index: 1, toggle: 'captain' })
   })
 
   it('stays with a unit that must be Warlord when another claims it', () => {

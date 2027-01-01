@@ -25,7 +25,7 @@ import { splitsThisUnit } from './unitSplit'
 import type { UnitGroup } from './unitGroups'
 import type { NonMatchedPlayKind } from './name'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
-import { hasWarlordToggle, isWarlordToggle } from './unitChoices'
+import { hasWarlordToggle, isWarlordToggle, type UnitToggle } from './unitChoices'
 import type { SplitsUnit } from './unitSplit'
 
 type SavedRoster = {
@@ -62,7 +62,7 @@ type PricedRoster = {
     points: number
     group: UnitGroup
     keywords: readonly string[]
-    toggles: readonly { name: string; selected: boolean }[]
+    toggles: readonly Pick<UnitToggle, 'kind' | 'name' | 'selected'>[]
     size: { models: number; resizable: boolean }
     /** Null for a matched-play unit. */
     nonMatchedPlay?: NonMatchedPlayKind | null

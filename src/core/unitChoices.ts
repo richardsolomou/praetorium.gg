@@ -92,7 +92,7 @@ export type UnitChoice = {
 /** `required` marks a unit that must be the army's Warlord whenever it is taken. */
 export type UnitToggle = { key: string; name: string; selected: boolean; required?: true; kind?: 'warlord' }
 
-// Prices from older builds and offline downloads expose only the generated label.
+// Prices from older builds and offline downloads expose only the generated label until they are refreshed.
 export const isWarlordToggle = (toggle: Pick<UnitToggle, 'kind' | 'name'>) =>
   toggle.kind === 'warlord' || (toggle.kind === undefined && toggle.name === 'Warlord')
 
