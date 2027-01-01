@@ -298,6 +298,7 @@ function describe(
       }
       if (command.option !== null)
         return `${who} uses ${command.option}${how} from ${command.rule} for ${usedBy}${kept.length ? `, beside ${formatList(kept)}` : ''}`
+      if (command.unitOptionId === null) return `${who} takes back this phase’s ${command.rule} pick for ${usedBy}`
       return kept.length
         ? `${who} keeps only ${formatList(kept)} from ${command.rule} this round for ${usedBy}`
         : `${who} takes back this round’s ${command.rule} for ${usedBy}`
