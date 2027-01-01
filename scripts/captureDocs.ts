@@ -161,8 +161,10 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
     const group = page.locator('main')
     await shoot('groups-page', page.locator('[data-standings]'))
     const newBattle = page.getByRole('dialog', { name: 'New battle', exact: true })
-    await press(group.getByRole('button', { name: 'New battle', exact: true }), newBattle)
-    await shoot('groups-new-game', newBattle, newBattle.getByRole('group', { name: 'What are you playing?' }), 760)
+    const groupGames = newBattle.getByRole('group', { name: 'Or start a group game' })
+    // Its placeholder has the same name and goes as the dialog arrives.
+    await press(group.getByRole('button', { name: 'New battle', exact: true }), groupGames)
+    await shoot('groups-new-game', newBattle, groupGames, 760)
     await page.goto('/groups/preview-group#fixtures')
     const league = page.locator('[data-group-league]')
     await shoot('groups-round-robin', league, league.getByRole('button', { name: 'Start battle', exact: true }))

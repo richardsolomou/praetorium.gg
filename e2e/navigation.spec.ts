@@ -980,8 +980,10 @@ test('a matchup keeps each action in the column of the side whose mission asks f
   // action packed into the first free column would read as the other side's.
   await page.goto('/missions/chapter-approved-2026-2027/matchups/take-and-hold/priority-assets')
   const column = (name: string) => page.getByRole('heading', { name, exact: true }).locator('..')
-  await expect(column('Inescapable Dominion')).not.toContainText('SECURE ASSET')
-  await expect(column('Secure Asset')).toContainText('SECURE ASSET')
+  // The mission shares its action's name, so the action is told apart by its label.
+  const action = /Action\s*Secure Asset/i
+  await expect(column('Inescapable Dominion')).not.toContainText(action)
+  await expect(column('Secure Asset')).toContainText(action)
 })
 
 test('a player can enter through the roster library and browse the product', async ({ page }) => {

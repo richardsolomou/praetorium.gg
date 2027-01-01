@@ -31,6 +31,7 @@ type BuilderUnitCardProps = {
   /** The pick's customisation for narrative play, as the builder holds it. */
   custom?: CustomUnit
   check?: string
+  match?: ComponentProps<typeof UnitCard>['match']
   status?: ComponentProps<typeof UnitCard>['status']
   index: number
   joined: ReturnType<typeof attachmentRows>
@@ -106,6 +107,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   note,
   custom,
   check,
+  match,
   status,
   index,
   joined,
@@ -133,6 +135,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       custom={shownCustom({ custom })}
       customAbilities={customAbilityNames(custom)}
       check={check}
+      match={match}
       status={status}
       alliedFaction={alliedFaction}
       selected={selected}
