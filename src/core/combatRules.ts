@@ -757,7 +757,7 @@ export function combatRuleDefault(rule: CombatRule) {
 }
 
 /** The held keywords with the granted one, or null where one of them already does as much. */
-function withGrantedKeyword(held: readonly string[], keyword: string): string[] | null {
+export function withGrantedKeyword(held: readonly string[], keyword: string): string[] | null {
   if (held.some((value) => combatTextKey(value) === combatTextKey(keyword))) return null
   const numbered = combatKeyword(keyword)
   if (numbered?.amount === undefined || numbered.target) return [...held, keyword]

@@ -1,4 +1,4 @@
-import { groupBy } from './collections'
+import { byId, groupBy } from './collections'
 
 type WeaponMode = { id: string; baseProfile?: string; withAbilities?: readonly string[] }
 
@@ -23,6 +23,12 @@ export function weaponModesOf(profiles: readonly WeaponMode[], held: ReadonlySet
       )
       return [complete.length === 1 ? complete[0]!.id : id]
     })
+}
+
+/** The available sheet keeps each printed line so existing customisations remain addressable. */
+export function fieldedWeaponProfiles<Profile extends WeaponMode>(profiles: readonly Profile[], held: ReadonlySet<string>): Profile[] {
+  const byProfile = byId(profiles)
+  return weaponModesOf(profiles, held)([...byProfile.keys()]).map((id) => byProfile.get(id)!)
 }
 
 export const heldWeaponAbilities = (abilities: readonly { vsDataId?: string }[]) =>

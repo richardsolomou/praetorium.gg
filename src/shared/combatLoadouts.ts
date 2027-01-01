@@ -1,4 +1,4 @@
-import { vsHeldAbilities } from '../core/vsDataRoster'
+import { vsActingAbilities } from '../core/vsDataRoster'
 import { canonicalJson } from '../core/text'
 import { toBase64 } from '../core/base64'
 import { type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
@@ -117,7 +117,7 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
   const weapons = firingOf(base).weapons
   const carriersOf = (built: BuiltUnit) => {
     const fired = firingOf(built)
-    return fieldedWeaponModes(weapons, fired.carriers, vsHeldAbilities(definitions, built.vs.unit))
+    return fieldedWeaponModes(weapons, fired.carriers, vsActingAbilities(definitions, built.vs.unit))
   }
   const carriers = carriersOf(base)
   const option = (group: string, entry: string, step: LoadoutOption['step'], candidate: RosterPick | null): LoadoutOption[] => {

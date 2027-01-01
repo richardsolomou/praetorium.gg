@@ -5,7 +5,6 @@ import { Switch } from '@/components/ui/switch'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { CUSTOM_MODIFIER, type CustomUnit } from '../../../../core/customUnits'
 import { datasheetCharacteristicKindOf, datasheetProfilesByKind, statlineValues } from '../../../../core/datasheetStructure'
-import { upgradedFrom } from '../../../../core/upgradedWeapon'
 import { printedWeaponName } from '../../../../core/wargearNames'
 import { characteristicProfileGroups } from '../../../components/DatasheetProfiles'
 import { InvulnerableSaves, type ShownSave, useInvulnerableSaves, useTypedSaves } from '../../../components/InvulnerableSaves'
@@ -14,6 +13,7 @@ import { Chip } from '../../simulator/CombatControls'
 import { ChipFamily, hitRerolls, StepModifier, sustainedAmounts, woundRerolls } from '../../simulator/ManualModifiers'
 import { grants, sustainedKey } from '../../simulator/matchupModifiers'
 import {
+  customWeaponLine,
   DICE_KINDS,
   diceCountSteps,
   dicedValue,
@@ -232,7 +232,7 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
     // A melee weapon keeps its reach, which is no number of inches to change.
     if (!stat || from === undefined || (stat === 'range' && !/\d/.test(from))) return null
     // The copy of a weapon an Enhancement improves changes with its printed line, which the customisation names.
-    const line = upgradedFrom(weapon.id) ?? weapon.id
+    const line = customWeaponLine(weapon, custom, stat)
     const stored = custom.weapons?.[line]
     // A profile's mode marker (`➤`) is for the eye; a screen reader says the weapon and its mode.
     const label = `${printedWeaponName(weapon.name).replace(/^➤\s*/, '')} ${value.name}`

@@ -1,6 +1,7 @@
 import { byId, remember } from '../core/collections'
 import { type CustomUnit, isCustomPick } from '../core/customUnits'
 import { splitWeaponKeywords } from '../core/ruleReference'
+import { withGrantedKeyword } from '../core/combatRules'
 import type { VsProfilesIndex, VsStatValues, WeaponLine } from './vsDataProfiles'
 
 type Lines = VsProfilesIndex['lines'][string]
@@ -39,7 +40,8 @@ function inheritedWeaponValues(line: WeaponLine, base: WeaponLine, stats: Weapon
 
   const ordinaryKeywords = new Set(splitWeaponKeywords(base.values.keywords))
   const granted = splitWeaponKeywords(line.values.keywords).filter((keyword) => !ordinaryKeywords.has(keyword))
-  return { ...values, keywords: [...new Set([...stats.keywords, ...granted])].join(', ') }
+  const keywords = granted.reduce((held, grant) => withGrantedKeyword(held, grant) ?? held, stats.keywords)
+  return { ...values, keywords: keywords.join(', ') }
 }
 
 function customised(lines: Lines, custom: CustomUnit): Lines | null {

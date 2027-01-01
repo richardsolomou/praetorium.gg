@@ -13,6 +13,7 @@ import type { RosterPick } from '../../../../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_MODELS } from '../../../../core/unitChoices'
 import { primaryUnitProfile, weaponProfileGroupName, weaponProfileGroups } from '../../../datasheet'
 import { uniqueBy } from '../../../../core/collections'
+import { fieldedWeaponProfiles, heldWeaponAbilities } from '../../../../core/weaponModes'
 import { wargearKey } from '../../../../core/wargearNames'
 import { optionsWithSharedLimits } from '../../../../shared/vsDataUnitLines'
 import { useCompactLoadout } from './compactLoadout'
@@ -259,9 +260,10 @@ export function Loadout({
   const printedSheet = customising ? printedSheets?.selected : undefined
   const weaponControl = useMemo(() => {
     if (!customisation || !onCustomChange || !printedSheet) return null
-    const edit = { custom: customisation, onChange: onCustomChange, printed: printedSheet }
+    const profiles = [...(printedSheets?.available?.profiles ?? []), ...printedSheet.profiles]
+    const edit = { custom: customisation, onChange: onCustomChange, printed: { profiles } }
     return { figure: customWeaponFigures(edit), abilities: customWeaponAbilities(edit) }
-  }, [customisation, onCustomChange, printedSheet])
+  }, [customisation, onCustomChange, printedSheet, printedSheets?.available?.profiles])
 
   if (loading) return <LoadoutLoading />
   if (!unit) {
@@ -279,7 +281,10 @@ export function Loadout({
     )
   }
 
-  const weapons = availableSheet.profiles.filter((profile) => profile.type === 'Ranged Weapons' || profile.type === 'Melee Weapons')
+  const weapons = fieldedWeaponProfiles(
+    availableSheet.profiles.filter((profile) => profile.type === 'Ranged Weapons' || profile.type === 'Melee Weapons'),
+    heldWeaponAbilities(sheet.abilities),
+  )
   const rules = battle.keywordRules(availableSheet.keywordRules)
   const abilities = availableSheet.abilities
 

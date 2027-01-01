@@ -62,6 +62,26 @@ it('takes a printed ability away and puts it back, adds others, and leaves alone
   expect(keywords()).toEqual(['Heavy', 'Sustained Hits 2', 'Lethal Hits'])
 })
 
+it('edits the ordinary line’s keywords while its unlocked profile keeps its granted keyword', async () => {
+  const ordinary = rifle('ASSAULT, Heavy')
+  const variant = { ...rifle('ASSAULT, Heavy, Precision'), id: 'focused', baseProfile: ordinary.id }
+  const edited = { ...rifle('Heavy, Precision'), id: variant.id, baseProfile: ordinary.id }
+  let stored: CustomUnit | undefined
+  const editing = customWeaponAbilities({
+    printed: { profiles: [ordinary, variant] },
+    custom: { weapons: { [ordinary.id]: { keywords: ['Heavy'] } } },
+    onChange: (next) => (stored = next),
+  })
+  const container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+  await act(async () => root.render(editing(edited)))
+
+  expect(document.body.querySelector('[aria-label="Remove Precision from Bolt rifle"]')).toBeNull()
+  await press('Put ASSAULT back on Bolt rifle')
+  expect(stored?.weapons).toBeUndefined()
+})
+
 it('puts a printed ability back in place of the same one at another amount, never beside it', () => {
   expect(withPutBack(['Heavy', 'Sustained Hits 2'], 'SUSTAINED HITS 1')).toEqual(['Heavy', 'SUSTAINED HITS 1'])
   expect(withPutBack(['Anti-Monster 2+', 'Anti-Vehicle 2+'], 'Anti-Vehicle 4+')).toEqual(['Anti-Monster 2+', 'Anti-Vehicle 4+'])
