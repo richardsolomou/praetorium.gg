@@ -1,4 +1,5 @@
 import {
+  arrivalTimings,
   chosenReminderAbilities,
   detachmentRuleSubject,
   fieldedReminders,
@@ -13,6 +14,7 @@ import {
 } from '../core/reminders'
 import { matchesKeywordSelector } from '../core/keywords'
 import type { RosterPick } from '../core/roster'
+import type { TextFacts } from '../core/textFacts'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -184,8 +186,7 @@ function currentDescriptions(
 }
 
 /**
- * An alert for each rule of the list that can put units into Strategic Reserves before its player's next turn (`reserveTimings`), which
- * every player is asked about, but for a rule they already set an alert on.
+ * The reserve moves a rule lets its player record, including ones they have never set an alert on.
  */
 function reserveSettings(
   loaded: LoadedCatalogue,
@@ -198,7 +199,8 @@ function reserveSettings(
   const add = (keys: readonly string[], name: string | undefined, record: string | undefined) => {
     const [key] = keys
     if (!key || !name || !record || found.has(key) || keys.some((each) => savedAbilityReminder(settings, each))) return
-    const timings = reserveTimings(vsRecordFactsOf(loaded, `ability:${record}`))
+    const facts = vsRecordFactsOf(loaded, `ability:${record}`)
+    const timings = [...reserveTimings(facts), ...arrivalTimings(facts)].slice(0, REMINDER_TIMINGS_MAX)
     if (timings.length) found.set(key, { key, ability: name.slice(0, REMINDER_ABILITY_MAX_LENGTH), description: '', timings })
   }
   const nameOf = (record: string | undefined) => (record ? loaded.vsRoster?.abilities?.names[record] : undefined)
@@ -216,7 +218,7 @@ function reserveSettings(
   return [...found.values()]
 }
 
-/** Marked with when its rule moves units to reserves, so it comes up then even where its player timed their own alert otherwise. */
+/** A reserve move comes up at its rule's moment, including when its player timed their own alert otherwise. */
 function withReserves(
   loaded: LoadedCatalogue,
   reminder: RosterReminder,
@@ -224,24 +226,30 @@ function withReserves(
   fielded: readonly FieldedUnit[],
 ): RosterReminder {
   const facts = reminder.vsDataId ? vsRecordFactsOf(loaded, `ability:${reminder.vsDataId}`) : undefined
-  const timings = reserveTimings(facts)
+  const departure = reserveTimings(facts)
+  const arrival = arrivalTimings(facts)
+  const timings = [...departure, ...arrival]
   if (!timings.length) return reminder
   const own = reminder.timings.filter((timing) => !timings.some((each) => JSON.stringify(each) === JSON.stringify(timing)))
   const printedOn = reminder.key.startsWith('faction:') && !reminder.unit
   const holders = held.flatMap(([unit, abilities]) => (abilities.some(({ record }) => record === reminder.vsDataId) ? [unit] : []))
-  const departure = facts?.departure
-  const units =
-    departure?.to === 'friendly'
+  const unitsReached = (reach: TextFacts['departure' | 'arrival']) =>
+    reach?.to === 'friendly'
       ? fielded.flatMap(({ key, keywords = [] }) =>
-          !departure.keywords || departure.keywords.some((selector) => matchesKeywordSelector(selector, keywords)) ? [key] : [],
+          !reach.keywords || reach.keywords.some((selector) => matchesKeywordSelector(selector, keywords)) ? [key] : [],
         )
       : printedOn
         ? holders
         : undefined
+  const move = (moments: RosterReminder['timings'], units: number[] | undefined) => ({
+    timings: moments.slice(0, REMINDER_TIMINGS_MAX),
+    ...(units ? { units } : {}),
+  })
   return {
     ...reminder,
     timings: [...timings, ...own].slice(0, REMINDER_TIMINGS_MAX),
-    toReserves: { timings, ...(units ? { units } : {}) },
+    ...(departure.length ? { toReserves: move(departure, unitsReached(facts?.departure)) } : {}),
+    ...(arrival.length ? { fromReserves: move(arrival, unitsReached(facts?.arrival)) } : {}),
   }
 }
 

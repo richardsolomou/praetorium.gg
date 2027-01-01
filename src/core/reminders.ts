@@ -5,7 +5,7 @@ import type { Phase, StratagemWindow, TurnScope } from './battle'
 import type { ReservesMove, Stratagem } from './battleStratagems'
 import type { TextFacts } from './textFacts'
 // From the phases module, not the fold's, so the fold can read `reminderDue` without a cycle at load.
-import { TURN_SCOPES } from './battlePhases'
+import { BATTLE_ROUNDS, TURN_SCOPES } from './battlePhases'
 import { routeSlug } from './slug'
 
 const REMINDER_MOMENTS = ['phase-start', 'phase-end', 'turn-start', 'turn-end', 'round-start', 'round-end'] as const
@@ -38,9 +38,14 @@ export const reminderTimingSchema = z
       turn: z.literal('either'),
     }),
   ])
-  .and(z.object({ firstRoundOnly: z.boolean().optional() }))
+  .and(z.object({ firstRoundOnly: z.boolean().optional(), fromRound: z.int().min(1).max(BATTLE_ROUNDS).optional() }))
 export type ReminderTiming = z.infer<typeof reminderTimingSchema>
 export type ReminderSuggestion = { timings: ReminderTiming[]; whileDestroyed?: true }
+
+const reserveReminder = z.object({
+  timings: z.array(reminderTimingSchema).min(1).max(REMINDER_TIMINGS_MAX),
+  units: z.array(z.number().int().min(0)).max(ROSTER_REMINDERS_MAX).optional(),
+})
 
 export const rosterReminderSchema = z.object({
   key: z.string().min(1).max(240),
@@ -58,17 +63,13 @@ export const rosterReminderSchema = z.object({
    * When the rule can put units into Strategic Reserves (`reserveTimings`). `units` are the places in the list of the units it names, or
    * an army rule is printed on; without it the rule reaches its own `unit`, or where it names none, any unit its summary allows.
    */
-  toReserves: z
-    .object({
-      timings: z.array(reminderTimingSchema).min(1).max(REMINDER_TIMINGS_MAX),
-      units: z.array(z.number().int().min(0)).max(ROSTER_REMINDERS_MAX).optional(),
-    })
-    .optional(),
+  toReserves: reserveReminder.optional(),
+  fromReserves: reserveReminder.optional(),
 })
 export type RosterReminder = z.infer<typeof rosterReminderSchema>
 
 /** Follows the ability wherever the player fields it; a battle freezes it per unit through `fieldedReminders`. */
-export const abilityReminderSchema = rosterReminderSchema.omit({ unit: true, vsDataId: true, toReserves: true })
+export const abilityReminderSchema = rosterReminderSchema.omit({ unit: true, vsDataId: true, toReserves: true, fromReserves: true })
 export type AbilityReminder = z.infer<typeof abilityReminderSchema>
 
 export type ReminderSubject = {
@@ -239,7 +240,7 @@ export function abilityRemindersFromRosters(
 ): AbilityReminder[] {
   const settings = new Map<string, AbilityReminder>()
   for (const roster of rosters.toSorted((left, right) => right.updatedAt - left.updatedAt)) {
-    for (const { unit: _unit, vsDataId: _record, toReserves: _reserves, ...reminder } of roster.reminders) {
+    for (const { unit: _unit, vsDataId: _record, toReserves: _departure, fromReserves: _arrival, ...reminder } of roster.reminders) {
       const key = legacyAbilityKey(reminder)
       if (!settings.has(key)) settings.set(key, { ...reminder, key })
     }
@@ -272,20 +273,29 @@ export function remindersForDetachments<Reminder extends { key: string }>(
 
 export function reminderDue(timing: ReminderTiming, moment: ReminderTiming, round?: number): boolean {
   if (timing.firstRoundOnly && round !== 1) return false
+  if (timing.fromRound !== undefined && (round === undefined || round < timing.fromRound)) return false
   if (timing.moment !== moment.moment || (timing.phase !== 'any' && timing.phase !== moment.phase)) return false
   return timing.turn === 'either' || timing.turn === moment.turn
 }
 
 type ReservesFacts = Pick<TextFacts, 'departure' | 'arrival'> | undefined
 
-/**
- * The moments a rule can put units into Strategic Reserves at, as VS Data types them (`reserves.enters`). One acting in its player's
- * Movement phase asks nobody, since the units can come back in that phase.
- */
-export const reserveTimings = (facts: ReservesFacts): ReminderTiming[] =>
-  !facts?.departure || facts.departure.samePhase
-    ? []
-    : facts.departure.timings.filter(({ phase, turn }) => phase !== 'movement' || turn === 'opponent-turn')
+/** A departure needs recording unless the rule puts the units back in the same phase. */
+export function reserveTimings(facts: ReservesFacts): ReminderTiming[] {
+  const departure = facts?.departure
+  if (!departure || departure.samePhase) return []
+  const { timings, fromRound } = departure
+  // Snapshots before the round reading couldn't distinguish Prescient Redeployment from a round-one move.
+  if (fromRound === undefined) return timings.filter(({ phase, turn }) => phase !== 'movement' || turn === 'opponent-turn')
+  return fromRound === null ? timings : timings.map((timing) => ({ ...timing, fromRound }))
+}
+
+/** An ability can give units a window outside their usual arrival. A conditional window needs a trigger the tracker can observe. */
+export function arrivalTimings(facts: ReservesFacts): ReminderTiming[] {
+  const arrival = facts?.arrival
+  if (!arrival || arrival.conditional) return []
+  return (arrival.timings ?? []).map((timing) => ({ ...timing, fromRound: arrival.fromRound }))
+}
 
 /** Which way a Stratagem moves units as it is used, which one bringing them back in the same phase asks nobody about. */
 export function stratagemReserves(facts: ReservesFacts): ReservesMove | undefined {
@@ -296,6 +306,12 @@ export function stratagemReserves(facts: ReservesFacts): ReservesMove | undefine
 /** Whether the reminder asks, at one of these moments, which units go into Strategic Reserves. */
 export const movesToReserves = ({ toReserves }: Pick<RosterReminder, 'toReserves'>, moments: readonly ReminderTiming[], round?: number) =>
   Boolean(toReserves?.timings.some((timing) => moments.some((moment) => reminderDue(timing, moment, round))))
+
+export const movesFromReserves = (
+  { fromReserves }: Pick<RosterReminder, 'fromReserves'>,
+  moments: readonly ReminderTiming[],
+  round: number,
+) => Boolean(fromReserves?.timings.some((timing) => moments.some((moment) => reminderDue(timing, moment, round))))
 
 export function remindersDueAt(reminders: readonly RosterReminder[], moments: readonly ReminderTiming[], round?: number): RosterReminder[] {
   return reminders.filter((reminder) => reminder.timings.some((timing) => moments.some((moment) => reminderDue(timing, moment, round))))
