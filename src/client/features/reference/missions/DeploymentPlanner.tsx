@@ -55,7 +55,7 @@ import {
 } from './deploymentPlanModel'
 import { inchesText, PlannerRuler } from './PlannerRuler'
 import { CircleHandle, circleLabel, holdTouch, type PlannedCircle, RangeCircle, UnitRange } from './PlannerRanges'
-import { BoardZoom, type BoardTouch, type BoardView, type Press, TAP_SLIP } from './BoardZoom'
+import { BoardZoom, type BoardTouch, type BoardView, type Box, type Press, TAP_SLIP } from './BoardZoom'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
 import { undoToast } from '../../rosters/builder/offerUndo'
@@ -659,22 +659,24 @@ export function DeploymentPlanner({
     ])
     if (!bases.length) return
     const boxes = bases.map((base) => base.getBoundingClientRect())
-    const [top, bottom] = [Math.min(...boxes.map((box) => box.top)), Math.max(...boxes.map((box) => box.bottom))]
-    const shift =
-      boardView.current?.bring({
-        left: Math.min(...boxes.map((box) => box.left)),
-        right: Math.max(...boxes.map((box) => box.right)),
-        top,
-        bottom,
-      }).y ?? 0
+    const unit: Box = {
+      left: Math.min(...boxes.map((box) => box.left)),
+      right: Math.max(...boxes.map((box) => box.right)),
+      top: Math.min(...boxes.map((box) => box.top)),
+      bottom: Math.max(...boxes.map((box) => box.bottom)),
+    }
     const scroller = boardRef.current?.closest('[data-slot="dialog-body"]')
-    if (!scroller) return
-    const seen = scroller.getBoundingClientRect()
-    if (top + shift >= seen.top + STRIP && bottom + shift <= seen.bottom) return
-    scroller.scrollBy({
-      top: (top + bottom) / 2 + shift - (seen.top + STRIP + seen.bottom) / 2,
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    })
+    const seen = scroller?.getBoundingClientRect()
+    const room = seen && { top: seen.top + STRIP, bottom: seen.bottom }
+    const shown = boardView.current?.bring(unit, room && room.bottom - room.top) ?? unit
+    if (!scroller || !room) return
+    // A unit spread wider than what shows has only ground in its middle, so one of its models stands for it.
+    const whole = shown.bottom - shown.top <= room.bottom - room.top
+    const size = (shown.bottom - shown.top) / (unit.bottom - unit.top || 1)
+    const standsAt = (y: number) => shown.top + (y - unit.top) * size
+    const { top, bottom } = whole ? shown : { top: standsAt(boxes[0]!.top), bottom: standsAt(boxes[0]!.bottom) }
+    if (top >= room.top && bottom <= room.bottom) return
+    scroller.scrollBy({ top: (top + bottom - room.top - room.bottom) / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
   })
   // One picked in the list can be out of sight on the board.
   useEffect(() => reveal(selected), [selected])

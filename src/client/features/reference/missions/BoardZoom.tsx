@@ -19,9 +19,14 @@ export type BoardTouch = {
 }
 /** How far a finger may slip, in pixels, and still tap. */
 export const TAP_SLIP = 6
-type Box = { left: number; right: number; top: number; bottom: number }
-/** Moves a zoomed board so what stands in `box` on the screen shows, and says how far, in pixels; one already in sight moves nothing. */
-export type BoardView = { bring: (box: Box) => Point }
+export type Box = { left: number; right: number; top: number; bottom: number }
+/** Room left round what a board zooms out to show, as a share of its frame. */
+const SHOWN_WITHIN = 0.9
+/**
+ * Moves a zoomed board so what stands in `box` on the screen shows, zoomed out where it is larger than the frame, or than the `height` of it
+ * that shows through a scroller, and says where it then stands; what is already in sight moves nothing.
+ */
+export type BoardView = { bring: (box: Box, height?: number) => Box }
 
 function pressedBase(target: EventTarget): PressedBase | null {
   const [pick, model] = (target as Element).closest<SVGElement>('[data-base]')?.dataset.base?.split('-').map(Number) ?? []
@@ -71,17 +76,23 @@ export function BoardZoom({
     return fit({ scale, x: anchor.x - (anchor.x - from.x) * applied + shift.x, y: anchor.y - (anchor.y - from.y) * applied + shift.y })
   }
   useImperativeHandle(handle, () => ({
-    bring: (box) => {
+    bring: (box, height = Number.POSITIVE_INFINITY) => {
       const seen = frame.current?.getBoundingClientRect()
-      if (!seen || (box.left >= seen.left && box.right <= seen.right && box.top >= seen.top && box.bottom <= seen.bottom))
-        return { x: 0, y: 0 }
-      const next = fit({
-        ...view,
-        x: view.x + (seen.left + seen.right - box.left - box.right) / 2,
-        y: view.y + (seen.top + seen.bottom - box.top - box.bottom) / 2,
-      })
+      if (!seen) return box
+      const room = Math.min(seen.width / (box.right - box.left), Math.min(seen.height, height) / (box.bottom - box.top))
+      const inFrame = box.left >= seen.left && box.right <= seen.right && box.top >= seen.top && box.bottom <= seen.bottom
+      if (inFrame && !(room < 1)) return box
+      const scale = Math.max(1, view.scale * Math.min(1, room * (room < 1 ? SHOWN_WITHIN : 1)))
+      const onBoard = (x: number, y: number) => ({ x: (x - seen.left - view.x) / view.scale, y: (y - seen.top - view.y) / view.scale })
+      const middle = onBoard((box.left + box.right) / 2, (box.top + box.bottom) / 2)
+      const next = fit({ scale, x: seen.width / 2 - middle.x * scale, y: seen.height / 2 - middle.y * scale })
       setView(next)
-      return { x: next.x - view.x, y: next.y - view.y }
+      const moved = (x: number, y: number) => {
+        const point = onBoard(x, y)
+        return { x: seen.left + next.x + point.x * next.scale, y: seen.top + next.y + point.y * next.scale }
+      }
+      const [start, end] = [moved(box.left, box.top), moved(box.right, box.bottom)]
+      return { left: start.x, right: end.x, top: start.y, bottom: end.y }
     },
   }))
   const whole = () => setView({ scale: 1, x: 0, y: 0 })

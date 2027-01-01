@@ -28,25 +28,34 @@ it('keeps a touch from swiping the page while a drag moves the board, but never 
   expect([keeps('svg'), keeps('button')]).toEqual([true, false])
 })
 
-it('brings what is out of sight on a zoomed board into view, and moves nothing that shows', async () => {
+it('brings what is out of sight on a zoomed board into view, whole, and moves nothing that shows', async () => {
   const handle = createRef<BoardView>()
   await show(<BoardZoom handle={handle}>{board}</BoardZoom>)
   const frame = document.querySelector('[data-base-ui-swipe-ignore]')!
   frame.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
-  const box = { left: 140, right: 160, top: 40, bottom: 60 }
+  const bring = async (left: number, right: number, top: number, bottom: number, height?: number) => {
+    const box = { left, right, top, bottom }
+    let shown = box
+    await act(async () => void (shown = handle.current!.bring(box, height)))
+    return Object.values(shown).map((side) => Math.round(side))
+  }
   // At full size there is nowhere to move it.
-  expect(handle.current!.bring(box)).toEqual({ x: 0, y: 0 })
+  expect(await bring(140, 160, 40, 60)).toEqual([140, 160, 40, 60])
   const pinch = Object.assign(new Event('wheel', { bubbles: true, cancelable: true }), {
     ctrlKey: true,
-    deltaY: -100,
+    deltaY: -140,
     clientX: 0,
     clientY: 0,
   })
   await act(async () => void frame.dispatchEvent(pinch))
-  let moved = { x: 0, y: 0 }
-  await act(async () => void (moved = handle.current!.bring(box)))
-  expect(moved).toEqual({ x: -100, y: 0 })
-  expect(handle.current!.bring({ left: 40, right: 60, top: 40, bottom: 60 })).toEqual({ x: 0, y: 0 })
+  expect(await bring(140, 160, 40, 60)).toEqual([40, 60, 40, 60])
+  expect(await bring(30, 50, 30, 50)).toEqual([30, 50, 30, 50])
+  // Two models farther apart than the frame is wide, with nothing but ground between them.
+  const [left, right] = await bring(-40, 130, 45, 55)
+  expect([left! >= 0, right! <= 100, right! - left! > 80]).toEqual([true, true, true])
+  // Within the frame, but taller than what a scroller shows of it.
+  const [, , top, bottom] = await bring(40, 60, 10, 90, 50)
+  expect(bottom! - top!).toBeLessThanOrEqual(50)
 })
 
 it('leaves a touch on a map at full size to scroll the page, and keeps it once zoomed in', async () => {
