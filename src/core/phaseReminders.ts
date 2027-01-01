@@ -421,16 +421,17 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
       })
       const matched = new Set<CombatRule>()
       for (const ability of abilitiesOf(member)) {
-        if (ability.weaponRule || ability.grantLocalId || !holds(ability.name)) continue
-        const identity = combatChoiceRule(ability)
-        const ownRules = rules.filter((rule) => sameChoiceRule(combatChoiceRule(rule), identity, routeSlug))
+        if (ability.weaponRule || !holds(ability.name)) continue
+        const local = ability.grantLocalId
+        const identity = local ? { rule: local, ruleRecord: local } : combatChoiceRule(ability)
+        const ownRules = local ? [] : rules.filter((rule) => sameChoiceRule(combatChoiceRule(rule), identity, routeSlug))
         for (const rule of ownRules) matched.add(rule)
         // One can be granted twice, each for its own time; `grantedWhen` reads every copy of one the whole unit needs.
         const ofItsOwn = ability.kind === 'core' && !WHOLE_UNIT.has(coreOf(ability))
         const condition = ofItsOwn ? ability.condition : undefined
         if (hasShown(identity, condition)) continue
         shown.push({ identity, condition })
-        const vsDataId = ability.vsDataId ?? (ability.condition ? ability.grantRecord : undefined)
+        const vsDataId = ability.vsDataId ?? (local ? ability.grantStatedIn : ability.condition ? ability.grantRecord : undefined)
         const core = typedCore(ability)
         const of = subject(unstarred(ability), {
           ...(core !== undefined ? { phaseCore: core } : {}),
