@@ -159,7 +159,7 @@ export type Measure = { from: Point; to: Point; length: number }
 
 /** From edge to edge where an end lies on a base, or within `near` inches of one, else from the point itself. */
 export function measure(from: Point, to: Point, bases: readonly PlacedBase[], near: number): Measure {
-  const fromEdge = (point: Point, base: PlacedBase) => (covers(base, point, 0) ? 0 : measure(base.at, point, [base], 0).length)
+  const fromEdge = (point: Point, base: PlacedBase) => gapBetween(base, { at: point, base: POINT }).length
   // The one pressed, or of two that overlap the one with the nearer middle, else the nearest edge: a small base's middle can be nearer
   // than that of the large one beside it.
   const held = (point: Point) =>
@@ -175,32 +175,46 @@ export function measure(from: Point, to: Point, bases: readonly PlacedBase[], ne
     else if (starts) end = undefined
     else start = undefined
   }
-  // One base within another has edges apart but nothing between them.
-  if (start && end && (covers(start, end.at, 0) || covers(end, start.at, 0))) return { from, to: from, length: 0 }
-  const [one, two] = [start ? rimAt(start) : () => from, end ? rimAt(end) : () => to]
-  const between = (a: number, b: number) => Math.hypot(one(a).x - two(b).x, one(a).y - two(b).y)
-  // The closest of points all round each base, then of ever finer ones about it: one left where it was first sampled would read too long.
-  let best = { a: 0, b: 0, length: Number.POSITIVE_INFINITY }
-  const among = (as: readonly number[], bs: readonly number[]) => {
-    for (const a of as)
-      for (const b of bs) {
-        const length = between(a, b)
-        if (length < best.length) best = { a, b, length }
-      }
-  }
-  const around = (base: PlacedBase | undefined) => Array.from({ length: base ? RIM_SAMPLES : 1 }, (_, index) => index * RIM_STEP)
-  among(around(start), around(end))
-  for (let step = RIM_STEP / 2; step > 1e-6; step /= 2) {
-    const close = (angle: number, base: PlacedBase | undefined) => (base ? [-2, -1, 0, 1, 2].map((by) => angle + by * step) : [angle])
-    among(close(best.a, start), close(best.b, end))
-  }
-  return { from: one(best.a), to: two(best.b), length: best.length }
+  return gapBetween(start ?? { at: from, base: POINT }, end ?? { at: to, base: POINT })
 }
 
-const RIM_STEP = (Math.PI * 2) / RIM_SAMPLES
-const rimAt =
-  ({ at, base }: PlacedBase) =>
-  (angle: number): Point => ({ x: at.x + (base.width / 2) * Math.cos(angle), y: at.y + (base.depth / 2) * Math.sin(angle) })
+const POINT: Pick<PlannedBase, 'width' | 'depth'> = { width: 0, depth: 0 }
+type Footprint = { at: Point; base: Pick<PlannedBase, 'width' | 'depth'> }
+
+/**
+ * The gap between two bases is the widest strip that fits between them, which one direction settles: searching round both rims for the
+ * closest pair instead stalls where a large base and a small one nearly touch. Nothing fits between two that overlap.
+ */
+function gapBetween(one: Footprint, two: Footprint): Measure {
+  /** How far a base reaches from its middle towards (x, y), and the point of it that does. */
+  const towards = ({ at, base }: Footprint, x: number, y: number) => {
+    const [across, along] = [(base.width / 2) * x, (base.depth / 2) * y]
+    const reached = Math.hypot(across, along)
+    const scale = reached ? 1 / reached : 0
+    return { reached, point: { x: at.x + (base.width / 2) * across * scale, y: at.y + (base.depth / 2) * along * scale } }
+  }
+  const strip = (angle: number) => {
+    const [x, y] = [Math.cos(angle), Math.sin(angle)]
+    return (two.at.x - one.at.x) * x + (two.at.y - one.at.y) * y - towards(one, x, y).reached - towards(two, -x, -y).reached
+  }
+  const step = (Math.PI * 2) / STRIP_SAMPLES
+  const widest = Array.from({ length: STRIP_SAMPLES }, (_, index) => index * step).reduce((best, angle) =>
+    strip(angle) > strip(best) ? angle : best,
+  )
+  // Strips narrow steadily either side of the widest, so each third dropped holds none as wide.
+  let [low, high] = [widest - step, widest + step]
+  for (let round = 0; round < 50; round++) {
+    const third = (high - low) / 3
+    if (strip(low + third) < strip(high - third)) low += third
+    else high -= third
+  }
+  const angle = (low + high) / 2
+  const length = strip(angle)
+  const [x, y] = [Math.cos(angle), Math.sin(angle)]
+  const from = towards(one, x, y).point
+  return length > 0 ? { from, to: towards(two, -x, -y).point, length } : { from, to: from, length: 0 }
+}
+const STRIP_SAMPLES = 72
 
 /** Whether the point lies on the base, or within about `near` inches of it. */
 const covers = ({ at, base }: PlacedBase, point: Point, near: number) =>
