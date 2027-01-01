@@ -94,16 +94,19 @@ export const SidePanel = memo(function SidePanel({
   const stratagems = side.stratagems.length ? (
     <div data-stratagems className="min-w-0 space-y-2">
       {commandPoints}
-      <Stratagems
-        side={side}
-        phase={view.phase}
-        coreKeys={coreKeys}
-        pending={pending}
-        send={send}
-        showUnplayable={side.played}
-        writtenFor={(key) => writtenFor(side, key)}
-        onRecordMissed={onRecordMissed && ((key) => onRecordMissed(side, key))}
-      />
+      {/* None can be used before the first turn, so setup shows only where they will be. */}
+      {settingUp ? null : (
+        <Stratagems
+          side={side}
+          phase={view.phase}
+          coreKeys={coreKeys}
+          pending={pending}
+          send={send}
+          showUnplayable={side.played}
+          writtenFor={(key) => writtenFor(side, key)}
+          onRecordMissed={onRecordMissed && ((key) => onRecordMissed(side, key))}
+        />
+      )}
     </div>
   ) : null
   const choiceUses =

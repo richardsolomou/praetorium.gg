@@ -10,6 +10,7 @@ const WIDE_COLUMNS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-
  */
 export function Choice<T extends string>({
   label,
+  labelled = true,
   value,
   options,
   columns,
@@ -18,6 +19,8 @@ export function Choice<T extends string>({
   onChange,
 }: {
   label: string
+  /** Off where the heading above already says the label. */
+  labelled?: boolean
   value: T | null
   options: ChoiceOption<T>[]
   columns?: 1 | 2 | 3
@@ -27,7 +30,7 @@ export function Choice<T extends string>({
 }) {
   return (
     <fieldset data-onboarding={onboarding} className="space-y-1.5" disabled={disabled}>
-      <legend className="eyebrow">{label}</legend>
+      <legend className={labelled ? 'eyebrow' : 'sr-only'}>{label}</legend>
       <div className={`grid gap-2 ${columns ? COLUMNS[columns] : (WIDE_COLUMNS[options.length] ?? 'sm:grid-cols-2')}`}>
         {options.map((option) => (
           <button

@@ -125,7 +125,7 @@ export type StartRow = {
 }
 
 /** How full the plan leaves a transport, in the places its rule counts. */
-type Load = { label: string; used: number; capacity: number }
+export type Load = { label: string; used: number; capacity: number }
 
 /** A unit standing in a start of its own, with those that start inside it; `load` is null where it carries nobody or its capacity is unknown. */
 export type StartEntry = { row: StartRow; load: Load | null; aboard: StartRow[] }
@@ -139,7 +139,7 @@ export type StartGroup = {
   entries: StartEntry[]
 }
 
-const loadOf = (transport: UnitState, passengers: readonly UnitState[]): Load | null => {
+export const loadOf = (transport: UnitState, passengers: readonly UnitState[]): Load | null => {
   const label = transportAboard(transport, passengers)
   const pools = transportLoadOf(transport, passengers)
   if (label === null || !Array.isArray(pools)) return null

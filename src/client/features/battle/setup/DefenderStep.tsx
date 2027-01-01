@@ -20,7 +20,7 @@ export function DefenderStep({
       label="Defender"
       sides={sides}
       chosen={chosen}
-      roles={{ chosen: 'Defender · deploys first', other: 'Attacker · deploys second' }}
+      roles={{ chosen: 'Defender · deploys first', other: 'Attacker · deploys second', open: 'Defends and deploys first' }}
       disabled={disabled}
       onChoose={(index) => {
         const opposingCaptain = sides.find((side) => side.index !== index)?.captain.id

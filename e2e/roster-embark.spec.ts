@@ -24,6 +24,8 @@ const closeDialog = (page: Page) => page.getByRole('dialog').getByRole('button',
 
 const turnChoice = (dialog: Locator) => dialog.getByRole('group', { name: 'First turn' }).getByRole('button')
 
+const startsIn = (army: Locator, transport: string) => army.getByRole('group', { name: `Embarked in ${transport}`, exact: true })
+
 /** Your side of the Reserves step, with your roster's starting plan used. */
 async function usedPlan(page: Page) {
   const reserves = (await openSetup(page, 'reserves')).locator('article').first()
@@ -147,10 +149,10 @@ test('custom names distinguish planned squads and attached units on a phone', as
 
   await practiceBattle(page, roster)
   const reserves = await usedPlan(page)
-  await expect(reserves.getByText(`Embarked: ${alpha}`, { exact: true }).first()).toBeVisible()
-  await expect(reserves.getByText('Embarked in Ironclad · Rhino', { exact: true })).toHaveCount(1)
+  await expect(startsIn(reserves, 'Ironclad · Rhino')).toContainText(`Alpha · ${SQUAD} #1`)
+  await expect(startsIn(reserves, 'Ironclad · Rhino')).toHaveCount(1)
   const squads = reserves.locator(`[data-reserve-unit="${SQUAD}"]`)
-  await expect(squads.getByText(new RegExp(`^(Alpha|Bravo) · ${SQUAD} #[12]$`))).toHaveText([`Alpha · ${SQUAD} #1`, `Bravo · ${SQUAD} #2`])
+  await expect(squads.getByText(new RegExp(`^(Alpha|Bravo) · ${SQUAD} #[12]$`))).toHaveText([`Bravo · ${SQUAD} #2`, `Alpha · ${SQUAD} #1`])
   await expect(squads.getByText('with Commander · Captain', { exact: true })).toBeVisible()
   await shot(reserves, 'roster-plan-used-phone.png')
 })
@@ -211,23 +213,23 @@ test('a roster’s plan stays its owner’s, places nobody by itself, and is use
   await practiceBattle(page, roster)
   const both = (await openSetup(page, 'reserves')).locator('article')
   const reserves = both.first()
-  await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(0)
+  await expect(startsIn(reserves, 'Rhino')).toHaveCount(0)
   await shot(reserves, 'roster-plan-setup.png')
   await reserves.getByRole('button', { name: 'Use starting plan', exact: true }).click()
-  await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(1)
+  await expect(startsIn(reserves, 'Rhino')).toHaveCount(1)
   await shot(reserves, 'roster-plan-used.png')
   // The list this player also brought for the other side waits for its own press.
   const other = both.nth(1)
-  await expect(other.getByText('Embarked in Rhino')).toHaveCount(0)
+  await expect(startsIn(other, 'Rhino')).toHaveCount(0)
   await other.getByRole('button', { name: 'Use starting plan', exact: true }).click()
-  await expect(other.getByText('Embarked in Rhino')).toHaveCount(1)
+  await expect(startsIn(other, 'Rhino')).toHaveCount(1)
 
   await reserves
-    .getByRole('button', { name: `Start ${SQUAD} in Battlefield`, exact: true })
+    .getByRole('button', { name: `Remove ${SQUAD} from Rhino`, exact: true })
     .first()
     .click()
-  await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(0)
-  await expect(other.getByText('Embarked in Rhino')).toHaveCount(1)
+  await expect(startsIn(reserves, 'Rhino')).toHaveCount(0)
+  await expect(startsIn(other, 'Rhino')).toHaveCount(1)
 })
 
 test('an attached unit is joined and embarked from its outline, where a full transport says why it can’t take another', async ({

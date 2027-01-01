@@ -664,12 +664,16 @@ const onPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
 /** One part of the battle's setup on its checklist, by its id: `missions`, `battlefield`, `attacker`, `pack`, `size`, `clock`, `format`. */
 export const setupRow = (page: Page, id: string) => page.locator(`[data-setup-row="${id}"]`)
 
+/** Setup's row for an army still to choose, at every width. */
+export const chooseArmy = (page: Page, side: 0 | 1 = 0) =>
+  page.locator(`[data-setup-row^="army-"][data-row-side="${side}"]`).getByRole('button', { name: /Choose( army)?$/ })
+
 export const sideCard = (page: Page, side: 0 | 1) => page.locator(`[data-panel][data-side="${side}"]`)
 
 const SETUP_DIALOGS = {
   missions: 'Missions',
   battlefield: 'Battlefield',
-  attacker: 'Attacker and defender',
+  attacker: 'Who defends?',
   pack: 'Mission pack',
   size: 'Battle size',
   clock: 'Chess clock',
@@ -680,9 +684,18 @@ const SETUP_DIALOGS = {
   moves: 'Pre-battle moves',
 } as const
 
+/** The battle's settings sit in a fold, which a press has to open first. */
+async function unfoldSettings(page: Page, row: Locator) {
+  const fold = page.locator('details[data-setup-fold]:not([open])').filter({ has: row })
+  if (await fold.count()) await fold.locator('summary').click({ timeout: 2_000 })
+}
+
 export async function openSetup(page: Page, id: keyof typeof SETUP_DIALOGS) {
   const dialog = page.getByRole('dialog', { name: SETUP_DIALOGS[id], exact: true })
-  await retryUntilVisible(dialog, () => setupRow(page, id).getByRole('button').filter({ hasText: /\w/ }).first().click({ timeout: 2_000 }))
+  await retryUntilVisible(dialog, async () => {
+    await unfoldSettings(page, setupRow(page, id))
+    await setupRow(page, id).getByRole('button').filter({ hasText: /\w/ }).first().click({ timeout: 2_000 })
+  })
   return dialog
 }
 
@@ -726,10 +739,7 @@ export async function shareBattleLink(page: Page) {
   await expect(async () => {
     if (/^https?:/.test((await link.textContent({ timeout: 500 }).catch(() => '')) ?? '')) return
     if (!(await dialog.isVisible())) {
-      const open = onPhone(page)
-        ? openPlaces(page).getByRole('button').first()
-        : page.getByRole('button', { name: /^(Share a link|Show the link|Add them|Add your .+)$/ }).first()
-      await open.click({ timeout: 1_000 })
+      await openPlaces(page).getByRole('button').first().click({ timeout: 1_000 })
     }
     const way = dialog.getByRole('button', { name: /^(Share a link|Show the QR code and link)/ })
     if (!(await link.isVisible()) && (await way.isVisible())) await way.click({ timeout: 1_000 })
@@ -758,14 +768,15 @@ export async function joinBattle(page: Page, link: string, side: 0 | 1) {
 
 export async function addAllyPlace(page: Page, side: 0 | 1) {
   const dialog = await openSetup(page, 'format')
-  const add = dialog.locator(`[data-format-side="${side}"]`).getByRole('button', { name: 'Add ally' })
-  await expect(add).toBeVisible()
+  // Counted from the side of whoever opened the battle, which is the first.
+  const pressed = dialog.getByRole('group', { name: 'Players on each side', exact: true }).locator('button[aria-pressed="true"]')
+  const [mine, theirs] = (await pressed.textContent())!.split('v')
+  const wanted = side === 0 ? `2v${theirs}` : `${mine}v2`
   const playingAll = (await openPlaces(page).count()) === 0
-  // A side of two takes no more, so the button goes once the place is there, whoever fills it.
   await expect(async () => {
-    if (!(await add.isVisible())) return
-    await add.click({ timeout: 1_000 })
-    await expect(add).toBeHidden({ timeout: 3_000 })
+    if ((await pressed.textContent()) === wanted) return
+    await dialog.getByRole('button', { name: wanted, exact: true }).click({ timeout: 1_000 })
+    await expect(pressed).toHaveText(wanted, { timeout: 3_000 })
   }).toPass({ timeout: 20_000 })
   await closeSetup(dialog)
   if (playingAll) await expect(openPlaces(page)).toHaveCount(0, { timeout: 15_000 })
@@ -773,13 +784,15 @@ export async function addAllyPlace(page: Page, side: 0 | 1) {
 
 export async function playBothSides(page: Page) {
   const dialog = playersDialog(page)
-  await expect(setupRow(page, 'pack')).toBeVisible()
+  await expect(page.locator('[data-setup-checklist]')).toBeVisible()
   await expect(async () => {
     if ((await openPlaces(page).count()) === 0) return
-    if (onPhone(page)) {
+    const here = page.getByRole('button', { name: 'Track here', exact: true })
+    if (await here.isVisible()) await here.click({ timeout: 1_000 })
+    else {
       if (!(await dialog.isVisible())) await openPlaces(page).getByRole('button').first().click({ timeout: 1_000 })
       await dialog.getByRole('button', { name: /^Track on this device/ }).click({ timeout: 1_000 })
-    } else await page.getByRole('button', { name: 'Track here', exact: true }).first().click({ timeout: 1_000 })
+    }
     await expect(openPlaces(page)).toHaveCount(0, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
   await expect(dialog).toBeHidden()
@@ -840,20 +853,33 @@ async function chooseDefender(page: Page) {
   }).toPass({ timeout: 20_000 })
 }
 
+/** Runs for both sides at once on a wide screen, and for each in turn on a phone, which shows them behind tabs. */
+async function onEachSide(dialog: Locator, run: () => Promise<void>) {
+  const tabs = await dialog.getByRole('tab').all()
+  if (!tabs.length) return run()
+  for (const tab of tabs) {
+    await tab.click()
+    await run()
+  }
+}
+
 async function settleDispositions(page: Page) {
   const row = setupRow(page, 'missions')
   await expect(row).toBeVisible()
-  if ((await row.getAttribute('data-done')) === 'true') return
+  // The missions can be ticked off only once nothing is left to choose.
+  if (await row.getByRole('button', { name: 'Missions done', exact: true }).count()) return
   const dialog = await openSetup(page, 'missions')
   const asked = dialog.getByRole('group', { name: /^Force Disposition for / })
-  for (let at = 0; at < (await asked.count()); at += 1) {
-    const group = asked.nth(at)
-    await expect(async () => {
-      if (await group.locator('button[aria-pressed="true"]').count()) return
-      await group.getByRole('button').first().click({ timeout: 1_000 })
-      await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1, { timeout: 2_000 })
-    }).toPass({ timeout: 20_000 })
-  }
+  await onEachSide(dialog, async () => {
+    for (let at = 0; at < (await asked.count()); at += 1) {
+      const group = asked.nth(at)
+      await expect(async () => {
+        if (await group.locator('button[aria-pressed="true"]').count()) return
+        await group.getByRole('button').first().click({ timeout: 1_000 })
+        await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1, { timeout: 2_000 })
+      }).toPass({ timeout: 20_000 })
+    }
+  })
   await closeSetup(dialog)
 }
 
@@ -879,17 +905,21 @@ export async function attachRoster(page: Page, name: string, { forPlayer, side }
   const phone = onPhone(page)
   const player = side === undefined ? (forPlayer ?? (await accountName(page))) : undefined
   const rows = page.locator('[data-setup-row^="army-"]')
-  const place =
+  const row =
     side !== undefined
-      ? armyPlace(page, side)
-      : phone
-        ? rows.filter({ hasText: forPlayer ? new RegExp(`Their army|${escapeRegExp(forPlayer)}’s army`) : 'Your army' })
-        : page.locator('[data-panel="player"]').filter({ hasText: player! })
-  const choose = phone
-    ? place.and(page.locator('[data-done="false"]')).getByRole('button')
-    : place.getByRole('button', {
+      ? rows.and(page.locator(`[data-row-side="${side}"]`))
+      : rows.filter({ hasText: forPlayer ? new RegExp(`Their army|${escapeRegExp(forPlayer)}’s army`) : 'Your army' })
+  const card = side !== undefined ? sideCard(page, side) : page.locator('[data-panel="player"]').filter({ hasText: player! })
+  const place = phone ? row : card
+  // Setup's list chooses every army; once the battle has begun a wide screen chooses it on its card.
+  const choose = row
+    .and(page.locator('[data-done="false"]'))
+    .getByRole('button')
+    .or(
+      card.getByRole('button', {
         name: player === undefined ? /^Choose army( for .+)?$/ : new RegExp(`^Choose army( for ${escapeRegExp(player)})?$`),
-      })
+      }),
+    )
   const attached = place.getByText(name, { exact: true }).filter({ visible: true }).first()
   const army = armyDialog(page)
   const chooser = page.getByRole('dialog', { name: /roster$/ })
@@ -1202,14 +1232,16 @@ export async function fixSecondaries(page: Page) {
   const missions = await openSetup(page, 'missions')
   const decks = missions.locator('[data-secondary-deck-ready="true"]')
   await expect(decks).toHaveCount(2)
-  for (const deck of await decks.all()) {
-    await deck.getByRole('button', { name: /^Fixed Select/ }).click()
-    // The other side's save can drop a press, and a card taken offers its removal instead.
-    for (const card of ['Engage on All Fronts', 'Bring It Down'])
-      await retryUntilVisible(deck.getByRole('button', { name: spelled(`Remove ${card}`, { exact: true }) }), () =>
-        deck.getByRole('button', { name: spelled(`Select ${card}`, { exact: true }) }).click({ timeout: 2_000 }),
-      )
-  }
+  await onEachSide(missions, async () => {
+    for (const deck of await decks.filter({ visible: true }).all()) {
+      await deck.getByRole('button', { name: /^Fixed Select/ }).click()
+      // The other side's save can drop a press, and a card taken offers its removal instead.
+      for (const card of ['Engage on All Fronts', 'Bring It Down'])
+        await retryUntilVisible(deck.getByRole('button', { name: spelled(`Remove ${card}`, { exact: true }) }), () =>
+          deck.getByRole('button', { name: spelled(`Select ${card}`, { exact: true }) }).click({ timeout: 2_000 }),
+        )
+    }
+  })
   await closeSetup(missions)
 }
 

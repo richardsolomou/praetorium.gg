@@ -7,11 +7,11 @@ import {
   beginBattle,
   seededRoster,
   newBattle,
-  sideCard,
   playBothSides,
   signUp,
   startBattle,
   playerPanel,
+  chooseArmy,
 } from './account'
 
 docsScreenshots()
@@ -22,7 +22,7 @@ test('track a battle', async ({ page }) => {
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Necron army' })
 
   await newBattle(page)
-  await expect(sideCard(page, 1).getByRole('button', { name: 'Share a link' })).toBeVisible()
+  await expect(chooseArmy(page)).toBeVisible()
   // The page below the app's own frame, down to where the list ends.
   // Started before either army is in, then both go in: the battle offers to deal the mission cards.
   await beginBattle(page)
@@ -36,8 +36,9 @@ test('track a battle', async ({ page }) => {
   await attachRoster(page, roster, { side: 0 })
   await attachRoster(page, roster, { side: 1 })
   const start = page.locator('[data-start-battle]')
-  // The deployment steps ticked off, so the count is what the table still chooses.
-  for (const box of await page.getByRole('button', { name: /^(Reserves|Deployment|Pre-battle moves) done$/ }).all()) await box.click()
+  // The missions and deployment steps ticked off, so the count is what the table still chooses.
+  for (const box of await page.getByRole('button', { name: /^(Missions|Reserves|Deployment|Pre-battle moves) done$/ }).all())
+    await box.click()
   await expect(start).toContainText('2 left to set up')
   await capture('track-a-battle-start', start, start.getByRole('button', { name: 'Start battle' }), { padded: true })
 

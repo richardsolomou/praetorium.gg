@@ -39,7 +39,7 @@ function useSharedGroups(view: BattleView): SharedGroup[] {
     })
 }
 
-/** Lists the reader's groups above the other ways to add someone, then who from the one picked takes each open place. */
+/** Lists the reader's groups above the other ways to add someone, or under them while there are none to pick, then who from the one picked takes each open place. */
 export function PlayWithGroup({
   view,
   open,
@@ -68,6 +68,7 @@ export function PlayWithGroup({
     )
   return (
     <>
+      {groups.length ? null : children}
       <section>
         <SectionHeading title="Groups" action={<NewGroupButton variant="ghost" onCreated={onPick} />} />
         {groups.length ? (
@@ -95,7 +96,7 @@ export function PlayWithGroup({
           <p className="text-sm text-dim">Play with the same people often? Group them, and your battles together keep their own score.</p>
         )}
       </section>
-      {children}
+      {groups.length ? children : null}
     </>
   )
 }

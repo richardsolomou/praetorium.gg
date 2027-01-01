@@ -1,4 +1,4 @@
-import { ChevronRight, Crown, Link2, QrCode, Smartphone, UserRound, UserRoundPlus, Users, X } from 'lucide-react'
+import { ChevronRight, Crown, Link2, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
@@ -21,6 +21,13 @@ export function ArmySetup({ setup, side, army }: { setup: BattleSetup; side: Sid
   if (!setup.settingUp && !setup.byHand) return null
   const next = nextFor(setup, `army-${army.playerId}`)
   if (!army.roster) {
+    // Before the first turn the list beside it chooses every army, so its card only holds the place.
+    if (setup.settingUp && !setup.readOnly)
+      return (
+        <p data-army-missing={army.playerId} className="mt-2 text-sm text-dim">
+          No army yet
+        </p>
+      )
     const mine = setup.mayChoose(army)
     return (
       <div
@@ -164,8 +171,9 @@ export function ArmyDetails({
   const leads = side.warlordChoices.length > 1 && side.warlordChoices.includes(army.playerId)
   return (
     <div className="space-y-6">
-      <div className="space-y-4">
+      <div>
         <ArmyRoster
+          rows
           token={view.token}
           battle={view}
           onSimulate={onSimulate}
@@ -178,7 +186,7 @@ export function ArmyDetails({
         />
         <label
           htmlFor={`battle-ready-${army.playerId}`}
-          className="flex min-h-11 items-center justify-between gap-3 border-y border-edge py-2"
+          className="phone-bleed flex min-h-14 items-center justify-between gap-3 border-b border-edge bleed-px-0 py-2"
         >
           <span>
             <span className="block text-sm font-medium text-bone">Battle ready</span>
@@ -195,7 +203,7 @@ export function ArmyDetails({
           />
         </label>
         {leads && standing.sides[side.index]?.maySetWarlord ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-h-14 flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-bone">Warlord for the side</span>
             <WarlordToggle side={side} army={army} busy={setup.busy} send={(command) => send?.(command)} />
           </div>
@@ -245,29 +253,17 @@ export function SeatLine({ setup, side, army }: { setup: BattleSetup; side: Side
   )
 }
 
-/** How a side's places change, in the Format dialog alone: an ally's place, and the places the viewer plays given back. */
-export function SidePlaces({ setup, side }: { setup: BattleSetup; side: number }) {
-  const addAlly = setup.addAlly(side)
-  const inviteInstead = setup.inviteInstead(side)
-  return addAlly || inviteInstead ? (
-    <div className="flex flex-wrap items-center gap-2">
-      {addAlly ? (
-        <Button variant="outline" size="sm" disabled={setup.busy} onClick={addAlly}>
-          <UserRoundPlus /> Add ally
-        </Button>
-      ) : null}
-      {inviteInstead ? (
-        <Button variant="outline" size="sm" disabled={setup.busy} onClick={inviteInstead.run}>
-          <Link2 /> {inviteInstead.label}
-        </Button>
-      ) : null}
-    </div>
+/** In the Format dialog alone: every place the viewer plays, on either side, given back together. */
+export function GiveBackPlaces({ setup }: { setup: BattleSetup }) {
+  const inviteInstead = setup.inviteInstead(0) ?? setup.inviteInstead(1)
+  return inviteInstead ? (
+    <Button variant="outline" size="sm" className="justify-self-start" disabled={setup.busy} onClick={inviteInstead.run}>
+      <Link2 /> {inviteInstead.label}
+    </Button>
   ) : null
 }
 
-export function LeaveSeat({ setup, side, army, last }: { setup: BattleSetup; side: Side; army: Army; last: boolean }) {
-  const removePlace = last && !setup.open[side.index] ? setup.removePlace(side.index) : undefined
-  if (removePlace) return <RemovePlace label={`Remove ${army.playerName}’s place`} onClick={removePlace} busy={setup.busy} />
+export function LeaveSeat({ setup, army }: { setup: BattleSetup; army: Army }) {
   if (!setup.mayRemovePlayer(army.playerId)) return null
   return (
     <Button variant="ghost" size="xs" className="ml-auto shrink-0 text-dim" onClick={() => setup.openDialog(`remove-${army.playerId}`)}>
@@ -276,34 +272,13 @@ export function LeaveSeat({ setup, side, army, last }: { setup: BattleSetup; sid
   )
 }
 
-function RemovePlace({ label, onClick, busy }: { label: string; onClick: () => void; busy?: boolean }) {
-  return (
-    <Button variant="ghost" size="icon-xs" aria-label={label} className="ml-auto shrink-0 text-dim" disabled={busy} onClick={onClick}>
-      <X />
-    </Button>
-  )
-}
-
-export function OpenPlaces({
-  setup,
-  side,
-  managed = false,
-}: {
-  setup: BattleSetup
-  side: number
-  /** In the Format dialog, which closes places. */ managed?: boolean
-}) {
+export function OpenPlaces({ setup, side }: { setup: BattleSetup; side: number }) {
   const { view, table, draft } = setup
   const count = setup.settingUp ? setup.open[side]! : 0
   if (!count) return null
   const viewerSide = table.find((candidate) => candidate.isViewer)?.index ?? 0
   const ally = side === viewerSide && !view.refereeing
   const name = ally ? 'Ally' : 'Opponent'
-  const next = nextFor(setup, `place-${side}`)
-  const alone = view.players.length === 1
-  const removePlace = managed ? setup.removePlace(side) : undefined
-  // One card at a time carries every way in; in a team battle the rest open them, so four places don't shout at once.
-  const full = next || !view.settings.teamBattle
   return (
     <div className="space-y-2">
       <h2 data-open-place className="flex items-center gap-2 font-display text-xl leading-tight font-bold text-dim">
@@ -311,45 +286,8 @@ export function OpenPlaces({
           <UserRound className="size-3.5" />
         </span>
         {count > 1 ? `${count} ${name.toLowerCase()}s` : name}
-        {removePlace ? <RemovePlace label={`Remove the ${name.toLowerCase()} place`} onClick={removePlace} busy={setup.busy} /> : null}
       </h2>
-      <div className={cn('space-y-2.5 rounded-lg border p-3', next ? 'border-parchment/60 bg-parchment/5' : 'border-edge')}>
-        <p className="flex items-center gap-2.5 font-display text-lg leading-tight font-semibold text-bone">
-          <Ring done={false} next={next} />
-          {draft?.invite ? 'Waiting for them to join' : 'Nobody here yet'}
-        </p>
-        {setup.readOnly ? null : !full ? (
-          <Button variant="outline" className="h-11 w-full" onClick={() => setup.openDialog('opponent')}>
-            <UserRoundPlus /> Add {count > 1 ? 'them' : `your ${name.toLowerCase()}`}
-          </Button>
-        ) : (
-          <>
-            <Button
-              variant={next && !draft?.invite ? 'default' : 'outline'}
-              className="h-11 w-full"
-              disabled={setup.busy}
-              onClick={setup.shareNow}
-            >
-              <QrCode /> {draft?.invite ? 'Show the link' : 'Share a link'}
-            </Button>
-            <div className="flex flex-wrap gap-2 empty:hidden">
-              <Button variant="outline" className="h-11 flex-1" onClick={() => setup.openDialog('opponent-friend')}>
-                <Users /> Friends
-              </Button>
-              {alone ? (
-                <Button variant="outline" className="h-11 flex-1" disabled={setup.busy} onClick={setup.trackHere}>
-                  <Smartphone /> Track here
-                </Button>
-              ) : null}
-            </div>
-            <p className="text-xs text-pretty text-dim">
-              {alone
-                ? `They join on their own phone, or you track ${view.settings.teamBattle ? 'every side' : 'both sides'} on this one, which stays off the leaderboard.`
-                : 'They join on their own phone.'}
-            </p>
-          </>
-        )}
-      </div>
+      <p className="text-sm text-dim">{draft?.invite ? 'Waiting for them to join' : 'Nobody here yet'}</p>
     </div>
   )
 }

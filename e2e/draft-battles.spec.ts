@@ -91,11 +91,11 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   const path = new URL(url).pathname
   // The battle page itself opens, with nothing required and the pack, size and clock already answered.
   await expect(host.getByRole('heading', { name: 'Not started', exact: true })).toBeVisible()
-  await expect(host.locator('[data-start-battle]')).toContainText('5 left to set up')
+  await expect(host.locator('[data-start-battle]')).toContainText('9 left to set up')
   for (const id of ['pack', 'size', 'clock', 'format']) await expect(setupRow(host, id)).toHaveAttribute('data-done', 'true')
-  // The opponent comes through a link or from the host’s friends and groups, or the host tracks every side on this device.
-  await expect(sideCard(host, 1).getByRole('button')).toHaveText([/Share a link/, /Friends/, /Track here/])
   await attachRoster(host, hostRoster)
+  // The opponent comes through a link or from the host’s friends and groups, or the host tracks every side on this device.
+  await expect(setupRow(host, 'place-1').getByRole('button')).toHaveText([/Share a link/, /Friends/, /Track here/])
 
   // A draft with an army is offered back from the battles page, and stays out of the battles in progress.
   await host.goto('/battles')
@@ -131,7 +131,7 @@ test('a place you play goes back to the link after its army is chosen, and a dra
   const players = host.getByRole('dialog', { name: 'Players', exact: true })
   await players.getByRole('button', { name: 'Invite players instead' }).click()
   await closeSetup(host.getByRole('dialog', { name: 'Add your opponent', exact: true }))
-  await expect(sideCard(host, 1).getByRole('button', { name: 'Share a link' })).toBeVisible()
+  await expect(setupRow(host, 'place-1').getByRole('button', { name: 'Share a link' })).toBeVisible()
 
   await host.goto('/battles')
   await host.locator('[data-draft-resume]').click({ button: 'right' })
@@ -149,7 +149,7 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   await playBothSides(host)
   const dialog = host.getByRole('dialog', { name: 'Faction and detachment only' })
   const field = async (side: 0 | 1, faction: string, detachment: string) => {
-    await sideCard(host, side).getByRole('button', { name: 'Pick faction only' }).click()
+    await host.locator('[data-setup-checklist]').getByRole('button', { name: 'Pick faction only' }).click()
     await expect(dialog).toBeVisible()
     // The first army names the size; the second plays at it.
     if (side === 0) await chooseBattleSize(dialog, /King of the Colosseum/)
@@ -201,7 +201,7 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   await expect(missions).toContainText('Waiting for the other side’s Force Disposition.')
   await missions.getByRole('button', { name: 'Play Purge the Foe for Orks', exact: true }).click()
   await expect(missions).not.toContainText('Waiting for the other side’s Force Disposition.')
-  await closeSetup(missions)
+  await missions.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(setupRow(host, 'missions')).toHaveAttribute('data-done', 'true')
   await expect(host.locator('[data-start-battle]')).not.toContainText('Dealing')
   // Both the battlefield and the attacker are left out, and the battle starts with its missions dealt all the same.

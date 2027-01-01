@@ -17,6 +17,7 @@ import {
   expectNoPageOverflow,
   addUnit,
   PHONE,
+  chooseArmy,
 } from './account'
 import { screenshot } from './screenshots'
 
@@ -44,16 +45,18 @@ test('battle setup stays shared and does not wait for the other device', async (
   await alice.reload()
 
   const start = alice.locator('[data-start-battle]')
-  // Two armies, the battlefield and the attacker; the opponent has joined.
-  await expect(start).toContainText('4 left to set up')
-  await expect(setupRow(alice, 'battlefield')).toContainText('Once both armies are in')
-  await expect(setupRow(alice, 'missions')).toHaveCount(0)
+  // Two armies, the missions, battlefield, attacker, reserves, deployment and pre-battle moves; the opponent has joined.
+  await expect(start).toContainText('8 left to set up')
+  // Listed from the start, with nothing to press until the armies are in.
+  for (const part of ['missions', 'battlefield', 'reserves', 'deploy', 'moves']) {
+    await expect(setupRow(alice, part)).toBeVisible()
+    await expect(setupRow(alice, part).getByRole('button')).toHaveCount(0)
+  }
   // Nothing is required, so the battle can start from here.
   await expect(start.getByRole('button', { name: 'Start battle', exact: true })).toBeEnabled()
   // The lists set the battle's size unless the table names one.
   await expect(setupRow(alice, 'size')).toContainText('Set by the armies')
-  const aliceCard = sideCard(alice, 0)
-  await expect(aliceCard.getByRole('button', { name: 'Choose army', exact: true })).toBeVisible()
+  await expect(chooseArmy(alice)).toBeVisible()
   // A duel may play Combat Patrol beside the one standard pack, which it starts on, or none.
   const packs = await openSetup(alice, 'pack')
   await expect(packs.getByRole('group', { name: 'Mission pack' }).getByRole('button')).toHaveCount(3)
@@ -64,7 +67,7 @@ test('battle setup stays shared and does not wait for the other device', async (
   await screenshot(alice, 'setup-combined-phone.png', { fullPage: true })
   await alice.setViewportSize({ width: 1440, height: 900 })
 
-  await aliceCard.getByRole('button', { name: 'Choose army', exact: true }).click()
+  await chooseArmy(alice).click()
   const rosterChooser = alice.getByRole('dialog', { name: 'Choose your roster' })
   await expect(rosterChooser.getByText(aliceRoster, { exact: true })).toBeVisible()
   await expect(rosterChooser.getByText(incursionRoster, { exact: true })).toBeVisible()
@@ -72,25 +75,23 @@ test('battle setup stays shared and does not wait for the other device', async (
   await expect(rosterChooser).toBeHidden()
   await attachRoster(alice, aliceRoster)
   await expect(sideCard(bob, 0).getByText(aliceRoster, { exact: true })).toBeVisible()
-  // Her army is one less to choose, and brings its reserves and deployment.
-  await expect(start).toContainText('5 left to set up')
+  await expect(start).toContainText('7 left to set up')
   // Another account's army is theirs to choose.
-  await expect(sideCard(alice, 1).getByRole('button', { name: /^Choose army/ })).toHaveCount(0)
+  await expect(chooseArmy(alice, 1)).toHaveCount(0)
   await attachRoster(bob, bobRoster)
   await expect(setupRow(alice, 'size')).toContainText('2,000 points')
   await expect(setupRow(bob, 'size')).toContainText('2,000 points')
   await expect(setupRow(alice, 'missions')).toBeVisible()
-  await expect(setupRow(alice, 'battlefield')).not.toContainText('Once both armies are in')
+  await expect(setupRow(alice, 'battlefield').getByRole('button')).toHaveCount(1)
 
   await attachRoster(alice, incursionRoster)
   await expect(sideCard(bob, 0).getByText(incursionRoster, { exact: true })).toBeVisible()
   // A smaller list plays short against the bigger one rather than holding the battle up.
   const short = `${aliceName} brings 1,000 points and plays short.`
-  await expect(alice.getByText(short)).toBeVisible()
-  await expect(bob.getByText(short)).toBeVisible()
+  for (const page of [alice, bob]) await expect(setupRow(page, 'size')).toContainText(short)
   await expect(setupRow(alice, 'size')).toContainText('2,000 points')
   await expect(sideCard(alice, 1).getByText(bobRoster, { exact: true })).toBeVisible()
-  await expect(aliceCard.getByText('0 of 1,000 pts · 0 units', { exact: true })).toBeVisible()
+  await expect(sideCard(alice, 0).getByText('0 of 1,000 pts · 0 units', { exact: true })).toBeVisible()
   await expect(sideCard(alice, 1).getByText('0 of 2,000 pts · 0 units', { exact: true })).toBeVisible()
   await screenshot(alice, 'setup-mismatched-desktop.png', { fullPage: true })
   await alice.setViewportSize(PHONE)
@@ -115,7 +116,7 @@ test('battle setup stays shared and does not wait for the other device', async (
 
   await chooseBattlefield(alice)
   await expect(setupRow(bob, 'battlefield')).toHaveAttribute('data-done', 'true')
-  // The board itself is what opens the board, rather than a button beside it.
+  // Pressing the board chooses it, so reading it is its own button.
   const layouts = await openSetup(alice, 'battlefield')
   await layouts
     .getByRole('button', { name: /^Enlarge terrain layout / })
@@ -167,12 +168,14 @@ test('battle setup stays shared and does not wait for the other device', async (
   await expect(missions.getByRole('button', { name: /^Fixed/ })).toHaveCount(2)
   await expect(missions.getByRole('button', { name: /^Tactical/ })).toHaveCount(2)
   await screenshot(alice, 'setup-missions.png', { fullPage: true })
-  await closeSetup(missions)
+  await expect(setupRow(alice, 'missions')).toHaveAttribute('data-done', 'false')
+  await missions.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(setupRow(alice, 'missions')).toHaveAttribute('data-done', 'true')
 
   const reserves = await openSetup(alice, 'reserves')
   const army = reserves.locator('article').first()
   await expect(army.getByText('0/1000 reserve points')).toBeVisible()
-  await army.getByRole('button', { name: 'Start Immortals in Strategic reserves', exact: true }).click()
+  await army.getByRole('button', { name: 'Hold back: Immortals', exact: true }).click()
   await expect(army.getByText(/[1-9]\d*\/1000 reserve points/)).toBeVisible()
   await screenshot(alice, 'setup-reserves.png', { fullPage: true })
   await alice.setViewportSize(PHONE)
@@ -193,12 +196,14 @@ test('battle setup stays shared and does not wait for the other device', async (
 
   // Either player ticks a unit off, and the other sees it without a reload.
   const back = await openSetup(alice, 'reserves')
-  await back.getByRole('button', { name: 'Start Immortals in Battlefield', exact: true }).click()
+  await back.getByRole('button', { name: 'Deploy: Immortals', exact: true }).click()
   await expect(back.getByText('0/1000 reserve points')).toBeVisible()
   await closeSetup(back)
   const [aliceDeploy, bobDeploy] = [await openSetup(alice, 'deploy'), await openSetup(returned, 'deploy')]
   await bobDeploy.locator('[data-unit-tick]').click()
   await expect(aliceDeploy.locator('[data-unit-tick]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(setupRow(alice, 'deploy')).toHaveAttribute('data-done', 'false')
+  await bobDeploy.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(setupRow(alice, 'deploy')).toHaveAttribute('data-done', 'true')
 })
 

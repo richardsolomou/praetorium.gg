@@ -21,7 +21,7 @@ export function ClockLimitChoice({
     <PickRows
       label="Chess clock"
       value={String(value ?? 0)}
-      options={[{ value: '0', ...none }, ...MINUTES.map((each) => ({ value: String(each), name: `${each} min`, facts: 'Each side' }))]}
+      options={[{ value: '0', ...none }, ...MINUTES.map((each) => ({ value: String(each), name: `${each} min` }))]}
       busy={disabled}
       onChoose={(minutes) => onChange(Number(minutes) || null)}
     />
@@ -55,7 +55,7 @@ export function ClockLimitField({
       onOpenChange={setOpen}
     >
       <div className="space-y-2 p-(--gutter)">
-        <p className="rubric">Chess clock</p>
+        <p className="rubric">Chess clock for each side</p>
         <ClockLimitChoice
           value={value}
           none={PLAYERS_CHOOSE}

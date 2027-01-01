@@ -4,7 +4,7 @@
  */
 
 import type { NonMatchedPlayKind } from './name'
-import { attachedHost, attachedUnitList, attachedUnits } from './attachedUnits'
+import { attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sameSide, sidePlayers } from './battlePrimitives'
 import { isGuestSeat, isPracticeSeat } from './newBattle'
 import { finalAwardTotal, type MissionAward } from './scoring'
@@ -588,9 +588,10 @@ export type Command =
   | { kind: 'set-setup-step'; step: number }
   /**
    * Ticks off what the table does with the models (`tick`), whoever does it: a whole part, or with `unit` one unit set up. A reader from
-   * before `tick` strips it and folds a mark nothing shows. Older logs mark a numbered setup section instead.
+   * before `tick` strips it and folds a mark nothing shows, and so it does `missions`, which ticks off the missions and would be refused
+   * as a new `part`. Older logs mark a numbered setup section instead.
    */
-  | { kind: 'set-setup-checked'; step: number; checked: boolean; tick?: SetupTick }
+  | { kind: 'set-setup-checked'; step: number; checked: boolean; tick?: SetupTick; missions?: true }
   | { kind: 'set-attacker'; attackerId: PlayerId }
   | { kind: 'set-first-turn'; firstPlayerId: PlayerId }
   | { kind: 'set-side-disposition'; side: number; disposition: string }
@@ -1011,8 +1012,10 @@ export type BattleState = {
   status: BattleStatus
   setupStep: number
   setupChecked: number[]
-  /** Kept until a list changes. Deployment is false when a player took its tick back with every unit placed (`deployStepsTicked`). */
-  deployTicks: Partial<Record<DeployStep, boolean>>
+  /** Kept until a list changes. */
+  deployTicks: Partial<Record<DeployStep, true>>
+  /** Kept until a list or the mission pack changes. */
+  missionsTicked: boolean
   /** 0 during setup. */
   round: number
   phase: Phase
@@ -1223,6 +1226,7 @@ export function emptyBattle(
     setupStep: 0,
     setupChecked: [],
     deployTicks: {},
+    missionsTicked: false,
     round: 0,
     phase: 'command',
     activePlayerId: null,
@@ -2066,6 +2070,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       state.setupStep = 0
       state.setupChecked = []
       state.deployTicks = {}
+      state.missionsTicked = false
       state.attackerId = null
       state.firstPlayerId = null
       state.sideDispositions = {}
@@ -2088,6 +2093,10 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'set-setup-checked': {
       if (command.tick) {
         tickOff(state, command.tick, command.checked)
+        return
+      }
+      if (command.missions) {
+        state.missionsTicked = command.checked
         return
       }
       const others = state.setupChecked.filter((step) => step !== command.step)
@@ -2129,6 +2138,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       }
       player.rosterSeq = seq
       state.deployTicks = {}
+      state.missionsTicked = false
       player.planReader = planReader(state, player.id, by, command.roster)
       // A replaced list is a different army, so nothing about the old one survives.
       const fielded = fieldedUnits(command.roster.built?.units ?? [])
@@ -2504,14 +2514,8 @@ function applySecondaryScore(player: PlayerState, key: string, delta: number, ro
 const tickedUnit = (state: BattleState, { playerId, key }: NonNullable<SetupTick['unit']>) =>
   attachedUnits(state.players.find((player) => player.id === playerId)?.units ?? [], key)
 
-function everyUnitPlaced(state: BattleState): boolean {
-  const down = state.players.flatMap((player) => attachedUnitList(player.units)).filter(({ host }) => host.formation === 'battlefield')
-  return down.length > 0 && down.every(({ host }) => host.placed)
-}
-
-/** Deployment also ticks itself while every unit is placed, unless a player took that tick back since a unit last went down or came up. */
-export function deployStepsTicked(state: BattleState): Record<DeployStep, boolean> {
-  const { reserves = false, deploy = everyUnitPlaced(state), moves = false } = state.deployTicks
+export function deployStepsTicked({ deployTicks }: BattleState): Record<DeployStep, boolean> {
+  const { reserves = false, deploy = false, moves = false } = deployTicks
   return { reserves, deploy, moves }
 }
 
@@ -2519,7 +2523,6 @@ function tickOff(state: BattleState, { part, unit }: SetupTick, checked: boolean
   const ticks = state.deployTicks
   if (!unit) {
     if (checked) ticks[part] = true
-    else if (part === 'deploy' && everyUnitPlaced(state)) ticks.deploy = false
     else delete ticks[part]
     return
   }
@@ -2527,8 +2530,8 @@ function tickOff(state: BattleState, { part, unit }: SetupTick, checked: boolean
     if (checked) member.placed = true
     else delete member.placed
   }
-  // A tick made with this unit down, or taken back before it went down, no longer holds.
-  if (ticks.deploy === false || !checked) delete ticks.deploy
+  // Deployment ticked off with this unit down no longer holds once it comes up.
+  if (!checked) delete ticks.deploy
 }
 
 function detachRoster(state: BattleState, player: PlayerState) {
@@ -2540,6 +2543,7 @@ function detachRoster(state: BattleState, player: PlayerState) {
   player.roster = null
   player.units = []
   state.deployTicks = {}
+  state.missionsTicked = false
   delete player.planPlaced
   player.painted = false
   applyPrep(player, null)
@@ -2559,6 +2563,7 @@ function changeMissions(state: BattleState, command: Extract<Command, { kind: 'c
     ...(command.twistId && command.twistPrimaryId ? { twistPrimaryId: command.twistPrimaryId } : {}),
   }
   if (packChanged) {
+    state.missionsTicked = false
     state.deploymentId = null
     state.settings.terrainLayoutId = null
   }

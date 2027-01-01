@@ -481,6 +481,7 @@ const wireCommands = z.discriminatedUnion('kind', [
     step: z.number().int().min(0).max(SETUP_STEP_MAX),
     checked: z.boolean(),
     tick: z.object({ part: z.enum(DEPLOY_STEPS), unit: z.object({ playerId: id, key: unitKey }).optional() }).optional(),
+    missions: z.literal(true).optional(),
   }),
   z.object({ kind: z.literal('set-attacker'), attackerId: id }),
   z.object({ kind: z.literal('set-first-turn'), firstPlayerId: id }),

@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, QrCode, Smartphone, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import {
 } from '../../../../core/battle'
 import { isPatrolList } from '../../../../core/combatPatrol'
 import { isPracticeSeat } from '../../../../core/newBattle'
+import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { clockLimitLabel } from '../../../components/ClockLimitChoice'
 import { battleGroupsQuery, deploymentsQuery } from '../../../queries'
 import { type Army, formatName, type Side, sideName, sideOf } from '../../../sides'
@@ -22,7 +23,7 @@ import { GuideHelp } from '../../onboarding/GuideHelp'
 import { armySummary } from './ArmySetup'
 import { Ring, TickBox } from './chrome'
 import { DealMissions } from './DealMissions'
-import { awaitsRollOff, deployStepText, isDeployStep } from './deploySteps'
+import { awaitsRollOff, deployStepBegun, deployStepText, isDeployStep } from './deploySteps'
 import type { SetupItem } from './setupItems'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -33,6 +34,8 @@ function Row({
   done,
   next = false,
   settled = false,
+  quiet = false,
+  expanded = false,
   onTick,
   value,
   detail,
@@ -48,6 +51,10 @@ function Row({
   done: boolean
   next?: boolean
   settled?: boolean
+  /** Names only the part, so the next one alone explains itself. */
+  quiet?: boolean
+  /** Opens the part in place, its choices under its words. */
+  expanded?: boolean
   onTick?: () => void
   value?: ReactNode
   detail?: ReactNode
@@ -61,15 +68,13 @@ function Row({
   const words = settled ? (
     <span className="min-w-0 flex-1 truncate text-sm text-dim">
       <span className="sr-only">Done: </span>
-      <span className="line-through">
-        {title}
-        {value ? (
-          <>
-            {' · '}
-            <span>{value}</span>
-          </>
-        ) : null}
-      </span>
+      {title}
+      {value ? (
+        <>
+          {' · '}
+          <span className="text-bone">{value}</span>
+        </>
+      ) : null}
     </span>
   ) : (
     <span className="min-w-0 flex-1">
@@ -82,8 +87,17 @@ function Row({
         </>
       ) : (
         <>
-          <span className="block font-semibold text-bone">{title}</span>
-          {brings ? <span className="block text-xs text-pretty text-dim">{brings}</span> : null}
+          <span
+            className={cn(
+              'block text-bone',
+              quiet ? 'text-sm' : 'font-semibold',
+              quiet && !onPress && !onTick && 'text-dim',
+              expanded && 'text-lg',
+            )}
+          >
+            {title}
+          </span>
+          {brings && !quiet ? <span className="block text-xs text-pretty text-dim">{brings}</span> : null}
         </>
       )}
     </span>
@@ -92,7 +106,7 @@ function Row({
     <>
       {onTick ? null : <Ring done={done} next={next} />}
       {words}
-      {onPress && action ? (
+      {onPress && action && !expanded ? (
         next ? (
           <span className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground">{action}</span>
         ) : (
@@ -106,7 +120,7 @@ function Row({
   )
   const row = cn(
     'flex w-full min-w-0 items-center gap-3 bleed-px-2 py-2 text-left',
-    settled ? 'min-h-11' : 'min-h-15',
+    settled || quiet ? 'min-h-11' : 'min-h-15',
     // Beside a tick of its own, which takes the gutter on its side.
     onTick && 'pl-0',
   )
@@ -126,17 +140,12 @@ function Row({
             aria-pressed={done}
             aria-label={`${title} done`}
             className="flex shrink-0 items-center pr-3 pl-[max(--spacing(2),var(--phone-bleed,0px))]"
-            onClick={(event) => {
-              const box = event.currentTarget
-              onTick()
-              // The row moves with its tick, which drops the focus a keyboard is on.
-              requestAnimationFrame(() => box.focus({ preventScroll: true }))
-            }}
+            onClick={onTick}
           >
             <TickBox done={done} next={next} />
           </button>
         ) : null}
-        {onPress ? (
+        {onPress && !expanded ? (
           <button type="button" className={cn(row, 'hover:bg-raised')} onClick={onPress}>
             {body}
           </button>
@@ -144,8 +153,15 @@ function Row({
           <div className={row}>{body}</div>
         )}
       </div>
-      {children ? (
-        <div className="bleed-px-2 pb-3 pl-[calc(max(--spacing(2),var(--phone-bleed,0px))+--spacing(8.5))]">{children}</div>
+      {children || (expanded && onPress) ? (
+        <div className="flex flex-wrap gap-2 bleed-px-2 pb-3 pl-[calc(max(--spacing(2),var(--phone-bleed,0px))+--spacing(8.5))]">
+          {expanded && onPress ? (
+            <Button className="h-11 min-w-fit flex-1" onClick={onPress}>
+              {action}
+            </Button>
+          ) : null}
+          {children}
+        </div>
       ) : null}
     </li>
   )
@@ -208,17 +224,70 @@ const STEP_TITLES: Record<DeployStep, string> = { reserves: 'Reserves', deploy: 
 /** Its side's players and armies are on their own cards on a wide screen, so only a phone's one list holds them. */
 const ON_SIDE_CARD = 'lg:hidden'
 
-function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: SetupItem; settled?: boolean }) {
+function itemTitle(setup: BattleSetup, item: SetupItem) {
+  const { table, view } = setup
+  if (isDeployStep(item.kind)) return STEP_TITLES[item.kind]
+  if (item.kind === 'place') {
+    if (item.side === (table.find((side) => side.isViewer)?.index ?? 0) && !view.refereeing) return 'Ally'
+    return setup.open[item.side!]! > 1 ? 'Opponents' : 'Opponent'
+  }
+  if (item.kind === 'army') {
+    const side = sideOf(table, item.playerId)
+    const army = side?.armies.find((candidate) => candidate.playerId === item.playerId)
+    return army && side ? armyTitle(setup, army, side) : 'Their army'
+  }
+  return { missions: 'Missions', battlefield: 'Battlefield', attacker: 'Attacker and defender' }[item.kind]
+}
+
+/** Every way to fill an open place, each one press. */
+function PlaceChoices({ setup }: { setup: BattleSetup }) {
+  const invite = Boolean(setup.draft?.invite)
+  const wide = 'h-11 min-w-fit flex-1'
+  return (
+    <>
+      <Button variant={invite ? 'outline' : 'default'} className="h-11 w-full" disabled={setup.busy} onClick={setup.shareNow}>
+        <QrCode /> {invite ? 'Show the link' : 'Share a link'}
+      </Button>
+      <Button variant="outline" className={wide} onClick={() => setup.openDialog('opponent-friend')}>
+        <Users /> Friends
+      </Button>
+      {setup.view.players.length === 1 ? (
+        <>
+          <Button variant="outline" className={wide} disabled={setup.busy} onClick={setup.trackHere}>
+            <Smartphone /> Track here
+          </Button>
+          <p className="w-full text-xs text-pretty text-dim">
+            Track here to record {setup.view.settings.teamBattle ? 'every side' : 'both sides'} yourself. It stays off the leaderboard.
+          </p>
+        </>
+      ) : null}
+    </>
+  )
+}
+
+function ItemRow({
+  setup,
+  item,
+  focused = false,
+}: {
+  setup: BattleSetup
+  item: SetupItem
+  /** In the setup list, which holds every part at every width and opens only the next. */
+  focused?: boolean
+}) {
   const { table, view, draft } = setup
   const { data: deployments } = useQuery(deploymentsQuery())
   const next = setup.next?.id === item.id
+  const expanded = focused && next
   const row = {
     id: item.id,
+    title: itemTitle(setup, item),
     side: item.side,
     done: item.done,
     next,
-    settled,
-    className: item.side === undefined ? undefined : ON_SIDE_CARD,
+    settled: focused && item.done,
+    expanded,
+    className: focused || item.side === undefined ? undefined : ON_SIDE_CARD,
   }
   // A part that waits on another says for what, and has nothing to press until then.
   const ask = (open: () => void, may = true) => (setup.readOnly || !may || (!item.done && item.waits) ? undefined : open)
@@ -229,24 +298,26 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
     return (
       <Row
         {...row}
-        title={STEP_TITLES[step]}
         value={text}
-        brings={text}
-        action="Open"
-        onTick={() => setup.tick(step, !item.done)}
-        onPress={() => setup.openDialog(step)}
+        brings={item.waits ?? text}
+        quiet={focused && !next && !deployStepBegun(step, table)}
+        action={expanded ? `Open ${row.title.toLowerCase()}` : 'Open'}
+        onTick={item.waits ? undefined : () => setup.tick(step, !item.done)}
+        onPress={ask(() => setup.openDialog(step))}
       />
     )
   }
   if (item.kind === 'place') {
-    const viewerSide = table.find((side) => side.isViewer)?.index ?? 0
-    const ally = item.side === viewerSide && !view.refereeing
-    const count = setup.open[item.side!]!
     const seated = table.find((side) => side.index === item.side)
+    if (expanded && !setup.readOnly)
+      return (
+        <Row {...row} brings={draft?.invite ? 'Link shared. Waiting for them to join' : 'They join on their own phone'}>
+          <PlaceChoices setup={setup} />
+        </Row>
+      )
     return (
       <Row
         {...row}
-        title={ally ? 'Ally' : count > 1 ? 'Opponents' : 'Opponent'}
         value={seated && (seated.automated ? 'Tracked on this device' : sideName(seated))}
         brings={
           draft?.invite
@@ -255,6 +326,7 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
               ? 'Send a link. They bring their army when they join'
               : 'Friends, a group, a link, or this device'
         }
+        quiet={focused && !next && !draft?.invite}
         action={item.done ? 'Change' : draft?.invite ? 'Open' : 'Add'}
         // Only its creator changes who a duel is against, and only through the places the battle opened with.
         onPress={ask(
@@ -271,17 +343,16 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
       return (
         <Row
           {...row}
-          title="Their army"
           brings="Mission cards are dealt once both armies are in"
+          quiet={focused}
           action="Choose"
-          onPress={setup.readOnly ? undefined : () => setup.openDialog('opponent')}
+          onPress={setup.readOnly || focused ? undefined : () => setup.openDialog('opponent')}
         />
       )
     const mine = setup.mayChoose(army)
     return (
       <Row
         {...row}
-        title={armyTitle(setup, army, side)}
         value={army.roster?.name}
         detail={army.roster ? armySummary(setup, army) : undefined}
         brings={
@@ -293,8 +364,10 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
               ? 'Sealed roster'
               : `${army.playerName} still chooses it`
         }
+        // Another player's army has nothing to press, so its row still says who it waits on.
+        quiet={focused && !next && mine}
         // What opens holds more than the list, which a sealed one never changes.
-        action={item.done ? 'Open' : 'Choose'}
+        action={item.done ? 'Open' : expanded ? 'Choose army' : 'Choose'}
         onPress={
           setup.readOnly
             ? undefined
@@ -305,8 +378,13 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
                 : undefined
         }
       >
-        {!army.roster && setup.mayChooseFactionOnly(army) ? (
-          <Button variant="outline" size="sm" onClick={() => setup.chooseFactionOnly(army.playerId)}>
+        {!army.roster && (expanded || !focused) && setup.mayChooseFactionOnly(army) ? (
+          <Button
+            variant="outline"
+            className={expanded ? 'h-11 min-w-fit flex-1' : undefined}
+            size={expanded ? 'default' : 'sm'}
+            onClick={() => setup.chooseFactionOnly(army.playerId)}
+          >
             Pick faction only
           </Button>
         ) : null}
@@ -315,13 +393,20 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
   }
   if (item.kind === 'missions') {
     const primaries = table.map((side) => (setup.standing.sides[side.index]?.mission ?? side.mission)?.name)
+    const named = primaries[0] === primaries[1] ? `${primaries[0]} for both` : primaries.join(' / ')
+    const modes = new Set(setup.patrol ? [] : setup.standing.sides.map((side) => (side.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical')))
+    const value =
+      setup.matched && primaries.every(Boolean)
+        ? [[...modes].join(' / '), named].filter(Boolean).join(' · ')
+        : 'None for these armies. Scored by hand'
     return (
       <Row
         {...row}
-        title="Missions"
-        value={setup.matched && primaries.every(Boolean) ? primaries.join(' / ') : 'None for these armies. Scored by hand'}
-        brings={item.owed}
-        action={item.done ? (setup.readOnly ? undefined : 'Change') : 'Choose'}
+        value={value}
+        brings={item.owed ?? item.waits ?? value}
+        quiet={focused && !next && Boolean(item.waits)}
+        action={item.done ? (setup.readOnly ? undefined : 'Change') : expanded ? 'Open missions' : 'Open'}
+        onTick={focused && !item.owed && !item.waits ? () => setup.tickMissions(!item.done) : undefined}
         onPress={ask(() => setup.openDialog('missions'))}
       />
     )
@@ -331,14 +416,14 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
     return (
       <Row
         {...row}
-        title="Battlefield"
         value={deploymentFor(view.deploymentId, deployments)?.name ?? 'Chosen'}
         brings={
           setup.battlefieldMoved
             ? 'This layout changed since it was chosen. Choose it again'
             : (item.waits ?? 'The terrain, deployment zones and objectives')
         }
-        action={fixed ? 'View' : item.done ? 'Change' : 'Choose'}
+        quiet={focused && !next && !setup.battlefieldMoved}
+        action={fixed ? 'View' : item.done ? 'Change' : expanded ? 'Choose battlefield' : 'Choose'}
         onPress={ask(() => setup.openDialog('battlefield'))}
       />
     )
@@ -347,10 +432,10 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
   return (
     <Row
       {...row}
-      title="Attacker and defender"
       value={attacker ? `${sideName(attacker)} attacks` : null}
       brings={item.waits ?? 'Who deploys first'}
-      action={item.done ? 'Change' : 'Choose'}
+      quiet={focused && !next}
+      action={item.done ? 'Change' : expanded ? 'Choose who defends' : 'Choose'}
       onPress={ask(() => setup.openDialog('attacker'))}
     />
   )
@@ -364,6 +449,35 @@ function sizeName({ view }: BattleSetup) {
   return budget === null ? battleSizeOptionLabel({ name: battleSizeTitle(limit), limit }) : battleSizeLabel(limit, budget)
 }
 
+const placesFormat = (places: readonly number[]) => places.toSorted((left, right) => right - left).join('v')
+
+function SettingsFold({ setup }: { setup: BattleSetup }) {
+  const { settings } = setup.view
+  const summary = [
+    settings.places ? placesFormat(settings.places) : formatName(setup.table),
+    settings.missionPackId === null ? 'Scored by hand' : setup.packName,
+    settings.limit === null ? null : sizeName(setup),
+    settings.clockLimitMinutes ? clockLimitLabel(settings.clockLimitMinutes) : null,
+  ]
+  return (
+    <details data-setup-fold="settings" className="phone-bleed border-b border-edge">
+      <summary className="flex min-h-15 cursor-pointer list-none items-center gap-3 bleed-px-2 py-2 hover:bg-raised [&::-webkit-details-marker]:hidden">
+        <span className="grid size-5.5 shrink-0 place-items-center">
+          <DisclosureChevron />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm text-bone">Battle settings</span>
+          <span className="block text-xs text-pretty text-dim">{summary.filter(Boolean).join(' · ')}</span>
+          {setup.sizeNote?.problem ? <span className="block text-xs text-pretty text-discarded">{setup.sizeNote.text}</span> : null}
+        </span>
+      </summary>
+      <ul className="border-t border-edge [&>li:last-child]:border-b-0">
+        <DefaultRows setup={setup} />
+      </ul>
+    </details>
+  )
+}
+
 function DefaultRows({ setup }: { setup: BattleSetup }) {
   const { view, table, openCount } = setup
   const { data: groups } = useQuery(battleGroupsQuery(view.token))
@@ -372,7 +486,7 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
   const change = (dialog: string, may = true) =>
     setup.readOnly || !may ? {} : { action: 'Change', onPress: () => setup.openDialog(dialog) }
   const places = settings.places
-  const format = places ? [...places].toSorted((left, right) => right - left).join('v') : formatName(table)
+  const format = places ? placesFormat(places) : formatName(table)
   // A refereed game keeps the group it was set up for, and only a battle with missions counts for one.
   const groupable =
     !view.sealedEventToken &&
@@ -420,11 +534,10 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
   )
 }
 
-/** What is left comes first and what is in moves under it, so the next part is always at the top. */
+/** Every part in the order the table fills it in. None moves once it is in, so the list reads as one path, open at the next part. */
 export function SetupChecklist({ setup }: { setup: BattleSetup }) {
   // A reader with no seat sees both sides' cards at every width, so the list holds only what the table shares.
   const items = setup.readOnly ? setup.items.filter((item) => item.side === undefined) : setup.items
-  const settled = items.filter((item) => item.done)
   return (
     <section data-onboarding="battle-setup-size" data-setup-checklist aria-labelledby="setup-checklist-title">
       <div className="flex items-center justify-between gap-2">
@@ -438,7 +551,7 @@ export function SetupChecklist({ setup }: { setup: BattleSetup }) {
             </GuideHelp>
           )}
         </div>
-        <span className="text-xs text-dim">{setup.left ? `${setup.left} left` : 'Nothing left'}</span>
+        {setup.readOnly ? <span className="text-xs text-dim">{setup.left ? `${setup.left} left` : 'Nothing left'}</span> : null}
       </div>
       {setup.readOnly ? (
         <ul className="phone-bleed mt-1 border-t border-edge">
@@ -450,28 +563,11 @@ export function SetupChecklist({ setup }: { setup: BattleSetup }) {
       ) : (
         <>
           <ul className="phone-bleed mt-1 border-t border-edge">
-            {[
-              ...items.filter((item) => !item.done).map((item) => <ItemRow key={item.id} setup={setup} item={item} />),
-              ...(settled.length
-                ? [
-                    <li
-                      key="settled"
-                      className={cn(
-                        'border-b border-edge bleed-px-2 pt-5 pb-1 text-sm font-semibold text-dim',
-                        settled.every((item) => item.side !== undefined) && ON_SIDE_CARD,
-                      )}
-                    >
-                      Done
-                    </li>,
-                  ]
-                : []),
-              ...settled.map((item) => <ItemRow key={item.id} setup={setup} item={item} settled />),
-            ]}
+            {items.map((item) => (
+              <ItemRow key={item.id} setup={setup} item={item} focused />
+            ))}
           </ul>
-          <h3 className="mt-6 text-base font-semibold text-bone">Battle settings</h3>
-          <ul className="phone-bleed mt-1 border-t border-edge">
-            <DefaultRows setup={setup} />
-          </ul>
+          <SettingsFold setup={setup} />
         </>
       )}
     </section>

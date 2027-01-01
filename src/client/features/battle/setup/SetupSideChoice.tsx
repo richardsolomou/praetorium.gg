@@ -20,7 +20,8 @@ export function SetupSideChoice({
   sides: Side[]
   empty?: { index: number; name: string }[]
   chosen: number | null
-  roles: { chosen: string; other: string }
+  /** `open` is what pressing either side makes it, said until one is chosen. */
+  roles: { chosen: string; other: string; open?: string }
   disabled: boolean
   onChoose: (index: number) => void
 }) {
@@ -30,7 +31,7 @@ export function SetupSideChoice({
       <div className="grid gap-2 sm:grid-cols-2">
         {[...sides, ...empty].map((side) => {
           const picked = side.index === chosen
-          const role = chosen === null ? null : picked ? roles.chosen : roles.other
+          const role = chosen === null ? roles.open : picked ? roles.chosen : roles.other
           return (
             <Button
               key={side.index}
