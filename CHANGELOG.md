@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.15.0 (2027-01-01)
+
+### Minor Changes
+
+- 1d9e100: [rosters] A Full screen button in Plan deployment shows the whole map at once on a computer.
+
 ## 1.14.1 (2027-01-01)
 
 ### Patch Changes
