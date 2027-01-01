@@ -61,17 +61,19 @@ export function Toggle({
   ariaLabel,
   labelContent,
   checked,
+  disabled,
   onChange,
 }: {
   label: string
   ariaLabel?: string
   labelContent?: ReactNode
   checked: boolean
+  disabled?: boolean
   onChange: (checked: boolean) => void
 }) {
   const content = (
     <>
-      <Switch aria-label={ariaLabel ?? label} className="mt-0.5" checked={checked} onCheckedChange={onChange} />
+      <Switch aria-label={ariaLabel ?? label} className="mt-0.5" checked={checked} disabled={disabled} onCheckedChange={onChange} />
       {labelContent ?? <span aria-hidden>{label}</span>}
     </>
   )

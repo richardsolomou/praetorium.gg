@@ -8,6 +8,7 @@ import {
   combatRuleChoices,
   combatRuleDefault,
   combatRuleOptionPicks,
+  combatRulePickLimit,
   unreadStoredCombatText,
 } from '../../../core/combatRules'
 import { battleChipLabels, battleChoices } from '../../../core/battleChoices'
@@ -88,7 +89,9 @@ export function CombatBuffControls({
       const unread = Boolean(unreadStoredCombatText(rule))
       const picks = combatRuleOptionPicks(rule)
       const options = combatRuleChoices(rule).map((choice, index) => ({ ...choice, value: index + 1 }))
-      const selected = combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)
+      const saved = combatant.ruleSelections[rule.id]
+      const unavailable = saved !== undefined && saved > options.length
+      const selected = unavailable ? 0 : (saved ?? combatRuleDefault(rule))
       // An option switched on stays shown though it changes nothing against this target, so it can still be switched off.
       const picked = picks ? pickedOptions(rule, picks, selected) : []
       const switchedOn = (value: number) => picks?.[value - 1]?.length === 1 && picked.includes(picks[value - 1]![0]!)
@@ -98,6 +101,7 @@ export function CombatBuffControls({
         picks,
         picked,
         selected,
+        unavailable: unavailable ? saved : undefined,
         choices: [
           // A rule with a switch for each option shows the battle's pick as the switches it turns on.
           ...(rule.battlePick && !picks
@@ -158,7 +162,7 @@ export function CombatBuffControls({
               className="phone-bleed space-y-2 border-t border-edge bleed-px-0 pt-3"
             >
               <Heading className="eyebrow text-faint">{title}</Heading>
-              {group.map(({ rule, unread, picks, picked, selected, choices }) => {
+              {group.map(({ rule, unread, picks, picked, selected, unavailable, choices }) => {
                 const holder = holderOf(rule)
                 const labelContent = (
                   <CombatRuleLabel
@@ -190,16 +194,22 @@ export function CombatBuffControls({
                     {picks ? (
                       <div className="space-y-1.5">
                         <div className="text-xs text-dim">{labelContent}</div>
+                        {choices.filter(({ value }) => picks[value - 1]?.length === 1).length > combatRulePickLimit(rule) ? (
+                          <p className="text-xs text-dim">Choose up to {combatRulePickLimit(rule)}.</p>
+                        ) : null}
                         {choices.flatMap(({ label, value }) => {
                           const [option, ...others] = picks[value - 1]!
                           if (others.length) return []
+                          const checked = picked.includes(option!)
+                          const next = pickedChoice(picks, picked, option!, !checked)
                           return [
                             <Toggle
                               key={value}
                               label={label}
                               ariaLabel={`${side} ${rule.name}: ${label}`}
-                              checked={picked.includes(option!)}
-                              onChange={(checked) => combatant.selectRule(rule.id, pickedChoice(picks, picked, option!, checked))}
+                              checked={checked}
+                              disabled={next === undefined}
+                              onChange={() => next !== undefined && combatant.selectRule(rule.id, next)}
                             />,
                           ]
                         })}
@@ -223,6 +233,9 @@ export function CombatBuffControls({
                       />
                     ) : (
                       <span className="text-sm">{labelContent}</span>
+                    )}
+                    {unavailable === undefined ? null : (
+                      <p className="text-xs text-dim">Saved choice {unavailable} is unavailable and is off.</p>
                     )}
                     {note ? <p className={`text-xs text-faint ${choices.length === 1 ? 'pl-11' : ''}`}>{note}</p> : null}
                   </div>
@@ -260,5 +273,7 @@ function pickedOptions(rule: CombatRule, picks: readonly (readonly number[])[], 
 function pickedChoice(picks: readonly (readonly number[])[], picked: readonly number[], option: number, on: boolean) {
   const kept = picked.filter((other) => other !== option)
   const next = (on ? [...kept, option] : kept).toSorted((a, b) => a - b)
-  return next.length ? picks.findIndex((candidate) => candidate.join() === next.join()) + 1 : 0
+  if (!next.length) return 0
+  const index = picks.findIndex((candidate) => candidate.length === next.length && candidate.every((at, i) => at === next[i]))
+  return index < 0 ? undefined : index + 1
 }
