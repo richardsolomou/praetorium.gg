@@ -4,7 +4,7 @@ import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { offlineContext } from './offlineContext'
 import { DEFAULT_PLAYER_DEFAULTS, type PlayerDefaults } from '../core/playerDefaults'
-import { builtRoster } from '../core/battle.fixtures'
+import { builtRoster, setPrep } from '../core/battle.fixtures'
 import { type Command, reduceBattle } from '../core/battle'
 import { battleFoldArgs } from '../core/offlineBattle'
 import { z } from 'zod'
@@ -629,6 +629,32 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       ],
     })
   })
+  it('preserves a repeated unit rule use queued by an older device', async () => {
+    const { operator, service, owner, opponent, battleId, token } = await servedBattle()
+    const key = 'core.fire-overwatch'
+    const record = 'ability:test.sentinel-protocols'
+    const army = builtRoster('Defenders', ['Turret'])
+    army.roster.built.units[0]!.stratagemRules = [
+      { key, record, ability: 'Sentinel Protocols', cp: { set: 0 }, limit: 'phase', otherUses: 'uncounted' },
+    ]
+    const use: Command = { kind: 'use-stratagem', key, ruleUse: { unitKey: 'u0', record } }
+    await submitAll(operator, battleId, [
+      [owner, army],
+      [opponent, builtRoster('Opponents', ['Infantry'])],
+      [owner, setPrep({ stratagems: [{ key, name: 'Fire Overwatch', cp: 1, limit: 'turn', phases: ['movement'] }] })],
+      [owner, { kind: 'begin-battle', firstPlayerId: opponent }],
+      [opponent, { kind: 'advance' }],
+      [owner, use],
+    ])
+    const live = await service.submit(token, owner, 6, use, null, undefined, true, randomUUID())
+    expect(live.result).toMatchObject({ outcome: 'refused', code: 'stratagem-limit' })
+    const synced = await service.submit(token, owner, 6, use, null, queued())
+    expect(synced.result).toEqual({ outcome: 'appended', seq: 7 })
+    const { seats, log } = await operator.battleForOperator(battleId)
+    const state = reduceBattle(...battleFoldArgs(seats, log))
+    expect(state.players.find((player) => player.id === owner)?.uses.map(({ seq }) => seq)).toEqual([6, 7])
+  })
+
   it('does not rebase an offline battle command onto an opponent’s newer turn', async () => {
     const operator = store()
     const now = Date.now()

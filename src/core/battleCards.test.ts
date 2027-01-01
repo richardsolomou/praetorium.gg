@@ -45,12 +45,16 @@ describe('stratagems', () => {
     const state = fold(...spent)
     expect(alice(state)?.uses.at(-1)?.fromRule?.unitKey).toBe('u0')
     expect(validate(state, ALICE, use('u0'))).toBe('Sentinel Protocols has been used this phase')
+    expect(validate(state, ALICE, use('u0'), false, true)).toBeNull()
     expect(validate(state, ALICE, use('u1'))).toBeNull()
     const missed = { round: state.round, turn: ALICE, phase: state.phase }
     const later = fold(...spent, ...turns(1, ALICE))
     expect(validate(later, ALICE, { ...use('u0'), missed })).toBe('Sentinel Protocols has been used that phase')
     expect(validate(later, ALICE, use('u0'))).toBeNull()
     expect(validate(fold(...spent, [ALICE, { kind: 'undo', target: spent.length }]), ALICE, use('u0'))).toBeNull()
+    const replacement = structuredClone(army)
+    replacement.roster.built.units[0]!.name = 'Replacement turret'
+    expect(validate(fold(...spent, [ALICE, replacement]), ALICE, use('u0'))).toBeNull()
   })
 
   it.each([true, false])('spends one shared discount across both core Stratagems with army scope %s', (armyLimit) => {

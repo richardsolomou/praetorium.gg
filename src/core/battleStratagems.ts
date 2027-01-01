@@ -53,8 +53,9 @@ export type StratagemRuleTerms = {
 export type FrozenStratagemRule = StratagemRuleTerms & { record: string; ability: string }
 export type StratagemRuleUse = { record: string; unitKey: string }
 
-const fieldedRule = (armyId: string, unit: UnitState, rule: FrozenStratagemRule) => ({
-  armyId,
+const fieldedRule = (army: Pick<PlayerState, 'id' | 'rosterSeq'>, unit: UnitState, rule: FrozenStratagemRule) => ({
+  armyId: army.id,
+  rosterSeq: army.rosterSeq,
   unitKey: unit.key,
   unit: unit.name,
   destroyed: unit.destroyed,
@@ -64,9 +65,9 @@ type FieldedStratagemRule = ReturnType<typeof fieldedRule>
 
 export function stratagemRulesFor(state: BattleState, side: number, stratagem: Pick<Stratagem, 'key'>) {
   if (!MODIFIED_CORE_STRATAGEMS.some((key) => key === stratagem.key)) return []
-  return sidePlayers(state, side).flatMap(({ id: armyId, units }) =>
-    units.flatMap((unit) =>
-      (unit.stratagemRules ?? []).flatMap((rule) => (rule.key === stratagem.key ? [fieldedRule(armyId, unit, rule)] : [])),
+  return sidePlayers(state, side).flatMap((army) =>
+    army.units.flatMap((unit) =>
+      (unit.stratagemRules ?? []).flatMap((rule) => (rule.key === stratagem.key ? [fieldedRule(army, unit, rule)] : [])),
     ),
   )
 }
@@ -81,7 +82,7 @@ export function stratagemRuleOf(
   const army = state.players.find((player) => player.id === armyId && player.side === side)
   const unit = army?.units.find((candidate) => candidate.key === use.unitKey)
   const rule = unit?.stratagemRules?.find((candidate) => candidate.key === stratagem.key && candidate.record === use.record)
-  return unit && rule ? fieldedRule(armyId, unit, rule) : undefined
+  return army && unit && rule ? fieldedRule(army, unit, rule) : undefined
 }
 
 export function stratagemRuleCost(stratagem: Pick<Stratagem, 'cp'>, rule: FrozenStratagemRule): number {
@@ -136,6 +137,7 @@ export function stratagemRefusal(
   overriddenCost?: number,
   missed?: BattleMoment,
   using?: FieldedStratagemRule,
+  queued = false,
 ): Refusal | null {
   const moment = missed ?? { round: state.round, phase: state.phase, turn: state.activePlayerId ?? '' }
   const when = missed ? 'that' : 'this'
@@ -155,7 +157,7 @@ export function stratagemRefusal(
     return refuse('not-enough-cp', 'that would leave too few command points at a later moment')
   const rule = using?.rule
   if (using) {
-    const spent = spentRuleLimit(state, player, using, moment)
+    const spent = spentRuleLimit(state, player, using, moment, queued)
     if (spent)
       return refuse(
         'stratagem-limit',
@@ -176,18 +178,28 @@ export function stratagemRefusal(
   return null
 }
 
-function spentRuleLimit(state: BattleState, player: PlayerState, { armyId, unitKey, rule }: FieldedStratagemRule, moment: BattleMoment) {
+function spentRuleLimit(
+  state: BattleState,
+  player: PlayerState,
+  { armyId, rosterSeq, unitKey, rule }: FieldedStratagemRule,
+  moment: BattleMoment,
+  queued: boolean,
+) {
   const uses = player.uses.filter(({ fromRule }) => fromRule?.armyId === armyId)
   // The holder keeps its allowance when it joins a unit. Each half from a setup split has its own battle key.
+  // A corrected list starts a new set of unit keys; the army's allowance still follows its seat.
+  const holderUses = uses.filter(({ seq, fromRule }) => seq > (rosterSeq ?? 0) && fromRule?.unitKey === unitKey)
+  // Older devices could queue uses past the new limits. Keep accepting the commands they recorded against this history.
   if (
     rule.limit &&
+    (!queued || rule.armyLimit || rule.sharedLimit || rule.friendly) &&
     limitReached(
       state,
-      uses.filter(
+      (rule.armyLimit ? uses : holderUses).filter(
         ({ fromRule, key }) =>
           fromRule?.record === rule.record &&
           fromRule.sharedLimit === rule.sharedLimit &&
-          (rule.armyLimit || fromRule.unitKey === unitKey) &&
+          // A self-targeted rule can give one allowance across multiple Stratagems, as Predictive Guidance does.
           (rule.sharedLimit || !rule.friendly || key === rule.key),
       ),
       rule.limit,
@@ -197,11 +209,12 @@ function spentRuleLimit(state: BattleState, player: PlayerState, { armyId, unitK
     return rule.limit
   // A rule that targets another unit records the holder alone, so only self-targeted uses identify a target here.
   if (
+    !queued &&
     rule.perTarget &&
     !rule.friendly &&
     limitReached(
       state,
-      uses.filter(({ fromRule, key }) => !fromRule?.friendly && fromRule?.unitKey === unitKey && key === rule.key),
+      holderUses.filter(({ fromRule, key }) => !fromRule?.friendly && key === rule.key),
       rule.perTarget,
       moment,
     )

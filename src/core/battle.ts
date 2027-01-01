@@ -1271,8 +1271,8 @@ export function emptyBattle(
 }
 
 /**
- * Why `by` may not run `command`, or null; `queued` is a command from an offline queue, which a pick's limits never refuse
- * (`pickLimitRefusal`).
+ * Why `by` may not run `command`, or null; `queued` is a command from an offline queue, where older clients can have
+ * recorded actions beyond limits the current tracker now checks.
  */
 export function validate(state: BattleState, by: PlayerId, command: Command, organizer = false, queued = false): string | null {
   return commandRefusal(state, by, command, organizer, queued)?.message ?? null
@@ -1803,7 +1803,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       // When recording a missed use, the player confirms whether the unit was still alive then.
       if (command.ruleUse && (!using || (using.destroyed && !command.missed)))
         return refuse('unknown-stratagem', 'that unit has no available rule for this Stratagem')
-      return stratagemRefusal(state, player, stratagem, command.cp, command.missed, using)
+      return stratagemRefusal(state, player, stratagem, command.cp, command.missed, using, queued)
     }
     case 'use-new-orders': {
       if (command.stratagemKey !== undefined) {
