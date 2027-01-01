@@ -12,6 +12,7 @@ function indexOf(
   definitions: Record<string, Record<string, { name: string; data: Record<string, unknown> }>>,
   datasheet = 'Squad',
   release = '1.15.0',
+  entry = 'entry',
 ) {
   return vsProfilesIndex(
     vsDataDefinitions({
@@ -26,7 +27,7 @@ function indexOf(
       }),
       release,
     }),
-    { entry: unit },
+    { [entry]: unit },
     null,
     ['Rapid Fire', 'Assault'],
     () => datasheet,
@@ -40,15 +41,27 @@ it('gives battles no unit for a Crucible datasheet', () => {
   expect(vsUnitOf(crucibleIndex(), 'book', 'entry')).toBeUndefined()
 })
 
-it('uses the unit classification when the mapped datasheet is renamed', () => {
-  const definitions = { 'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) } }
-  const ordinary = indexOf(definitions, 'Squad [Legends]', '1.16.0')
+it('reads a matched-play record under a datasheet label that says Legends', () => {
+  const ordinary = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) } }, 'Squad [Legends]', '1.16.0')
+  expect(vsUnitOf(ordinary, 'book', 'entry')).toBe(unit)
+})
+
+it('keeps a Crucible record on the printed profiles after the mapped datasheet is renamed', () => {
   const crucible = indexOf(
-    { ...definitions, unit: { [unit]: record('Squad', { faction: 'test', keywords: [], sizes: [5], crucible: true }) } },
+    {
+      'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) },
+      unit: { [unit]: record('Squad', { faction: 'test', keywords: [], sizes: [5], crucible: true }) },
+    },
     'Squad',
     '1.16.0',
   )
-  expect([vsUnitOf(ordinary, 'book', 'entry'), vsUnitOf(crucible, 'book', 'entry')]).toEqual([unit, undefined])
+  expect(vsUnitOf(crucible, 'book', 'entry')).toBeUndefined()
+})
+
+it('does not join the bare Damned Legionnaires Legends alias to its matched-play record', () => {
+  const entry = 'de04-7058-de9d-d8b8'
+  const index = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) } }, 'Renamed', '1.16.0', entry)
+  expect(index.units[entry]).toBeUndefined()
 })
 
 it('keeps an offline download saved before battles were gated apart giving no unit for one', () => {
