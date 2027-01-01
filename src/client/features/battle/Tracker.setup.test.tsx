@@ -352,7 +352,7 @@ it('never says a battle plays no mission pack, nor offers only that, while the p
 
 it('says when a press on the opponent’s card fails', async () => {
   service.playBothSides.mockRejectedValue(new Error('Nobody else can join.'))
-  const { press, button, settles } = await renderBattle([[ALICE, configure]], { players: [ALICE] })
+  const { press, button, settles } = await renderBattle(armies.slice(0, 2), { players: [ALICE] })
   await settles(() => expect(button('Track here')).toBeDefined())
   await press('Track here')
   await settles(() => expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain('Nobody else can join'))
@@ -371,22 +371,49 @@ it('goes back to the checklist once every side is tracked on this device', async
   expect(page()).toContain('Set up the battle')
 })
 
-it('moves a step the player ticks off under what is left, until another list is on the table', async () => {
+it('keeps a part that can’t be answered yet in its place, with nothing to press', async () => {
+  const { settles } = await renderBattle([[ALICE, configure]], { players: [ALICE] })
+  const battlefield = () => document.querySelector('[data-setup-row="battlefield"]')
+  await settles(() => expect(battlefield()).not.toBeNull())
+  expect(battlefield()!.querySelector('button')).toBeNull()
+})
+
+it('says by the folded settings when the armies make no one battle size', async () => {
+  const smaller = builtRoster('Theirs', ['Plague Marines'])
+  smaller.roster.built.limit = 1000
+  const { settles } = await renderBattle([
+    [ALICE, { ...configure, limit: null }],
+    [ALICE, builtRoster('Ours', ['Plague Marines'])],
+    [BOB, smaller],
+  ])
+  const summary = () => document.querySelector('[data-setup-fold="settings"] > summary')?.textContent
+  await settles(() => expect(summary()).toContain('Choose lists that make one battle size'))
+})
+
+it('keeps a step the player ticks off in its place, done until another list is on the table', async () => {
   const { open, adds, settles, press } = await renderBattle(armies)
   const rows = () =>
     [...document.querySelectorAll<HTMLElement>('[data-setup-checklist] [data-setup-row]')].map((row) => row.dataset.setupRow)
   const left = () => document.querySelector('[data-start-battle]')!.textContent
   const first = rows()
-  expect(first.indexOf('reserves')).toBeLessThan(first.indexOf('deploy'))
   const count = Number(/(\d+) left/.exec(left())![1])
 
   await open('reserves')
-  await settles(() => expect(rows().indexOf('reserves')).toBeGreaterThan(rows().indexOf('deploy')))
+  await settles(() => expect(document.querySelector<HTMLElement>('[data-setup-row="reserves"]')!.dataset.done).toBe('true'))
+  expect(rows()).toEqual(first)
   expect(left()).toContain(`${count - 1} left`)
 
   // Its window ticks it off as its box does.
   await act(async () => document.querySelectorAll<HTMLButtonElement>('[data-setup-row="deploy"] button')[1]!.click())
   await settles(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain('0 of 1 placed'))
+  const marks = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-label^="Mark all placed: "]')]
+  await act(async () => marks()[0]!.click())
+  // Leaving with one army still to go down keeps the step open.
+  await press('Done')
+  expect(left()).toContain(`${count - 1} left`)
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('[data-setup-row="deploy"] button')[1]!.click())
+  await settles(() => expect(marks()).toHaveLength(1))
+  await act(async () => marks()[0]!.click())
   await press('Done')
   await settles(() => expect(left()).toContain(`${count - 2} left`))
 
@@ -435,8 +462,8 @@ it('leaves open the dialog a player went to after dismissing the question a star
   expect(dialog()?.textContent).toContain('Battle size')
 })
 
-it('ticks deployment off while every unit on the table is placed, and lets the player take that back', async () => {
-  const { open, settles } = await renderBattle(armies)
+it('leaves deployment open with every unit placed until the player says it is done', async () => {
+  const { open, press, settles } = await renderBattle(armies)
   const done = () => document.querySelector<HTMLElement>('[data-setup-row="deploy"]')!.dataset.done
   const units = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [data-unit-tick]')]
   await act(async () => document.querySelectorAll<HTMLButtonElement>('[data-setup-row="deploy"] button')[1]!.click())
@@ -444,13 +471,23 @@ it('ticks deployment off while every unit on the table is placed, and lets the p
   await act(async () => units()[0]!.click())
   expect(done()).toBe('false')
   await act(async () => units()[1]!.click())
+  expect(done()).toBe('false')
+  await press('Done')
   expect(done()).toBe('true')
 
   await open('deploy')
   expect(done()).toBe('false')
-  await act(async () => units()[1]!.click())
-  await act(async () => units()[1]!.click())
-  expect(done()).toBe('true')
+})
+
+it('leaves the missions for the player to tick off once both armies are in', async () => {
+  const { press, settles } = await renderBattle(armies)
+  const missions = () => document.querySelector<HTMLElement>('[data-setup-row="missions"]')!
+  await settles(() => expect(missions().textContent).toContain('Tactical'))
+  expect(missions().dataset.done).toBe('false')
+  await act(async () => missions().querySelectorAll('button')[1]!.click())
+  await settles(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Secondary missions'))
+  await press('Done')
+  expect(missions().dataset.done).toBe('true')
 })
 
 it('takes a tick made early back as a unit comes up, and starts afresh for a list brought again', async () => {
@@ -466,6 +503,7 @@ it('takes a tick made early back as a unit comes up, and starts afresh for a lis
   expect(deploy().dataset.done).toBe('false')
 
   for (const at of [0, 1]) await act(async () => units()[at]!.click())
+  await act(async () => deploy().querySelector('button')!.click())
   expect(deploy().dataset.done).toBe('true')
   await adds([BOB, builtRoster('Theirs', ['Plague Marines'])])
   expect(deploy().dataset.done).toBe('false')

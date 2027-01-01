@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from './test'
-import { addUnit, seededRoster, practiceBattle, setupRow, signUp, startBattle, uniqueName } from './account'
+import { addUnit, seededRoster, practiceBattle, signUp, startBattle, uniqueName } from './account'
 import { groupFixture, hiddenListGameFixture } from './groupGames'
 import { userIdNamed } from './storage'
 
@@ -41,7 +41,7 @@ test('a practice battle has no serious accessibility violations', async ({ page 
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
   await practiceBattle(page, roster)
   // With both lists in, the table writes their mission cards and fades its choices until they land.
-  await expect(setupRow(page, 'missions')).toHaveAttribute('data-done', 'true')
+  await expect(page.locator('[data-start-battle]')).toHaveAttribute('data-scoring', 'dealt')
   await expectNoSeriousViolations(page)
   await startBattle(page)
   await expect(page.getByRole('button', { name: 'End the command phase' })).toBeVisible()

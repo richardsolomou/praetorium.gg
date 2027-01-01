@@ -1,7 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlayerTint } from '../battleColours'
 import { Link } from '@tanstack/react-router'
-import { Bell, Check, ChevronRight, type LucideIcon, QrCode, Smartphone, Users } from 'lucide-react'
+import { Bell, Check, ChevronRight, type LucideIcon, QrCode, Smartphone, UserRoundPlus, Users } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import type { BattleView } from '../../../../core/battleView'
 import { isPracticeSeat } from '../../../../core/newBattle'
 import { battleInvitePath } from '../../../../core/notifications'
+import { buttonClass } from '../../../components/buttonClass'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { PlayerAvatar } from '../../../components/PlayerAvatar'
 import { Problem } from '../../../components/Problem'
@@ -132,12 +133,12 @@ export function OpponentStep({
     people.length || invite?.invited.length ? (
       <InviteFriend token={token} people={people} invited={invite?.invited ?? []} onInvited={refresh} />
     ) : (
-      <p className="text-sm text-dim">
-        No friends to invite yet.{' '}
-        <Link to="/friends" className="font-semibold text-parchment hover:underline">
-          Add friends
+      <section className="space-y-3">
+        <p className="text-sm text-dim">No friends to invite yet. Add one, and you can invite them to any battle.</p>
+        <Link to="/friends" className={buttonClass({ className: 'h-11 w-full sm:w-auto' })}>
+          <UserRoundPlus /> Add a friend
         </Link>
-      </p>
+      </section>
     )
   // A way the table no longer offers goes back to the list.
   const way = wanted && ways.includes(wanted) ? wanted : null
@@ -219,7 +220,8 @@ export function OpponentStep({
             </Button>
           )}
           {share.error ? <Problem error={share.error} /> : stop.error ? <Problem error={stop.error} /> : null}
-          {ways.length > 1 && !both.isPending ? (
+          {/* One way opened straight from the setup list goes back to it, which offers the others. */}
+          {!asked && ways.length > 1 && !both.isPending ? (
             <Button variant="outline" size="sm" onClick={() => setWay('none')}>
               Add them another way
             </Button>

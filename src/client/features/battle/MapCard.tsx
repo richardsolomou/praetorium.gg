@@ -10,16 +10,35 @@ import { battlefieldObjectives } from '../reference/missions/terrainGeometry'
 import { TerrainLayoutDialogContent } from '../reference/missions/TerrainLayoutDialogContent'
 import { battleMatchupIds, battlefieldLayout, savedMatchupIds } from './battlefieldLayout'
 
-export function MapCard({ view }: { view: BattleView }) {
-  const [open, setOpen] = useState(false)
+/** The battlefield the table chose, once its map can be drawn. */
+export function useBattleMap(view: BattleView) {
   const { data: deployments } = useQuery(deploymentsQuery())
   const { terrainLayoutId } = view.settings
   const query = terrainReferencesQuery(savedMatchupIds(terrainLayoutId, battleMatchupIds(view)))
   const { data: references } = useQuery({ ...query, enabled: query.enabled && Boolean(terrainLayoutId) })
   const deployment = deploymentFor(view.deploymentId, deployments)
   const layout = battlefieldLayout(terrainLayoutId, deployment, references?.layouts)
-  if (!deployment || !layout?.geometry) return null
-  const templates = references?.templates ?? []
+  return deployment && layout?.geometry ? { deployment, layout, geometry: layout.geometry, templates: references?.templates ?? [] } : null
+}
+
+export function BattleMapContent({ deployment, layout, templates }: NonNullable<ReturnType<typeof useBattleMap>>) {
+  return (
+    <TerrainLayoutDialogContent
+      title={deployment.name}
+      description={`${layout.name} terrain and deployment zones.`}
+      layout={layout}
+      deployment={deployment}
+      templates={templates}
+      ariaLabel={`${deployment.name} battlefield map`}
+    />
+  )
+}
+
+export function MapCard({ view }: { view: BattleView }) {
+  const [open, setOpen] = useState(false)
+  const map = useBattleMap(view)
+  if (!map) return null
+  const { deployment, layout, geometry, templates } = map
   return (
     <>
       <button
@@ -39,22 +58,13 @@ export function MapCard({ view }: { view: BattleView }) {
           <span className="block text-xs text-dim">Battlefield</span>
           <span className="block font-semibold text-bone">{deployment.name}</span>
           <span className="block text-xs text-dim">
-            {layout.name} · {countLabel(battlefieldObjectives(layout.geometry, deployment.objectives).length, 'objective')}
+            {layout.name} · {countLabel(battlefieldObjectives(geometry, deployment.objectives).length, 'objective')}
           </span>
           <span className="mt-1 block text-xs text-info">Open the map</span>
         </span>
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        {open ? (
-          <TerrainLayoutDialogContent
-            title={deployment.name}
-            description={`${layout.name} terrain and deployment zones.`}
-            layout={layout}
-            deployment={deployment}
-            templates={templates}
-            ariaLabel={`${deployment.name} battlefield map`}
-          />
-        ) : null}
+        {open ? <BattleMapContent {...map} /> : null}
       </Dialog>
     </>
   )

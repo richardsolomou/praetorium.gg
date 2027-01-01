@@ -54,6 +54,8 @@ test('opening a battle is operable from the keyboard', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /^Set up the battle/ })).toBeVisible()
   // Setup answers from the keyboard too: the mission pack's row opens its choices, and playing none drops the battlefield.
   await expect(setupRow(page, 'battlefield')).toBeVisible()
+  await page.locator('[data-setup-fold="settings"] > summary').focus()
+  await page.keyboard.press('Enter')
   await setupRow(page, 'pack').getByRole('button').focus()
   await page.keyboard.press('Enter')
   const none = page.getByRole('dialog', { name: 'Mission pack', exact: true }).getByRole('button', { name: /^None/ })

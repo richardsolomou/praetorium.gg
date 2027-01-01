@@ -109,6 +109,7 @@ export function useBattleSetup({
     packProblem,
     rulesFailed,
     ticked: send ? (step) => Boolean(view.deployTicked?.[step]) : undefined,
+    missionsTicked: send ? Boolean(view.missionsTicked) : undefined,
   })
 
   const open = openPlaces(view)
@@ -157,8 +158,7 @@ export function useBattleSetup({
   // The places are the table's to change only while it is set up through them, never in a sealed event.
   const changePlaces =
     settings.places && send && settingUp && !view.sealedEventToken
-      ? (side: number, by: 1 | -1, then?: () => void) => {
-          const places = settings.places!.map((count, at) => (at === side ? count + by : count)) as [number, number]
+      ? (places: [number, number], then?: () => void) => {
           const players = places[0] + places[1]
           // Two allies facing one player share their side's points; a doubles army brings half.
           configure(
@@ -167,11 +167,14 @@ export function useBattleSetup({
           )
         }
       : null
+  const fillPlayed = (places: [number, number]) => {
+    if (playingAll && places.some((count, side) => count > settings.places![side]!)) fill.mutate(undefined, said)
+  }
   const dropPlace = useMutation({
-    mutationFn: async ({ side, playerId }: { side: number; playerId: string }) => {
-      await removeBattlePlayer({ data: { token, playerId } })
+    mutationFn: async ({ places, playerIds }: { places: [number, number]; playerIds: string[] }) => {
+      for (const playerId of playerIds) await removeBattlePlayer({ data: { token, playerId } })
       await queryClient.invalidateQueries({ queryKey: battleQuery(token).queryKey })
-      changePlaces?.(side, -1)
+      changePlaces?.(places, () => fillPlayed(places))
     },
     ...said,
   })
@@ -254,6 +257,8 @@ export function useBattleSetup({
         { kind: 'set-setup-checked', step: SETUP_STEP_MAX, checked: done, tick: { part, ...(unit ? { unit } : {}) } },
         { blocking: false },
       ),
+    tickMissions: (done: boolean) =>
+      send?.({ kind: 'set-setup-checked', step: SETUP_STEP_MAX, checked: done, missions: true }, { blocking: false }),
     settingUp,
     byHand,
     active: active || items.length > 0,
@@ -303,15 +308,17 @@ export function useBattleSetup({
       choosable(army.playerId) && Boolean(standing.seats.find((seat) => seat.playerId === army.playerId)?.mayTakeFactionOnly),
     chooseRoster,
     chooseFactionOnly,
-    addAlly: (side: number) =>
-      changePlaces && settings.places![side] === 1
-        ? () => changePlaces(side, 1, playingAll ? () => fill.mutate(undefined, said) : undefined)
-        : undefined,
-    removePlace: (side: number) => {
-      if (!changePlaces || settings.places![side] !== 2) return undefined
-      if (open[side]) return () => changePlaces(side, -1)
-      const seat = playingAll ? view.players.findLast((player) => player.side === side && isPracticeSeat(player)) : undefined
-      return seat ? () => dropPlace.mutate({ side, playerId: seat.id }) : undefined
+    /** Changes how many play on each side; nothing where that would close a place somebody has joined. */
+    changeFormat: (places: [number, number]) => {
+      if (!changePlaces) return undefined
+      const leaving: string[] = []
+      for (const [side, count] of places.entries()) {
+        if (count >= settings.places![side]! || open[side]) continue
+        const seat = playingAll ? view.players.findLast((player) => player.side === side && isPracticeSeat(player)) : undefined
+        if (!seat) return undefined
+        leaving.push(seat.id)
+      }
+      return leaving.length ? () => dropPlace.mutate({ places, playerIds: leaving }) : () => changePlaces(places, () => fillPlayed(places))
     },
     // All of them go back together, so no table mixes played and invited places.
     inviteInstead: (side: number) =>

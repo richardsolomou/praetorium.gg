@@ -18,6 +18,7 @@ import {
   pressBattleSize,
   setupReview,
   rosterCounts,
+  chooseArmy,
 } from './account'
 import { expectWorkSynced } from './storage'
 import {
@@ -1277,11 +1278,7 @@ test('a list playing without the list rules folds what it breaks and can be brou
 
   await newBattle(page)
   const chooser = page.getByRole('dialog', { name: 'Choose your roster' })
-  await retryUntilVisible(chooser, () =>
-    armyPlace(page, 0)
-      .getByRole('button', { name: /^Choose army|Choose$/ })
-      .click(),
-  )
+  await retryUntilVisible(chooser, () => chooseArmy(page).click())
   await chooser.locator(`[data-roster="${name}"]`).click()
   await page.getByRole('button', { name: 'Bring it anyway' }).click()
   await expect(chooser).toBeHidden()

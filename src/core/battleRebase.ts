@@ -13,7 +13,7 @@ export function mayRebase(command: Command, since: readonly Command[]): boolean 
   )
 }
 
-const isTick = (command: Command) => command.kind === 'set-setup-checked' && command.tick !== undefined
+const isTick = (command: Command) => command.kind === 'set-setup-checked' && (command.tick !== undefined || command.missions === true)
 
 /**
  * Both players tick units off while they deploy, and nothing else reads a tick, so it makes no other choice stale; an undo would take

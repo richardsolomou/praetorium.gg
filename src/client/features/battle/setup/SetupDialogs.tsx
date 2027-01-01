@@ -1,28 +1,26 @@
 import { type ReactNode, useState } from 'react'
-import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { type DeployStep, factionOnlyFormat } from '../../../../core/battle'
 import { ClockLimitChoice } from '../../../components/ClockLimitChoice'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
-import { type Side, sideName } from '../../../sides'
+import type { Side } from '../../../sides'
 import type { BattleCombatSelection } from '../../simulator/BattleCombatDialog'
 import { MissionDetailsDialog, type MissionDetails } from '../MissionCards'
-import { SideDot } from '../PlayerName'
 import type { RosterAttachment } from '../useCommand'
 import { ArmyChooser } from './ArmiesStep'
-import { ArmyDetails, LeaveSeat, OpenPlaces, SidePlaces } from './ArmySetup'
+import { ArmyDetails, GiveBackPlaces, LeaveSeat, OpenPlaces } from './ArmySetup'
 import { Battlefield } from './Battlefield'
 import { useDispositionNames } from './chrome'
 import { DefenderStep } from './DefenderStep'
 import { FactionOnlyArmyChooser } from './FactionOnlyArmy'
-import { PackChoice, SizeChoice } from './FormatStep'
+import { FormatChoice, PackChoice, SizeChoice } from './FormatStep'
 import { GroupChoice } from './GroupChoice'
 import { Missions } from './Missions'
 import { OpponentStep, RemovePlayerDialog, type Way } from './OpponentStep'
 import { DeployUnits, PrebattleUnits } from './PrebattleUnits'
 import { ReservesStep } from './ReservesStep'
-import { awaitsRollOff, deployStepCount, firstTurnSide, isDeployStep } from './deploySteps'
+import { awaitsRollOff, deployStepCount, firstTurnSide, isDeployStep, placesNext, unplacedUnits } from './deploySteps'
+import { SideSwitch } from './SideSwitch'
 import { FirstTurnChoice, StartDialog } from './StartBattle'
 import { UnitSheetDialog } from './UnitSheetButton'
 import type { BattleSetup } from './useBattleSetup'
@@ -50,6 +48,7 @@ export function SetupDialogs({
         .flatMap((side) => side.armies.map((army) => ({ side, army })))
         .find(({ army }) => `army-${army.playerId}` === dialog && army.roster)
     : undefined
+  const missions = setup.items.find((item) => item.kind === 'missions')
   const names = table.map((side) => nameDisposition(side.disposition)?.name)
   const matchup = setup.patrol ? setup.patrol.name : names.length === 2 && names.every(Boolean) ? names.join(' vs ') : undefined
   const mission = setup.standing.sides.find((side) => side.mission)?.mission ?? table.find((side) => side.mission)?.mission
@@ -73,6 +72,7 @@ export function SetupDialogs({
       {setup.settingUp ? <StartDialog setup={setup} /> : null}
       <RemovePlayerDialog token={view.token} player={leaving ?? null} onClose={closeDialog} onRemoved={setup.refresh} />
       <SetupDialog
+        sheet="fit"
         open={dialog === 'opponent' || (dialog ?? '') in WAY}
         title={view.players.length > 1 ? 'Players' : 'Add your opponent'}
         onClose={closeDialog}
@@ -88,14 +88,19 @@ export function SetupDialogs({
         />
       </SetupDialog>
       <SetupDialog
+        sheet="fit"
         open={dialog === 'format'}
         title="Format"
-        description="Add an ally for a 2v1 or a 2v2. Every place needs an account, or you play it on this device."
+        description="Every player joins with an account, or you play their place on this device."
         onClose={closeDialog}
       >
-        {[0, 1].map((index) => (
-          <PlayerPlaces key={index} setup={setup} side={index} seated={table.find((side) => side.index === index)} />
-        ))}
+        <FormatChoice setup={setup} />
+        <div className="divide-y divide-edge border-y border-edge">
+          {[0, 1].map((index) => (
+            <PlayerPlaces key={index} setup={setup} side={index} seated={table.find((side) => side.index === index)} />
+          ))}
+        </div>
+        <GiveBackPlaces setup={setup} />
       </SetupDialog>
       <SetupDialog
         open={dialog === 'battlefield'}
@@ -133,9 +138,10 @@ export function SetupDialogs({
         ) : null}
       </SetupDialog>
       <SetupDialog
+        sheet="fit"
         open={dialog === 'attacker'}
-        title="Attacker and defender"
-        description="Roll off. The winner chooses the defender, who deploys first."
+        title="Who defends?"
+        description="Roll off. The winner chooses who defends."
         onClose={closeDialog}
       >
         <DefenderStep
@@ -155,17 +161,35 @@ export function SetupDialogs({
             ? `Each side plays the ${setup.patrol.name} primary of its own Detachment. ${setup.patrol.name} deals no secondaries.`
             : 'Each side plays the primary listed against its opponent’s Force Disposition.'
         }
+        footer={
+          <Button
+            className="h-11 w-full sm:w-auto"
+            onClick={() => {
+              // With a choice still owed it only closes, and the row says what is missing.
+              if (setup.settingUp && missions && !missions.done && !missions.owed) setup.tickMissions(true)
+              closeDialog()
+            }}
+          >
+            Done
+          </Button>
+        }
         onClose={closeDialog}
       >
         <Missions setup={setup} onRead={setReading} />
       </SetupDialog>
-      <SetupDialog open={dialog === 'pack'} title="Mission pack" onClose={closeDialog}>
+      <SetupDialog
+        sheet="fit"
+        open={dialog === 'pack'}
+        title="Mission pack"
+        description="A pack deals your mission cards, asks what you scored and keeps your CP."
+        onClose={closeDialog}
+      >
         <PackChoice setup={setup} onChosen={closeDialog} />
       </SetupDialog>
       <SetupDialog sheet="fit" open={dialog === 'size'} title="Battle size" onClose={closeDialog}>
         <SizeChoice setup={setup} onChosen={closeDialog} />
       </SetupDialog>
-      <SetupDialog sheet="fit" open={dialog === 'clock'} title="Chess clock" onClose={closeDialog}>
+      <SetupDialog sheet="fit" open={dialog === 'clock'} title="Chess clock" description="The time each side gets." onClose={closeDialog}>
         <ClockLimitChoice
           value={view.settings.clockLimitMinutes ?? null}
           none={{ name: 'No limit', facts: 'Times each turn' }}
@@ -185,6 +209,7 @@ export function SetupDialogs({
         <GroupChoice view={view} send={(command) => setup.send?.(command)} disabled={setup.busy} />
       </SetupDialog>
       <SetupDialog
+        sheet="fit"
         open={Boolean(settling)}
         size="md"
         title={settling?.army.roster?.name ?? ''}
@@ -199,7 +224,7 @@ export function SetupDialogs({
               {setup.settingUp ? (
                 <Button
                   variant="ghost"
-                  className="text-destructive sm:mr-auto"
+                  className="mr-auto text-dim"
                   disabled={setup.busy}
                   aria-label={`Take off the table: ${settling.army.playerName}’s army`}
                   onClick={() => {
@@ -207,7 +232,7 @@ export function SetupDialogs({
                     closeDialog()
                   }}
                 >
-                  <Trash2 /> Take off the table
+                  Take off the table
                 </Button>
               ) : null}
               <Button
@@ -265,15 +290,14 @@ function SetupDialog({
 
 function PlayerPlaces({ setup, side, seated }: { setup: BattleSetup; side: number; seated: Side | undefined }) {
   return (
-    <section data-format-side={side} className="space-y-3 border-b border-edge pb-4 last:border-b-0">
-      {seated?.armies.map((army, at) => (
-        <div key={army.playerId} className="flex min-h-11 items-center gap-2 font-semibold text-bone">
+    <section data-format-side={side} className="space-y-2 py-2">
+      {seated?.armies.map((army) => (
+        <div key={army.playerId} className="flex min-h-8 items-center gap-2 font-semibold text-bone">
           <span className="min-w-0 break-words">{army.isViewer ? 'You' : army.playerName}</span>
-          <LeaveSeat setup={setup} side={seated} army={army} last={at === seated.armies.length - 1} />
+          <LeaveSeat setup={setup} army={army} />
         </div>
       ))}
-      <OpenPlaces setup={setup} side={side} managed />
-      <SidePlaces setup={setup} side={side} />
+      <OpenPlaces setup={setup} side={side} />
     </section>
   )
 }
@@ -281,7 +305,7 @@ function PlayerPlaces({ setup, side, seated }: { setup: BattleSetup; side: numbe
 const STEP_DIALOGS: Record<DeployStep, { title: string; description: string }> = {
   reserves: {
     title: 'Reserves',
-    description: 'Hold units back, and say how they arrive. Anything you leave alone starts on the battlefield.',
+    description: 'Pick what starts in reserves or a transport. Passengers start where their transport does.',
   },
   deploy: {
     title: 'Deployment',
@@ -307,11 +331,12 @@ function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: str
       title={kind ? STEP_DIALOGS[kind].title : ''}
       description={kind && STEP_DIALOGS[kind].description}
       footer={
-        kind && !step?.done && !(kind === 'moves' && awaitsRollOff(view, table)) ? (
+        kind && !(kind === 'moves' && awaitsRollOff(view, table)) ? (
           <Button
             className="h-11 w-full sm:w-auto"
             onClick={() => {
-              tick(kind, true)
+              // Leaving deployment part way keeps it open.
+              if (!step?.done && !(kind === 'deploy' && unplacedUnits(table).length)) tick(kind, true)
               closeDialog()
             }}
           >
@@ -347,28 +372,18 @@ function DeployStepBody({ setup, step, sides, problem }: { setup: BattleSetup; s
   const { view } = setup
   const [sentFrom, setSentFrom] = useState<string | null>(null)
   const [chosen, setChosen] = useState<number | null>(null)
+  const first = step === 'moves' ? firstTurnSide(view, sides) : undefined
+  const next = step === 'deploy' ? placesNext(view, sides)?.index : undefined
   const shown = sides.length > 1 ? (sides.find((side) => side.index === chosen) ?? sides[0])!.index : undefined
   return (
     <>
       {shown === undefined ? null : (
-        // The battle page's own side tabs: both armies one above the other would be a long scroll each time the sides alternate.
-        <Tabs value={String(shown)} onValueChange={(value) => setChosen(Number(value))} className="battle-focus-tabs md:hidden">
-          <TabsList className="grid w-full grid-cols-2">
-            {sides.map((side) => (
-              <TabsTrigger key={side.index} value={String(side.index)}>
-                <SideDot side={side.index} />
-                {side.isViewer ? (
-                  'Your side'
-                ) : sides.some((other) => other.isViewer) ? (
-                  'Opponent'
-                ) : (
-                  <span className="truncate">{sideName(side)}</span>
-                )}
-                <span className="readout text-xs text-dim">{deployStepCount(step, side)}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <SideSwitch
+          sides={sides}
+          shown={shown}
+          note={(side) => `${deployStepCount(step, side)}${side.index === next ? ' · next' : side.index === first ? ' · first' : ''}`}
+          onShow={setChosen}
+        />
       )}
       {step === 'reserves' ? (
         <ReservesStep
@@ -382,9 +397,9 @@ function DeployStepBody({ setup, step, sides, problem }: { setup: BattleSetup; s
           onSent={setSentFrom}
         />
       ) : step === 'deploy' ? (
-        <DeployUnits sides={sides} shown={shown} onPlace={(unit, down) => setup.tick('deploy', down, unit)} />
+        <DeployUnits view={view} sides={sides} shown={shown} onPlace={(unit, down) => setup.tick('deploy', down, unit)} />
       ) : (
-        <PrebattleUnits sides={sides} shown={shown} />
+        <PrebattleUnits sides={sides} shown={shown} first={first} />
       )}
       {step === 'reserves' ? null : <UnitSheetDialog view={view} sides={sides} />}
     </>

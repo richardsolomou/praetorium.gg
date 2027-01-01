@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test'
-import { armyPlace, BATTLE_PAGE, createBattle, retryUntilVisible, savedArmy, setupRow, PHONE } from './account'
+import { armyPlace, BATTLE_PAGE, createBattle, retryUntilVisible, savedArmy, setupRow, PHONE, chooseArmy } from './account'
 import type { ProductOperator } from '../src/server/productOperator'
 
 /** A practice battle at 2,000 points, opened straight in the product, and its token. */
@@ -23,11 +23,7 @@ const yourArmy = (page: Page) => armyPlace(page, 0)
 
 const openChooser = async (page: Page) => {
   const chooser = page.getByRole('dialog', { name: 'Choose your roster' })
-  await retryUntilVisible(chooser, () =>
-    yourArmy(page)
-      .getByRole('button', { name: /^Choose army|Choose$/ })
-      .click(),
-  )
+  await retryUntilVisible(chooser, () => chooseArmy(page).click())
   return chooser
 }
 

@@ -1,11 +1,11 @@
 import { Crosshair } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { BarKey } from '../../components/BarKey'
 import { Problem } from '../../components/Problem'
 import type { Army, Side } from '../../sides'
+import { armyAction } from './armyAction'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { onTheTable } from '../../../core/battle'
 import { armyThreats, type Threat, threatReach } from './threats'
@@ -16,27 +16,28 @@ import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 
 /** `token` is the stored battle whose frozen army the threats read, absent for the sample battle. */
-export function ArmyThreats({ army, side, token }: { army: Army; side: Side; token: string | undefined }) {
+export function ArmyThreats({ army, side, token, asRow }: { army: Army; side: Side; token: string | undefined; asRow: boolean }) {
   const [open, setOpen] = useState(false)
   const { rows, data, error, loading } = useSurvivingUnits(army, token, open)
   if (!rows.length) return null
+  const action = armyAction(asRow)
   const threats = armyThreats(rows, data)
   const arrived = threats.filter(onTheTable)
   const waiting = threats.filter((threat) => !onTheTable(threat))
 
   return (
     <>
-      <Button
-        variant="secondary"
-        size="xs"
+      <button
+        type="button"
+        className={action.className}
         onClick={() => {
           setOpen(true)
           posthog.capture('battle_threats_opened')
         }}
         aria-label={`Threats from ${army.playerName}'s army`}
       >
-        <Crosshair aria-hidden /> Threats
-      </Button>
+        {action.face(Crosshair, 'Threats', 'How far its units can reach')}
+      </button>
       <BattlePromptDialog
         open={open}
         onOpenChange={setOpen}

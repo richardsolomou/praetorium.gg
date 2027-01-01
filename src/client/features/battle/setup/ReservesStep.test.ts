@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Army } from '../../../sides'
-import { reserveSections, reserveUnitLabel } from './reservesModel'
+import { reserveGroups, reserveUnitLabel, reserveUnits } from './reservesModel'
 
 const unit = (
   key: string,
@@ -30,7 +30,7 @@ describe('reserve sections', () => {
       unit('second', 'Intercessor Squad', 'battleline'),
       { ...unit('captain', 'Captain', 'character', false, 'first'), nickname: 'Commander' },
     ]
-    const [first] = reserveSections(army).flatMap((section) => section.units)
+    const [first] = reserveUnits(army)
 
     expect(reserveUnitLabel(army, first!)).toBe('Alpha · Intercessor Squad #1 with Commander · Captain')
   })
@@ -38,55 +38,46 @@ describe('reserve sections', () => {
   it('distinguishes identical units and names the leader who embarks with one', () => {
     const army = [
       unit('first', 'Intercessor Squad', 'battleline'),
-      unit('second', 'Intercessor Squad', 'battleline', true),
+      unit('second', 'Intercessor Squad', 'battleline'),
       unit('captain', 'Captain', 'character', false, 'first'),
     ]
-    const units = reserveSections(army).flatMap((section) => section.units)
 
-    // Deep strike lists the second squad first, which keeps its number.
-    expect(units.map((entry) => reserveUnitLabel(army, entry))).toEqual(['Intercessor Squad #2', 'Intercessor Squad #1 with Captain'])
+    expect(reserveUnits(army).map((entry) => reserveUnitLabel(army, entry))).toEqual([
+      'Intercessor Squad #1 with Captain',
+      'Intercessor Squad #2',
+    ])
   })
 
-  it('lists deep strike units first and every other unit in strategic reserves', () => {
-    const sections = reserveSections([
+  it('lists units where they start, held back first, with passengers under their transport', () => {
+    const groups = reserveGroups([
       unit('tank', 'Tank', 'vehicle'),
-      unit('jumper', 'Jumper', 'infantry', true),
-      unit('leader', 'Leader', 'character'),
-      unit('winged', 'Winged', 'monster', true),
+      { ...unit('jumper', 'Jumper', 'infantry', true), formation: 'deep-strike' },
+      { ...unit('ride', 'Ride', 'transport'), formation: 'strategic-reserves' },
+      { ...unit('squad', 'Squad', 'battleline'), formation: 'embarked', embarkedIn: 'ride' },
     ])
 
-    expect(sections.map((section) => [section.label, section.units.map((entry) => entry.host.name)])).toEqual([
-      ['Deep strike', ['Jumper', 'Winged']],
-      ['Strategic reserves', ['Leader', 'Tank']],
-    ])
-  })
-
-  it('lists a character with the unit they joined, on that unit’s shelf', () => {
-    const sections = reserveSections([
-      unit('marines', 'Plague Marines', 'battleline'),
-      unit('lord', 'Lord of Contagion', 'character', true, 'marines'),
-    ])
-
-    expect(sections.map((section) => [section.label, section.units.map((entry) => entry.host.name)])).toEqual([
-      ['Strategic reserves', ['Plague Marines']],
+    expect(
+      groups.map(({ label, count, points, entries }) => [
+        label,
+        count,
+        points,
+        entries.map((entry) => [entry.unit.host.name, entry.aboard.map(({ host }) => host.name)]),
+      ]),
+    ).toEqual([
+      ['Deep strike', 1, 100, [['Jumper', []]]],
+      ['Strategic reserves', 2, 200, [['Ride', ['Squad']]]],
+      ['Battlefield', 1, 100, [['Tank', []]]],
     ])
   })
 
-  it('names the character standing with the unit they joined', () => {
-    const sections = reserveSections([
+  it('lists a character with the unit they joined', () => {
+    const units = reserveUnits([
       unit('terminators', 'Deathshroud Terminators', 'infantry', true),
       unit('lord', 'Lord of Contagion', 'character', true, 'terminators'),
     ])
 
-    expect(sections[0]?.units[0]?.joined.map((entry) => entry.name)).toEqual(['Lord of Contagion'])
-  })
-
-  it('offers deep strike only when the unit a character joined can make it too', () => {
-    const sections = reserveSections([
-      unit('terminators', 'Deathshroud Terminators', 'infantry', true),
-      unit('lord', 'Lord of Contagion', 'character', true, 'terminators'),
+    expect(units.map(({ host, joined }) => [host.name, joined.map(({ name }) => name)])).toEqual([
+      ['Deathshroud Terminators', ['Lord of Contagion']],
     ])
-
-    expect(sections.map((section) => section.label)).toEqual(['Deep strike'])
   })
 })

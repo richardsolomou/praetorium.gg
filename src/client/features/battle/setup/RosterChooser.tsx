@@ -61,6 +61,13 @@ export function RosterChooser({
   const changingSize = useRef(false)
   const filter = useRosterChoiceFilter({ rosters, lent })
   const forPlayer = forArmy && !forArmy.isViewer && !forArmy.automated ? forArmy.playerName : null
+  const description = [
+    forArmy?.automated ? 'One of your own lists, for a place you play.' : null,
+    forPlayer ? `One of ${forPlayer}’s public lists, or one of yours.` : null,
+    requiredLimit === null ? null : `Rosters built for ${pointsLabel(requiredLimit)}${orSmaller ? ' or fewer' : ''}.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
   return (
     <Dialog
       sheet="tall"
@@ -79,11 +86,7 @@ export function RosterChooser({
           <DialogTitle className="text-2xl">
             {forPlayer ? `Choose ${forPlayer}’s roster` : forArmy?.automated ? 'Choose a roster' : 'Choose your roster'}
           </DialogTitle>
-          <DialogDescription>
-            {forArmy?.automated ? 'One of your own lists, for a place you play. ' : ''}
-            {forPlayer ? `One of ${forPlayer}’s public lists, or one of yours. ` : ''}
-            {requiredLimit === null ? 'Your rosters.' : `Rosters built for ${pointsLabel(requiredLimit)}${orSmaller ? ' or fewer' : ''}.`}
-          </DialogDescription>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <DialogBody>
           {error ? <Problem>{error}</Problem> : null}
@@ -148,7 +151,9 @@ export function RosterChooser({
             </>
           ) : filter.rosters.length ? (
             <>
-              <SectionHeading title="Rosters" count={filter.rosters.length} className="mb-0" />
+              {playerLists.length || filter.lent.length ? (
+                <SectionHeading title="Rosters" count={filter.rosters.length} className="mb-0" />
+              ) : null}
               <RosterChoices
                 rosters={filter.rosters}
                 sort={filter.sort}

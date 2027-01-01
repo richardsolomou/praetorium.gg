@@ -26,6 +26,29 @@ const fielded = (table: readonly Side[]): Fielded[] =>
 export const unitsWith = (table: readonly Side[], rule: 'infiltrators' | 'scouts') =>
   fielded(table).filter(({ unit }) => onTable(unit) && unit.prebattleRules.includes(rule))
 
+/** The units still to go down, as a tick names them. */
+export const unplacedUnits = (table: readonly Side[]) =>
+  fielded(table)
+    .filter(({ unit }) => onTable(unit) && !unit.host.placed)
+    .map(({ army, unit }) => ({ playerId: army.playerId, key: unit.host.key }))
+
+/**
+ * The side whose turn it is to set up a unit, as the ticks have it: the defender sets up first and the sides alternate until one has
+ * nothing left. Nothing before the table says who attacks.
+ */
+export function placesNext({ attackerId }: Pick<BattleView, 'attackerId'>, table: readonly Side[]): Side | undefined {
+  const attacker = sideOf(table, attackerId)
+  const defender = attacker && table.find((side) => side.index !== attacker.index)
+  if (!defender) return undefined
+  const [defending, attacking] = [defender, attacker].map((side) => {
+    const standing = fielded([side]).filter(({ unit }) => onTable(unit))
+    const placed = standing.filter(({ unit }) => unit.host.placed).length
+    return { placed, left: standing.length - placed }
+  })
+  if (!defending!.left) return attacking!.left ? attacker : undefined
+  return !attacking!.left || defending!.placed <= attacking!.placed ? defender : attacker
+}
+
 export const firstTurnSide = (view: Pick<BattleView, 'firstPlayerId'>, table: readonly Side[]) => sideOf(table, view.firstPlayerId)?.index
 
 /** Whether the pre-battle moves wait on who goes first, which only a table with both sides can record. */
@@ -39,6 +62,10 @@ export function deployStepsFor(table: readonly Side[]): DeployStep[] {
 }
 
 const named = (units: Fielded[]) => (units.length === 1 ? units[0]!.name : countLabel(units.length, 'unit'))
+
+/** Whether any unit is down, or held back, so the step has progress to show. */
+export const deployStepBegun = (step: DeployStep, table: readonly Side[]) =>
+  fielded(table).some(({ unit }) => (step === 'deploy' ? unit.host.placed : step === 'reserves' && !onTable(unit)))
 
 /** What each step comes to for the whole table, in one line, as its row reads it. */
 export function deployStepText(step: DeployStep, table: readonly Side[], rollOff = false) {

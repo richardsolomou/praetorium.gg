@@ -1,6 +1,6 @@
 Choose **New battle**, then **Open battle**, and you're in. Add armies and missions now, during the game, or never.
 
-![A new battle's list: your army, opponent, their army, battlefield, and attacker and defender.](screenshot:track-a-battle-new-battle 'Fill in what you like, in any order')
+![A new battle's list: your army, opponent, their army, missions, battlefield, attacker and defender, reserves, deployment, and pre-battle moves.](screenshot:track-a-battle-new-battle 'Fill in what you like, in any order')
 
 1. On [Battles](/battles), choose **New battle**, then **Open battle**. **Play** on a roster brings its army too.
 2. Choose your army.
@@ -43,7 +43,7 @@ If you have no list for their army, choose **Pick faction only** on its card.
 
 ## Allies
 
-Under **Format**, choose **Change**, then **Add ally** to play doubles or two against one. The same link fills every open place.
+Under **Format**, choose **Change**, then **2v2** for doubles, or **2v1** or **1v2** for two against one. Your side comes first. The same link fills every open place.
 
 ## Play without mission cards
 

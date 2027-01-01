@@ -208,14 +208,22 @@ describe('setup', () => {
       expect(changed.players.map((player) => Boolean(player.units[0]!.placed))).toEqual([false, true])
     })
 
-    it('ticks deployment off by itself with every unit placed, until a player takes that back', () => {
+    it('leaves deployment for a player to tick off with every unit placed, and takes that back as one comes up', () => {
       const all: [string, Command][] = [
         [ALICE, placed(fold(...armies), ALICE)],
         [ALICE, placed(fold(...armies), BOB)],
       ]
-      expect(seenBy(BOB, ...all).deployTicked?.deploy).toBe(true)
-      expect(seenBy(BOB, ...all, [BOB, tick({ part: 'deploy' }, false)]).deployTicked?.deploy).toBe(false)
-      expect(seenBy(BOB, ...all, [BOB, { ...placed(fold(...armies), BOB), checked: false } as Command]).deployTicked?.deploy).toBe(false)
+      const done: [string, Command][] = [...all, [BOB, tick({ part: 'deploy' })]]
+      expect(seenBy(BOB, ...all).deployTicked?.deploy).toBe(false)
+      expect(seenBy(BOB, ...done).deployTicked?.deploy).toBe(true)
+      expect(seenBy(BOB, ...done, [BOB, { ...placed(fold(...armies), BOB), checked: false } as Command]).deployTicked?.deploy).toBe(false)
+    })
+
+    it('keeps the missions ticked off for both players until a list changes', () => {
+      const missions: [string, Command] = [BOB, { kind: 'set-setup-checked', step: 9, checked: true, missions: true }]
+      expect(seenBy(ALICE).missionsTicked).toBe(false)
+      expect(seenBy(ALICE, missions).missionsTicked).toBe(true)
+      expect(seenBy(ALICE, missions, [ALICE, builtRoster('Orks', ['Boyz'])]).missionsTicked).toBe(false)
     })
 
     it('refuses a unit no army fields', () => {

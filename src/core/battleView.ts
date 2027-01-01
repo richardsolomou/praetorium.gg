@@ -111,6 +111,8 @@ export type BattleView = {
   setupChecked?: number[]
   /** Which deployment steps either player ticked off; absent from an older server's answer. */
   deployTicked?: Record<DeployStep, boolean>
+  /** Whether either player ticked the missions off; absent as `deployTicked` is. */
+  missionsTicked?: boolean
   round: number
   phase: Phase
   rounds: number
@@ -319,6 +321,7 @@ export function battleView(
     setupStep: state.setupStep,
     setupChecked: state.setupChecked,
     deployTicked: deployStepsTicked(state),
+    missionsTicked: state.missionsTicked,
     round: state.round,
     phase: state.phase,
     rounds: BATTLE_ROUNDS,

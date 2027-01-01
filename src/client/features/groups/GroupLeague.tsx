@@ -701,7 +701,7 @@ function ClockDialog({ group, minutes, onClose }: { group: Group; minutes: numbe
   return (
     <ConfirmDialog
       title="Chess clock"
-      description="Every fixture that hasn’t started plays to it, and its players can’t change it."
+      description="The time each side gets. Every fixture that hasn’t started plays to it, and its players can’t change it."
       cancel="Cancel"
       confirm="Save chess clock"
       pendingLabel="Saving…"

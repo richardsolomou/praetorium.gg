@@ -47,7 +47,9 @@ test('a squad splits between a Venom and the table, changes, rejoins, and plays 
 
   const [first, second] = [row(army, `${SQUAD}, half 1`), row(army, `${SQUAD}, half 2`)]
   await expect(first.getByRole('button', { name: `Change models in ${SQUAD}, half 1`, exact: true })).toBeFocused()
-  await expect(first).toContainText('Embarked in Venom')
+  await expect(
+    army.getByRole('group', { name: 'Embarked in Venom', exact: true }).and(army.locator('fieldset')).filter({ has: first }),
+  ).toBeVisible()
   await expect(second).toContainText('with Archon')
 
   await first.getByRole('button', { name: `Rejoin ${SQUAD}, half 1`, exact: true }).click()
@@ -57,7 +59,9 @@ test('a squad splits between a Venom and the table, changes, rejoins, and plays 
     .getByRole('button', { name: `Split ${SQUAD}`, exact: true })
     .click()
   await confirm.click()
-  await expect(first).toContainText('Embarked in Venom')
+  await expect(
+    army.getByRole('group', { name: 'Embarked in Venom', exact: true }).and(army.locator('fieldset')).filter({ has: first }),
+  ).toBeVisible()
   // The Venom has a sixth place, so the Archon rides with the first half until he is put with the other.
   await expect(first).toContainText('with Archon')
   await first.getByRole('button', { name: `Change models in ${SQUAD}, half 1`, exact: true }).click()

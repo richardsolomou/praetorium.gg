@@ -1,4 +1,4 @@
-import { type DeployStep, openPlaces } from '../../../../core/battle'
+import { DEPLOY_STEPS, type DeployStep, openPlaces } from '../../../../core/battle'
 import { FIXED_SECONDARIES } from '../../../../core/battlePrep'
 import type { BattleSetupStanding } from '../../../../core/battleSetup'
 import type { BattleView } from '../../../../core/battleView'
@@ -121,6 +121,7 @@ export function setupItems(
     packProblem,
     rulesFailed = false,
     ticked,
+    missionsTicked = true,
   }: {
     standing?: BattleSetupStanding
     /** The layout chosen has since moved to another deployment, so it has to be chosen again. */
@@ -136,6 +137,8 @@ export function setupItems(
     rulesFailed?: boolean
     /** Whether a player ticked a deployment step off; without it, as for a reader with no seat, none is listed. */
     ticked?: (step: DeployStep) => boolean
+    /** Whether a player ticked the missions off; a reader with no seat is told only whether anything is owed. */
+    missionsTicked?: boolean
   } = {},
 ): SetupItem[] {
   const settingUp = view.status === 'setup'
@@ -167,9 +170,14 @@ export function setupItems(
       missionsOwed(standing, table, picksPrimary, primaryShared) ??
       standing.problem?.message)
     : undefined
-  // Before the first turn the cards are recorded as soon as nothing is owed; a battle under way asks before it deals them.
-  const missions: SetupItem[] =
-    armed && packed ? [{ id: 'missions', kind: 'missions', done: settingUp ? !owed : handScoring, ...(owed ? { owed } : {}) }] : []
+  // Before the first turn the cards are recorded as soon as nothing is owed, ticked off or not; a battle under way asks before it deals them.
+  const missions: SetupItem[] = !packed
+    ? []
+    : armed
+      ? [{ id: 'missions', kind: 'missions', done: settingUp ? !owed && missionsTicked : handScoring, ...(owed ? { owed } : {}) }]
+      : settingUp
+        ? [{ id: 'missions', kind: 'missions', done: false, waits: 'Once both armies are in' }]
+        : []
   const shared: SetupItem[] = packed
     ? [
         {
@@ -187,7 +195,13 @@ export function setupItems(
       ]
     : []
   if (settingUp) {
-    const steps: SetupItem[] = ticked ? deployStepsFor(table).map((step) => ({ id: step, kind: step, done: ticked(step) })) : []
+    const known = deployStepsFor(table)
+    // A step the armies to come may still need holds its place, so bringing one never makes the list longer.
+    const steps = DEPLOY_STEPS.flatMap((step): SetupItem[] => {
+      if (!ticked) return []
+      if (known.includes(step)) return [{ id: step, kind: step, done: ticked(step) }]
+      return armed ? [] : [{ id: step, kind: step, done: false, waits: 'Once the armies are in' }]
+    })
     return [...seats, ...missions, ...shared, ...steps]
   }
   // In play only what is still open shows. A battle dealt from the start has its armies and missions, and may lack the rest.

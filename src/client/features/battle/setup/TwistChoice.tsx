@@ -31,7 +31,7 @@ export function TwistChoice({
       <legend className="text-sm font-medium text-dim">
         Mission twist <span className="text-faint">· optional</span>
       </legend>
-      <div className="mt-1 grid gap-2 sm:grid-cols-3">
+      <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Button
           variant="outline"
           aria-pressed={chosenId === null}

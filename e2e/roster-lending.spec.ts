@@ -14,6 +14,7 @@ import {
   PHONE,
   sealableRoster,
   sideCard,
+  chooseArmy,
 } from './account'
 import type { Locator, Page } from '@playwright/test'
 import { screenshot } from './screenshots'
@@ -64,7 +65,7 @@ test('a friend fields a lent roster, the battle keeps it after the loan ends, an
   await borrower.setViewportSize({ width: 1440, height: 900 })
 
   const battle = await createBattle(borrower, { practice: true })
-  await sideCard(borrower, 0).getByRole('button', { name: 'Choose army', exact: true }).click()
+  await chooseArmy(borrower).click()
   await screenshot(borrower.getByRole('dialog', { name: /roster$/ }), 'roster-lending-chooser.png')
   await borrower.keyboard.press('Escape')
   await attachRoster(borrower, rosterName)
