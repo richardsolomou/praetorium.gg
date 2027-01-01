@@ -61,6 +61,8 @@ export const CombatSimulator = memo(function CombatSimulator({
   // A restored matchup opens as a new simulation, as a link would.
   const [session, setSession] = useState(() => ({ key: 0, shared }))
   const [sides, setSides] = useState(() => sidesOf(decodeSimulatorState(shared)))
+  // Whole rosters compared in the matchup's place, whose sides its state doesn't hold.
+  const [compared, setCompared] = useState<string | null>(null)
   const { data: index } = useQuery(factionIndexQuery())
   const units = useQuery(combatUnitsQuery())
   const example = units.data ? exampleMatchup(units.data) : null
@@ -84,7 +86,7 @@ export const CombatSimulator = memo(function CombatSimulator({
     <main className="w-full">
       <PageHeader
         icon={Calculator}
-        factions={sides.split(' ').flatMap((id) => index?.factions.find((entry) => entry.id === id) ?? [])}
+        factions={(compared ?? sides).split(' ').flatMap((id) => index?.factions.find((entry) => entry.id === id) ?? [])}
         title="Combat simulator"
         help={<GuideHelp task="simulator">First matchup guide</GuideHelp>}
         description="Compare shooting and melee between units or whole rosters. Try an editable example of led Intercessors against Lychguard, or choose your own matchup."
@@ -113,6 +115,7 @@ export const CombatSimulator = memo(function CombatSimulator({
           key={session.key}
           initial={decodeSimulatorState(session.shared)}
           onChange={share}
+          onArmies={setCompared}
           reference={reference}
           footer={<RecentSimulations onOpen={restore} />}
         />
@@ -134,6 +137,7 @@ export function SimulatorBody({
   reference,
   ephemeral = false,
   onChange,
+  onArmies,
   onComparingChange,
   footer,
 }: {
@@ -152,6 +156,7 @@ export function SimulatorBody({
   ephemeral?: boolean
   /** Every change to the unit matchup, or null once both sides are empty. */
   onChange?: (state: SessionState | null) => void
+  onArmies?: (catalogueIds: string | null) => void
   onComparingChange?: (comparing: boolean) => void
   footer?: ReactNode
 }) {
@@ -339,6 +344,7 @@ export function SimulatorBody({
   }, [])
   return (
     <RosterCombatComparison
+      onArmies={onArmies}
       context={context}
       initialAttacker={initialRosters?.attacker}
       initialDefender={initialRosters?.defender}

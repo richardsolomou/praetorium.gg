@@ -1,7 +1,8 @@
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { countBy } from '../../core/collections'
+import { countBy, uniqueBy } from '../../core/collections'
 import { factionColour } from '../../core/factionColours'
+import { armyOf } from '../../core/standings'
 import { FactionMark, type FactionPresentation } from './FactionMark'
 
 const NONE: readonly FactionPresentation[] = []
@@ -57,11 +58,11 @@ export function HeaderArt({
   /** For the signed-out page, whose glow is a picture rather than a header's tint. */
   bright?: boolean
 }) {
-  // One army against itself shows once.
-  const unique = [...new Map(factions.map((faction) => [faction.slug, faction])).values()]
-  const times = countBy(factions, (faction) => faction.slug)
+  // One army shows once, whichever rules versions its lists are on.
+  const unique = uniqueBy(factions, armyOf)
+  const times = countBy(factions, armyOf)
   // The sort is stable, so armies that come up as often keep the page's own order.
-  const armies = trail ? unique.toSorted((one, other) => times.get(other.slug)! - times.get(one.slug)!) : unique
+  const armies = trail ? unique.toSorted((one, other) => times.get(armyOf(other))! - times.get(armyOf(one))!) : unique
   const [first, second] = armies
   const emblem = cn(FACING, faint ? 'opacity-6' : 'opacity-20')
   const lights = trail ? armies.slice(0, 3).toReversed() : armies
