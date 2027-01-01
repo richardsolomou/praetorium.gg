@@ -71,15 +71,19 @@ export function AdminPlayers({
   })
   return (
     <div className="space-y-3">
-      <SearchField
-        className="sm:max-w-md"
-        value={search.q ?? ''}
-        onChange={(value) => onSearch({ q: value || undefined })}
-        placeholder="Name or email"
-        label="Search players"
-        clearLabel="Empty the search"
-        maxLength={100}
-      />
+      <div className="flex items-center justify-between gap-4">
+        <SearchField
+          className="min-w-0 flex-1 sm:max-w-md"
+          value={search.q ?? ''}
+          onChange={(value) => onSearch({ q: value || undefined })}
+          placeholder="Name or email"
+          label="Search players"
+          clearLabel="Empty the search"
+          maxLength={100}
+        />
+        {/* Above the list, because more players load before its end can be reached. */}
+        {total ? <p className="readout shrink-0 text-sm text-dim">{countLabel(total, 'player')}</p> : null}
+      </div>
       {viewAs.error ? <Problem error={viewAs.error} /> : null}
       <div>
         <fieldset aria-label="Sort players" className={cn('flex items-center gap-4', GRID)}>
@@ -131,7 +135,6 @@ export function AdminPlayers({
           ) : null}
         </ul>
       </div>
-      {total ? <p className="readout text-sm text-dim">{countLabel(total, 'player')}</p> : null}
       {players.hasNextPage ? (
         <LoadMore loading={players.isFetchingNextPage} onLoad={() => void players.fetchNextPage()} className="w-full">
           Show more players
