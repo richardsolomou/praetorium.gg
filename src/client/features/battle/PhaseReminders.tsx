@@ -4,7 +4,14 @@ import { useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { BattleView } from '../../../core/battleView'
-import { type PhaseLine, phaseReminders, phaseUnits, reactionsToCome, type UnitStanding } from '../../../core/phaseReminders'
+import {
+  phaseAbilityKey,
+  type PhaseLine,
+  phaseReminders,
+  phaseUnits,
+  reactionsToCome,
+  type UnitStanding,
+} from '../../../core/phaseReminders'
 import { phaseName, roundReminderMoment } from '../../../core/reminders'
 import { storedBattleToken } from '../../../contracts/battles'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
@@ -80,14 +87,17 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
         reminders.length ? (
           <ul className="divide-y divide-edge border-b border-edge">
             {reminders.map((unit) => (
-              <li key={`${unit.name}:${unit.reminders.map(({ line }) => line.text).join()}`} className={ROW}>
+              <li
+                key={`${unit.name}:${unit.reminders.map(({ line }) => `${phaseAbilityKey(line.ability)}:${line.text}`).join()}`}
+                className={ROW}
+              >
                 <p className="mb-0.5 text-xs text-dim">
                   {unit.name}
                   {unit.count > 1 ? ` ×${unit.count}` : ''}
                 </p>
                 {unit.reminders.map(({ line, conditions, note }) => (
                   <Line
-                    key={`${line.role}:${line.text}:${line.bearer}:${line.ability.name}`}
+                    key={`${line.role}:${line.text}:${line.bearer}:${phaseAbilityKey(line.ability)}`}
                     line={line}
                     conditions={conditions}
                     note={note}
@@ -110,7 +120,7 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
           <h4 className={cn('pt-1 text-xs text-dim', PANEL_INSET)}>{reactionsTitle(side)}</h4>
           <ul className="divide-y divide-edge border-b border-edge">
             {reactions.map(({ line, conditions, phase, units: holders }) => (
-              <li key={`${phase}:${line.text}:${conditions.join()}`} className={ROW}>
+              <li key={`${phase}:${line.text}:${conditions.join()}:${phaseAbilityKey(line.ability)}`} className={ROW}>
                 <p className="mb-0.5 flex justify-between gap-3 text-xs text-dim">
                   <span className="min-w-0">{holders.join(', ')}</span>
                   <span className="shrink-0">{phase === 'any' ? 'Any phase' : phaseName(phase)}</span>
