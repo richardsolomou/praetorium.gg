@@ -577,6 +577,7 @@ describe('the keywords a Detachment rule grants', () => {
         keywords: ['INFANTRY', 'HOST', 'GRUNTS'],
         conditionalKeywords: [{ keywords: ['BATTLELINE'], when: { detachment: 'host.horde' } }],
         limits: [
+          { battleSize: 'incursion', perRoster: 2 },
           { battleSize: 'strike-force', perRoster: 6, when: { detachment: 'host.horde' } },
           { battleSize: 'strike-force', perRoster: 3 },
         ],
@@ -589,7 +590,7 @@ describe('the keywords a Detachment rule grants', () => {
         keywords: ['INFANTRY', 'CHARACTER', 'HOST'],
         conditionalKeywords: [{ keywords: ['CHOSEN'], when: { detachment: 'host.court' } }],
       }),
-      'host.hero': hostUnit('Hero', { keywords: ['INFANTRY', 'CHARACTER', 'EPIC HERO', 'HOST'] }),
+      'host.hero': hostUnit('Hero', { keywords: ['INFANTRY', 'CHARACTER', 'EPIC HERO', 'HOST'], perRoster: 1 }),
       'host.tank': hostUnit('Tank', {
         keywords: ['VEHICLE', 'TITANIC', 'HOST'],
         allegiances: [{ detachment: 'host.hammer', choices: ['host.hammer.character'] }],
@@ -646,6 +647,11 @@ describe('the keywords a Detachment rule grants', () => {
     expect(codes('host.horde', grunts(6))).not.toContain('roster-limit')
     expect(codes('host.horde', grunts(7))).toContain('roster-limit')
     expect(codes('host.plain', grunts(4))).toContain('roster-limit')
+  })
+
+  it('offers a Battleline unit six copies in its Detachment and three outside it, and an Epic Hero one', () => {
+    const allowed = (detachment: string, name: string) => vsUnitAllowance(definitions, list(detachment, []), `host.${name}`).limit
+    expect([allowed('host.horde', 'grunts'), allowed('host.plain', 'grunts'), allowed('host.plain', 'hero')]).toEqual([6, 3, 1])
   })
 
   it("gives nothing from a Detachment a list stores but doesn't buy, which the checker still reads", () => {
