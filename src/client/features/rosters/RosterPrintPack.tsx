@@ -359,7 +359,9 @@ async function preparePack(client: QueryClient, input: RosterPrintInput, signal:
   const cards = await client.query({
     ...detachmentRulesQuery(
       input.catalogueId,
-      input.price.detachments.map((detachment) => detachment.name),
+      input.price.detachments.map(({ name }) => name),
+      [],
+      input.price.detachments.map(({ id }) => id),
     ),
     staleTime: 0,
   })

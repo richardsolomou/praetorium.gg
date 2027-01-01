@@ -395,9 +395,10 @@ it('takes a retained Detachment’s Stratagems from its listing, and names the p
 it('plays a printed card its release does not publish as a release types the Game Datacards card of that name', () => {
   const loaded = earlierRules({
     entries: { [`ability:${reapers.id}`]: ['gdc.stratagem.grim.reapers'] },
-    detachments: flyblownListing({ stratagemsUnlisted: ['Grim Reapers'] }),
+    detachments: flyblownListing({ id: 'death-guard.flyblown-host', stratagemsUnlisted: ['Grim Reapers'] }),
   })
   expect(flyblownKeys(loaded)).toEqual([reapers.id])
+  expect(loaded.legacyDetachmentStratagemIds?.get('death-guard.flyblown-host')).toEqual([reapers.id])
 })
 
 it('plays a printed card its release does not publish as its own faction’s card of that name before another’s', () => {
@@ -419,7 +420,7 @@ it('plays a printed card its release does not publish as its own faction’s car
       'ability:death-guard.plague-host.rot-unbound': ['gdc.stratagem.dg.rot'],
     },
     stratagems: [card('agents.hunters.rot-unbound', 'Hunters'), card('death-guard.plague-host.rot-unbound', 'Plague Host')],
-    detachments: flyblownListing({ stratagemsUnlisted: ['Rot Unbound'] }),
+    detachments: flyblownListing({ id: 'death-guard.flyblown-host', stratagemsUnlisted: ['Rot Unbound'] }),
   })
   expect(flyblownKeys(loaded)).toEqual(['death-guard.plague-host.rot-unbound'])
 })

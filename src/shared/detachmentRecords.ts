@@ -169,14 +169,14 @@ type WrittenStratagem = DetachmentRulesDetail['stratagems'][number]
  */
 export function vsDetachmentPlayedStratagems(
   loaded: Loaded,
-  rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails' | 'unfiledStratagems'>,
+  rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails' | 'unfiledStratagems' | 'legacyDetachmentStratagemIds'>,
   optionId: string,
 ): { stratagems: Stratagem[]; written: Pick<WrittenStratagem, 'id' | 'type'>[] } | null {
   const vsDataId = loaded.vsRoster?.detachments[optionId]
   const record = vsDataId ? vsDefinitionsOf(loaded)?.get('detachment', vsDataId) : undefined
-  if (!record) return null
+  if (!record || !vsDataId) return null
   const written = writtenStratagems(rules)
-  const ids = record.data.stratagems ?? []
+  const ids = [...new Set([...(record.data.stratagems ?? []), ...(rules.legacyDetachmentStratagemIds?.get(vsDataId) ?? [])])]
   return {
     stratagems: ids.flatMap((id) => typedStratagem(rules, id) ?? []),
     // A card only the releases type still carries its VS Data ID, with no type: the battle reads

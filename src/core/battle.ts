@@ -266,7 +266,7 @@ export type BuiltRoster = {
   strategicReserveLimit?: number
   /** Named for display, since an opponent's device may have no catalogue loaded. */
   detachment: string | null
-  detachments?: { name: string; points: number | null }[]
+  detachments?: { name: string; points: number | null; id?: string }[]
   /** The Enhancement a Combat Patrol plays, which belongs to the whole patrol; absent from every other list. */
   patrolEnhancement?: string
   detachmentPointBudget?: number | null

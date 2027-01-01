@@ -63,9 +63,9 @@ export const constructionReads = {
     unitBattleDetailsIn(catalogue, data.catalogueId, data.entryIds),
   detachmentRules: ({ catalogue, rules }: Construction, data: Data<typeof server.detachmentRules>) => {
     // Read under current IDs as the server reads it, so the device picks the same records.
-    const { catalogueId, detachmentNames, detachmentIds } = detachmentRulesSchema.parse(data)
+    const { catalogueId, detachmentNames, detachmentIds, purchasedIds } = detachmentRulesSchema.parse(data)
     const selected = battleDetachmentData(catalogue, rules, catalogueId)
-    return selected ? selectedBattleDetachmentData(selected, detachmentNames, detachmentIds) : null
+    return selected ? selectedBattleDetachmentData(selected, detachmentNames, detachmentIds, purchasedIds) : null
   },
   combatPatrol: ({ catalogue }: Construction, data: Data<typeof server.combatPatrol>) => {
     const { catalogueId, patrolId } = combatPatrolSchema.parse(data)

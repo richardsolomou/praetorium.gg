@@ -327,7 +327,7 @@ export const detachmentRules = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     snapshotRpc(async () => {
       const selected = await app().battleDetachmentDataFor(data.catalogueId)
-      return selected ? selectedBattleDetachmentData(selected, data.detachmentNames, data.detachmentIds) : null
+      return selected ? selectedBattleDetachmentData(selected, data.detachmentNames, data.detachmentIds, data.purchasedIds) : null
     }),
   )
 
