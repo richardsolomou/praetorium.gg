@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { UnitPicker } from '../../components/UnitPicker'
 import { priceQuery, unitsQuery } from '../../queries'
 import type { PlannedBase } from '../reference/missions/deploymentPlanModel'
@@ -19,8 +20,17 @@ export function AddPlanUnit({
 }) {
   const { catalogueId, detachmentIds } = roster
   const [adding, setAdding] = useState<{ entryId: string; name: string } | null>(null)
-  const { data: units } = useQuery(unitsQuery(catalogueId, undefined, [], detachmentIds))
+  const { data: units, isError, refetch } = useQuery(unitsQuery(catalogueId, undefined, [], detachmentIds))
   const index = useMemo(() => [{ catalogueId, name: 'Units', units: units?.filter((unit) => !unit.allied) ?? [] }], [catalogueId, units])
+  if (isError && !units)
+    return (
+      <div className="flex items-center gap-3 text-sm text-dim">
+        <p className="min-w-0 flex-1">Units to add couldn’t be loaded.</p>
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          Try again
+        </Button>
+      </div>
+    )
   return (
     <>
       <UnitPicker

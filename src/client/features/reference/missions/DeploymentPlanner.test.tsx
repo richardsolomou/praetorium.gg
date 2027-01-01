@@ -185,6 +185,9 @@ it('adds units outside the roster, sizes and ranges them, and keeps each with it
   expect(plan.units).toEqual([])
   await press('Take Spore Mines off the board', 0)
   expect(sizes()).toEqual([['Spore Mines', 2, 8]])
+  // The one still picked stays picked, now first.
+  await pressNamed('6" range')
+  expect(sizes()).toEqual([['Spore Mines', 2, 6]])
   await pressNamed('Undo: Spore Mines taken off')
   expect(sizes()).toHaveLength(2)
 })

@@ -287,6 +287,8 @@ export function DeploymentPlanner({
     undoable(`${group.name} taken off`)
     setPlaced((current) => withoutGroup(current, group))
     if (selected && groupOf(selected.pick) === group) select(null)
+    // The added units after it each move up one.
+    else if (selected && group.pick >= ADDED_PICK && selected.pick > group.pick) setSelected({ ...selected, pick: selected.pick - 1 })
   }
   const basesOf = (current: readonly Placed[]) =>
     current.flatMap((unit) => unit.models.map((model) => ({ at: model, base: baseOfKey(model.base) })))

@@ -172,12 +172,14 @@ it('follows a roster that changed since, before anything is saved over its plan'
 
 it('keeps ranges and circles through a roster that changed, and saves them', async () => {
   const plan = stored([CAPTAIN, SQUAD], [1])
-  const placements = { ...plan.placements, circles: [{ x: 20, y: 30, range: 6 as const }] }
+  const added = [{ name: 'Spore Mines', models: [{ x: 30, y: 20, base: 'r25' }] }]
+  const placements = { ...plan.placements, circles: [{ x: 20, y: 30, range: 6 as const }], added }
   placements.units[0]!.range = 8
   await visit([SQUAD])
   await step(() => server.reads[0]!.answer({ ...plan, placements, unitsChanged: true }))
   await press('8" circle', SETTLED)
-  expect(saved(0)).toMatchObject({ units: [{ pick: 0, range: 8 }], circles: [{ x: 20, y: 30, range: 6 }, { range: 8 }] })
+  expect(says('Not in your list')).toBe(true)
+  expect(saved(0)).toMatchObject({ units: [{ pick: 0, range: 8 }], circles: [{ x: 20, y: 30, range: 6 }, { range: 8 }], added })
 })
 
 it('holds back a plan of circles alone made on another battlefield, and saves only what replaces it', async () => {
