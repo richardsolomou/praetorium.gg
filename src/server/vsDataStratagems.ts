@@ -21,14 +21,13 @@ export function vsDataStratagems(stratagems: readonly VsDataStratagem[], detachm
     }
   }
   const byRecord = new Map(detachments.flatMap((detachment) => (detachment.id ? [[detachment.id, detachment] as const] : [])))
-  const listings = new Map(detachments.map((detachment) => [slugOf(detachment.name), detachment]))
+  const legacyListings = new Map(detachments.filter(({ id }) => !id).map((detachment) => [slugOf(detachment.name), detachment]))
   return {
     inDetachment: (name: string) => byDetachment.get(slugOf(name)) ?? [],
     byId: (id: string) => byId.get(id),
     named: (name: string) => byName.get(joinKey(name)) ?? [],
-    hasListingIds: byRecord.size > 0,
     listingById: (id: string) => byRecord.get(id),
-    listingByName: (name: string) => listings.get(slugOf(name)),
+    listingByName: (name: string) => legacyListings.get(slugOf(name)),
     core,
   }
 }

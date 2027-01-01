@@ -415,6 +415,19 @@ describe('reading a split', () => {
     expect(sameLoggedCommand(typed, changed)).toBe(false)
   })
 
+  it('acknowledges a retried attach across purchased Detachment ID versions', () => {
+    const legacy = army()
+    legacy.roster.built!.detachments = [{ name: 'Detachment', points: 2 }]
+    legacy.roster.built!.detachmentIds = ['first', 'second']
+    const recorded = structuredClone(legacy)
+    recorded.roster.built!.detachments![0]!.id = 'first'
+    const different = structuredClone(recorded)
+    different.roster.built!.detachments![0]!.id = 'second'
+    expect(sameLoggedCommand(recorded, legacy)).toBe(true)
+    expect(sameLoggedCommand(legacy, recorded)).toBe(true)
+    expect(sameLoggedCommand(recorded, different)).toBe(false)
+  })
+
   it('stores the command and the rule it needs, and matches a retried list from a device that froze no rule', () => {
     expect([split({ keeps: 1 }), rejoin].map((command) => commandSchema.parse(command))).toEqual([split({ keeps: 1 }), rejoin])
     const parsed = commandSchema.parse(army()) as ReturnType<typeof army>

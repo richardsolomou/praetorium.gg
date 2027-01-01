@@ -51,14 +51,16 @@ export function* loadRulesSteps(
   const pools = releases.map((release) => vsDataStratagems(release.stratagems, release.detachments))
   // Compacted releases from before the Detachment ID was retained, and older releases
   // with no listing for the record, still fill in their historical card pools by name.
-  const legacyDetachmentCardsByName = (name: string, factions: readonly string[]) => {
+  const legacyDetachmentCardsByName = (name: string, factions: readonly string[], listing = pools[0]?.listingByName(name)) => {
     const [own, base] = pools
-    const listing = own?.listingByName(name)
-    if (listing?.absent) return { cards: [], unlisted: [], listing }
+    if (listing?.absent) return { cards: [], unlisted: [], recovered: [], listing }
     // A Detachment the release does not list fills in from its namesake in the base release, until VS Data lists every
     // Detachment the build carries.
     const filed = [...(own?.inDetachment(name) ?? []), ...(base?.inDetachment(name) ?? [])]
-    if (!own || !listing) return { cards: uniqueBy(filed, (card) => card.key), unlisted: [], listing: null }
+    if (!own || !listing) {
+      const cards = uniqueBy(filed, (card) => card.key)
+      return { cards, unlisted: [], recovered: cards, listing: null }
+    }
     const typed = (id: string) => own.byId(id) ?? base?.byId(id)
     const listed = listing.stratagems.flatMap((id) => typed(id) ?? [])
     // Plays as a release's card of that name: the one this Detachment files first, then its own faction's or parent's,
@@ -72,33 +74,41 @@ export function* loadRulesSteps(
         card
       )
     })
+    const recovered = unlisted.filter((card) => typeof card !== 'string')
     return {
-      cards: uniqueBy([...listed, ...unlisted.filter((card) => typeof card !== 'string')], (card) => card.key),
+      cards: uniqueBy([...listed, ...recovered], (card) => card.key),
       unlisted: unlisted.filter((card) => typeof card === 'string'),
+      recovered,
       listing,
     }
   }
   const inDetachment = (id: string, name: string, owners: readonly string[]) => {
     const [own, base] = pools
-    if (own && !own.hasListingIds) return legacyDetachmentCardsByName(name, owners)
-    const listing = own?.listingById(id) ?? base?.listingById(id)
-    if (!listing) return legacyDetachmentCardsByName(name, owners)
-    if (listing.absent) return { cards: [], unlisted: [], listing }
+    const listing = own?.listingById(id)
+    if (!listing || listing.stratagemsUnlisted.length) return legacyDetachmentCardsByName(name, owners, listing)
+    if (listing.absent) return { cards: [], unlisted: [], recovered: [], listing }
     return {
       cards: listing.stratagems.flatMap((card) => own?.byId(card) ?? base?.byId(card) ?? []),
-      unlisted: listing.stratagemsUnlisted,
+      unlisted: [],
+      recovered: [],
       listing,
     }
   }
   const core = pools[0]?.core ?? []
   const absentRules = absentDetachmentRuleKeys(releases[0] ?? null)
   const definitions = catalogue ? vsDefinitionsOf(catalogue) : null
+  const legacyDetachmentStratagemIds = new Map<string, string[]>()
   const factions = factionsFromVsData({
     definitions,
     iconDirectory,
     detachmentCards: (name, owners, id) => {
-      const { cards, unlisted, listing } = inDetachment(id, name, owners)
+      const { cards, unlisted, recovered, listing } = inDetachment(id, name, owners)
       if (listing?.absent) return { absent: true, stratagems: [] }
+      if (recovered.length)
+        legacyDetachmentStratagemIds.set(
+          id,
+          recovered.map((card) => currentStratagemId(card.key)),
+        )
       return {
         stratagems: cards,
         ...(listing ? { stratagemsUnlisted: unlisted, enhancementsUnlisted: listing.enhancementsUnlisted } : {}),
@@ -140,6 +150,7 @@ export function* loadRulesSteps(
   return {
     factionKeys: factions.factionKeys,
     factionKeysByRecord: factions.factionKeysByRecord,
+    legacyDetachmentStratagemIds,
     byDetachment: factions.byDetachment,
     unfiledStratagems: unfiledStratagems(
       releases.map((release) => release.stratagems),

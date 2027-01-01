@@ -198,15 +198,16 @@ type RosterIds = Parameters<typeof currentRosterIds>[0]
 export const sentRosterIds = <T extends RosterIds>(roster: T): T =>
   onFoldedEdition(roster.catalogueId) ? roster : currentRosterIds(roster)
 
-/**
- * The one read of a battle army's Detachments before its Stratagem pool is matched, shared by the browser, offline read,
- * MCP `sidePool` and retirement freezer; an ID qualified by its rules version is that version's own and stays.
- */
+/** Older battle logs may contain only the names of the Detachments bought. */
 export function purchasedBattleDetachmentIds(built: { detachments?: readonly { id?: string }[] }) {
   const purchased = built.detachments
   return purchased?.every((detachment) => detachment.id !== undefined) ? purchased.map((detachment) => detachment.id!) : undefined
 }
 
+/**
+ * The one read of a battle army's Detachments before its Stratagem pool is matched, shared by the browser, offline read,
+ * MCP `sidePool` and retirement freezer; an ID qualified by its rules version is that version's own and stays.
+ */
 export function currentBattleDetachmentIds(built: { catalogueId: string; detachmentIds?: readonly string[] }) {
   const { catalogueId, detachmentIds } = idsWithinRulesVersion({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [] })
   return { catalogueId, detachmentIds: [...detachmentIds] }

@@ -10,6 +10,8 @@ export type LoadedRules = {
   factionKeys: Map<string, string>
   /** Book record IDs, absent from older downloads. */
   factionKeysByRecord?: ReadonlyMap<string, string>
+  /** Older releases' unlisted cards recovered from their printed names, by the Detachment record that prints them. */
+  legacyDetachmentStratagemIds?: ReadonlyMap<string, readonly string[]>
   /** Each child faction against the parent whose shared construction cards it may use. */
   /** By faction slug, then Detachment slug. */
   byDetachment: Map<string, Map<string, Stratagem[]>>
