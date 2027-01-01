@@ -18,7 +18,7 @@ import {
   type CombatPhase,
   type DiceExpression,
 } from './combat'
-import { ACTIVATED_CONDITION, combatTextKey } from './combatRuleText'
+import { ACTIVATED_CONDITION, choiceConditions, combatTextKey, type CombatChoiceCondition } from './combatRuleText'
 import { publishedFacts } from './sourceText'
 import { datasheetCharacteristicKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from './combatLoadout'
@@ -249,6 +249,8 @@ export type CombatRuleEffect = {
 }
 export type CombatRuleChoice = {
   label: string
+  /** The reading's condition kinds with their display labels, missing from older projections. */
+  conditionParts?: CombatChoiceCondition[]
   effects: CombatRuleEffect[]
   /** The named option this choice is one of, as a Doctrina Imperative, where it is not only a condition. */
   option?: string
@@ -574,7 +576,7 @@ function singleChoices(rule: CombatRule, compiled: CombatRuleChoice[]): ListedCh
   if (!compiled.some(splits)) return compiled.map(listedChoice)
   const kept = new Set(compiled.flatMap((choice) => (splits(choice) ? [] : choice.effects.map((effect) => JSON.stringify(effect)))))
   const usedIn = (choice: CombatRuleChoice, phase: CombatPhase) => ({
-    label: usedInLabel(choice.label, phase),
+    label: usedInLabel(choice, phase),
     effects: choice.effects,
     ...listedOption(choice),
     usedIn: { phase, otherwise: choice.effects.filter((effect) => kept.has(JSON.stringify(effect))) },
@@ -610,8 +612,10 @@ const listedChoice = ({ label, effects, woundsRemaining, lasts, ...choice }: Com
 const listedOption = ({ option, optionId, optionAliases }: Pick<CombatRuleChoice, 'option' | 'optionId' | 'optionAliases'>) =>
   optionId ? { option, optionId, optionAliases } : {}
 
-const usedInLabel = (label: string, phase: CombatPhase) =>
-  label.includes(ACTIVATED_CONDITION) ? label.replace(ACTIVATED_CONDITION, USED_IN[phase]) : `${label} · ${USED_IN[phase]}`
+const usedInLabel = (choice: CombatRuleChoice, phase: CombatPhase) =>
+  choiceConditions(choice).some(({ kind }) => kind === 'activated')
+    ? choice.label.replace(ACTIVATED_CONDITION, USED_IN[phase])
+    : `${choice.label} · ${USED_IN[phase]}`
 
 /** By their place among the first choices, for a rule whose player applies several options together; null for any other. */
 export const combatRuleOptionPicks = (rule: CombatRule) =>
@@ -638,8 +642,8 @@ function optionPicks(count: number, limit: number) {
  * Doctrina Imperative is for BATTLELINE, gives its fullest.
  */
 export function standingReading(rule: CombatRule, readings: readonly CombatRuleChoice[]): CombatRuleChoice | undefined {
-  const holds = ({ label, option, units }: CombatRuleChoice) =>
-    label.split(' · ').every((part) => !part.trim() || part === option || (units && rule.keywords && part.startsWith('For ')))
+  const holds = (choice: CombatRuleChoice) =>
+    choiceConditions(choice).every(({ kind }) => kind === 'option' || (kind === 'for-units' && rule.keywords))
   return readings.filter(holds).toSorted((a, b) => b.effects.length - a.effects.length)[0]
 }
 

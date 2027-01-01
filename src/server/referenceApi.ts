@@ -39,7 +39,7 @@ import {
 } from './referenceService'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { currentRulePage } from '../core/legacyRuleIds'
-import { answersToDetachmentSlug, listedDetachmentPage } from '../core/detachmentName'
+import { detachmentBySlug, listedDetachmentPage } from '../core/detachmentName'
 import { ifNoneMatch } from './ifNoneMatch'
 import { fixedWindowRateLimit } from './rateLimit'
 import { catalogueEditionId } from '../core/catalogueEdition'
@@ -386,9 +386,7 @@ function detachmentPage(corpus: ReferenceCorpus, catalogueId: string, slug: stri
   const offered = versionRecords(corpus, catalogueId).detachments.filter(
     (detachment) => detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId,
   )
-  return (
-    offered.find((detachment) => detachment.slug === slug) ?? offered.find((detachment) => answersToDetachmentSlug(detachment.slug, slug))
-  )
+  return detachmentBySlug(offered, slug)
 }
 
 /** The page the site opens at an address no record answers (`servedReferenceId`), which its rules version holds too. */
