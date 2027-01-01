@@ -5,7 +5,8 @@ const INK = 'var(--color-measure-edges)'
 
 /** A measured line with a tick at each inch, and its length written beside it. */
 export function PlannerRuler({ measure: { from, to, length }, turn, labelSize }: { measure: Measure; turn: number; labelSize: number }) {
-  const along = length ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length } : { x: 1, y: 0 }
+  const drawn = Math.hypot(to.x - from.x, to.y - from.y)
+  const along = drawn ? { x: (to.x - from.x) / drawn, y: (to.y - from.y) / drawn } : { x: 1, y: 0 }
   const tick = (at: Point, half: number) =>
     `M${at.x - along.y * half} ${at.y + along.x * half}L${at.x + along.y * half} ${at.y - along.x * half}`
   const inches = Array.from({ length: Math.ceil(length) - 1 }, (_, index) =>

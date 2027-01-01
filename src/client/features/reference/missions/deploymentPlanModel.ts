@@ -212,9 +212,11 @@ function gapBetween(one: Footprint, two: Footprint): Measure {
   const length = strip(angle)
   const [x, y] = [Math.cos(angle), Math.sin(angle)]
   const from = towards(one, x, y).point
-  return length > 0 ? { from, to: towards(two, -x, -y).point, length } : { from, to: from, length: 0 }
+  return length > TOUCHING ? { from, to: towards(two, -x, -y).point, length } : { from, to: from, length: 0 }
 }
 const STRIP_SAMPLES = 72
+/** What adding fractions leaves between two bases that touch, in inches. */
+const TOUCHING = 1e-9
 
 /** Whether the point lies on the base, or within about `near` inches of it. */
 const covers = ({ at, base }: PlacedBase, point: Point, near: number) =>
