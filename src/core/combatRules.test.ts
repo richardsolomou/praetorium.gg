@@ -758,7 +758,7 @@ describe('combat roles', () => {
 describe('a rule that makes two options of another active together', () => {
   const guard = { ...rangedAttack, characteristic: { kind: 'ballistic-skill', add: -1 } } as const
   const strike = { role: 'attacker', phases: ['melee'], characteristic: { kind: 'weapon-skill', add: -1 } } satisfies CombatRuleEffect
-  const woundBonus = { role: 'attacker', phases: ['melee'], options: { woundModifier: 1 } } satisfies CombatRuleEffect
+  const woundBonus = { ...bothAttacks, options: { woundModifier: 1 } }
   const stances = ruleFixture('', {
     name: 'Stances',
     reading: recorded([
