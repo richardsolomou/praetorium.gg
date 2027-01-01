@@ -235,7 +235,8 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Phase sheet',
     'Track a battle',
     /Share…\s*Public/,
-    'Export',
+    'Export as text',
+    'Export to Tabletop Simulator',
     'Duplicate',
     'Roster guide',
     'Lock roster',
@@ -245,7 +246,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await expect(menu.getByRole('menuitem', { name: 'Track a battle', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Test targets', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Plan deployment', exact: true })).toHaveAttribute('aria-disabled', 'true')
-  await expect(menu.getByRole('group')).toHaveText([/^Prepare/, /^Play/, /^Share and copy/])
+  await expect(menu.getByRole('group')).toHaveText([/^Prepare/, /^Play/, /^Share, export and copy/])
   await expect(menu.getByRole('separator')).toHaveCount(1)
   await screenshot(page, `builder-menu.png`)
   await page.keyboard.press('Escape')

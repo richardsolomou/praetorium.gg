@@ -14,14 +14,14 @@ They get their own copy, open to whoever their **Roster visibility** allows. You
 
 ## Exporting a list
 
-1. In the roster's menu, choose **Export**.
+1. In the roster's menu, choose **Export as text**.
 2. Choose **Copy text**.
 
 Custom unit names are included. Your notes aren't.
 
 ## Tabletop Simulator
 
-1. Choose **Export**, then **Tabletop Simulator**.
+1. In the roster's menu, choose **Export to Tabletop Simulator**.
 2. Choose **Copy code**. This sends the roster to [Yellowscribe](https://yellowscribe.link).
 3. Paste the code into the Yellowscribe mod within about 10 minutes.
 
