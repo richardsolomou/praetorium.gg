@@ -9,6 +9,7 @@ export function UnitTicks({
   units,
   ticked,
   disabled,
+  disabledFor,
   noteFor,
   onTick,
 }: {
@@ -17,6 +18,7 @@ export function UnitTicks({
   units: readonly UnitState[]
   ticked: ReadonlySet<string>
   disabled: boolean
+  disabledFor?: (unit: UnitState) => boolean
   noteFor?: (unit: UnitState) => string
   onTick: (key: string, on: boolean) => void
 }) {
@@ -35,7 +37,7 @@ export function UnitTicks({
               type="checkbox"
               className="size-5 shrink-0 accent-parchment"
               checked={ticked.has(unit.key)}
-              disabled={disabled}
+              disabled={disabled || disabledFor?.(unit)}
               onChange={(event) => onTick(unit.key, event.target.checked)}
             />
             <span className="min-w-0">

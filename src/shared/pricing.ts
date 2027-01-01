@@ -777,8 +777,8 @@ function embarkingOf(loaded: LoadedCatalogue, unit: PricedPick): Embarking[] | n
   return [...(definitions ? vsHeldAbilities(definitions, unit.vs.unit) : [])].flatMap((id) => specialFactsOf(loaded, id)?.embarking ?? [])
 }
 
-const earlyArrivalOf = (facts: Pick<TextFacts, 'arrival'> | undefined) =>
-  facts?.arrival?.fromRound && facts.arrival.fromRound < ARRIVAL_ROUNDS.first && !facts.arrival.timings ? [facts.arrival] : []
+const earlyArrivalOf = ({ arrival }: Pick<TextFacts, 'arrival'> = {}) =>
+  arrival?.fromRound && arrival.fromRound < ARRIVAL_ROUNDS.first && !arrival.timings && !arrival.conditional ? [arrival] : []
 
 type DescribedChoice = PricedPick['choices'][number] & { kind?: 'enhancement' | 'upgrade' }
 

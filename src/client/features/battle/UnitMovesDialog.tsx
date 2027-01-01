@@ -3,6 +3,7 @@ import { BellRing } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { UnitState } from '../../../core/battle'
 import type { ReservesMove } from '../../../core/battleStratagems'
+import type { ReserveSelection } from '../../../core/battleReserveSelection'
 import { ARRIVAL_ROUNDS } from '../../../core/battleUnits'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
@@ -35,6 +36,17 @@ export function arrivalAdvice(round: number, waiting: readonly Pick<UnitState, '
   return 'Tick the units arriving this turn.'
 }
 
+export function stratagemMoveAdvice(selection: ReserveSelection | undefined) {
+  const single = selection?.alternatives.every((targets) => targets.length === 1 && targets[0]?.count === 1 && !targets[0].atLeast)
+  return [
+    single ? 'Tick the unit it moved.' : 'Tick the units it moved.',
+    selection?.unengaged && 'Choose units outside Engagement Range.',
+    selection?.manual && 'Check the Stratagem’s conditions.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 /** Asks which units a moment or a Stratagem moves into reserves, or brings in from them. */
 export function UnitMovesDialog({
   direction,
@@ -42,6 +54,7 @@ export function UnitMovesDialog({
   units,
   moment,
   advice,
+  allows,
   pending,
   moving,
   onMove,
@@ -52,6 +65,7 @@ export function UnitMovesDialog({
   units: readonly UnitState[]
   moment: string
   advice: string
+  allows?: (picked: readonly string[], complete: boolean) => boolean
   pending: boolean
   /** Closes the window while the picked units move, so it comes back only if one didn't. */
   moving: boolean
@@ -60,6 +74,7 @@ export function UnitMovesDialog({
 }) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const picked = units.filter((unit) => ticked.has(unit.key)).map((unit) => unit.key)
+  const canMove = !picked.length || !allows || allows(picked, true)
   const words = WORDS[direction]
   return (
     <BattlePromptDialog open={!moving} minimizedLabel={words.title}>
@@ -80,6 +95,7 @@ export function UnitMovesDialog({
               units={units}
               ticked={ticked}
               disabled={pending}
+              disabledFor={allows ? ({ key }) => !ticked.has(key) && !allows([...picked, key], false) : undefined}
               noteFor={direction === 'from-reserves' ? (unit) => formationLabel(unit.formation) : undefined}
               onTick={(key, on) => setTicked((current) => new Set(on ? [...current, key] : [...current].filter((each) => each !== key)))}
             />
@@ -87,7 +103,7 @@ export function UnitMovesDialog({
         </DialogBody>
 
         <DialogFooter className="flex-row flex-wrap justify-end gap-2">
-          <Button disabled={pending} onClick={() => (picked.length ? onMove(picked) : onKeep())}>
+          <Button disabled={pending || !canMove} onClick={() => (picked.length ? onMove(picked) : onKeep())}>
             {picked.length ? words.move(picked.length) : words.keep}
           </Button>
         </DialogFooter>

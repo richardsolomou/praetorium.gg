@@ -4,6 +4,7 @@ import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, Cho
 import type { CombatFacts } from './combatReading'
 import type { SnapShootingProfile } from './combat'
 import type { CombatStratagem, CombatTarget } from './combatRules'
+import type { ReserveSelection } from './battleReserveSelection'
 import type { ReminderSuggestion, ReminderTiming } from './reminders'
 import type { SplitsUnit } from './unitSplit'
 import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain, FrozenExemptCpGain } from './abilityCp'
@@ -103,6 +104,7 @@ export type TextFacts = {
   /** Units the rule lets arrive from reserves, from a battle round or, with `timings`, outside their player's own Movement phase. */
   arrival?: UnitReach & { fromRound?: number; timings?: ReminderTiming[]; conditional?: true }
   reserveTargets?: CombatTarget[]
+  reserveSelection?: ReserveSelection
   /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */
   reserveUnread?: true
   references?: string[]

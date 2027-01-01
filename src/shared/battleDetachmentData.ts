@@ -1,5 +1,6 @@
 import { bareBookId } from '../core/bareBookId'
 import type { ReservesMove, Stratagem } from '../core/battleStratagems'
+import type { ReserveSelection } from '../core/battleReserveSelection'
 import { uniqueBy } from '../core/collections'
 import { patrolIdOf } from '../core/combatPatrol'
 import { canonicalDetachmentName } from '../core/detachmentName'
@@ -36,6 +37,7 @@ export type BattleDetachmentData = {
   /** Those that move units into or out of reserves, by the Stratagem's ID; absent from a download published before it. */
   reserves?: Record<string, ReservesMove>
   reserveTargets?: Record<string, NonNullable<Stratagem['reserveTargets']>>
+  reserveSelections?: Record<string, ReserveSelection>
   dataslate: string | null
 }
 
@@ -65,7 +67,7 @@ export function battleDetachmentData(
   const moves = [...ids].flatMap((id) => {
     const facts = vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`)
     const direction = stratagemReserves(facts)
-    return direction ? [{ id, direction, targets: facts?.reserveTargets }] : []
+    return direction ? [{ id, direction, targets: facts?.reserveTargets, selection: facts?.reserveSelection }] : []
   })
   return {
     options: Object.fromEntries(options.map((option) => [option.id, option.name])),
@@ -96,6 +98,7 @@ export function battleDetachmentData(
     ),
     reserves: Object.fromEntries(moves.map(({ id, direction }) => [id, direction])),
     reserveTargets: Object.fromEntries(moves.flatMap(({ id, targets }) => (targets === undefined ? [] : [[id, targets]]))),
+    reserveSelections: Object.fromEntries(moves.flatMap(({ id, selection }) => (selection ? [[id, selection]] : []))),
     dataslate: rules.dataslate,
   }
 }
@@ -121,10 +124,13 @@ export function selectedBattleDetachmentData(
           return name ? [selectedDetachmentRules([name], data.live, data.details)] : []
         })
   const written = [...selected.flatMap((detachment) => detachment.written), ...data.coreDetails]
-  const withReserves = (stratagem: Stratagem): Stratagem => {
+  const withReserves = (stratagem: Stratagem): Stratagem & { reserveSelection?: ReserveSelection } => {
     const id = currentStratagemId(stratagem.key)
     const reserves = data.reserves?.[id]
-    return reserves ? { ...stratagem, reserves, reserveTargets: data.reserveTargets?.[id] } : stratagem
+    const reserveSelection = data.reserveSelections?.[id]
+    return reserves
+      ? { ...stratagem, reserves, reserveTargets: data.reserveTargets?.[id], ...(reserveSelection ? { reserveSelection } : {}) }
+      : stratagem
   }
   return {
     dataslate: data.dataslate,
