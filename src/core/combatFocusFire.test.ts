@@ -71,7 +71,7 @@ it.each([undefined, 'phase', 'turn'] as const)('refuses to carry a defensive Str
   const defender = side(unit('1'), [rule])
   const attacks = [shoots(side(unit('1'))), shoots(side(unit('2')))]
   const { refusals, request } = focusFireSequence(defender, attacks)
-  expect(refusals).toEqual([[], [expect.stringContaining('whether Hold Fast applies')]])
+  expect(refusals).toEqual([[], [expect.stringContaining('whether Hold Fast still applies')]])
   expect(request?.steps?.inputs.map((input) => input.target.groups[0]?.invulnerable)).toEqual([4])
   expect(focusFireSequence(defender, attacks.slice(0, 1)).refusals).toEqual([[]])
 })
@@ -83,7 +83,7 @@ it('refuses to carry a defensive effect with a typed endpoint across phases', ()
   rule.stratagem = { target: 'friendly' }
   const attacks = [shoots(side(unit('1'))), fights(side(unit('2')))]
   const { refusals, request } = focusFireSequence(side(unit('1'), [rule]), attacks)
-  expect(refusals).toEqual([[], [expect.stringContaining('whether Hold Fast applies')]])
+  expect(refusals).toEqual([[], [expect.stringContaining('whether Hold Fast still applies')]])
   expect(request?.steps?.inputs).toHaveLength(1)
 })
 
@@ -97,7 +97,12 @@ it('counts only steps in phases the defensive Stratagem affects', () => {
 
 it('skips an empty shooting step before the first attacker a defensive Stratagem can affect', () => {
   const defender = side(unit('1'), [stratagem('defender')])
-  const melee = { ...unit('1'), carriers: [{ name: 'Unit', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['blade'] }] }] }
+  const armed = unit('1')
+  const melee = {
+    ...armed,
+    sheet: { ...armed.sheet, profiles: armed.sheet.profiles.filter(({ id }) => id !== 'gun') },
+    carriers: [{ name: 'Unit', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['blade'] }] }],
+  }
   const { refusals, request } = focusFireSequence(defender, [shoots(side(melee)), shoots(side(unit('1')))])
   expect(refusals).toEqual([[], []])
   expect(request?.steps?.inputs.map((input) => input.weapons.length)).toEqual([0, 1])
