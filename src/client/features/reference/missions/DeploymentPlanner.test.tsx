@@ -153,6 +153,22 @@ it('puts a circle on the board with no unit picked, and clears it with an undo',
   expect(ranges()).toEqual([8])
 })
 
+it('drags a circle that isn’t picked in one go, and leaves it once let go', async () => {
+  const circles = [
+    { x: 10, y: 10, range: 6 as const },
+    { x: 30, y: 30, range: 8 as const },
+  ]
+  await render(new Map(), { side: 'attacker', units: [], circles })
+  const pointer = (on: Element, type: string, x: number, y: number) =>
+    act(async () => void on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y })))
+  const board = document.querySelector('[data-planner]')!
+  await pointer(document.querySelectorAll('[data-circle] > g')[1]!, 'pointerdown', 30, 30)
+  await pointer(board, 'pointermove', 34, 27)
+  await pointer(board, 'pointerup', 34, 27)
+  await pointer(board, 'pointermove', 50, 40)
+  expect(plan.circles).toEqual([circles[0], { x: 34, y: 27, range: 8 }])
+})
+
 it('warns of models out of coherency', async () => {
   const models = [0, 1.5, 3, 4.5, 12].map((y) => ({ x: 10, y: 10 + y, base: UNITS[2]!.bases![0]!.key }))
   await render(new Map(), { side: 'attacker', units: [{ pick: 2, models }] })

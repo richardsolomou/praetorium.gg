@@ -180,6 +180,18 @@ it('keeps ranges and circles through a roster that changed, and saves them', asy
   expect(saved(0)).toMatchObject({ units: [{ pick: 0, range: 8 }], circles: [{ x: 20, y: 30, range: 6 }, { range: 8 }] })
 })
 
+it('holds back a plan of circles alone made on another battlefield, and saves only what replaces it', async () => {
+  const plan = stored([SQUAD], [])
+  await visit([SQUAD])
+  const placements = { ...plan.placements, circles: [{ x: 20, y: 30, range: 6 as const }] }
+  await step(() => server.reads[0]!.answer({ ...plan, placements, layoutFingerprint: 'another' }))
+  expect([document.querySelectorAll('[data-circle]').length, says('newer copy of this layout')]).toEqual([0, true])
+  await step(undefined, SETTLED)
+  expect(server.saves).toHaveLength(0)
+  await press('8" circle', SETTLED)
+  expect(saved(0).circles).toMatchObject([{ range: 8 }])
+})
+
 it('leaves a placement with its own squad of two built alike when another unit is moved past them', async () => {
   await visit([CAPTAIN, SQUAD, SQUAD])
   await step(() => server.reads[0]!.answer({ ...stored([SQUAD, CAPTAIN, SQUAD], [2]), unitsChanged: true }))
