@@ -497,6 +497,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
+  // An enabling model can be a card target without moving. Keep each target's restrictions
+  // and require the keywords the effect states for the models that actually move.
+  const movedKeywords = (reserves?.enters ?? reserves?.arrives)?.recipientKeywords?.map(lower)
   const printedEmbarking = blockOf(blocks, 'embarking')
   const embarkingModelIds = embarkingModelIdsSchema.safeParse(blocks.embarkingModelIds).data
   const embarking =
@@ -624,10 +627,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
       : {}),
     ...(reserves && blocks.stratagemTarget
       ? {
-          reserveTargets: (targetsOf(blocks) ?? []).map((target) => ({
-            allowed: targetKeywordOptions(target),
-            excluded: (target.excludedKeywords ?? []).map(lower),
-          })),
+          reserveTargets: (targetsOf(blocks) ?? []).map((target) => {
+            const allowed = targetKeywordOptions(target)
+            return {
+              allowed: movedKeywords
+                ? allowed.flatMap((terms) => movedKeywords.map((keyword) => [...new Set([...terms, keyword])]))
+                : allowed,
+              excluded: (target.excludedKeywords ?? []).map(lower),
+            }
+          }),
         }
       : {}),
     ...(blocks.reserves !== undefined && !reserves ? { reserveUnread: true } : {}),

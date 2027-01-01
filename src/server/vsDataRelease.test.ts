@@ -113,18 +113,19 @@ it('keeps model identity beside the embarking block for older readers', () => {
 it('keeps the affected reserve models separate from the targets that enable their move', () => {
   const trooper = { count: 1, side: 'friendly', entity: 'model', keywords: ['TROOPER'] }
   const commander = { count: 1, side: 'friendly', entity: 'model', keywords: ['COMMANDER'] }
-  const target = { oneOf: [trooper, { allOf: [commander, { ...trooper, atLeast: true }] }] }
+  const followers = { ...trooper, keywords: ['TROOPER', 'INFANTRY'], excludedKeywords: ['AIRCRAFT'], atLeast: true }
+  const target = { oneOf: [trooper, { allOf: [commander, followers] }] }
   const compact = effectsOf({
     stratagem: { target },
     reserves: { enters: { to: 'friendly', recipientKeywords: ['TROOPER'], conditional: true } },
   })
-  expect(textFactsOfVsData(compact).reserveTargets).toEqual([{ allowed: [['trooper']], excluded: [] }])
-  const grouped = effectsOf({ stratagem: { target }, reserves: { enters: { to: 'unit' } } })
-  expect(textFactsOfVsData(grouped).reserveTargets).toEqual([
+  expect(textFactsOfVsData(compact).reserveTargets).toEqual([
     { allowed: [['trooper']], excluded: [] },
-    { allowed: [['commander']], excluded: [] },
-    { allowed: [['trooper']], excluded: [] },
+    { allowed: [['commander', 'trooper']], excluded: [] },
+    { allowed: [['trooper', 'infantry']], excluded: ['aircraft'] },
   ])
+  const one = effectsOf({ stratagem: { target: followers }, reserves: { enters: { to: 'friendly', recipientKeywords: ['TROOPER'] } } })
+  expect(textFactsOfVsData(one).reserveTargets).toEqual([{ allowed: [['trooper', 'infantry']], excluded: ['aircraft'] }])
 })
 
 it('accepts a release holding exactly what its manifest lists', () => {

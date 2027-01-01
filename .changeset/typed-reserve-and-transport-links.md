@@ -2,4 +2,6 @@
 'praetorium.gg': patch
 ---
 
-[battles] Read typed reserve targets and keep embark and split rules tied to their model and ability records.
+[battles] Show eligible units in the reserve prompts for Binding Shadow and Squires of the Hunt.
+
+[battles] Preserve transport space and unit-splitting rules when models or abilities are renamed.
