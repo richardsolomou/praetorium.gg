@@ -41,6 +41,8 @@ export type PhaseAbility = {
   sheetId: string
   pickIndex: number
   abilityId?: string
+  /** Scoped identity for a grant whose summary belongs to another record. */
+  grantLocalId?: string
   /** Null for a known record that has no core identity, absent for an older or unlinked ability. */
   phaseCore?: string | null
   vsDataId?: string
@@ -434,6 +436,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         const vsDataId = ability.vsDataId ?? (local ? ability.grantStatedIn : ability.condition ? ability.grantRecord : undefined)
         const core = typedCore(ability)
         const of = subject(unstarred(ability), {
+          ...(local ? { grantLocalId: local } : {}),
           ...(core !== undefined ? { phaseCore: core } : {}),
           ...(ability.kind === 'core' || ability.kind === 'faction' ? {} : { abilityId: ability.id }),
           ...(vsDataId ? { vsDataId } : {}),
@@ -610,7 +613,8 @@ export function remindersIn(lines: readonly PhaseLine[], woundsLeft?: number): R
     .toSorted((left, right) => ROLE_ORDER[left.line.role] - ROLE_ORDER[right.line.role])
 }
 
-export const phaseAbilityKey = ({ name, vsDataId }: Pick<PhaseAbility, 'name' | 'vsDataId'>) => vsDataId ?? name
+export const phaseAbilityKey = ({ name, vsDataId, grantLocalId }: Pick<PhaseAbility, 'name' | 'vsDataId' | 'grantLocalId'>) =>
+  grantLocalId ?? vsDataId ?? name
 
 /** Units that read the same share an entry. */
 export function phaseReminders(units: readonly PhaseUnit[], now: Reading): UnitReminders[] {

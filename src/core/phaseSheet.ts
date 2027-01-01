@@ -18,7 +18,7 @@ import { routeSlug } from './slug'
 
 export type SheetDetachmentRule = { name: string; detachment: string; vsDataId?: string; reminder?: ReminderSuggestion }
 /** A Detachment's own rule is on no datasheet, so it is found by its record alone. */
-export type SheetRule = Pick<PhaseAbility, 'name' | 'vsDataId' | 'abilityId' | 'words'> &
+export type SheetRule = Pick<PhaseAbility, 'name' | 'vsDataId' | 'abilityId' | 'grantLocalId' | 'words'> &
   Partial<Pick<PhaseAbility, 'sheetId' | 'pickIndex'>>
 export type SheetEntry = {
   key: string
@@ -48,14 +48,18 @@ const limitOf = ({ phase, round, firstRoundOnly }: Slot) =>
 /** A model's losses as it is damaged and its printed saves are figures the battle screen brings up when they count. */
 const worthReading = ({ line }: Placed) => !isPrintedState(line.ability.name) && !line.woundsRemaining
 
-const samePhaseRule = (left: SheetRule, right: SheetRule) => sameChoiceRule(combatChoiceRule(left), combatChoiceRule(right), routeSlug)
+const samePhaseRule = (left: SheetRule, right: SheetRule) =>
+  left.grantLocalId || right.grantLocalId
+    ? left.grantLocalId === right.grantLocalId
+    : sameChoiceRule(combatChoiceRule(left), combatChoiceRule(right), routeSlug)
+const phaseNameKey = ({ name, grantLocalId }: SheetRule) => grantLocalId ?? routeSlug(name)
 
 type Held = Omit<SheetEntry, 'key' | 'holders'> & { holder: string; unitKey: string | null }
 
 /** `ruleKey` tells apart rules that share a name. */
 function merged(held: readonly Held[], ruleKey: (rule: SheetRule) => string): SheetEntry[] {
   const same = groupBy(held, ({ name, rule, effects, partial, limit }) =>
-    JSON.stringify([routeSlug(name), ruleKey(rule), effects, partial, limit]),
+    JSON.stringify([routeSlug(name), rule.grantLocalId ?? ruleKey(rule), effects, partial, limit]),
   )
   return [...same].map(([key, entries]) => {
     const { holder: _holder, unitKey: _unitKey, ...entry } = entries[0]!
@@ -85,6 +89,7 @@ export function phaseSheet({
 }): PhaseSheet {
   const holderOf = (unit: PhaseUnit, ability: SheetRule) => {
     if (unit.key !== null) return unit.name
+    if (ability.grantLocalId) return 'Army rule'
     const linked = ability.vsDataId && detachmentRules.findLast((rule) => rule.vsDataId === ability.vsDataId)
     const detachment = linked || detachmentRules.findLast((rule) => samePhaseRule(rule, ability))
     return detachment?.detachment ?? 'Army rule'
@@ -112,12 +117,12 @@ export function phaseSheet({
     // A unit granted a rule the army already has at the same moment, as Strategic Commander, says nothing more of it.
     const armyHas = new Set(
       units.flatMap(({ key, placed }) =>
-        key === null ? placed.flatMap(({ slot, line }) => (at(slot) ? [routeSlug(line.ability.name)] : [])) : [],
+        key === null ? placed.flatMap(({ slot, line }) => (at(slot) ? [phaseNameKey(line.ability)] : [])) : [],
       ),
     )
     const ofUnits = units.flatMap((unit) => {
       const placed = unit.placed.filter(
-        (each) => at(each.slot) && worthReading(each) && (unit.key === null || !armyHas.has(routeSlug(each.line.ability.name))),
+        (each) => at(each.slot) && worthReading(each) && (unit.key === null || !armyHas.has(phaseNameKey(each.line.ability))),
       )
       const abilities = groupBy(placed, ({ slot, line }) => JSON.stringify([phaseAbilityKey(line.ability), limitOf(slot)]))
       return [...abilities.values()].map((same): Held => {
@@ -153,7 +158,7 @@ export function phaseSheet({
     ...missingSlots.flatMap(({ rule, slots }) => (slots.length ? [] : [named(missingRule(rule), rule.detachment, null)])),
     ...units.flatMap((unit) =>
       // Every unit prints its army's rules, which the army has once.
-      (unit.key === null ? uniqueBy(unit.untimed, ({ name }) => routeSlug(name)) : unit.untimed).flatMap((ability) =>
+      (unit.key === null ? uniqueBy(unit.untimed, phaseNameKey) : unit.untimed).flatMap((ability) =>
         // One the unit holds twice, as printed and through a rule, can be placed by the other copy.
         unit.placed.some(({ line }) => phaseAbilityKey(line.ability) === phaseAbilityKey(ability))
           ? []
