@@ -29,6 +29,7 @@ it('matches one reserve target alternative and keeps its supporting unit on the 
   const card = { reserves: 'to-reserves' as const, reserveTargets, reserveSelection }
   const picker = stratagemReservePicker(army, card)
   expect(picker.units.map(({ key }) => key)).toEqual(['0', '1', '2', '3', '4'])
+  expect(picker.allows?.(['0'], true)).toBe(true)
   expect(picker.allows?.(['0', '1'], true)).toBe(true)
   expect(picker.allows?.(['0', '1', '2'], false)).toBe(false)
   expect(picker.allows?.(['0', '3'], false)).toBe(false)
