@@ -1000,7 +1000,8 @@ function rosterCombatRules(
   }
   const namedRecordOf = (ability: (typeof sheet.abilities)[number]): VsRuleKey | undefined => {
     if (ability.grantApplicability === 'limited') return undefined
-    if (ability.grantRecord) return ability.factionAbility ? `ability:${ability.grantRecord}` : undefined
+    if (ability.grantRecord)
+      return ability.factionAbility || ability.grantRecord.startsWith('core.') ? `ability:${ability.grantRecord}` : undefined
     return legacyNamedRecordOf(ability)
   }
   const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'name' | 'vsDataId' | 'kind'>, pick: RosterPick) => {
@@ -1022,7 +1023,10 @@ function rosterCombatRules(
     const core =
       ability.core?.ability ??
       (ability.kind === 'core' && ability.id.startsWith('core-ability:') ? ability.id.slice('core-ability:'.length) : undefined)
-    const typedCore = !ability.vsDataId && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
+    const typedCore =
+      ability.grantApplicability !== 'limited' && !ability.vsDataId && !ability.description && core
+        ? vsRecordFactsOf(loaded, `ability:core.${core}`)
+        : undefined
     const namedRecord = !record && !ability.description && !typedCore ? namedRecordOf(ability) : undefined
     const choiceRecord = record ?? namedRecord
     const coreRecord = typedCore ? `${CORE_RECORD}${core}` : choiceRecord

@@ -401,6 +401,7 @@ type DetachmentGrantHolder = {
   keywords: readonly string[]
   attached: boolean
   companions: () => readonly DetachmentGrantCompanion[]
+  everyModel: (keyword: string) => boolean
   /** False for the bodyguard unit itself and for a unit supporting it. */
   leads: () => boolean
 }
@@ -448,7 +449,7 @@ function abilitiesFromDetachments(
   const removed = removals()
   // Reading the unit's keywords is a roster evaluation, so it waits for a rule that grants
   // something, and its companions' for a grant that asks for them.
-  const { keywords, attached, companions, leads } = holder()
+  const { keywords, attached, companions, everyModel, leads } = holder()
   let standing: readonly DetachmentGrantCompanion[] | undefined
   const others = () => (standing ??= attached ? companions() : [])
   const named = (recipients: readonly string[] | undefined, held: readonly string[]) =>
@@ -537,7 +538,8 @@ function abilitiesFromDetachments(
       description: null,
       kind: 'core' as const,
       ...(core ? { core } : {}),
-      ...(record ? { grantRecord: record, grantApplicability: stated || models ? ('limited' as const) : ('unit' as const) } : {}),
+      ...(record ? { grantRecord: record } : {}),
+      grantApplicability: stated || (models && !everyModel(models)) ? ('limited' as const) : ('unit' as const),
       ...(statedBy ? { grantStatedIn: statedBy } : {}),
       ...(record && vsFactionAbilities(loaded).has(record) ? { factionAbility: true as const } : {}),
       ...(models ? { models } : {}),
@@ -613,8 +615,18 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
       : undefined
     return fielded ?? (keywords ?? []).map(selectorKeyword)
   }
+  let modelKeywords: readonly (readonly string[])[] | undefined
+  const everyModel = (keyword: string) => {
+    if (!vsPick) return at !== undefined
+    const definitions = context.vsDefinitions ?? vsDefinitionsOf(loaded)
+    const given = keywords ?? context.unitKeywords
+    const held = given ?? (definitions && context.vsRoster ? vsKeywordsOf(definitions, context.vsRoster, vsPick) : undefined)
+    modelKeywords ??= vsFieldedModelKeywords(definitions, vsPick, held)
+    return modelKeywords.length > 0 && modelKeywords.every((each) => matchesKeywordSelector(keyword, each))
+  }
   const holder = (): DetachmentGrantHolder => ({
     keywords: ownKeywords(),
+    everyModel,
     attached: companionIndexes.length > 0 || context.attachedUnits !== undefined,
     companions: () => {
       if (context.attachedUnits)
@@ -648,25 +660,7 @@ function detachmentDeploymentGrantsIn(
   context: DetachmentGrantContext,
   keywords?: readonly string[],
 ) {
-  const at = context.unitSelectionIndex
-  const picked = (at === undefined ? undefined : context.vsAtSelection?.[at]) ?? context.vsUnit
-  // Read in the release that built the pick (`vsDefinitions`), as pricing reads its keywords.
-  const pickDefinitions = () => context.vsDefinitions ?? vsDefinitionsOf(loaded)
-  const unitKeywords = (vs: VsRosterUnit) => {
-    const given = keywords ?? context.unitKeywords
-    const definitions = given || !context.vsRoster ? null : pickDefinitions()
-    return given ?? (definitions && context.vsRoster ? vsKeywordsOf(definitions, context.vsRoster, vs) : undefined)
-  }
-  let models: readonly (readonly string[])[] | undefined
-  const modelKeywords = (vs: VsRosterUnit) => (models ??= vsFieldedModelKeywords(pickDefinitions(), vs, unitKeywords(vs)))
-  // A pick with no VS Data unit is its one model, which the grant reached by the unit's keywords.
-  const everyModel = (keyword: string) =>
-    picked
-      ? modelKeywords(picked).length > 0 && modelKeywords(picked).every((held) => matchesKeywordSelector(keyword, held))
-      : at !== undefined
-  return detachmentGrantsIn(loaded, catalogueId, context, keywords).flatMap((ability): GrantedAbility[] =>
-    ability.condition || (ability.models && !everyModel(ability.models)) ? [] : [ability],
-  )
+  return detachmentGrantsIn(loaded, catalogueId, context, keywords).filter((ability) => ability.grantApplicability === 'unit')
 }
 
 export function withDetachmentGrants(loaded: LoadedCatalogue, catalogueId: string, context: DatasheetContext, sheet: Datasheet): Datasheet {
