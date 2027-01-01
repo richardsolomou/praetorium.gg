@@ -37,7 +37,7 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
     const bar = page.locator('[data-slot="roster-setup-bar"]')
     await press(
       page.getByRole('button', { name: 'Build Space Marines', exact: true }).first(),
-      bar.getByRole('combobox', { name: 'Faction' }),
+      bar.getByRole('button', { name: /^Faction: / }),
     )
     await shoot('build-an-army-setup', page.locator('main'), bar, 260)
   },

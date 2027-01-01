@@ -43,7 +43,7 @@ test('a private roster can be shared, indexed only while public, and made privat
   await page.keyboard.press('Escape')
   // A list started from a reference page takes the player's default without asking.
   await page.goto('/factions/necrons/detachments/awakened-dynasty')
-  await retryUntilVisible(page.getByRole('combobox', { name: 'Faction' }), () =>
+  await retryUntilVisible(page.getByRole('button', { name: /^Faction: / }), () =>
     page.getByRole('button', { name: 'Start a roster', exact: true }).click(),
   )
   await expect((await openRosterShare(page)).getByRole('radio', { name: /^Private/ })).toBeChecked()

@@ -196,7 +196,7 @@ export function SearchableSelect({
 }
 
 /** `scrollIntoView` also scrolls every ancestor, which would move a page under the pointer that opened the select. */
-function centreSelected(container: HTMLElement | null) {
+export function centreSelected(container: HTMLElement | null) {
   const item = container?.querySelector<HTMLElement>('[data-selected]')
   if (!container || !item) return
   const offset = item.getBoundingClientRect().top - container.getBoundingClientRect().top
@@ -226,6 +226,19 @@ function forgivingFilter(options: readonly GroupedOption[], matches: (option: Gr
     }
     return direct ? matches(candidate, query) : fuzzyNameScore(words, `${candidate.label} ${candidate.group ?? ''}`) !== null
   }
+}
+
+/** The groups a search leaves, for a picker that draws its own rows but finds what this one would. */
+export function searchGroups(groups: readonly SearchableGroup[], query: string): SearchableGroup[] {
+  if (!query.trim()) return [...groups]
+  const matches = forgivingFilter(
+    groups.flatMap((group) => group.items.map((option) => ({ ...option, group: group.label }))),
+    matchesOption,
+  )
+  return groups.flatMap((group) => {
+    const items = group.items.filter((option) => matches({ ...option, group: group.label } as GroupedOption, query))
+    return items.length ? [{ ...group, items }] : []
+  })
 }
 
 /** A virtual list cannot nest options inside group elements, so headings become rows. */

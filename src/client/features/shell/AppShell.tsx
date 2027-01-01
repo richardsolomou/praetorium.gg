@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { LogoMark } from '../../components/LogoMark'
-import { ROSTER_WORKSPACE, followRailState, setRailCollapsed, useRailCollapsed } from './railState'
+import { ROSTER_PAGE, ROSTER_WORKSPACE, followRailState, setRailCollapsed, useRailCollapsed } from './railState'
 import { STREAM_OVERLAY, setImpersonating } from '../../../posthog'
 import { Account } from './Account'
 import { NoticeSync, NotificationsButton } from '../notifications/Notifications'
@@ -129,11 +129,11 @@ function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
 }
 
 /**
- * The document's `data-rail` carries the fold so the head script can set it before paint; the roster workspace keeps its own
+ * The document's `data-rail` carries the fold so the head script can set it before paint; a roster keeps its own
  * choice, folded until opened there.
  */
-function SiteRail({ workspace }: { workspace: boolean }) {
-  const collapsed = useRailCollapsed(workspace)
+function SiteRail({ onRoster }: { onRoster: boolean }) {
+  const collapsed = useRailCollapsed(onRoster)
   const { data: me } = useQuery(meQuery())
   const { ref: linksRef, style: linksStyle } = useScrollEdges<HTMLDivElement>('y', '3.5rem')
   return (
@@ -173,7 +173,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             />
             <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
           </div>
-          <RailFooter collapsed={collapsed} onToggle={() => setRailCollapsed(workspace, !collapsed)} />
+          <RailFooter collapsed={collapsed} onToggle={() => setRailCollapsed(onRoster, !collapsed)} />
         </div>
       </div>
     </aside>
@@ -303,6 +303,9 @@ function AppFrame() {
   const immersive = useRouterState({
     select: (state) => ROSTER_WORKSPACE.test(state.resolvedLocation?.pathname ?? state.location.pathname),
   })
+  const onRoster = useRouterState({
+    select: (state) => ROSTER_PAGE.test(state.resolvedLocation?.pathname ?? state.location.pathname),
+  })
   const phone = useMediaQuery(PHONE)
   const { data: me } = useQuery(meQuery())
   const frontDoor = signingIn || (home && me === null)
@@ -321,7 +324,7 @@ function AppFrame() {
     [router, queryClient],
   )
   useEffect(forgetRulesTextSources, [])
-  useLayoutEffect(() => followRailState(immersive), [immersive])
+  useLayoutEffect(() => followRailState(onRoster), [onRoster])
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -343,7 +346,7 @@ function AppFrame() {
                 {/* The page decides its own width, because a three-column builder and a sign-in form do not want the same
                   measure. */}
                 <div data-native-app-frame className={`flex ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
-                  {frontDoor ? null : <SiteRail workspace={immersive} />}
+                  {frontDoor ? null : <SiteRail onRoster={onRoster} />}
                   <div className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
                     {me?.impersonatedBy ? <ImpersonationBanner name={me.name} email={me.email} /> : null}
                     {frontDoor ? <VisitorBar signingIn={signingIn} /> : null}

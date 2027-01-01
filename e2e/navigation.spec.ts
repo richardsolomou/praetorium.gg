@@ -1072,7 +1072,7 @@ test('a player can enter through the roster library and browse the product', asy
   await setup.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(setup).toBeHidden()
   await pressDisposition(page, 'Take and Hold')
-  await expect(page.getByRole('combobox', { name: 'Faction' })).toContainText('Necrons')
+  await expect(page.getByRole('button', { name: 'Faction: Necrons', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Detachments: Awakened Dynasty', exact: true })).toBeVisible()
   await expect(page.getByText('Take and Hold', { exact: true })).toBeVisible()
   await pressBattleSize(page, /^Incursion/)

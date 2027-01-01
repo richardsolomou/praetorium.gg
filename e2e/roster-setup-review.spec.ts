@@ -8,9 +8,9 @@ import {
   pressBattleSize,
   setupReview,
   buildFaction,
-  chooseOption,
   confirmSetupReview,
   pressDetachments,
+  pressFaction,
   renameRoster,
 } from './account'
 import { add, expectNoHorizontalOverflow } from './builder.harness'
@@ -151,11 +151,11 @@ test('a new roster takes its battle size before its detachments, and changing it
   await expect(page.getByRole('button', { name: 'Battle size: Incursion', exact: true })).toBeVisible()
   await pressDetachments(page, 'Cryptek Conclave')
   await add(page, 'Immortals')
-  await chooseOption(page, 'Faction', 'Orks')
+  await pressFaction(page, 'Orks')
   await expect(page.getByRole('dialog', { name: 'Detachments', exact: true })).toContainText('removes 1 unit from this list')
   await pressDetachments(page, 'War Horde')
   await confirmSetupReview(page)
-  await expect(page.getByRole('combobox', { name: 'Faction' })).toContainText('Orks')
+  await expect(page.getByRole('button', { name: 'Faction: Orks', exact: true })).toBeVisible()
   await expect(page.locator('[data-unit]')).toHaveCount(0)
 })
 

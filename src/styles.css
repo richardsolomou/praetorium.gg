@@ -32,7 +32,7 @@
   --font-mono: 'Martian Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 
   /*
-   * The roster workspace keeps the rail folded, so its loadout sits beside the roster
+   * A roster keeps the rail folded, so its loadout sits beside the roster
    * wherever the rail shows and the picker joins at the width the folded rail leaves
    * three columns. Pixels, like the rail's own 860px, so a larger browser font does not
    * push them out. useRosterPanes repeats both.

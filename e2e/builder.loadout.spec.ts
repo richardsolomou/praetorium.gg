@@ -8,6 +8,7 @@ import {
   expectNoPageOverflow,
   addUnit,
   chooseOption,
+  pressFaction,
   takeWargear,
   newBattle,
   armyPlace,
@@ -1243,7 +1244,7 @@ test('removing one loadout does not choose another piece of the same model as it
   // A supplement imports shared Space Marine units and its detachment group.
   await add(page, 'Intercessor Squad')
   await expect(page.locator('[data-unit="Intercessor Squad"]')).toBeVisible()
-  await chooseOption(page, 'Faction', 'Imperial Fists')
+  await pressFaction(page, 'Imperial Fists')
   const setup = page.getByRole('dialog', { name: 'Detachments', exact: true })
   await expect(setup).toContainText('from this list')
   await expect(setup.getByRole('button', { name: 'Select Ceramite Sentinels' })).toBeVisible()

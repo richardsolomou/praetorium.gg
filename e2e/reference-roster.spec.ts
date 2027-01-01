@@ -18,7 +18,7 @@ async function addFromDatasheet(page: Page, datasheet = DATASHEET) {
 /** A reader of one datasheet reaches the builder with that unit, under the roster's own limits. */
 test('a visitor starts a roster from a datasheet and is told when it cannot take another copy', async ({ page }) => {
   await addFromDatasheet(page)
-  await expect(page.getByRole('combobox', { name: 'Faction' })).toHaveText(/Necrons/)
+  await expect(page.getByRole('button', { name: 'Faction: Necrons', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/\/rosters\/[^/]+$/)
   await expect(page.locator('[data-unit]').filter({ hasText: 'Imotekh the Stormlord' })).toHaveCount(1)
   // Edits are kept once they settle, so leaving waits for the stored draft to hold the unit.
@@ -88,9 +88,8 @@ test('a visitor who started a list at the end of a datasheet is offered it again
 
 test('a visitor starts a roster from a detachment page with its army already chosen', async ({ page }) => {
   await page.goto('/factions/necrons/detachments/cryptek-conclave')
-  const faction = page.getByRole('combobox', { name: 'Faction' })
+  const faction = page.getByRole('button', { name: 'Faction: Necrons', exact: true })
   await retryUntilVisible(faction, () => page.getByRole('button', { name: 'Start a roster', exact: true }).click())
-  await expect(faction).toHaveText(/Necrons/)
   await expect(page.getByRole('button', { name: 'Detachments: Cryptek Conclave', exact: true })).toBeVisible()
 })
 
