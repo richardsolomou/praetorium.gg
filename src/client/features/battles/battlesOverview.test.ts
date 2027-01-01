@@ -3,7 +3,7 @@ import { mayEndPractice, type Battle } from './battle'
 import { opensOverview, parseBattlesSearch } from './battleSearch'
 import { draftNeeds } from './DraftList'
 
-const seat = (id: string, automated = false) => ({ id, name: id, image: null, automated })
+const seat = (id: string, automated = false) => ({ id, name: id, image: null, colour: null, automated })
 const battle = (fields: Partial<Battle>) => fields as Battle
 
 it('opens whole lists for every address that names one or filters it', () => {
