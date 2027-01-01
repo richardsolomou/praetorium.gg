@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.11.5 (2027-01-01)
+
+### Patch Changes
+
+- 2092ba3: [simulator] Calculate repeated attacks in the same phase when a defensive Stratagem lasts for that phase.
+
 ## 1.11.4 (2027-01-01)
 
 ### Patch Changes
