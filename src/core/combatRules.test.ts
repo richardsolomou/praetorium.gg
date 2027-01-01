@@ -60,7 +60,7 @@ const inPlay = (...effects: ActiveCombatRule['effects']): ActiveCombatRule[] => 
 it('starts on a recorded option by its ID after the menu label changes', () => {
   const ruleRecord = 'ability:example.protections'
   const effect = { ...rangedDefence, options: { hitModifier: -1 } }
-  const rule = ruleFixture({
+  const rule = ruleFixture('', {
     name: 'Protections',
     choiceRuleRecord: ruleRecord,
     reading: recorded([{ label: 'New label', option: 'New label', optionId: 'ward', effects: [effect] }]),
