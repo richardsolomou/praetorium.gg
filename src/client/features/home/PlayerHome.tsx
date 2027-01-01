@@ -180,12 +180,12 @@ function Friends() {
   if (!shown.length && !friendships) return null
   return (
     <section data-home-friends className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-      <SectionHeading title="Friends" />
+      <SectionHeading title="Friends & groups" />
       {shown.length ? (
         <>
           <PlayedWith played={shown} unplayed={[]} />
           <ShelfLink to="/friends" className="mt-3">
-            All friends
+            All friends and groups
           </ShelfLink>
         </>
       ) : (

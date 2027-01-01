@@ -19,12 +19,12 @@ export function FriendsPage() {
   const { data: me } = useQuery(meQuery())
   const { played, unplayed } = usePlayedWith()
   const alone = !played.length && !unplayed.length
-  if (!me) return <SignInRequired title="Friends" explanation="Sign in to connect with the people you play against." />
+  if (!me) return <SignInRequired title="Friends & groups" explanation="Sign in to connect with the people you play against." />
   return (
     <main className="w-full">
       <PageHeader
         icon={Users}
-        title="Friends"
+        title="Friends & groups"
         description="Open a friend or group to start a battle and see your score together."
         actions={
           <>
