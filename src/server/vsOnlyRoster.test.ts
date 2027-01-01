@@ -752,17 +752,18 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       abilities: [],
       coreAbilities: [{ ability: 'damaged', wounds: 3, record: { kind: 'core-ability', id: 'damaged' } }],
     }
+    shared.definitions['unit-profile']![`${priest.unit}.line`] = record('Ministorum Priest', { unit: priest.unit, ...stats })
     const combatant = rosterCombatant(
-      {
+      vsOnlyProfiled({
         ...linked,
         vsRoster: {
           ...linked.vsRoster!,
           construction: shared,
           facts: { 'core-ability:damaged': textFactsOfVsData({ damagedHitModifier: -1 }) },
         },
-      },
+      }),
       null,
-      { ...list, picks, pickIndex: 1, entryId: priest.entryId },
+      { catalogueId: sororitas.catalogueId, detachmentIds: [], picks: [picks[1]!], pickIndex: 0 },
     )
     const bracket = combatant?.rules.find(({ choiceRuleRecord }) => choiceRuleRecord === 'core-ability:damaged')
     expect(bracket && combatRuleChoices(bracket)).toMatchObject([
