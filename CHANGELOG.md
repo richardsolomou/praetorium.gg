@@ -1,5 +1,15 @@
 # praetorium
 
+## 1.14.0 (2027-01-01)
+
+### Minor Changes
+
+- d687e51: [rosters] Measure between any two points or units in Plan deployment with a ruler.
+
+### Patch Changes
+
+- d687e51: [rosters] A unit picked in Plan deployment stands out in green, comes into view, and unpicks with a click on empty space.
+
 ## 1.13.2 (2027-01-01)
 
 ### Patch Changes
