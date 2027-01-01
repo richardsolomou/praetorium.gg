@@ -44,6 +44,11 @@ const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
  */
 const PAUSE_PER_IMPORT = 4
 const MEASURE_PAUSE_MAX_MS = 1000
+/**
+ * A release or catalogue revision rarely changes what a list measures and there can be dozens a day, so neither measures
+ * lists again by itself.
+ */
+const MEASURE_AGAIN_MS = 24 * 60 * 60 * 1000
 /** Nobody waits for lists measured ahead, so each leaves requests the server for long enough that they hardly notice. */
 const MEASURE_AHEAD_PAUSE_MS = 1000
 /** A few milliseconds' work between turns of the event loop. */
@@ -114,11 +119,10 @@ const importedSchema = z.object({
   release: z.string(),
   verdict: verdictSchema,
   draft: saveRosterSchema.nullable(),
-  /** By the release and revision that measured it, as another may count otherwise; no revision means this import's. */
+  /** `at` is when, and zero where an earlier release kept the figures without it. */
   measured: z
     .object({
-      release: z.string(),
-      revision: z.string().optional(),
+      at: z.number().catch(0),
       figures: z.object({ units: z.number(), models: z.number(), wounds: z.number(), objectiveControl: z.number() }).nullable(),
     })
     .optional()
@@ -327,9 +331,7 @@ async function importWinningList(text: string) {
 
 async function importAndKeep(directory: string, id: string, text: string, revision: string): Promise<Imported> {
   const imported = await importWinningList(text)
-  const before = await readJson(importedFile(directory, id), importedSchema)
-  // Figures an earlier revision measured stand in until the list is measured again.
-  const measured = before?.measured && { ...before.measured, revision: before.measured.revision ?? before.revision }
+  const measured = (await readJson(importedFile(directory, id), importedSchema))?.measured
   const kept = { revision, release, verdict: imported?.verdict ?? null, draft: imported?.draft ?? null, ...(measured ? { measured } : {}) }
   await fs.mkdir(path.dirname(importedFile(directory, id)), { recursive: true })
   await writeWhole(importedFile(directory, id), JSON.stringify(kept))
@@ -637,18 +639,16 @@ export function winningListsStore(
   // Whichever release imported it, since that verdict is what counts the list.
   const measured = listMeasurer({
     revision: () => catalogue()?.revision,
-    kept: async (id, revision) => {
-      const held = await importOf(id)
-      if (!held?.measured) return undefined
-      const { figures, release: measuredBy, revision: measuredUnder = held.revision } = held.measured
-      return { figures, current: held.revision === revision && measuredUnder === revision && measuredBy === release }
+    kept: async (id) => {
+      const held = (await importOf(id))?.measured
+      return held && { figures: held.figures, current: Date.now() - held.at < MEASURE_AGAIN_MS }
     },
     measure: async (id, revision) => {
       let held = await importOf(id)
       if (held?.revision !== revision)
         held = await importAndKeep(directory, id, await fs.readFile(listFile(directory, id), 'utf8'), revision)
       const figures = held.draft && held.verdict && !held.verdict.problem ? await measureList(held.draft) : null
-      await writeWhole(importedFile(directory, id), JSON.stringify({ ...held, measured: { release, revision, figures } }))
+      await writeWhole(importedFile(directory, id), JSON.stringify({ ...held, measured: { at: Date.now(), figures } }))
       return figures
     },
     // Capped, so a list that ran into a one-off load doesn't hold the rest back for as long again.
@@ -670,7 +670,7 @@ export function winningListsStore(
     },
     /**
      * Null until the first import finishes; `spreads` is null where too few lists can be compared, and covers the lists
-     * measured so far while others are `waiting`; `standIn` while any of them has an earlier revision's or release's figures.
+     * measured so far while others are `waiting`; `standIn` while any of them is being measured again.
      */
     comparison: async (catalogueId: string, battleSize: number) => {
       read()

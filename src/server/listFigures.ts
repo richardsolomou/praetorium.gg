@@ -29,7 +29,7 @@ export type MeasuredLists = ReadonlyMap<string, ListFigures | null>
 
 /**
  * Measuring takes the server's time, so it runs in the background, one list at a time with `pause` between them; answers
- * last while the revision stands, and another revision's or release's figures stand in until the list is measured again.
+ * last while the revision stands, and figures no longer current stand in until the list is measured again.
  */
 export function listMeasurer({
   revision,
@@ -39,7 +39,7 @@ export function listMeasurer({
   onError,
 }: {
   revision: () => string | undefined
-  kept: (id: string, revision: string) => Promise<{ figures: ListFigures | null; current: boolean } | undefined>
+  kept: (id: string) => Promise<{ figures: ListFigures | null; current: boolean } | undefined>
   measure: (id: string, revision: string) => Promise<ListFigures | null>
   /** `isAwaited` while a reader has no figures for a list still to be measured. */
   pause: (took: number, isAwaited: boolean) => Promise<void>
@@ -78,10 +78,10 @@ export function listMeasurer({
     running = false
   }
   const look = async (under: NonNullable<typeof known>, id: string, isAwaited: boolean) => {
-    if (under.lists.has(id) || awaited.has(id)) return
+    if ((isAwaited && under.lists.has(id)) || awaited.has(id)) return
     if (!later.has(id)) {
-      const held = await kept(id, under.revision)
-      if (under.lists.has(id)) return
+      const held = await kept(id)
+      if (isAwaited && under.lists.has(id)) return
       if (held) under.lists.set(id, held.figures)
       if (held?.current) return
       if (held || !isAwaited) later.add(id)
@@ -102,9 +102,9 @@ export function listMeasurer({
       start()
       return under.lists
     },
-    /** Whether a list's figures, or another revision's or release's in their place, are still to be measured. */
+    /** Whether a list is still to be measured, for the first time or again. */
     isDue: (id: string) => awaited.has(id) || later.has(id),
-    /** Measures lists before anybody asks for them. */
+    /** Measures lists before anybody asks for them, and again those whose figures are no longer current. */
     ahead: async (ids: readonly string[]) => {
       const under = current()
       if (!under) return

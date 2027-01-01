@@ -263,7 +263,12 @@ it('carries on an import of added lists that a restart cut short', async () => {
   expect((await finishedLists(directory))?.lists.map((found) => found.id).toSorted()).toEqual([added, placedId])
 })
 
-it('compares with the figures an earlier revision measured, and with the lists measured so far while others wait', async () => {
+const HOUR = 60 * 60 * 1000
+it.each([
+  { age: undefined, standIn: true },
+  { age: 25 * HOUR, standIn: true },
+  { age: HOUR, standIn: false },
+])('compares with an earlier release’s figures aged $age while others wait, measuring them again after a day', async ({ age, standIn }) => {
   const ids = Array.from({ length: 11 }, (_, index) => index.toString(16).padStart(32, '0'))
   const directory = await importedDirectory(oneEvent(...ids), {
     verdicts: { revision: 'r', lists: Object.fromEntries(ids.map((id) => [id, verdictOf()])) },
@@ -271,7 +276,13 @@ it('compares with the figures an earlier revision measured, and with the lists m
   await fs.mkdir(path.join(directory, 'imported'))
   for (const [units, id] of ids.slice(1).entries()) {
     const figures = { units, models: 0, wounds: 0, objectiveControl: 0 }
-    const imported = { revision: 'old', release: '1.0.0', verdict: null, draft: null, measured: { release: '1.0.0', figures } }
+    const imported = {
+      revision: 'old',
+      release: '1.0.0',
+      verdict: null,
+      draft: null,
+      measured: { release: '1.0.0', at: age && Date.now() - age, figures },
+    }
     await fs.writeFile(path.join(directory, 'imported', `${id}.json`), JSON.stringify(imported))
   }
   // The one list whose text is on disk, which a new revision imports again; measuring any other again fails.
@@ -286,7 +297,7 @@ it('compares with the figures an earlier revision measured, and with the lists m
   await store.prepare()
   await store.list(reimported)
 
-  expect(await store.comparison('x', 2000)).toMatchObject({ lists: 11, waiting: 1, standIn: true, spreads: { units: { min: 0, max: 9 } } })
+  expect(await store.comparison('x', 2000)).toMatchObject({ lists: 11, waiting: 1, standIn, spreads: { units: { min: 0, max: 9 } } })
 })
 
 it('keeps lists no longer legal when asked for them', () => {

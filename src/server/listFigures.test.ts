@@ -3,7 +3,7 @@ import { listMeasurer } from './listFigures'
 
 const figures = (units: number) => ({ units, models: 0, wounds: 0, objectiveControl: 0 })
 
-it('measures in the background once, leaving out a list that fails and standing another release’s figures in meanwhile', async () => {
+it('measures in the background once, leaving out a list that fails and standing older figures in meanwhile', async () => {
   let start = () => {}
   const started = new Promise<void>((resolve) => (start = resolve))
   const measured: string[] = []
@@ -53,4 +53,22 @@ it('measures lists ahead of any reader, and first the ones a reader has nothing 
   for (const count of [1, 2, 3]) await finish(count)
 
   expect(measured).toEqual(['first', 'opened', 'second'])
+})
+
+it('measures a list again only once its figures are no longer current', async () => {
+  let isCurrent = true
+  let count = 0
+  const { read, ahead, isDue } = listMeasurer({
+    revision: () => 'revision',
+    kept: async () => ({ figures: figures(1), current: isCurrent }),
+    measure: async () => figures(1 + ++count),
+    pause: async () => undefined,
+    onError: () => undefined,
+  })
+
+  await ahead(['list'])
+  expect([isDue('list'), count]).toEqual([false, 0])
+  isCurrent = false
+  await ahead(['list'])
+  await vi.waitFor(async () => expect((await read(['list'])).get('list')).toEqual(figures(2)))
 })
