@@ -125,6 +125,12 @@ describe('a fielded Detachment rule’s alert', () => {
     ])
   })
 
+  it('prefers a saved record key even when the detachment rule is renamed', () => {
+    const key = 'detachment:guard/host.guard.oath'
+    const renamed = readingOf({ 'host.guard.oath': 'Oath of Iron' })
+    expect(fielded(['guard'], [key], renamed)).toEqual([{ ...alert(key), key: `${key}:army`, vsDataId: 'host.guard.oath' }])
+  })
+
   it('alerts for no borrowed Detachment the list does not buy', () => {
     expect(fielded(['guard', 'raid'], ['detachment:raid/havoc'])).toEqual([])
   })

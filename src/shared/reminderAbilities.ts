@@ -16,11 +16,10 @@ import { matchesKeywordSelector } from '../core/keywords'
 import type { RosterPick } from '../core/roster'
 import type { TextFacts } from '../core/textFacts'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
-import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { pickCpGains } from './abilityCpGains'
 import { vsDetachmentRules } from './catalogue'
-import { detachmentReference } from './detachmentReference'
+import { detachmentReferenceById } from './detachmentReference'
 import { boughtDetachmentIds } from './rosterDetachments'
 import type { LoadedRules } from './rules'
 import { vsRecordFactsOf } from './vsDataLegality'
@@ -123,7 +122,7 @@ function ownVsSheet(
 }
 
 /** Its own, and those of the copies and chips it shows for (`subjectReminder`). */
-const alertKeysOf = (ability: ReminderSubject & { id: string }) => [
+const alertKeysOf = (ability: ReminderSubject) => [
   reminderKey(ability),
   ...(ability.mergedIds ?? []).map((id) => reminderKey({ ...ability, id })),
   ...(ability.mergedKeys ?? []),
@@ -165,7 +164,7 @@ function currentDescriptions(
 ) {
   const descriptions = new Map<string, string>()
   const add = (subject: ReminderSubject) => {
-    if (subject.description) descriptions.set(reminderKey(subject), subject.description)
+    if (subject.description) for (const key of alertKeysOf(subject)) descriptions.set(key, subject.description)
   }
   const ownRosterOf = ownRosterOnce(loaded, roster)
   for (const { pickIndex, catalogueId, entryId } of pickSheets(loaded, roster)) {
@@ -214,7 +213,7 @@ function reserveSettings(
       for (const keys of chosenReminderAbilities([], [enhancement])) add(keys, nameOf(enhancement.vsDataId), enhancement.vsDataId)
   }
   for (const { id, cards } of detachments)
-    for (const { name, vsDataId } of cards) add([reminderKey(detachmentRuleSubject(id, { name, description: null }))], name, vsDataId)
+    for (const card of cards) add(alertKeysOf(detachmentRuleSubject(id, card)), card.name, card.vsDataId)
   return [...found.values()]
 }
 
@@ -266,15 +265,19 @@ export function fieldingReminders(
 ) {
   const detachments = fieldedDetachments(loaded, rules, roster)
   const descriptions = currentDescriptions(loaded, rules, roster, units, detachments)
-  // An alert saved for a rule the Detachment's page no longer lists, as Corsairs and Travelling
-  // Players, has no row to turn it off, so it does not field.
+  const detachmentAlerts = new Set(settings.map(({ key }) => key))
+  const shown = new Map(
+    detachments.map(({ id, cards }) => [
+      id,
+      cards.flatMap((card) => {
+        const [key, ...aliases] = alertKeysOf(detachmentRuleSubject(id, card))
+        return key && detachmentAlerts.has(key) ? [key] : [key, ...aliases]
+      }),
+    ]),
+  )
+  // A saved alert has no row to turn it off if the Detachment no longer lists its rule.
   const unlisted = (key: string) =>
-    detachments.some(
-      ({ id, cards, read }) =>
-        read &&
-        key.startsWith(`detachment:${id}/`) &&
-        !cards.some((card) => reminderKey(detachmentRuleSubject(id, { name: card.name, description: null })) === key),
-    )
+    detachments.some(({ id, read }) => read && key.startsWith(`detachment:${id}/`) && !shown.get(id)?.includes(key))
   const current = settings
     .filter((setting) => !unlisted(setting.key))
     .map((setting) => ({ ...setting, description: descriptions.get(setting.key) ?? setting.description }))
@@ -308,31 +311,28 @@ type FieldedDetachment = {
  * one, alerts nothing.
  */
 function fieldedDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null, roster: ReminderRoster): FieldedDetachment[] {
-  const options = loaded.detachments.get(roster.catalogueId)?.options ?? []
   return boughtDetachmentIds(loaded, roster.catalogueId, roster.detachmentIds).map((id) => {
-    const option = options.find((candidate) => candidate.id === id)
-    const reference = option && rules && detachmentReference(loaded, rules, roster.catalogueId, routeSlug(option.name))
+    const reference = rules && detachmentReferenceById(loaded, rules, roster.catalogueId, id)
     return { id, cards: reference ? reference.rules : [], read: Boolean(reference) }
   })
 }
 
-/**
- * By the alert key a player saves the rule under, a name's slug: a card freezes the record its
- * reference names, the first card winning, and a record no card names keys by its own name.
- */
+/** A saved alert without a record key can still read the rule's former key when its name identifies it. */
 function detachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, detachments: readonly FieldedDetachment[]) {
   const records = new Map<string, string>()
-  for (const { id, cards } of detachments) {
+  for (const { id, cards, read } of detachments) {
     const recorded = vsDetachmentRules(loaded, catalogueId, id) ?? []
-    const keyOf = (name: string) => reminderKey(detachmentRuleSubject(id, { name, description: null }))
-    const open = new Set(recorded.map((rule) => rule.id))
-    for (const { name, vsDataId } of cards) if (vsDataId && open.delete(vsDataId)) records.set(keyOf(name), vsDataId)
-    // A record no card prints keeps a card's key of the same name for that card.
-    const carded = new Set(cards.map((card) => keyOf(card.name)))
-    for (const record of recorded) {
-      const key = keyOf(record.name)
-      if (open.has(record.id) && !carded.has(key)) records.set(key, record.id)
+    const ids = new Set(recorded.map((rule) => rule.id))
+    const listed = read ? cards : recorded.map((rule) => ({ name: rule.name, description: null, vsDataId: rule.id }))
+    const aliases = new Map<string, string | undefined>()
+    for (const card of listed) {
+      const [key, alias] = alertKeysOf(detachmentRuleSubject(id, card))
+      const record = card.vsDataId && ids.has(card.vsDataId) ? card.vsDataId : undefined
+      if (key && record) records.set(key, record)
+      const legacy = alias ?? key
+      if (legacy) aliases.set(legacy, aliases.has(legacy) ? undefined : record)
     }
+    for (const [alias, record] of aliases) if (record && !records.has(alias)) records.set(alias, record)
   }
   return records
 }

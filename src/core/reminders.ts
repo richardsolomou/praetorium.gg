@@ -250,11 +250,13 @@ export function abilityRemindersFromRosters(
 
 export function detachmentRuleSubject(
   detachmentId: string,
-  rule: { name: string; description: string | null; reminder?: ReminderSuggestion },
+  rule: { name: string; description: string | null; vsDataId?: string; reminder?: ReminderSuggestion },
 ): ReminderSubject & { kind: 'detachment' } {
+  const legacy = `${detachmentId}/${routeSlug(rule.name)}`
   return {
-    id: `${detachmentId}/${routeSlug(rule.name)}`,
+    id: rule.vsDataId ? `${detachmentId}/${rule.vsDataId}` : legacy,
     kind: 'detachment',
+    ...(rule.vsDataId ? { mergedKeys: [`detachment:${legacy}`] } : {}),
     name: rule.name,
     description: rule.description,
     ...(rule.reminder ? { reminder: rule.reminder } : {}),
@@ -265,10 +267,9 @@ export function remindersForDetachments<Reminder extends { key: string }>(
   reminders: readonly Reminder[],
   detachmentIds: readonly string[],
 ) {
-  return reminders.filter((reminder) => {
-    const [kind, ability = ''] = reminder.key.split(':')
-    return kind !== 'detachment' || detachmentIds.includes(ability.split('/')[0] ?? '')
-  })
+  return reminders.filter(
+    ({ key }) => reminderKind(key) !== 'detachment' || detachmentIds.some((id) => key.startsWith(`detachment:${id}/`)),
+  )
 }
 
 export function reminderDue(timing: ReminderTiming, moment: ReminderTiming, round?: number): boolean {
