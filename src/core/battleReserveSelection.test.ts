@@ -8,13 +8,22 @@ it('matches one reserve target alternative and keeps its supporting unit on the 
     stratagemTarget: {
       oneOf: [
         { count: 2, upTo: true, keywords: ['SCOUT'] },
-        { allOf: [{ count: 1, keywords: ['TITANIC'] }, { count: 1, atLeast: true, keywords: ['ARMIGER'] }] },
+        {
+          allOf: [
+            { count: 1, keywords: ['TITANIC'] },
+            { count: 1, atLeast: true, keywords: ['ARMIGER'] },
+          ],
+        },
       ],
     },
   })
   const army = fieldedUnits(
     ['Scout', 'Scout', 'Scout', 'Armiger', 'Armiger', 'Titanic'].map((name, at) => ({
-      key: String(at), name, models: 1, points: 100, keywords: [name.toUpperCase()],
+      key: String(at),
+      name,
+      models: 1,
+      points: 100,
+      keywords: [name.toUpperCase()],
     })),
   )
   const card = { reserves: 'to-reserves' as const, reserveTargets, reserveSelection }
