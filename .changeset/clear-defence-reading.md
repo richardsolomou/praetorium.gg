@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[simulator] Calculated Feel No Pain grants now appear just once in the simulator's defence rules.
+[assistant] Matchup answers now list each calculated Feel No Pain grant once.
