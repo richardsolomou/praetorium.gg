@@ -31,6 +31,7 @@ import {
   SetupChevron,
   SetupPicker,
 } from '../../components/SetupPicker'
+import { useFavouriteFactions } from '../../favouriteFactions'
 import { factionQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { DETACHMENT_REFERENCE_ID, DetachmentsField, detachmentChoice, FactionRows } from './ArmyChoiceFields'
@@ -87,6 +88,8 @@ export function RosterSetupBar({
 }) {
   const [review, setReview] = useState<RosterSetupReview | null>(null)
   const [choosingRules, setChoosingRules] = useState(false)
+  // Read before the faction picker opens: arriving later, they would move the faction it opened at.
+  const { favourites } = useFavouriteFactions()
 
   // Units changed after a setup change may hold what it gave them, so the way back is offered only until then.
   const picks = JSON.stringify(draft.picks)
@@ -178,6 +181,7 @@ export function RosterSetupBar({
     <div data-slot="roster-setup-bar" className={BAR}>
       <SetupPicker {...opener('faction')} label="Faction" value={faction.displayName} shown={<FactionLabel faction={faction} />} wide>
         <FactionRows
+          favourites={favourites}
           factionOptions={factions}
           catalogueId={setup.catalogueId}
           onChange={(catalogueId) => {

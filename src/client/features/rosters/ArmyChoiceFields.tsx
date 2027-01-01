@@ -55,15 +55,13 @@ export function detachmentChoice(faction: RosterSetupFaction | null | undefined,
 }
 
 type FactionChoice = {
-  open: boolean
   factionOptions: readonly RosterSetupFactionOption[]
   catalogueId: string
   onChange: (catalogueId: string) => void
 }
 
 /** The factions on offer under their headings, favourites first, and the one a list plays by its current rules version. */
-function useFactionGroups({ open, factionOptions, catalogueId }: Omit<FactionChoice, 'onChange'>) {
-  const { favourites } = useFavouriteFactions(open)
+function factionGroups({ factionOptions, catalogueId }: Omit<FactionChoice, 'onChange'>, favourites: ReadonlySet<string>) {
   const offered = factionOptions.filter((entry) => entry.isDefault !== false)
   return {
     groups: factionSelectGroups(offered, favourites),
@@ -74,12 +72,14 @@ function useFactionGroups({ open, factionOptions, catalogueId }: Omit<FactionCho
 /** The faction a list plays, as a field of a form. */
 export function FactionField({
   id,
+  open,
   disabled,
   faction,
   onChange,
   ...choice
-}: FactionChoice & { id: string; disabled?: boolean; faction: RosterSetupFaction | null }) {
-  const { groups, chosenId } = useFactionGroups(choice)
+}: FactionChoice & { id: string; open: boolean; disabled?: boolean; faction: RosterSetupFaction | null }) {
+  const { favourites } = useFavouriteFactions(open)
+  const { groups, chosenId } = factionGroups(choice, favourites)
   return (
     <>
       <Label className="eyebrow block" htmlFor={id}>
@@ -104,9 +104,9 @@ export function FactionField({
  * The factions as rows to press, each with its reference, laid out as the detachments beside it on a roster's bar. It opens
  * at the faction the list plays, so the search stays above what scrolls.
  */
-export function FactionRows({ onChange, ...choice }: Omit<FactionChoice, 'open'>) {
+export function FactionRows({ favourites, onChange, ...choice }: FactionChoice & { favourites: ReadonlySet<string> }) {
   const [query, setQuery] = useState('')
-  const { groups, chosenId } = useFactionGroups({ ...choice, open: true })
+  const { groups, chosenId } = factionGroups(choice, favourites)
   const shown = searchGroups(groups, query)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
