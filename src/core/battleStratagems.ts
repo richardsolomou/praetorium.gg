@@ -1,12 +1,22 @@
+import { z } from 'zod'
+import { attachedUnits } from './attachedUnits'
 import { refuse, sameSide, sidePlayers } from './battlePrimitives'
 import { type Phase, type StratagemWindow, type TurnScope, stratagemTimingRefusal } from './battlePhases'
 import { momentOrder } from './battleMoments'
 import type { BattleMoment, Refusal, PlayerState, BattleState, UnitState } from './battle'
 import { recordCpChange } from './battleCp'
-import type { CombatTarget } from './combatRules'
+import { combatTargetAdmits, type CombatTarget } from './combatRules'
 
 /** Which way a Stratagem moves units between the table and Strategic Reserves. */
 export type ReservesMove = 'to-reserves' | 'from-reserves'
+
+const targetSlotSchema = z.object({
+  allowed: z.array(z.array(z.string())),
+  excluded: z.array(z.string()),
+  attacked: z.literal(true).optional(),
+})
+export const stratagemTargetPicksSchema = z.array(targetSlotSchema).min(2).max(10)
+export type StratagemTargetPicks = z.infer<typeof stratagemTargetPicksSchema>
 
 export type Stratagem = {
   key: string
@@ -21,6 +31,8 @@ export type Stratagem = {
   reserves?: ReservesMove
   /** One keyword filter per friendly target option; empty when the record gives no readable target. */
   reserveTargets?: CombatTarget[]
+  /** Ordered picks on a card with separate requirements for each target. */
+  targetPicks?: StratagemTargetPicks
   excludedRounds?: number[]
   /**
    * The detachment that prints it, since an ally's detachment never affects the other ally's army; absent on core stratagems and in older
@@ -128,6 +140,29 @@ export function newOrdersRefusal(state: BattleState, player: PlayerState, cp?: n
   if (!player.secondaryDeck?.some((card) => !player.secondaries.some((secondary) => secondary.key === card.key)))
     return refuse('deck-empty', 'no secondary missions remain to draw')
   return null
+}
+
+/** The tracker doesn't observe an enemy's attack declaration. The player supplies it with the picked units. */
+export function stratagemPicksRefusal(
+  stratagem: Pick<Stratagem, 'targetPicks'>,
+  units: readonly UnitState[],
+  picks: readonly { unitKey: string; attacked?: true }[],
+  missed: boolean,
+): Refusal | null {
+  const { targetPicks } = stratagem
+  if (!targetPicks) return null
+  const seen = new Set<string>()
+  const eligible =
+    picks.length === targetPicks.length &&
+    targetPicks.every((slot, index) => {
+      const pick = picks[index]!
+      const [host, ...joined] = attachedUnits(units, pick.unitKey)
+      if (!host || (!missed && (host.destroyed || host.formation !== 'battlefield')) || seen.has(host.key)) return false
+      seen.add(host.key)
+      const keywords = [host, ...joined].flatMap((unit) => (missed || !unit.destroyed ? (unit.keywords ?? []) : []))
+      return (!slot.attacked || pick.attacked === true) && combatTargetAdmits(slot, keywords)
+    })
+  return eligible ? null : refuse('stratagem-target-ineligible', 'the selected units do not meet this Stratagem’s target requirements')
 }
 
 export function stratagemRefusal(

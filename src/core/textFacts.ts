@@ -1,3 +1,4 @@
+import type { ScoutsTransport } from './scoutsTransport'
 import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
@@ -9,7 +10,7 @@ import type { ReminderSuggestion, ReminderTiming } from './reminders'
 import type { SplitsUnit } from './unitSplit'
 import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain, FrozenExemptCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
-import type { StratagemRuleTerms } from './battleStratagems'
+import type { StratagemRuleTerms, StratagemTargetPicks } from './battleStratagems'
 import type { MenuOption } from './choiceOption'
 
 /** `successfulRequired` where the roll must also hit, which a hit modifier can stop. */
@@ -109,10 +110,12 @@ export type TextFacts = {
   reserveExemption?: true
   /** Keywords the core rule excludes when declaring starting Strategic Reserves. */
   startingReserveExclusions?: string[]
+  scoutsTransport?: ScoutsTransport
   /** Units the rule puts into reserves during the battle, and when; a Stratagem does as it is used. */
   departure?: UnitReach & { timings: ReminderTiming[]; samePhase?: true; fromRound?: number | null }
   /** Units the rule lets arrive from reserves, from a battle round or, with `timings`, outside their player's own Movement phase. */
   arrival?: UnitReach & { fromRound?: number; timings?: ReminderTiming[]; conditional?: true }
+  stratagemTargetPicks?: StratagemTargetPicks
   reserveTargets?: CombatTarget[]
   reserveSelection?: ReserveSelection
   /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */

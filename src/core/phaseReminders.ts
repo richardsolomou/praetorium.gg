@@ -368,9 +368,11 @@ const SETTLED_CORE = new Set(['leader', 'support', ...Object.keys(CORE_SLOTS)])
  * An ability with no phase that the list or datasheet already states, or a chip granted under a condition, whose granting rule is listed
  * itself.
  */
-const settledBefore = (ability: Datasheet['abilities'][number]) =>
+const legacyTransportRow = (ability: Datasheet['abilities'][number]) => routeSlug(ability.name) === 'transport'
+
+const settledBefore = (ability: Datasheet['abilities'][number], capacity: Datasheet['capacityAbility']) =>
   (ability.kind === 'core' && (SETTLED_CORE.has(coreOf(ability)) || Boolean(ability.condition) || ability.name.endsWith('*'))) ||
-  routeSlug(ability.name) === 'transport' ||
+  (capacity ? capacity.only && ability.vsDataId === capacity.id : legacyTransportRow(ability)) ||
   typedCore(ability) === 'damaged' ||
   isPrintedState(ability.name)
 /** Figures rather than something to do. */
@@ -464,7 +466,8 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         )
         ;(ofArmy(ability.kind) ? army : own).push(...placed)
         if (ability.kind === 'core') for (const each of placed) ofCore.set(each, ability.source?.split(', ') ?? [])
-        if (!placed.length && !settledBefore(ability)) (ofArmy(ability.kind) ? armyUntimed : untimed).push(of)
+        if (!placed.length && !settledBefore(ability, member.selected.capacityAbility))
+          (ofArmy(ability.kind) ? armyUntimed : untimed).push(of)
       }
       // Rules none of its abilities names, as a Detachment's or its leader's.
       for (const rule of rules) {

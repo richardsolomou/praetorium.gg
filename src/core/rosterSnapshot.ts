@@ -1,3 +1,4 @@
+import type { ScoutsTransport } from './scoutsTransport'
 import type { Attachment } from './attach'
 import type { PrintedTransport } from './transport'
 import { attachmentRows } from './attachmentRows'
@@ -94,6 +95,7 @@ type UnitDetails = readonly {
   wounds?: number
   transportAbility?: string
   transportCapacity?: PrintedTransport
+  scoutsTransport?: ScoutsTransport
   splitsUnit?: SplitsUnit
 }[]
 
@@ -230,6 +232,7 @@ export function frozenUnits(
         : {}),
       ...(detail?.transportAbility ? { transportAbility: detail.transportAbility } : {}),
       ...(detail?.transportCapacity ? { transportCapacity: detail.transportCapacity } : {}),
+      ...(detail?.scoutsTransport ? { scoutsTransport: detail.scoutsTransport } : {}),
       ...(detail?.splitsUnit ? { splitsUnit: detail.splitsUnit } : {}),
       keywords: [...unit.keywords],
       group: unit.group,

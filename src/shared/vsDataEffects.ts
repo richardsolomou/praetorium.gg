@@ -1,3 +1,4 @@
+import { scoutsTransportSchema } from '../core/scoutsTransport'
 import type { ChoiceRule } from '../core/choiceRule'
 import {
   combatOptionIdentities,
@@ -167,6 +168,34 @@ const targetGroupsOf = (blocks: Readonly<Record<string, unknown>>) => stratagemT
 const targetsOf = (blocks: Readonly<Record<string, unknown>>) => targetGroupsOf(blocks)?.flat()
 const targetKeywordOptions = ({ keywords = [], anyOf = [{ keywords: [] }] }: z.infer<typeof targetUnitsSchema>) =>
   anyOf.map((alternative) => [...keywords, ...alternative.keywords].map(lower))
+
+/** The use command can check separate friendly unit picks only where every slot is fully described. */
+export function stratagemTargetPicksOf(raw: unknown): NonNullable<TextFacts['stratagemTargetPicks']> | undefined {
+  const groups = stratagemTargetSchema.safeParse(raw).data
+  if (groups?.length !== 1) return undefined
+  const slots = groups[0]!
+  if (
+    slots.length < 2 ||
+    slots.length > 10 ||
+    slots.some(
+      ({ side, entity, count, upTo, atLeast, triggering, more, conditions }) =>
+        side !== 'friendly' ||
+        entity !== 'unit' ||
+        count !== 1 ||
+        upTo ||
+        atLeast ||
+        triggering ||
+        more ||
+        conditions?.some((condition) => condition !== 'targeted-by-the-attacking-unit'),
+    )
+  )
+    return undefined
+  return slots.map((slot) => ({
+    allowed: targetKeywordOptions(slot),
+    excluded: (slot.excludedKeywords ?? []).map(lower),
+    ...(slot.conditions?.includes('targeted-by-the-attacking-unit') ? { attacked: true as const } : {}),
+  }))
+}
 
 function reserveSelectionOf(groups: NonNullable<ReturnType<typeof targetGroupsOf>>): NonNullable<TextFacts['reserveSelection']> {
   const engagement = (condition: string) => condition === 'unengaged' || condition === 'not-in-engagement-range'
@@ -482,10 +511,14 @@ function optionFactsOf(
           battleChoiceAllowances: options.allowances.map(({ whileLeading, limit, extra, also, options: categoryLabel }) => {
             const targets = identity?.links
               ?.filter(({ category }) => category === categoryLabel)
-              .map(({ ruleRecord }) => ({
-                ruleRecord,
-                also: also === undefined ? undefined : identifiedOptionLabel(identity, ruleRecord, also),
-              }))
+              .map(({ ruleRecord, options: links }) => {
+                const linked = links?.find(({ label }) => label === also)?.target
+                return {
+                  ruleRecord,
+                  ...(also === undefined ? {} : { also: linked?.label ?? also }),
+                  ...(linked ? { alsoOption: linked } : {}),
+                }
+              })
             return {
               options: categoryLabel,
               ...(limit !== undefined ? { limit } : extra !== undefined ? { extra } : { also: also! }),
@@ -541,6 +574,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
+  const scoutsTransport = scoutsTransportSchema.safeParse(blocks.scoutsTransport).data
   const startingReserveExclusions = selectors.safeParse(blocks.startingReserveExclusions).data
   // An enabling model can be a card target without moving. Keep each target's restrictions
   // and require the keywords the effect states for the models that actually move.
@@ -576,6 +610,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const targeting = blockOf(blocks, 'targeting')
   const extraAttacks = blockOf(blocks, 'extraAttacks')
   const stratagemTarget = stratagemTargetOf(blocks)
+  const stratagemTargetPicks = stratagemTargetPicksOf(blocks.stratagemTargetPicks)
   const snapShootingProfile =
     blocks.snapShootingProfile === undefined ? undefined : snapShootingProfileSchema.safeParse(blocks.snapShootingProfile).data
   const snapShootingRule =
@@ -711,6 +746,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     ...weaponGrantFactsOf(blockOf(blocks, 'weaponAbilities') ?? []),
     ...(reserves?.exemptUnits ? { reserveSelectors: reserves.exemptUnits } : {}),
     ...(reserves?.exempt ? { reserveExemption: true } : {}),
+    ...(scoutsTransport ? { scoutsTransport } : {}),
     ...(startingReserveExclusions ? { startingReserveExclusions } : {}),
     ...(reserves?.enters
       ? {
@@ -818,6 +854,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     ...(blocks.combat === undefined && (coreStratagems.length || ELSEWHERE.some((block) => blockOf(blocks, block)))
       ? { statesElsewhere: true }
       : {}),
+    ...(stratagemTargetPicks ? { stratagemTargetPicks } : {}),
     ...(stratagemTarget && actsOnItsTarget(blocks) ? { stratagemTarget } : {}),
     ...(snapShootingRule !== undefined ? { snapShootingRule } : {}),
     ...(snapShootingProfile ? { snapShootingProfile } : {}),
@@ -857,6 +894,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'reserveSelectors',
   'reserveExemption',
   'startingReserveExclusions',
+  'scoutsTransport',
   'departure',
   'arrival',
   'reserveUnread',
@@ -885,6 +923,7 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'splitsUnit',
   'statesElsewhere',
   'stratagemTarget',
+  'stratagemTargetPicks',
   'reserveTargets',
   'reserveSelection',
   'stratagemCombat',

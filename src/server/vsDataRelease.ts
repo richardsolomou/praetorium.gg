@@ -1,3 +1,4 @@
+import { scoutsTransportSchema } from '../core/scoutsTransport'
 import { compactOptionIdentities } from './vsDataOptionIdentity'
 import { COMMAND_PHASE_CP, PAINTED_ARMY_POINTS } from '../core/battle'
 import { BONUS_CP_PER_ROUND } from '../core/battleCp'
@@ -20,7 +21,7 @@ import {
 import { abilityKey } from '../shared/vsDataAbilities'
 import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
-import { STATE_NO_EFFECT, stratagemTargetSchema } from '../shared/vsDataEffects'
+import { STATE_NO_EFFECT, stratagemTargetPicksOf, stratagemTargetSchema } from '../shared/vsDataEffects'
 import { combatMetadataSchema } from '../shared/vsDataOptionIdentity'
 import {
   ATTACK_ROLL,
@@ -296,6 +297,7 @@ function servedUnits(release: OpenRelease, definitions: VsDataDefinitions) {
     const records = definitions.optionsOf(id)
     const { options: statements, shared } = vsOptionStatements(definitions, id)
     const { bases, transport } = profiles
+    const capacityAbility = transport && definitions.get('transport-profile', id)?.data.capacityAbility
     units[id] = {
       sizes,
       models,
@@ -308,7 +310,9 @@ function servedUnits(release: OpenRelease, definitions: VsDataDefinitions) {
       ...profiles,
       // A base in an unknown form is shown as none, which leaves the whole unit to its fallback.
       ...(bases ? { bases: bases.map((base) => ({ ...base, size: vsDataBaseSizeSchema.safeParse(base.size).data ?? null })) } : {}),
-      ...(transport ? { transport: vsDataUnitSchema.shape.transport.unwrap().parse(transport) } : {}),
+      ...(transport
+        ? { transport: vsDataUnitSchema.shape.transport.unwrap().parse({ ...transport, ...(capacityAbility ? { capacityAbility } : {}) }) }
+        : {}),
     }
   }
   for (const { kind, id, retired, aliases } of release.identity.entries)
@@ -416,7 +420,14 @@ const COMPANION_FIELDS = [
   'stratagemTargetRemainders',
 ] as const
 const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', 'combatDurationDefaults', ...COMPANION_FIELDS])
-const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival', 'effectDurationDefault'])
+const CORE_RULE_FIELDS = new Set([
+  'tacticalSwap',
+  'tacticalDraw',
+  'reservesLimit',
+  'reservesArrival',
+  'effectDurationDefault',
+  'scoutsTransport',
+])
 const keywordSchema = z.string().min(1)
 /**
  * A weapon ability's critical hits on an unmodified roll beyond a distance, as each Conversion variant states them in its
@@ -675,6 +686,8 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(fields.detail))
+    if (key === 'core-rule:scouts' && fields.scoutsTransport !== undefined)
+      blocks.scoutsTransport = scoutsTransportSchema.parse(fields.scoutsTransport)
     if (key === 'core-rule:placing-units-in-strategic-reserves') {
       const exclusions = startingReservesDetailSchema.safeParse(fields.detail).data?.select.excludeKeywords
       // The rule uses the plural for the FORTIFICATION keyword on datasheets.
@@ -686,6 +699,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
     // Reserve prompts need the card's target even when it also carries a combat block.
     const target = targetedSchema.safeParse(fields.stratagem).data?.target
+    if (target?.allOf && vsDataReleaseAtLeast(release, 21) && stratagemTargetPicksOf(target)) blocks.stratagemTargetPicks = target
     if (acts && blocks.reserves && fields.stratagem !== undefined)
       blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
     else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target

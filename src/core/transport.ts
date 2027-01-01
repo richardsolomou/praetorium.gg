@@ -4,20 +4,22 @@ import { withoutFactionPrefix } from './name'
 import { refuse } from './battlePrimitives'
 import { z } from 'zod'
 import { matchesKeywordSelector } from './keywords'
-import type { TransportCapacity, TransportCondition, TransportPool } from './vsDataConstruction'
+import type { TransportCapacity, TransportCondition, TransportKeywordSets, TransportPool } from './vsDataConstruction'
 
 /**
  * `units` counts each passenger unit once whatever its size (Night Scythe), `upTo` caps models of some keywords that still
  * take places (one Rhino in a Stormbird), and `byWounds` seats models of some keywords at one place a Wound (Dreadnoughts
  * in a Mastodon).
  */
-type Pool = {
+type SelectorTerms = (string[] | string)[]
+type Selection = { carries: string; selectorTerms?: SelectorTerms }
+type Cap = Selection & { capacity: number }
+type Pool = Selection & {
   capacity: number
-  carries: string
   maxWounds?: number
   units?: true
-  upTo?: { capacity: number; carries: string }[]
-  byWounds?: { capacity: number; carries: string }[]
+  upTo?: Cap[]
+  byWounds?: Cap[]
 }
 
 type EquipmentRecord = { kind: 'model' | 'wargear'; id: string }
@@ -31,8 +33,8 @@ type FieldedEquipment = { name: string; count: number; model?: string; records?:
 type TransportRule = {
   loads: Pool[][]
   /** Refuses a model matching `keywords` with more Wounds than `moreWoundsThan`, unless it matches `except`. */
-  excluded: { keywords?: string; moreWoundsThan?: number; except?: string }[]
-  space: { keywords?: string; moreWoundsThan?: number; size: number }[]
+  excluded: { keywords?: string; selectorTerms?: SelectorTerms; moreWoundsThan?: number; except?: string; exceptTerms?: SelectorTerms }[]
+  space: { keywords?: string; selectorTerms?: SelectorTerms; moreWoundsThan?: number; size: number }[]
   /** By VS Data model ID, read before `space`, as a Heavy Weapons Team among Death Korps Grenadiers. */
   modelSpace?: { models: string[]; size: number }[]
 }
@@ -71,10 +73,24 @@ export type PrintedTransport = {
 }
 
 const printedText = z.string().max(200)
-const capsSchema = z.array(z.object({ capacity: z.number().int().positive().max(1_000), carries: printedText })).max(20)
+const selectorTermsSchema = z
+  .array(z.union([z.array(printedText).min(1).max(20), printedText]))
+  .min(1)
+  .max(20)
+  .optional()
+const capsSchema = z
+  .array(
+    z.object({
+      capacity: z.number().int().positive().max(1_000),
+      carries: printedText,
+      selectorTerms: selectorTermsSchema,
+    }),
+  )
+  .max(20)
 const poolSchema = z.object({
   capacity: z.number().int().positive().max(1_000),
   carries: printedText,
+  selectorTerms: selectorTermsSchema,
   maxWounds: z.number().int().positive().max(1_000).optional(),
   units: z.literal(true).optional(),
   upTo: capsSchema.optional(),
@@ -96,8 +112,10 @@ export const printedTransportSchema = z.object({
     .array(
       z.object({
         keywords: printedText.optional(),
+        selectorTerms: selectorTermsSchema,
         moreWoundsThan: z.number().int().positive().max(1_000).optional(),
         except: printedText.optional(),
+        exceptTerms: selectorTermsSchema,
       }),
     )
     .max(20),
@@ -105,6 +123,7 @@ export const printedTransportSchema = z.object({
     .array(
       z.object({
         keywords: printedText.optional(),
+        selectorTerms: selectorTermsSchema,
         moreWoundsThan: z.number().int().nonnegative().max(1_000).optional(),
         size: z.number().int().positive().max(1_000),
       }),
@@ -129,11 +148,19 @@ export function vsTransport(
   const [instead, ...insteadWith] = second ?? []
   const conditions = (capacity.whenEquipped ?? []).map((condition) => ({ condition, wargear: nameOf(condition) }))
   if (!main || more.length || (second && !instead) || conditions.some(({ wargear }) => !wargear)) return null
+  // Keep the printed occurrence for a gap so only that alternative uses the saved selector reader.
+  const projected = (selectors: string[] | undefined, terms: TransportKeywordSets | undefined) =>
+    terms?.map((term, at) => (Array.isArray(term) ? term : (selectors?.[at] ?? '')))
   const caps = (entries: NonNullable<TransportPool['upTo']>) =>
-    entries.map((cap) => ({ capacity: cap.limit, carries: cap.selectors.join(', ') }))
-  const pool = ({ limit, count, selectors, maxWounds, upTo, byWounds }: TransportPool): Pool => ({
+    entries.map((cap) => ({
+      capacity: cap.limit,
+      carries: cap.selectors.join(', '),
+      ...(cap.selectorTerms ? { selectorTerms: projected(cap.selectors, cap.selectorTerms) } : {}),
+    }))
+  const pool = ({ limit, count, selectors, selectorTerms, maxWounds, upTo, byWounds }: TransportPool): Pool => ({
     capacity: limit,
     carries: selectors.join(', '),
+    ...(selectorTerms ? { selectorTerms: projected(selectors, selectorTerms) } : {}),
     ...(maxWounds === undefined ? {} : { maxWounds }),
     ...(count === 'units' ? { units: true as const } : {}),
     ...(upTo?.length ? { upTo: caps(upTo) } : {}),
@@ -150,13 +177,16 @@ export function vsTransport(
     })),
     pools: pools.map(pool),
     alternatives: [],
-    excluded: (capacity.excluded ?? []).map(({ selectors, moreWoundsThan, except }) => ({
+    excluded: (capacity.excluded ?? []).map(({ selectors, selectorTerms, moreWoundsThan, except, exceptTerms }) => ({
       ...(selectors?.length ? { keywords: selectors.join(', ') } : {}),
+      ...(selectorTerms ? { selectorTerms: projected(selectors, selectorTerms) } : {}),
       ...(moreWoundsThan === undefined ? {} : { moreWoundsThan }),
       ...(except?.length ? { except: except.join(', ') } : {}),
+      ...(exceptTerms ? { exceptTerms: projected(except, exceptTerms) } : {}),
     })),
-    space: (capacity.space ?? []).map(({ selectors, moreWoundsThan, size }) => ({
+    space: (capacity.space ?? []).map(({ selectors, selectorTerms, moreWoundsThan, size }) => ({
       ...(selectors?.length ? { keywords: selectors.join(', ') } : {}),
+      ...(selectorTerms ? { selectorTerms: projected(selectors, selectorTerms) } : {}),
       ...(moreWoundsThan === undefined ? {} : { moreWoundsThan }),
       size,
     })),
@@ -198,11 +228,27 @@ export function transportRule(read: PrintedTransport | null | undefined, equipme
 }
 
 /** Keywords as a rule prints them: "Necron Warrior models" are units with the Necron Warriors keyword. */
-function spelled(keywords: readonly string[]) {
+function legacyTransportKeywords(keywords: readonly string[]) {
   return keywords.flatMap((keyword) => {
     const name = withoutFactionPrefix(keyword)
     return name.endsWith('s') ? [name, name.slice(0, -1)] : [name, `${name}s`]
   })
+}
+
+const canonicalKeyword = (keyword: string) => withoutFactionPrefix(keyword).toUpperCase()
+
+function passengerSelector(keywords: readonly string[]) {
+  let exact: Set<string> | undefined
+  let legacy: string[] | undefined
+  const printed = (selector: string) => matchesKeywordSelector(selector, (legacy ??= legacyTransportKeywords(keywords)))
+  return (selector: string, terms?: SelectorTerms) =>
+    terms
+      ? terms.some((term) =>
+          typeof term === 'string'
+            ? printed(term)
+            : term.every((keyword) => (exact ??= new Set(keywords.map(canonicalKeyword))).has(canonicalKeyword(keyword))),
+        )
+      : printed(selector)
 }
 
 export const countedIn = (pool: Pool) => (pool.units ? 'units' : 'models')
@@ -237,19 +283,19 @@ export function transportLoad(rule: TransportRule, passengers: readonly Passenge
     const { alive } = passenger
     if (alive <= 0) continue
     const units = passengers.some((other) => other.key !== undefined && other.key === passenger.attachedTo) ? 0 : 1
-    const keywords = passenger.keywords && spelled(passenger.keywords)
-    if (!keywords) {
+    if (!passenger.keywords) {
       for (const load of needs) load.push({ units, alive, seats: [{ pool: 0, places: alive, caps: [] }] })
       continue
     }
-    const matches = (selector: string) => matchesKeywordSelector(selector, keywords)
-    const ridesAs = passenger.ridesAs && spelled(passenger.ridesAs)
-    const admits = ridesAs ? (selector: string) => matchesKeywordSelector(selector, ridesAs) : matches
+    const matches = passengerSelector(passenger.keywords)
+    const admits = passenger.ridesAs ? passengerSelector(passenger.ridesAs) : matches
     const { wounds } = passenger
     const unmeasured = () =>
       refuse('transport-capacity-unknown', `${passenger.name} has no single Wounds characteristic for this transport to measure`)
     const refused = rule.excluded.filter(
-      (exclusion) => (exclusion.keywords === undefined || admits(exclusion.keywords)) && !(exclusion.except && admits(exclusion.except)),
+      (exclusion) =>
+        (exclusion.keywords === undefined || admits(exclusion.keywords, exclusion.selectorTerms)) &&
+        !(exclusion.except && admits(exclusion.except, exclusion.exceptTerms)),
     )
     if (wounds === undefined && refused.some((exclusion) => exclusion.moreWoundsThan !== undefined)) return unmeasured()
     if (refused.some((exclusion) => exclusion.moreWoundsThan === undefined || wounds! > exclusion.moreWoundsThan))
@@ -259,12 +305,14 @@ export function transportLoad(rule: TransportRule, passengers: readonly Passenge
     const placesOf = (size: (kind: (typeof models)[number]) => number) =>
       passenger.space === undefined ? models.reduce((total, kind) => total + kind.alive * size(kind), 0) : alive * passenger.space
     // A model an allowance seats by its Wounds rides a load only that way, whatever else the load would make of it.
-    const seatedByWounds = rule.loads.map((load) => load.some((pool) => pool.byWounds?.some((entry) => admits(entry.carries))))
+    const seatedByWounds = rule.loads.map((load) =>
+      load.some((pool) => pool.byWounds?.some((entry) => admits(entry.carries, entry.selectorTerms))),
+    )
     if (passenger.space === undefined && seatedByWounds.some(Boolean) && models.some((kind) => kind.alive > 0 && !kind.wounds))
       return unmeasured()
     const sizeByName = (model: string | undefined) =>
       model === undefined ? undefined : rule.modelSpace?.find((entry) => entry.models.includes(model))?.size
-    const space = rule.space.filter((entry) => !entry.keywords || matches(entry.keywords))
+    const space = rule.space.filter((entry) => !entry.keywords || matches(entry.keywords, entry.selectorTerms))
     if (
       passenger.space === undefined &&
       wounds === undefined &&
@@ -278,12 +326,16 @@ export function transportLoad(rule: TransportRule, passengers: readonly Passenge
       load.flatMap((pool, index): Seat[] => {
         if (pool.maxWounds !== undefined && (wounds === undefined || wounds > pool.maxWounds)) return []
         const upTo = pool.upTo ?? []
-        const caps = upTo.flatMap((cap, which) => (admits(cap.carries) ? [which] : []))
+        const caps = upTo.flatMap((cap, which) => (admits(cap.carries, cap.selectorTerms) ? [which] : []))
         if (seatedByWounds[at])
           return (pool.byWounds ?? []).flatMap((entry, which) =>
-            admits(entry.carries) ? [{ pool: index, places: placesOf((kind) => kind.wounds!), caps: [...caps, upTo.length + which] }] : [],
+            admits(entry.carries, entry.selectorTerms)
+              ? [{ pool: index, places: placesOf((kind) => kind.wounds!), caps: [...caps, upTo.length + which] }]
+              : [],
           )
-        return admits(pool.carries) ? [{ pool: index, places: placesOf((kind) => sizeByName(kind.model) ?? size), caps }] : []
+        return admits(pool.carries, pool.selectorTerms)
+          ? [{ pool: index, places: placesOf((kind) => sizeByName(kind.model) ?? size), caps }]
+          : []
       }),
     )
     if (seats.every((ways) => !ways.length)) return refuse('transport-ineligible', `this transport cannot carry ${passenger.name}`)

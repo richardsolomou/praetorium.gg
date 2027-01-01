@@ -22,7 +22,14 @@ import { ACTIVATED_CONDITION, choiceConditions, combatTextKey, type CombatChoice
 import { publishedFacts } from './sourceText'
 import { datasheetCharacteristicKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from './combatLoadout'
-import { combatKeyword, combatKeywordApplies, combatKeywordKind, combatKeywordPhraseMatches } from './combatKeywords'
+import {
+  combatKeyword,
+  combatKeywordApplies,
+  combatKeywordKind,
+  combatKeywordPhraseMatches,
+  weaponKeywordOccurrences,
+  withWeaponKeywordLabels,
+} from './combatKeywords'
 import type { StratagemLimit } from './battleStratagems'
 
 export type CombatStratagem = {
@@ -85,7 +92,7 @@ export type CombatRule = {
   choiceTargets?: ChoiceRule[]
   recordsUnitOption?: true
   /** The number and companion option the unit's own rules allow for this menu. */
-  choiceAllowance?: { limit: number; also?: string }
+  choiceAllowance?: ReturnType<typeof choiceAllowance>
   /** A player's own ability (`customAbilityRules`), by its writer and place, which no namesake stands for. */
   customAbility?: string
   /**
@@ -565,8 +572,11 @@ const offersCombinations = (rule: CombatRule) => Boolean(rule.reading?.picks || 
 export function combatRuleChoices(rule: CombatRule): ListedChoice[] {
   const compiled = ruleChoices(rule, compiledRule(rule)).map(reachingCarriers)
   const choices = singleChoices(rule, compiled)
-  const also = rule.choiceAllowance?.also
-  const bonus = also === undefined ? -1 : compiled.findIndex((choice) => combatChoiceOption(choice).label === also)
+  const { also, alsoOption } = rule.choiceAllowance ?? {}
+  const bonus = compiled.findIndex((choice) => {
+    const option = combatChoiceOption(choice)
+    return alsoOption ? sameChoiceOption(option, alsoOption) : option.label === also
+  })
   if (!offersCombinations(rule) && bonus < 0) return choices
   return optionPicks(choices.length, combatRulePickLimit(rule)).map((picked) => {
     const sources = bonus < 0 || picked.includes(bonus) ? picked : [...picked, bonus]
@@ -853,20 +863,26 @@ export function combatRuleDefault(rule: CombatRule) {
 
 /** The held keywords with the granted one, or null where one of them already does as much. */
 export function withGrantedKeyword(held: readonly string[], keyword: string): string[] | null {
-  if (held.some((value) => combatTextKey(value) === combatTextKey(keyword))) return null
+  return withGrantedOccurrence(
+    held.map((label) => ({ label, ability: combatKeyword(label) })),
+    keyword,
+  )
+}
+
+function withGrantedOccurrence(held: ReturnType<typeof weaponKeywordOccurrences>, keyword: string): string[] | null {
+  if (held.some(({ label }) => combatTextKey(label) === combatTextKey(keyword))) return null
   const numbered = combatKeyword(keyword)
-  if (numbered?.amount === undefined || numbered.target) return [...held, keyword]
+  if (numbered?.amount === undefined || numbered.target) return [...held.map(({ label }) => label), keyword]
   const [low, high] = amountBounds(numbered.amount)
   const outdone = new Set<string>()
-  for (const value of held) {
-    const previous = combatKeyword(value)
+  for (const { label, ability: previous } of held) {
     if (previous?.kind !== numbered.kind || previous.amount === undefined) continue
     const [minimum, maximum] = amountBounds(previous.amount)
     // One held for some targets alone never makes a grant for every target needless, but one it outdoes is gone.
     if (!previous.target && minimum >= high) return null
-    if (low >= maximum) outdone.add(value)
+    if (low >= maximum) outdone.add(label)
   }
-  return [...held.filter((value) => !outdone.has(value)), keyword]
+  return [...held.flatMap(({ label }) => (outdone.has(label) ? [] : [label])), keyword]
 }
 
 export function combatRuleProfiles(
@@ -894,11 +910,9 @@ export function combatRuleProfiles(
       const phase = weaponPhase(profile.type)
       if (!phase) return profile
       let values = profile.values
-      const weaponKinds = new Set(
-        splitWeaponKeywords(profile.values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')?.value).map(
-          (keyword) => combatKeyword(keyword)?.kind,
-        ),
-      )
+      const printedKeywords = profile.values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')
+      const occurrences = weaponKeywordOccurrences(printedKeywords)
+      const weaponKinds = new Set(occurrences.map(({ ability }) => ability?.kind))
       const adjustments = new Map<DatasheetCharacteristicKind, Adjustment>()
       const reaches = (effect: CombatRuleEffect, effectRole: CombatRuleEffect['role'], keywords: readonly string[]) =>
         effect.role === effectRole &&
@@ -947,9 +961,8 @@ export function combatRuleProfiles(
         const before = new Set(splitWeaponKeywords(printed.baseValue).map(combatTextKey))
         const granted = combatKeyword(keyword)
         const grantedTarget = granted?.target ?? effectTarget(effect)
-        return splitWeaponKeywords(printed.value).some((value) => {
-          if (combatKeywordKind(value) !== combatKeywordKind(keyword) || before.has(combatTextKey(value))) return false
-          const held = combatKeyword(value)
+        return occurrences.some(({ label, ability: held }) => {
+          if (held?.kind !== combatKeywordKind(keyword) || before.has(combatTextKey(label))) return false
           if (held?.target && !(grantedTarget && sameTarget(held.target, grantedTarget))) return false
           if (held?.critical !== undefined && granted?.critical !== undefined && held.critical > granted.critical) return false
           if (granted?.amount === undefined || held?.amount === undefined) return true
@@ -982,20 +995,17 @@ export function combatRuleProfiles(
           if (effect.keyword) {
             const keyword = effect.keyword
             const existing = values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')
-            const printed = profile.values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')
             // The catalogue may print a granted keyword in its own words, so one it credits to this rule counts by kind.
             if (
               effectRole === role &&
-              ((combatRuleProjected(rule, printed) &&
-                splitWeaponKeywords(printed?.value).some((value) => combatKeywordKind(value) === combatKeywordKind(keyword))) ||
-                unitAddedKeyword(rule, effect, printed))
+              ((combatRuleProjected(rule, printedKeywords) && weaponKinds.has(combatKeywordKind(keyword))) ||
+                unitAddedKeyword(rule, effect, printedKeywords))
             )
               continue
-            const granted = withGrantedKeyword(splitWeaponKeywords(existing?.value), keyword)
+            const granted = withGrantedOccurrence(weaponKeywordOccurrences(existing), keyword)
             if (!granted) continue
             const next = {
-              name: existing?.name ?? 'Keywords',
-              value: granted.join(', '),
+              ...withWeaponKeywordLabels(existing ?? { name: 'Keywords', value: '' }, granted),
               baseValue: existing?.baseValue ?? existing?.value ?? '',
               modifiers: [...new Set([...(existing?.modifiers ?? []), rule.name])],
             }
@@ -1061,9 +1071,8 @@ const sameTarget = (left: KeywordTarget, right: KeywordTarget) => {
 
 /** A baked-in grant can add Anti 3+ to a profile that already has Anti 2+ against the same targets. */
 function withoutWeakerAnti(value: Characteristic): Characteristic {
-  const keywords = splitWeaponKeywords(value.value)
-  const anti = keywords.flatMap((written) => {
-    const ability = combatKeyword(written)
+  const keywords = weaponKeywordOccurrences(value)
+  const anti = keywords.flatMap(({ label: written, ability }) => {
     return ability?.kind === 'anti' && ability.target && ability.critical !== undefined
       ? [{ written, target: ability.target, critical: ability.critical }]
       : []
@@ -1073,7 +1082,12 @@ function withoutWeakerAnti(value: Characteristic): Characteristic {
       .filter((ability) => anti.some((other) => other.critical < ability.critical && sameTarget(other.target, ability.target)))
       .map(({ written }) => written),
   )
-  return weaker.size ? { ...value, value: keywords.filter((keyword) => !weaker.has(keyword)).join(', ') } : value
+  return weaker.size
+    ? withWeaponKeywordLabels(
+        value,
+        keywords.flatMap(({ label }) => (weaker.has(label) ? [] : [label])),
+      )
+    : value
 }
 
 /** Only a plain addition can be what a credit to the unit's name stands for. */
@@ -1098,13 +1112,17 @@ const diceText = ({ dice, sides, bonus }: DiceExpression) =>
 
 /** Credits the rules that remove them. */
 function withoutKeywords(value: Characteristic, lost: readonly { kind: string; source: string }[]): Characteristic {
-  const held = splitWeaponKeywords(value.value)
-  const kept = held.filter((keyword) => !lost.some((loss) => loss.kind === combatKeywordKind(keyword)))
+  const held = weaponKeywordOccurrences(value)
+  const kindOf = ({ label, ability }: (typeof held)[number]) => ability?.kind ?? (value.mechanics ? undefined : combatKeywordKind(label))
+  const kept = held.filter((keyword) => !lost.some((loss) => loss.kind === kindOf(keyword)))
   if (kept.length === held.length) return value
-  const sources = lost.filter((loss) => held.some((keyword) => combatKeywordKind(keyword) === loss.kind)).map((loss) => loss.source)
+  const sources = lost.filter((loss) => held.some((keyword) => kindOf(keyword) === loss.kind)).map((loss) => loss.source)
   return {
-    ...value,
-    value: kept.join(', ') || '-',
+    ...withWeaponKeywordLabels(
+      value,
+      kept.map(({ label }) => label),
+    ),
+    ...(!kept.length ? { value: '-' } : {}),
     baseValue: value.baseValue ?? value.value,
     modifiers: [...new Set([...(value.modifiers ?? []), ...sources])],
   }
@@ -1673,13 +1691,11 @@ export function combatRuleWeapons(
           const wanted = combatKeywordKind(ability)
           // A weapon with [ANTI-INFANTRY 4+] is an [ANTI] weapon whatever it attacks.
           const anyTarget = wanted === 'anti' && !combatKeyword(ability)
-          const matches = (keyword: string) => {
-            const held = combatKeyword(keyword)
-            return Boolean(held && held.kind === wanted && (anyTarget || combatKeywordApplies(held, targetKeywords)))
-          }
+          const matches = (held: ReturnType<typeof combatKeyword>) =>
+            Boolean(held && held.kind === wanted && (anyTarget || combatKeywordApplies(held, targetKeywords)))
           const original = source.profiles.find((candidate) => candidate.id === profile.id)
-          const keywords = splitWeaponKeywords(
-            original?.values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')?.value,
+          const keywords = weaponKeywordOccurrences(
+            original?.values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords'),
           )
           const otherGrant = rules.some(
             (other) =>
@@ -1691,10 +1707,10 @@ export function combatRuleWeapons(
                   !grant.requiresWeaponKeyword &&
                   !grant.lacksWeaponKeyword &&
                   grant.keyword &&
-                  matches(grant.keyword),
+                  matches(combatKeyword(grant.keyword)),
               ),
           )
-          return keywords.some(matches) || otherGrant
+          return keywords.some(({ ability: keyword }) => matches(keyword)) || otherGrant
         }
         if (effect.requiresWeaponKeyword && !holds(effect.requiresWeaponKeyword)) continue
         if (effect.lacksWeaponKeyword && holds(effect.lacksWeaponKeyword)) continue

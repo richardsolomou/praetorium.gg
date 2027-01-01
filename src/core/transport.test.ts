@@ -50,6 +50,29 @@ const loadIn = (printed: string, passengers: Passenger[], wargear?: { name: stri
 const used = (load: ReturnType<typeof loadIn>) => (Array.isArray(load) ? load.map((pool) => pool.used) : load.message)
 
 describe('transport rules', () => {
+  it('keeps typed load and exception alternatives when the capacity is frozen', () => {
+    const capacity = vsTransport({
+      loads: [[{ limit: 6, count: 'models', selectors: ['Printed capacity'], selectorTerms: [['AELDARI', 'INFANTRY']] }]],
+      excluded: [
+        {
+          selectors: ['Printed exclusion'],
+          selectorTerms: [['YNNARI']],
+          except: ['Printed exception', 'Yvraine'],
+          exceptTerms: [['ASURYANI'], { unresolved: true }],
+        },
+      ],
+      space: [{ selectors: ['Printed space'], selectorTerms: [['WRAITH CONSTRUCT']], size: 2 }],
+    })
+    const checked = printedTransportSchema.parse(JSON.parse(JSON.stringify(capacity)))
+    const rule = transportRule(checked)!
+    const keywords = ['Faction: Aeldari', 'Infantry', 'Ynnari']
+    const passenger = { name: 'Passenger', alive: 2, keywords }
+    expect(transportLoad(rule, [passenger])).toMatchObject({ code: 'transport-ineligible' })
+    expect(used(transportLoad(rule, [{ ...passenger, keywords: [...keywords, 'Asuryani', 'Wraith Construct'] }]))).toEqual([4])
+    expect(used(transportLoad(rule, [{ ...passenger, keywords: [...keywords, 'Yvraine'] }]))).toEqual([2])
+    expect(transportLoad(rule, [{ ...passenger, keywords: ['Aeldari Infantry'] }])).toMatchObject({ code: 'transport-ineligible' })
+  })
+
   it.each([
     ['a capacity of models', 'This model has a transport capacity of 12 **INFANTRY** models.', [12]],
     ['a choice of keywords', 'This model has a transport capacity of 7 **TACTICUS** or **PHOBOS INFANTRY** models.', [7]],

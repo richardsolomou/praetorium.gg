@@ -39,7 +39,9 @@ export const vsWeaponLineProfile = (line: WeaponLine, facts?: VsRecordFacts): Da
   ...(line.equipmentName ? { equipmentName: line.equipmentName } : {}),
   values: (Object.keys(LABELS) as (keyof typeof LABELS)[]).flatMap((kind) => {
     const value = line.values[kind]
-    return value && kind !== (line.melee ? 'ballistic-skill' : 'weapon-skill') ? [{ name: LABELS[kind], value }] : []
+    return value && kind !== (line.melee ? 'ballistic-skill' : 'weapon-skill')
+      ? [{ name: LABELS[kind], value, ...(kind === 'keywords' && line.mechanics ? { mechanics: line.mechanics } : {}) }]
+      : []
   }),
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
   ...(line.onlyAgainst ? { onlyAgainst: line.onlyAgainst } : {}),
@@ -49,8 +51,9 @@ export const vsWeaponLineProfile = (line: WeaponLine, facts?: VsRecordFacts): Da
 })
 
 /** The distance and roll of the Conversion variant its keyword names, as that record types them. */
-function conversionOf(line: Pick<WeaponLine, 'keywordRecords'>, facts: VsRecordFacts | undefined) {
-  const variant = line.keywordRecords?.CONVERSION
+function conversionOf(line: Pick<WeaponLine, 'keywordRecords' | 'mechanics'>, facts: VsRecordFacts | undefined) {
+  const typed = line.mechanics?.find((mechanic) => mechanic && 'mechanic' in mechanic && mechanic.mechanic === 'conversion')
+  const variant = line.mechanics ? (typed && 'rule' in typed ? typed.rule : undefined) : line.keywordRecords?.CONVERSION
   const conversion = variant ? facts?.[`weapon-ability:${variant}`]?.conversion : undefined
   return conversion ? { conversion } : {}
 }

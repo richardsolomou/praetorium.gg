@@ -17,8 +17,15 @@ export function vsDatasheetTransportLinesOf(loaded: LoadedCatalogue, catalogueId
  */
 export function vsPrintsTransportRule(loaded: LoadedCatalogue, catalogueId: string, entryId: string): boolean {
   const unit = loaded.vs?.saved.unit(catalogueId, entryId)
+  if (!unit) return false
+  const definitions = loaded.vs?.definitions
+  const abilities = definitions?.get('unit', unit)?.data.abilities
+  const capacityAbility = definitions?.get('transport-profile', unit)?.data.capacityAbility
+  return capacityAbility ? Boolean(abilities?.includes(capacityAbility)) : legacyPrintsTransport(loaded, abilities)
+}
+
+function legacyPrintsTransport(loaded: LoadedCatalogue, abilities: readonly string[] | undefined) {
   const names = loaded.vsRoster?.abilities?.names
-  const abilities = unit ? loaded.vs?.definitions.get('unit', unit)?.data.abilities : undefined
   return Boolean(abilities?.some((id) => names?.[id]?.toLowerCase() === 'transport'))
 }
 
