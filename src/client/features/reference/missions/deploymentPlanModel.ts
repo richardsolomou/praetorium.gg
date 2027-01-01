@@ -155,6 +155,32 @@ export function rangeOutline({ width, depth }: PlannedBase, range: number): Poin
   })
 }
 
+export type Measure = { from: Point; to: Point; length: number }
+
+/** From edge to edge where an end lies on a base, or within `near` inches of one, else from the point itself. */
+export function measure(from: Point, to: Point, bases: readonly PlacedBase[], near: number): Measure {
+  const held = (point: Point) =>
+    bases
+      .filter(({ at, base }) => ((point.x - at.x) / (base.width / 2 + near)) ** 2 + ((point.y - at.y) / (base.depth / 2 + near)) ** 2 <= 1)
+      .toSorted((a, b) => Math.hypot(a.at.x - point.x, a.at.y - point.y) - Math.hypot(b.at.x - point.x, b.at.y - point.y))[0]
+  const [start, end] = [held(from), held(to)]
+  // A line within one base has no edge to start from.
+  const ends = start === end ? [[from], [to]] : [start ? rimOf(start) : [from], end ? rimOf(end) : [to]]
+  let best: Measure = { from, to, length: Number.POSITIVE_INFINITY }
+  for (const one of ends[0]!)
+    for (const two of ends[1]!) {
+      const length = Math.hypot(one.x - two.x, one.y - two.y)
+      if (length < best.length) best = { from: one, to: two, length }
+    }
+  return best
+}
+
+const rimOf = ({ at, base }: PlacedBase): Point[] =>
+  Array.from({ length: 180 }, (_, index) => {
+    const angle = (index / 180) * Math.PI * 2
+    return { x: at.x + (base.width / 2) * Math.cos(angle), y: at.y + (base.depth / 2) * Math.sin(angle) }
+  })
+
 type WallBlock = { from: Point; to: Point; along: Point; length: number; half: number; corners: Point[]; box: Box }
 
 /** Whether a point lies inside a wall segment's block, the rectangle its square-capped stroke is drawn as. */

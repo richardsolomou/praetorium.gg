@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act, type ComponentProps, type ReactNode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { type DeploymentPlan, DeploymentPlanner, type PlannerHeader } from './DeploymentPlanner'
-import { plannedBases } from './deploymentPlanModel'
+import { baseOfKey, plannedBases } from './deploymentPlanModel'
 import type { PlannerUnit } from './useRosterBases'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -239,6 +239,59 @@ it('puts a circle back where a finger took it from once a second one makes it a 
   expect(plan.circles).toEqual([{ x: 42, y: 30, range: 6 }])
   await finger('pointerdown', 2, 10, 10)
   expect(plan.circles).toEqual(circles)
+})
+
+describe('the ruler', () => {
+  const at = (pick: number, x: number, y: number) => ({ pick, models: [{ x, y, base: 'r25.4' }] })
+  const initial = { side: 'attacker', units: [at(0, 10, 10), at(1, 20, 10)] }
+  const pair = [0, 1].map((pick): PlannerUnit => ({ pick, name: `Unit ${pick}`, bases: [baseOfKey('r25.4')] }))
+  const finger = (on: Element, type: string, pointerId: number, x: number, y: number) =>
+    act(
+      async () =>
+        void on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, isPrimary: pointerId === 1, clientX: x, clientY: y })),
+    )
+  const line = () => document.querySelector('[data-ruler]')?.textContent
+
+  it.each([
+    ['beside a computer’s board', undefined],
+    ['on a phone', () => null],
+  ])('measures between two units without moving either, %s', async (_, header) => {
+    await act(async () => root.render(<Planner starts={new Map()} initial={initial} units={pair} header={header} />))
+    await pressNamed('Ruler')
+    const from = document.querySelector('[data-base="0-0"]')!
+    await finger(from, 'pointerdown', 1, 10, 10)
+    await finger(from, 'pointermove', 1, 20, 10)
+    expect(line()).toBe('9.0"')
+    expect(plan.units).toEqual(initial.units)
+
+    // A second finger makes it a pinch, which leaves what was measured before.
+    await finger(from, 'pointerup', 1, 20, 10)
+    await finger(from, 'pointerdown', 1, 10, 10)
+    await finger(from, 'pointermove', 1, 10, 30)
+    expect(line()).toBe('19.5"')
+    await finger(from, 'pointerdown', 2, 40, 40)
+    expect(line()).toBe('9.0"')
+
+    await pressNamed('Put the ruler away')
+    expect(line()).toBeUndefined()
+  })
+})
+
+it('unpicks a unit on a click on empty board, but not on one that ends a drag', async () => {
+  await render(new Map())
+  await placeAll()
+  await pickRow('Intercessors')
+  const picked = () => document.querySelector('button[aria-label="Deselect"]') !== null
+  const svg = document.querySelector('[data-base]')!.closest('svg')!
+  const click = (x: number) =>
+    act(async () => {
+      svg.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: 50, clientY: 40 }))
+      svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: 40 }))
+    })
+  await click(80)
+  expect(picked()).toBe(true)
+  await click(51)
+  expect(picked()).toBe(false)
 })
 
 it('warns of models out of coherency', async () => {

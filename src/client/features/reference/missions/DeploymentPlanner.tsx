@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Maximize2, Minimize2, Plus, Ruler, Trash2, TriangleAlert, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import {
   type ComponentProps,
@@ -7,6 +7,7 @@ import {
   type RefObject,
   type SetStateAction,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -32,6 +33,7 @@ import { ROSTER_PICKS_MAX } from '../../../../core/roster'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
+import { prefersReducedMotion } from '../../../useMediaQuery'
 import { useScrollEdges } from '../../../scrollEdges'
 import { FillBar } from '../../../components/FillBar'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
@@ -45,13 +47,15 @@ import {
   boardShift,
   clashes,
   layoutWalls,
+  measure,
   outOfCoherency,
   type PlannedBase,
   type Wall,
   whollyWithin,
 } from './deploymentPlanModel'
+import { inchesText, PlannerRuler } from './PlannerRuler'
 import { CircleHandle, circleLabel, holdTouch, type PlannedCircle, RangeCircle, UnitRange } from './PlannerRanges'
-import { BoardZoom, type BoardTouch, type Press } from './BoardZoom'
+import { BoardZoom, type BoardTouch, type BoardView, type Press, TAP_SLIP } from './BoardZoom'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
 import { undoToast } from '../../rosters/builder/offerUndo'
@@ -70,6 +74,10 @@ export type DeploymentPlan = DeploymentPlacements & { side: string }
 
 /** How far from a base's middle, in pixels, a finger still means it: half of a 44px target. */
 const FINGER_REACH = 22
+/** How near a base, in inches, the ruler takes its edge: a phone draws one far smaller than a fingertip. */
+const RULER_REACH = { mouse: 0.3, finger: 0.8 }
+/** The height, in pixels, of the strip over the top of a board that scrolls. */
+const STRIP = 50
 
 const pressed = 'data-[pressed]:bg-bone/10 data-[pressed]:text-bone'
 const sideFill = (player: string) => (player === 'defender' ? 'fill-side-b/70 stroke-side-b' : 'fill-side-a/70 stroke-side-a')
@@ -168,6 +176,12 @@ export function DeploymentPlanner({
     setSelected(null)
     setCircleAt(at)
   }
+  // What the ruler lies between, null while nothing is measured, and undefined while it is put away.
+  const [ruler, setRuler] = useState<{ from: Point; to: Point } | null>()
+  const ruling = ruler !== undefined
+  const rulerBefore = useRef(ruler)
+  const boardView = useRef<BoardView>(null)
+  const pressedAt = useRef<Press | null>(null)
   const [dragOne, setDragOne] = useState(false)
   // The list gives its room to the board, for placing small bases.
   const [enlarged, setEnlarged] = useState(false)
@@ -432,6 +446,7 @@ export function DeploymentPlanner({
   }
   /** Sizes what is picked, or takes the range off it where it has that one; with nothing picked, puts a circle on the board. */
   const pressRange = (next: PlanRange) => {
+    setRuler(undefined)
     if (circle) {
       if (next === circle.range) removeCircle()
       else setCircles((current) => current.map((each, at) => (at === circleAt ? { ...each, range: next } : each)))
@@ -458,7 +473,17 @@ export function DeploymentPlanner({
       }),
     )
   const rangeButtons = (
-    <fieldset aria-label="Range" className="pointer-events-auto flex flex-col gap-1.5">
+    <fieldset aria-label="Measure" className="pointer-events-auto flex flex-col gap-1.5">
+      <Button
+        variant="outline"
+        size="icon"
+        className={cn('size-11 bg-panel', ruling && 'border-parchment/60 bg-raised text-parchment')}
+        aria-label="Ruler"
+        aria-pressed={ruling}
+        onClick={() => setRuler(ruling ? undefined : null)}
+      >
+        <Ruler />
+      </Button>
       {PLAN_RANGES.map((each) => (
         <Button
           key={each}
@@ -475,7 +500,38 @@ export function DeploymentPlanner({
       ))}
     </fieldset>
   )
-  const toolbar = circle ? (
+  const measured = ruler
+    ? measure(
+        ruler.from,
+        ruler.to,
+        placed.flatMap((unit) => unit.models.map((model) => ({ at: model, base: baseOfKey(model.base) }))),
+        header ? RULER_REACH.finger : RULER_REACH.mouse,
+      )
+    : null
+  const rulerText = measured ? (
+    <>
+      Ruler · <span className="readout">{inchesText(measured.length)}</span>
+    </>
+  ) : (
+    'Drag on the map to measure'
+  )
+  const putRulerAway = (
+    <Button
+      variant={header ? 'outline' : 'ghost'}
+      size={header ? 'icon' : 'icon-sm'}
+      className={header ? 'size-11' : 'shrink-0'}
+      aria-label="Put the ruler away"
+      onClick={() => setRuler(undefined)}
+    >
+      <X />
+    </Button>
+  )
+  const toolbar = ruling ? (
+    <div className={strip}>
+      <p className="min-w-40 flex-1 text-sm font-semibold text-bone">{rulerText}</p>
+      {putRulerAway}
+    </div>
+  ) : circle ? (
     <div className={strip}>
       <p className="min-w-40 flex-1 text-sm font-semibold text-bone">{circle.range}" circle</p>
       <Button variant="outline" size="sm" onClick={removeCircle}>
@@ -586,6 +642,41 @@ export function DeploymentPlanner({
       select(target && { ...target, onBoard: true })
     },
   }
+  const rule: BoardTouch = {
+    drag: (from) => {
+      rulerBefore.current = ruler
+      const start = boardPoint(layerRef.current, from)
+      return (event) => setRuler({ from: start, to: boardPoint(layerRef.current, event) })
+    },
+    undo: () => setRuler(rulerBefore.current),
+    tap: () => setRuler(null),
+  }
+  const reveal = useEffectEvent((picked: Selection | null) => {
+    if (!picked || picked.onBoard) return
+    const bases = (groupOf(picked.pick)?.members ?? [picked]).flatMap(({ pick }) => [
+      ...(layerRef.current?.querySelectorAll(`[data-base^="${pick}-"]`) ?? []),
+    ])
+    if (!bases.length) return
+    const boxes = bases.map((base) => base.getBoundingClientRect())
+    const [top, bottom] = [Math.min(...boxes.map((box) => box.top)), Math.max(...boxes.map((box) => box.bottom))]
+    const shift =
+      boardView.current?.bring({
+        left: Math.min(...boxes.map((box) => box.left)),
+        right: Math.max(...boxes.map((box) => box.right)),
+        top,
+        bottom,
+      }).y ?? 0
+    const scroller = boardRef.current?.closest('[data-slot="dialog-body"]')
+    if (!scroller) return
+    const seen = scroller.getBoundingClientRect()
+    if (top + shift >= seen.top + STRIP && bottom + shift <= seen.bottom) return
+    scroller.scrollBy({
+      top: (top + bottom) / 2 + shift - (seen.top + STRIP + seen.bottom) / 2,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    })
+  })
+  // One picked in the list can be out of sight on the board.
+  useEffect(() => reveal(selected), [selected])
   const marked = new Set([...clashing, ...scattered])
   const handleOf = (each: PlannedCircle, at: number) => ({
     circle: each,
@@ -593,7 +684,7 @@ export function DeploymentPlanner({
     turn,
     labelSize,
     toBoard: (event: { clientX: number; clientY: number }) => boardPoint(layerRef.current, event),
-    onPick: header ? undefined : () => selectCircle(at),
+    onPick: header || ruling ? undefined : () => selectCircle(at),
     onMove: (delta: Point) => moveCircle(at, delta),
   })
   const layer = (
@@ -616,11 +707,11 @@ export function DeploymentPlanner({
         marked={marked}
         unitOf={unitOf}
         side={side}
-        selected={selected}
+        one={dragOne ? selected : null}
         selectedPicks={selectedGroup ? selectedGroup.members.map((member) => member.pick) : null}
         layer={layerRef}
         onPick={
-          header
+          header || ruling
             ? undefined
             : (at) => {
                 select({ ...at, onBoard: true })
@@ -632,6 +723,7 @@ export function DeploymentPlanner({
       {/* A second hold on the picked one, over the models, so it can be dragged off one it was centred on. The first stays, as it may
           be what a drag holds. */}
       {circle && circleAt !== null ? <CircleHandle key={circleAt} {...handleOf(circle, circleAt)} /> : null}
+      {measured ? <PlannerRuler measure={measured} turn={turn} labelSize={labelSize} /> : null}
     </>
   )
   const changeSide = (next: string) => {
@@ -753,8 +845,24 @@ export function DeploymentPlanner({
               <div className="pointer-events-none sticky top-12 z-10 flex h-0 justify-end pr-3">
                 <div className="pt-3">{rangeButtons}</div>
               </div>
-              <div ref={boardRef}>
-                <BoardZoom>{board(layer)}</BoardZoom>
+              {/* A keyboard has Deselect for this. */}
+              {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+              <div
+                ref={boardRef}
+                className={ruling ? 'cursor-crosshair [&_.cursor-grab]:cursor-crosshair' : undefined}
+                onPointerDownCapture={(event) => {
+                  pressedAt.current = { clientX: event.clientX, clientY: event.clientY }
+                }}
+                onClick={(event) => {
+                  const from = pressedAt.current
+                  // A drag that moved a zoomed board ends in a click too.
+                  if (!from || Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= TAP_SLIP) return
+                  if (!ruling && !(event.target as Element).closest('[data-base], [data-hold], button, a')) select(null)
+                }}
+              >
+                <BoardZoom touch={ruling ? rule : undefined} inPage handle={boardView}>
+                  {board(layer)}
+                </BoardZoom>
               </div>
             </div>
             {legend}
@@ -797,10 +905,12 @@ export function DeploymentPlanner({
           ref={boardRef}
           className={cn(
             'relative flex min-h-[45%] flex-[5_1_0%] flex-col',
-            enlarged && (showing || circle) && '[--board-foot:--spacing(14)] sideways:[--board-foot:0px]',
+            enlarged && (showing || circle || ruling) && '[--board-foot:--spacing(14)] sideways:[--board-foot:0px]',
           )}
         >
-          <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
+          <BoardZoom touch={ruling ? rule : touch} handle={boardView}>
+            {board(layer, true)}
+          </BoardZoom>
           <div className="absolute top-2 right-2">{rangeButtons}</div>
           {/* All lie over the map rather than beside it, as none may move it. The note is in the list, unless that is put away. */}
           {planNote && enlarged ? (
@@ -818,7 +928,7 @@ export function DeploymentPlanner({
             {enlarged ? <Minimize2 /> : <Maximize2 />}
           </Button>
           <output className="pointer-events-none absolute inset-x-16 bottom-[calc(var(--board-foot,0px)+--spacing(2))] mx-auto w-fit rounded-md bg-panel/90 px-2.5 py-1.5 text-center text-xs text-bone empty:hidden">
-            {dragged ? null : hint}
+            {dragged || ruling ? null : hint}
           </output>
         </div>
         <div
@@ -851,7 +961,12 @@ export function DeploymentPlanner({
             </section>
           </FadedBody>
           {/* Under the list, so picking a unit moves nothing in it; over an enlarged map, which it would otherwise shrink. */}
-          {circle ? (
+          {ruling ? (
+            <div className={pickedBar}>
+              <p className="min-w-0 flex-1 text-sm font-semibold text-bone">{rulerText}</p>
+              {putRulerAway}
+            </div>
+          ) : circle ? (
             <div className={pickedBar}>
               <p className="min-w-0 flex-1 text-sm font-semibold text-bone">{circle.range}" circle</p>
               <Button
@@ -864,8 +979,7 @@ export function DeploymentPlanner({
                 <Trash2 />
               </Button>
             </div>
-          ) : null}
-          {showing && selectedUnit && selected && selectedGroup ? (
+          ) : showing && selectedUnit && selected && selectedGroup ? (
             <div className={pickedBar}>
               <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-bone">
                 {numberOf(selectedGroup)} · {selectedGroup.name}
@@ -1143,7 +1257,7 @@ function PlannerLayer({
   marked,
   unitOf,
   side,
-  selected,
+  one,
   selectedPicks,
   layer,
   onPick,
@@ -1158,7 +1272,8 @@ function PlannerLayer({
   marked: ReadonlySet<string>
   unitOf: (pick: number) => PlannerUnit | undefined
   side: string
-  selected: Selection | null
+  /** The model a drag moves, where it moves only one. */
+  one: Selection | null
   /** The picks of the selected unit and those attached to it, drawn as selected together. */
   selectedPicks: readonly number[] | null
   layer: RefObject<SVGGElement | null>
@@ -1167,6 +1282,8 @@ function PlannerLayer({
   onMove: (moving: Moving, delta: Point) => void
 }) {
   const drag = useRef<{ moving: Moving; last: Point } | null>(null)
+  const oneAt = one && placed.find((unit) => unit.pick === one.pick)?.models[one.model]
+  const oneBase = one && unitOf(one.pick)?.bases?.[one.model]
   const toBoard = (event: { clientX: number; clientY: number }) => boardPoint(layer.current, event)
   const end = () => {
     drag.current = null
@@ -1182,7 +1299,6 @@ function PlannerLayer({
           if (!base) return null
           const inUnit = Boolean(selectedPicks?.includes(unit.pick))
           const misplaced = marked.has(`${unit.pick}-${index}`)
-          const strokeWidth = selected?.pick === unit.pick && selected.model === index ? 0.28 : inUnit ? 0.16 : 0.08
           return (
             <g
               // oxlint-disable-next-line react/no-array-index-key -- A unit's models never reorder: a model is its position in the unit.
@@ -1213,8 +1329,8 @@ function PlannerLayer({
               <ellipse
                 rx={base.width / 2}
                 ry={base.depth / 2}
-                className={cn(sideFill(side), inUnit && 'stroke-parchment')}
-                strokeWidth={strokeWidth}
+                className={cn(sideFill(side), inUnit && 'fill-parchment stroke-bone')}
+                strokeWidth={inUnit ? 0.16 : 0.08}
               />
               {/* Outside the base, so a selected model that can't stand here still shows it is selected. */}
               {misplaced ? (
@@ -1232,6 +1348,13 @@ function PlannerLayer({
           )
         }),
       )}
+      {/* Over its neighbours, which stand close enough to cover it. */}
+      {oneAt && oneBase ? (
+        <g className="pointer-events-none" fill="none" transform={`translate(${oneAt.x} ${oneAt.y})`} data-one>
+          <ellipse rx={oneBase.width / 2 + 0.4} ry={oneBase.depth / 2 + 0.4} className="stroke-void" strokeWidth=".5" />
+          <ellipse rx={oneBase.width / 2 + 0.4} ry={oneBase.depth / 2 + 0.4} className="stroke-bone" strokeWidth=".26" />
+        </g>
+      ) : null}
       {numbers.map(({ pick, number, x, y, size }) => (
         <text
           key={pick}

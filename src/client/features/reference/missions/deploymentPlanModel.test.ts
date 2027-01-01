@@ -8,6 +8,7 @@ import {
   besideUnit,
   boardShift,
   clashes,
+  measure,
   outOfCoherency,
   plannedBases,
   type PlannedBase,
@@ -80,6 +81,27 @@ describe('outOfCoherency', () => {
 
   it('never marks a model on its own', () => {
     expect(outOfCoherency(line('r32', 0))).toEqual([])
+  })
+})
+
+describe('measure', () => {
+  const inch = baseOfKey('r25.4')
+  const bases = [
+    { at: { x: 10, y: 10 }, base: inch },
+    { at: { x: 20, y: 10 }, base: baseOfKey('o101.6x50.8') },
+  ]
+
+  it('goes from edge to edge between two bases, wherever on them it is held', () => {
+    const { from, to, length } = measure({ x: 9.8, y: 10.3 }, { x: 21, y: 9.5 }, bases, 0.3)
+    // Half an inch of the first and two of the second lie within the ten between their middles.
+    expect(length).toBeCloseTo(7.5, 3)
+    expect([from.x, to.x]).toEqual([expect.closeTo(10.5, 3), expect.closeTo(18, 3)])
+  })
+
+  it('goes from the point itself away from any base, and within a single one', () => {
+    expect(measure({ x: 10, y: 20 }, { x: 10, y: 10 }, bases, 0.3).length).toBeCloseTo(9.5, 3)
+    expect(measure({ x: 0, y: 0 }, { x: 3, y: 4 }, bases, 0.3)).toEqual({ from: { x: 0, y: 0 }, to: { x: 3, y: 4 }, length: 5 })
+    expect(measure({ x: 19, y: 10 }, { x: 21, y: 10 }, bases, 0.3).length).toBe(2)
   })
 })
 
