@@ -1,3 +1,4 @@
+import { bareBookId } from '../core/bareBookId'
 import type { ReservesMove, Stratagem } from '../core/battleStratagems'
 import { uniqueBy } from '../core/collections'
 import { patrolIdOf } from '../core/combatPatrol'
@@ -45,7 +46,8 @@ export function battleDetachmentData(
   // The book is the faction VS Data names for it.
   const book = loaded.factions.find((faction) => faction.id === catalogueId)
   if (!book) return null
-  const rulesId = rulesFaction(rules, routeSlug(book.name))
+  const faction = loaded.vsRoster?.books[bareBookId(catalogueId)]
+  const rulesId = (faction && rules.factionKeysByRecord?.get(faction)) ?? rulesFaction(rules, routeSlug(book.name))
   const options = loaded.detachments.get(catalogueId)?.options ?? []
   const records: BattleDetachmentData['records'] = Object.fromEntries(
     options.flatMap((option) => {
@@ -96,28 +98,26 @@ export function battleDetachmentData(
   }
 }
 
-/**
- * Reads each bought Detachment's record (`boughtOptionIds`), then any card the book pools under its
- * name that the record doesn't list; one with no record reads the cards by name.
- */
-export function selectedBattleDetachmentData(data: BattleDetachmentData, names: readonly string[], detachmentIds?: readonly string[]) {
-  const options = boughtOptionIds(data, names, detachmentIds)
-  const patrolId = patrolIdOf({ detachmentIds })
+/** Reads the bought option's records; only older requests identify purchases by name. */
+export function selectedBattleDetachmentData(
+  data: BattleDetachmentData,
+  names: readonly string[],
+  detachmentIds?: readonly string[],
+  purchasedIds?: readonly string[],
+) {
+  const patrolId = patrolIdOf({ detachmentIds: purchasedIds ?? detachmentIds })
   const patrol = patrolId !== null && Object.hasOwn(data.patrols, patrolId) ? data.patrols[patrolId] : undefined
-  const selected = names.map((name, at) => {
-    // A Combat Patrol is a list's one Detachment, and no option of the book, so its name never
-    // reads another's cards.
-    if (patrol) return { live: patrol.stratagems, written: patrol.written }
-    const carded = selectedDetachmentRules([name], data.live, data.details)
-    const record = recordOf(data, options[at])
-    if (!record) return carded
-    const played = new Set(record.stratagems.map((stratagem) => currentStratagemId(stratagem.key)))
-    const written = new Set(record.written.map((card) => card.id))
-    return {
-      live: [...record.stratagems, ...carded.live.filter((stratagem) => !played.has(currentStratagemId(stratagem.key)))],
-      written: [...record.written, ...carded.written.filter((card) => !written.has(currentStratagemId(card.id)))],
-    }
-  })
+  const fromRecord = (record: Recorded) => ({ live: record.stratagems, written: record.written })
+  const selected = patrol
+    ? [fromRecord(patrol)]
+    : purchasedIds === undefined
+      ? legacyBattleDetachmentRulesByName(data, names, detachmentIds)
+      : purchasedIds.flatMap((id) => {
+          const record = recordOf(data, id)
+          if (record) return [fromRecord(record)]
+          const name = Object.hasOwn(data.options, id) ? data.options[id] : undefined
+          return name ? [selectedDetachmentRules([name], data.live, data.details)] : []
+        })
   const written = [...selected.flatMap((detachment) => detachment.written), ...data.coreDetails]
   const withReserves = (stratagem: Stratagem): Stratagem => {
     const reserves = data.reserves?.[currentStratagemId(stratagem.key)]
@@ -133,6 +133,22 @@ export function selectedBattleDetachmentData(data: BattleDetachmentData, names: 
       (rule) => rule.name,
     ),
   }
+}
+
+/** Older logs only name what they bought. A Detachment without a record still reads its old pool. */
+function legacyBattleDetachmentRulesByName(data: BattleDetachmentData, names: readonly string[], detachmentIds?: readonly string[]) {
+  const options = boughtOptionIds(data, names, detachmentIds)
+  return names.map((name, at) => {
+    const carded = selectedDetachmentRules([name], data.live, data.details)
+    const record = recordOf(data, options[at])
+    if (!record) return carded
+    const played = new Set(record.stratagems.map((stratagem) => currentStratagemId(stratagem.key)))
+    const written = new Set(record.written.map((card) => card.id))
+    return {
+      live: [...record.stratagems, ...carded.live.filter((stratagem) => !played.has(currentStratagemId(stratagem.key)))],
+      written: [...record.written, ...carded.written.filter((card) => !written.has(currentStratagemId(card.id)))],
+    }
+  })
 }
 
 /** An option's record, never a name every object answers to, as a stored selection could be. */

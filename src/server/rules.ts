@@ -49,9 +49,11 @@ export function* loadRulesSteps(
   yield
   const releases = [rulesVersion ? readVsDataRelease(snapshotDirectory, rulesVersion) : null, vsData].filter((release) => release !== null)
   const pools = releases.map((release) => vsDataStratagems(release.stratagems, release.detachments))
-  const inDetachment = (name: string, factions: readonly string[]) => {
+  // Compacted releases from before the Detachment ID was retained, and older releases
+  // with no listing for the record, still fill in their historical card pools by name.
+  const legacyDetachmentCardsByName = (name: string, factions: readonly string[]) => {
     const [own, base] = pools
-    const listing = own?.listing(name)
+    const listing = own?.listingByName(name)
     if (listing?.absent) return { cards: [], unlisted: [], listing }
     // A Detachment the release does not list fills in from its namesake in the base release, until VS Data lists every
     // Detachment the build carries.
@@ -76,14 +78,26 @@ export function* loadRulesSteps(
       listing,
     }
   }
+  const inDetachment = (id: string, name: string, owners: readonly string[]) => {
+    const [own, base] = pools
+    if (own && !own.hasListingIds) return legacyDetachmentCardsByName(name, owners)
+    const listing = own?.listingById(id) ?? base?.listingById(id)
+    if (!listing) return legacyDetachmentCardsByName(name, owners)
+    if (listing.absent) return { cards: [], unlisted: [], listing }
+    return {
+      cards: listing.stratagems.flatMap((card) => own?.byId(card) ?? base?.byId(card) ?? []),
+      unlisted: listing.stratagemsUnlisted,
+      listing,
+    }
+  }
   const core = pools[0]?.core ?? []
   const absentRules = absentDetachmentRuleKeys(releases[0] ?? null)
   const definitions = catalogue ? vsDefinitionsOf(catalogue) : null
   const factions = factionsFromVsData({
     definitions,
     iconDirectory,
-    detachmentCards: (name, owners) => {
-      const { cards, unlisted, listing } = inDetachment(name, owners)
+    detachmentCards: (name, owners, id) => {
+      const { cards, unlisted, listing } = inDetachment(id, name, owners)
       if (listing?.absent) return { absent: true, stratagems: [] }
       return {
         stratagems: cards,
@@ -125,6 +139,7 @@ export function* loadRulesSteps(
 
   return {
     factionKeys: factions.factionKeys,
+    factionKeysByRecord: factions.factionKeysByRecord,
     byDetachment: factions.byDetachment,
     unfiledStratagems: unfiledStratagems(
       releases.map((release) => release.stratagems),

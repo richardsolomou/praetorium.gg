@@ -51,14 +51,12 @@ describe.skipIf(!holdsSummaries(directory))('battle Stratagems by VS Data Detach
     },
   )
 
-  // A card a release prints but doesn't publish is recovered into its Detachment's pool by name, outside the record;
-  // reading by the record must keep it, and every other card the book's own rules offered, typed to be played.
-  it('keeps every Stratagem each Detachment offered by name, each typed with a limit', () => {
+  it('keeps the published Stratagems each Detachment offered, each typed with a limit', () => {
     const lost: string[] = []
     for (const { id: catalogueId, name: bookName } of snapshot.catalogue.factions) {
       const data = battleDetachmentData(snapshot.catalogue, snapshot.rules, catalogueId)
       for (const { id, name } of data ? (snapshot.catalogue.detachments.get(catalogueId)?.options ?? []) : []) {
-        const offered = selectedBattleDetachmentData(data!, [name], [id]).stratagems
+        const offered = selectedBattleDetachmentData(data!, [name], [id], [id]).stratagems
         const played = new Set(keys(offered.filter((stratagem) => stratagem.limit)))
         for (const key of keys(selectedDetachmentRules([name], data!.live, data!.details).live))
           if (!played.has(key)) lost.push(`${bookName} / ${name}: ${key}`)
@@ -70,12 +68,13 @@ describe.skipIf(!holdsSummaries(directory))('battle Stratagems by VS Data Detach
   // A Titan army's borrowed Blood Legion where its book holds one, else the Chaos Daemons' own.
   it('answers offline from the download’s construction data as the server does', () => {
     const army = book(treed ? 'Chaos - Titanicus Traitoris' : 'Chaos - Chaos Daemons')
-    const request = { catalogueId: army, detachmentNames: ['Blood Legion'], detachmentIds: [option(army, 'Blood Legion')] }
+    const request = { catalogueId: army, detachmentNames: ['Blood Legion'], purchasedIds: [option(army, 'Blood Legion')] }
     expect(constructionReads.detachmentRules(snapshot, request)).toEqual(
       selectedBattleDetachmentData(
         battleDetachmentData(snapshot.catalogue, snapshot.rules, army)!,
         request.detachmentNames,
-        request.detachmentIds,
+        undefined,
+        request.purchasedIds,
       ),
     )
   })

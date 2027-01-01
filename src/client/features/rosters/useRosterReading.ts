@@ -59,6 +59,8 @@ export function usePhaseSheet(roster: ReadRoster) {
     ...detachmentRulesQuery(
       catalogueId,
       detachments.map(({ name }) => name),
+      [],
+      detachments.map(({ id }) => id),
     ),
     // An army that takes no Detachment still has the core Stratagems to read.
     enabled: Boolean(catalogueId),

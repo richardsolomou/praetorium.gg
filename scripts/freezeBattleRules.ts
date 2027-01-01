@@ -4,7 +4,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
-import { currentBattleDetachmentIds } from '../src/core/retiredCatalogueIds'
+import { currentBattleDetachmentIds, purchasedBattleDetachmentIds } from '../src/core/retiredCatalogueIds'
 import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogueHistory } from '../src/server/catalogueHistory'
@@ -116,7 +116,11 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
     const detachments = builtDetachments(built).map((detachment) => detachment.name)
     // Read as every battle reader reads them, so each bought Detachment freezes the Stratagems the battle offered.
     const { detachmentIds } = currentBattleDetachmentIds(built)
-    const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, detachments, detachmentIds)))
+    const bought = purchasedBattleDetachmentIds(built)
+    const purchasedIds = bought && currentBattleDetachmentIds({ ...built, detachmentIds: bought }).detachmentIds
+    const frozen = frozenArmyRulesSchema.parse(
+      frozenArmyRules(faction, selectedBattleDetachmentData(data, detachments, detachmentIds, purchasedIds)),
+    )
     const answer = await callProduct(database, () => {}, 'freeze_army_rules', [id, seq, JSON.stringify(frozen)])
     if (!z.object({ changed: z.boolean() }).parse(answer).changed) continue
     count(edition, catalogueEditionId(built.catalogueId) ? 'frozen' : 'plainFrozen')

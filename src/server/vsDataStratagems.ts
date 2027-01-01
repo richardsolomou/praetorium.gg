@@ -20,12 +20,15 @@ export function vsDataStratagems(stratagems: readonly VsDataStratagem[], detachm
       byDetachment.set(slug, [...(byDetachment.get(slug) ?? []), card])
     }
   }
+  const byRecord = new Map(detachments.flatMap((detachment) => (detachment.id ? [[detachment.id, detachment] as const] : [])))
   const listings = new Map(detachments.map((detachment) => [slugOf(detachment.name), detachment]))
   return {
     inDetachment: (name: string) => byDetachment.get(slugOf(name)) ?? [],
     byId: (id: string) => byId.get(id),
     named: (name: string) => byName.get(joinKey(name)) ?? [],
-    listing: (name: string) => listings.get(slugOf(name)),
+    hasListingIds: byRecord.size > 0,
+    listingById: (id: string) => byRecord.get(id),
+    listingByName: (name: string) => listings.get(slugOf(name)),
     core,
   }
 }

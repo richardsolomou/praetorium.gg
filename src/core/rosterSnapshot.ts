@@ -50,7 +50,7 @@ type PricedRoster = {
   /** Frozen here: a battle keeps the name it was fielded under. */
   label: string
   detachment: string | null
-  detachments: readonly { name: string; points: number | null }[]
+  detachments: readonly { name: string; points: number | null; id?: string }[]
   detachmentPointBudget: number | null
   disposition: string | null | undefined
   dispositions: readonly string[]

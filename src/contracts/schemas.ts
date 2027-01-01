@@ -639,8 +639,8 @@ export const importableRostersSchema = z.object({
 export type ImportRosterInput = z.infer<typeof importRosterSchema>
 
 /**
- * `detachmentIds` can hold one the list doesn't buy; an older client, and the print pack, name the
- * Detachments alone.
+ * `purchasedIds` carries the bought options in display order. Older clients send names and may
+ * include options they didn't buy in `detachmentIds`.
  */
 export const detachmentRulesSchema = z
   .object({
@@ -650,11 +650,18 @@ export const detachmentRulesSchema = z
      * Stratagems.
      */
     detachmentNames: z.array(z.string().min(1).max(120)).max(DETACHMENTS_MAX),
+    purchasedIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
   })
-  .overwrite(({ detachmentIds, ...data }) => {
+  .overwrite(({ detachmentIds, purchasedIds, ...data }) => {
     const current = currentBattleDetachmentIds({ catalogueId: data.catalogueId, detachmentIds })
-    return { ...data, catalogueId: current.catalogueId, ...(detachmentIds ? { detachmentIds: current.detachmentIds } : {}) }
+    const purchased = purchasedIds && currentBattleDetachmentIds({ catalogueId: data.catalogueId, detachmentIds: purchasedIds })
+    return {
+      ...data,
+      catalogueId: current.catalogueId,
+      ...(detachmentIds ? { detachmentIds: current.detachmentIds } : {}),
+      ...(purchased ? { purchasedIds: purchased.detachmentIds } : {}),
+    }
   })
 export const detachmentDetailSchema = z.object({ catalogueId, slug })
 export const combatPatrolSchema = z.object({ catalogueId, patrolId: detachmentIdSchema })

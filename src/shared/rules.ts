@@ -8,6 +8,8 @@ import type { Deployment, TerrainLayout, TerrainTemplate } from '../contracts/te
 export type LoadedRules = {
   /** Every name a faction answers to, against the one its rules are filed under. */
   factionKeys: Map<string, string>
+  /** Book record IDs, absent from older downloads. */
+  factionKeysByRecord?: ReadonlyMap<string, string>
   /** Each child faction against the parent whose shared construction cards it may use. */
   /** By faction slug, then Detachment slug. */
   byDetachment: Map<string, Map<string, Stratagem[]>>

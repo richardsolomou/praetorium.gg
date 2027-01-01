@@ -500,7 +500,13 @@ const wireCommands = z.discriminatedUnion('kind', [
           strategicReserveLimit: z.number().int().min(0).max(5_000).optional(),
           detachment: z.string().max(ROSTER_NAME_MAX_LENGTH).nullable(),
           detachments: z
-            .array(z.object({ name: z.string().max(ROSTER_NAME_MAX_LENGTH), points: z.number().int().min(1).max(3).nullable() }))
+            .array(
+              z.object({
+                name: z.string().max(ROSTER_NAME_MAX_LENGTH),
+                points: z.number().int().min(1).max(3).nullable(),
+                id: detachmentIdSchema.optional(),
+              }),
+            )
             .max(DETACHMENTS_MAX)
             .optional(),
           patrolEnhancement: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
