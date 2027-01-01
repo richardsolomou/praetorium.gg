@@ -12,10 +12,20 @@ const unit = (damage: string): CombatantSnapshot => ({
     profiles: [
       { id: 'model', name: 'Unit', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '2' }) },
       { id: 'gun', name: 'Gun', type: 'Ranged Weapons', count: 1, values: values({ A: '2', BS: '3+', S: '4', AP: '0', D: damage }) },
+      { id: 'blade', name: 'Blade', type: 'Melee Weapons', count: 1, values: values({ A: '2', WS: '3+', S: '4', AP: '0', D: damage }) },
     ],
   }),
   models: 1,
-  carriers: [{ name: 'Unit', models: 1, weapons: [{ name: 'Gun', count: 1, profileIds: ['gun'] }] }],
+  carriers: [
+    {
+      name: 'Unit',
+      models: 1,
+      weapons: [
+        { name: 'Gun', count: 1, profileIds: ['gun'] },
+        { name: 'Blade', count: 1, profileIds: ['blade'] },
+      ],
+    },
+  ],
 })
 const side = (snapshot: CombatantSnapshot, rules: CombatRule[] = []): FocusFireSide => {
   const choices = Object.fromEntries(rules.map((rule) => [combatRuleKey(rule), 1]))
@@ -83,6 +93,14 @@ it('counts only steps in phases the defensive Stratagem affects', () => {
   const { refusals, request } = focusFireSequence(side(unit('1'), [rule]), [shoots(attacker), fights(attacker)])
   expect(refusals).toEqual([[], []])
   expect(request?.steps?.inputs).toHaveLength(2)
+})
+
+it('skips an empty shooting step before the first attacker a defensive Stratagem can affect', () => {
+  const defender = side(unit('1'), [stratagem('defender')])
+  const melee = { ...unit('1'), carriers: [{ name: 'Unit', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['blade'] }] }] }
+  const { refusals, request } = focusFireSequence(defender, [shoots(side(melee)), shoots(side(unit('1')))])
+  expect(refusals).toEqual([[], []])
+  expect(request?.steps?.inputs.map((input) => input.weapons.length)).toEqual([0, 1])
 })
 
 it('refuses the second attacker against defences that follow the defender’s wounds', () => {

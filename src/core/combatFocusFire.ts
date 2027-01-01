@@ -1,4 +1,4 @@
-import type { CombatInput, CombatPhase, CombatResult } from './combat'
+import { reachesTarget, type CombatInput, type CombatPhase, type CombatResult } from './combat'
 import { combineAttackAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { focusFireSteps, type CombatantSnapshot, type CombatRequest, type FocusFireAttack } from './combatMatchup'
 import { combatRuleChoices, combatRuleKey, combatRuleOptions, damageStateOf, ruleInSequence, type CombatRule } from './combatRules'
@@ -125,9 +125,11 @@ function carryProblems(
     const active = ruleInSequence({ name: rule.name, effects: chosen.effects, usedIn: chosen.usedIn })
     // The card's target and duration do not say which attackers its effects cover.
     const phases = new Set(active.effects.flatMap((effect) => (effect.role === 'defender' ? effect.phases : [])))
-    const [, second] = attacks.flatMap(({ phase }, at) => (phases.has(phase) ? [at] : []))
-    if (second !== undefined)
-      problems[second]!.push(`The simulator cannot determine whether ${rule.name} applies to this attacker's attacks.`)
+    const [, second] = attacks.flatMap(({ phase }, at) => {
+      const input = inputs[at]
+      return phases.has(phase) && input && reachesTarget(input) ? [at] : []
+    })
+    if (second !== undefined) problems[second]!.push(`The simulator cannot determine whether ${rule.name} still applies at this step.`)
   }
   for (const [phase, name] of PHASES) {
     const steps = stepsIn(attacks, phase)
