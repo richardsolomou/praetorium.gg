@@ -1976,6 +1976,52 @@ it('compacts core rules that print the CP, Fixed Missions, New Orders, tactical 
   )
 })
 
+it('refuses release values that differ from the combat engine or the extra CP cap', () => {
+  const check = (id: string, detail: object) => compacted([{ ...statingRecord(id, { detail }), kind: 'core-rule' }])
+  const natural = (roll: number, result: string) => ({ if: { unmodifiedRoll: roll }, result })
+  const wound = (atLeast: number, minInclusive = 2) => ({
+    requiredResult: [{ atLeast, strengthToToughnessRatio: { minInclusive } }],
+    rows: [natural(1, 'fail'), natural(6, 'critical-wound')],
+  })
+  const modifiers = (maxNetModifier: number, apWorst = 0) => ({
+    diceRolls: { hitAndWound: { maxNetModifier } },
+    bounds: { 'AP-worst': apWorst },
+  })
+  const blast = (rounding: string, addDice = 1) => ({ perFive: { base: { addDice } }, rounding })
+  const indirect = (upTo: number, hitRerollsAllowed = false) => ({
+    whileShooting: { unmodifiedHitRollFailureWithStationaryObserver: { upTo }, hitRerollsAllowed },
+  })
+
+  for (const [id, played, changed, field] of [
+    ['hit-rolls', { rows: [natural(1, 'fail')] }, { rows: [natural(2, 'fail')] }, 'rows.0.if.unmodifiedRoll'],
+    ['wound-rolls', wound(2), wound(3), 'requiredResult.0.atLeast'],
+    ['wound-rolls', wound(2), wound(2, 3), 'requiredResult.0.strengthToToughnessRatio.minInclusive'],
+    ['wound-rolls', wound(2), { ...wound(2), rows: [natural(1, 'fail'), natural(5, 'critical-wound')] }, 'rows.1.if.unmodifiedRoll'],
+    ['profiles.modifiers', modifiers(1), modifiers(2), 'diceRolls.hitAndWound.maxNetModifier'],
+    ['profiles.modifiers', modifiers(1), modifiers(1, 1), 'bounds.AP-worst'],
+    ['blast', blast('down'), blast('down', 2), 'perFive.base.addDice'],
+    ['blast', blast('down'), blast('up'), 'rounding'],
+    ['cleave', { effect: { perModels: 5, rounding: 'down' } }, { effect: { perModels: 6, rounding: 'down' } }, 'effect.perModels'],
+    ['indirect-shooting', indirect(3), indirect(2), 'whileShooting.unmodifiedHitRollFailureWithStationaryObserver.upTo'],
+    ['indirect-shooting', indirect(3), indirect(3, true), 'whileShooting.hitRerollsAllowed'],
+    ['plunging-fire', { effect: { improveBy: 1 } }, { effect: { improveBy: 2 } }, 'effect.improveBy'],
+    ['event-companion.generating-command-points', { extraCPCap: 1 }, { extraCPCap: 2 }, 'extraCPCap'],
+    [
+      'event-companion.gain-core-cp-08-02',
+      { maxExtraCpPerBattleRoundPerForce: 1 },
+      { maxExtraCpPerBattleRoundPerForce: 2 },
+      'maxExtraCpPerBattleRoundPerForce',
+    ],
+  ] as const) {
+    expect(() => check(id, played)).not.toThrow()
+    expect(() => check(id, changed)).toThrow(`${id} gives detail.${field}`)
+  }
+  expect(() => check('wound-rolls', {})).not.toThrow()
+  expect(() => check('wound-rolls', { requiredResult: [{ atLeast: '2+' }] })).toThrow(
+    'gives a detail.requiredResult.0.atLeast this build cannot read',
+  )
+})
+
 it('joins the separate objective setup to its pack and layout when compacting a release', () => {
   const layouts = ['test-layout-a', 'test-layout-b'].map((id, index) => ({
     id,
