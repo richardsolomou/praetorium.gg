@@ -104,7 +104,7 @@ const weaponName = (profile: Datasheet['profiles'][number]) => profile.name.repl
 
 /**
  * Null where the profiles index joins the datasheet to no unit with a stat line, as a Legends
- * datasheet mapped to its current namesake (`readsVsUnit`); a characteristic VS Data records a gap
+ * datasheet mapped to its current namesake (`vsProfilesIndex`); a characteristic VS Data records a gap
  * in, as the Deathstrike missile's Range, is left out.
  */
 export function vsReferenceProfilesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Datasheet['profiles'] | null {

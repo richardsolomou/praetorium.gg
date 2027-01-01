@@ -8,10 +8,14 @@ const unit = 'test.squad'
 const STATS = { movement: 6, toughness: 4, save: 3, wounds: 2, leadership: 6, objectiveControl: 2 }
 const RIFLE = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: 0, damage: 1 }
 
-function indexOf(definitions: Record<string, Record<string, { name: string; data: Record<string, unknown> }>>, datasheet = 'Squad') {
+function indexOf(
+  definitions: Record<string, Record<string, { name: string; data: Record<string, unknown> }>>,
+  datasheet = 'Squad',
+  release = '1.15.0',
+) {
   return vsProfilesIndex(
-    vsDataDefinitions(
-      releaseOf({
+    vsDataDefinitions({
+      ...releaseOf({
         unit: { [unit]: record('Squad', { faction: 'test', keywords: [], sizes: [5] }) },
         model: {
           [`${unit}.trooper`]: record('Trooper', { unit, min: 4, max: 4, wargear: {} }),
@@ -20,7 +24,8 @@ function indexOf(definitions: Record<string, Record<string, { name: string; data
         ...definitions,
         wargear: { [`${unit}.rifle`]: record('Rifle', {}), ...definitions.wargear },
       }),
-    ),
+      release,
+    }),
     { entry: unit },
     null,
     ['Rapid Fire', 'Assault'],
@@ -33,6 +38,17 @@ const crucibleIndex = () => indexOf({ 'unit-profile': { [unit]: record('Squad', 
 
 it('gives battles no unit for a Crucible datasheet', () => {
   expect(vsUnitOf(crucibleIndex(), 'book', 'entry')).toBeUndefined()
+})
+
+it('uses the unit classification when the mapped datasheet is renamed', () => {
+  const definitions = { 'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) } }
+  const ordinary = indexOf(definitions, 'Squad [Legends]', '1.16.0')
+  const crucible = indexOf(
+    { ...definitions, unit: { [unit]: record('Squad', { faction: 'test', keywords: [], sizes: [5], crucible: true }) } },
+    'Squad',
+    '1.16.0',
+  )
+  expect([vsUnitOf(ordinary, 'book', 'entry'), vsUnitOf(crucible, 'book', 'entry')]).toEqual([unit, undefined])
 })
 
 it('keeps an offline download saved before battles were gated apart giving no unit for one', () => {
