@@ -2,7 +2,7 @@ import type { TurnScope } from './battle'
 import { effectName } from './battleChoices'
 import { PHASES, type Phase } from './battlePhases'
 import { groupBy, uniqueBy } from './collections'
-import { ACTIVATED_CONDITION, LEADING_CONDITION, UNSTATED_CONDITION } from './combatRuleText'
+import { choiceConditions } from './combatRuleText'
 import {
   type CombatRule,
   type CombatRuleChoice,
@@ -40,6 +40,8 @@ export type PhaseAbility = {
   sheetId: string
   pickIndex: number
   abilityId?: string
+  /** Null for a known record that has no core identity, absent for an older or unlinked ability. */
+  phaseCore?: string | null
   vsDataId?: string
   armyRule?: true
   /** What a player wrote of their custom unit's own ability, which no record summarises. */
@@ -197,24 +199,22 @@ function worsens({ role, options, characteristic, unitStat }: CombatRuleEffect) 
 /** The longest effect and condition a line still reads at a glance with. */
 const TEXT_LENGTH = 90
 const CONDITION_LENGTH = 48
-/** Labels that say the player uses the ability or that its summary gives the condition, not what the condition is. */
-const UNSTATED = new Set([UNSTATED_CONDITION, ACTIVATED_CONDITION])
-
 /** Empty for one that always holds, or for leading a unit where the unit is Attached. */
-function conditionOf(
-  { label, units, carries, selected }: CombatRuleChoice,
-  attached: boolean,
-): Pick<PhaseLine, 'condition' | 'conditional'> {
-  const stated = label.split(' · ').filter((part) => part !== 'Active')
-  // That a unit is led says nothing beside whom it needs leading by.
-  const led = attached || stated.some((part) => part.startsWith('Led by '))
-  const parts = stated.filter((part) => part !== LEADING_CONDITION || !led)
-  // Only some units or models have it, which the ability's summary says.
-  if (units || carries || selected) return { conditional: true }
+function conditionOf(choice: CombatRuleChoice, attached: boolean): Pick<PhaseLine, 'condition' | 'conditional'> {
+  if (choice.units || choice.carries || choice.selected) return { conditional: true }
+  const stated = choiceConditions(choice).filter((part) => part.kind !== 'active')
+  // VS Data can leave the identity of a particular leader in a stated condition.
+  const led = attached || stated.some((part) => part.kind === 'stated' && part.label?.startsWith('Led by '))
+  const parts = stated.filter((part) => part.kind !== 'leading' || !led)
   if (!parts.length) return {}
-  const condition = parts.join(', ')
-  // VS Data names some options only by their place, as "Option 1", which says nothing without the rule.
-  if (parts.some((part) => UNSTATED.has(part) || /^Option \d+$/.test(part)) || condition.length > CONDITION_LENGTH)
+  const condition = parts.map((part) => part.label).join(', ')
+  if (
+    parts.some(
+      (part) =>
+        !part.label || part.kind === 'activated' || ((part.kind === 'option' || !choice.conditionParts) && /^Option \d+$/.test(part.label)),
+    ) ||
+    condition.length > CONDITION_LENGTH
+  )
     return { conditional: true }
   return { condition }
 }
@@ -273,14 +273,27 @@ const sameSlot = (left: Slot, right: Slot) =>
 
 const WHOLE_UNIT = new Set(Object.keys(CORE_SLOTS).filter((slug) => slug !== 'fights-first'))
 /** Without the value it takes, as Scouts 6" does. */
-const coreSlug = (name: string) => routeSlug(name.replace(/\s+\d.*$/, ''))
+const legacyCoreSlug = (name: string) => routeSlug(name.replace(/\s+\d.*$/, ''))
+
+function typedCore({ core, id, kind, vsDataId }: Datasheet['abilities'][number]): string | null | undefined {
+  if (core) return core.ability
+  if (id.startsWith('core-ability:')) return id.slice('core-ability:'.length)
+  if (vsDataId?.startsWith('core.')) return vsDataId.slice('core.'.length)
+  // Some releases give a unit's copy of a core rule its own record without a core link.
+  return vsDataId && kind !== 'core' ? null : undefined
+}
+
+const coreOf = (ability: Datasheet['abilities'][number]) => {
+  const identity = typedCore(ability)
+  return identity === undefined ? legacyCoreSlug(ability.name) : (identity ?? '')
+}
 
 /** A core ability every model needs holds for the unit only while it holds for each member, however another has it. */
 function grantedWhen(ability: Datasheet['abilities'][number], members: readonly Member[]) {
-  const core = ability.kind === 'core' ? coreSlug(ability.name) : ''
+  const core = ability.kind === 'core' ? coreOf(ability) : ''
   if (!WHOLE_UNIT.has(core)) return ability.condition
   const needed = members.flatMap(({ selected }) => {
-    const held = selected.abilities.filter((other) => coreSlug(other.name) === core).map(({ condition }) => condition)
+    const held = selected.abilities.filter((other) => coreOf(other) === core).map(({ condition }) => condition)
     return held.every((condition) => condition !== undefined) ? [held.join(' or ')] : []
   })
   return [...new Set(needed)].join(' and ') || undefined
@@ -293,8 +306,8 @@ function abilityLines(
   rules: readonly ReturnType<typeof ruleLines>[],
   members: readonly Member[],
 ): Placed[] {
-  const core = ability.kind === 'core' ? coreSlug(ability.name) : ''
-  const whole = members.every(({ selected }) => selected.abilities.some((other) => coreSlug(other.name) === core))
+  const core = ability.kind === 'core' ? coreOf(ability) : ''
+  const whole = members.every(({ selected }) => selected.abilities.some((other) => coreOf(other) === core))
   // One only some of an Attached unit's models have does nothing for the unit.
   if (WHOLE_UNIT.has(core) && !whole) return []
   const timed = (ability.reminder?.timings ?? []).flatMap(timingSlots)
@@ -351,10 +364,11 @@ const SETTLED_CORE = new Set(['leader', 'support', ...Object.keys(CORE_SLOTS)])
  * An ability with no phase that the list or datasheet already states, or a chip granted under a condition, whose granting rule is listed
  * itself.
  */
-const settledBefore = ({ kind, name, condition }: Datasheet['abilities'][number]) =>
-  (kind === 'core' && (SETTLED_CORE.has(coreSlug(name)) || Boolean(condition) || name.endsWith('*'))) ||
-  routeSlug(name) === 'transport' ||
-  isPrintedState(name)
+const settledBefore = (ability: Datasheet['abilities'][number]) =>
+  (ability.kind === 'core' && (SETTLED_CORE.has(coreOf(ability)) || Boolean(ability.condition) || ability.name.endsWith('*'))) ||
+  routeSlug(ability.name) === 'transport' ||
+  typedCore(ability) === 'damaged' ||
+  isPrintedState(ability.name)
 /** Figures rather than something to do. */
 export const isPrintedState = (name: string) => /\bwounds remaining\b/i.test(name) || isWrittenInvulnerableSave(name)
 
@@ -401,12 +415,14 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         const ownRules = rules.filter((rule) => (rule.vsDataId && rule.vsDataId === ability.vsDataId) || routeSlug(rule.name) === slug)
         for (const rule of ownRules) matched.add(rule)
         // One can be granted twice, each for its own time; `grantedWhen` reads every copy of one the whole unit needs.
-        const ofItsOwn = ability.kind === 'core' && !WHOLE_UNIT.has(coreSlug(ability.name))
+        const ofItsOwn = ability.kind === 'core' && !WHOLE_UNIT.has(coreOf(ability))
         const once = ofItsOwn && ability.condition ? `${slug}:${ability.condition}` : slug
         if (shown.has(once)) continue
         shown.add(once)
         const vsDataId = ability.vsDataId ?? (ability.condition ? ability.grantRecord : undefined)
+        const core = typedCore(ability)
         const of = subject(unstarred(ability), {
+          ...(core !== undefined ? { phaseCore: core } : {}),
           ...(ability.kind === 'core' || ability.kind === 'faction' ? {} : { abilityId: ability.id }),
           ...(vsDataId ? { vsDataId } : {}),
           ...(ability.kind === 'faction' ? { armyRule: true as const } : {}),
@@ -509,8 +525,9 @@ function worthNaming({ slot, line }: Placed, reading: Reading, standing: UnitSta
   // Facing an army, a player needs all it can do in their own turn and in a fight, but of its own turn only the army rule it opens with.
   if (!reading.own)
     return !reading.ownTurn || slot.phase === 'fight' || Boolean(line.ability.armyRule && slot.phase === 'command' && reading.ownTurn)
-  if (/^Deep Strike$/i.test(line.text)) return standing?.inReserve === true
-  if (/^Firing Deck/i.test(line.text)) return standing?.carries !== false
+  const core = line.ability.phaseCore
+  if (core === 'deep-strike' || (core === undefined && /^Deep Strike$/i.test(line.text))) return standing?.inReserve === true
+  if (core === 'firing-deck' || (core === undefined && /^Firing Deck/i.test(line.text))) return standing?.carries !== false
   return true
 }
 

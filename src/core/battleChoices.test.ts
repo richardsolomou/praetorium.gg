@@ -301,6 +301,15 @@ describe('rules a player chooses between during the battle', () => {
       ['Strike Routine'],
     ]))
 
+  it('settles a leading condition by its kind even when the displayed label differs', () => {
+    const leading = {
+      ...routine,
+      label: 'Leading this squad',
+      conditionParts: [{ kind: 'leading', label: 'Leading this squad' }],
+    }
+    expect(battleChoices([rule('', { reading: readingOf([leading]) })])).toEqual([])
+  })
+
   it('leaves out a stratagem, which the player uses rather than picks for the unit', () =>
     expect(battleChoices([{ ...stances, scope: 'stratagem' }])).toEqual([]))
 
