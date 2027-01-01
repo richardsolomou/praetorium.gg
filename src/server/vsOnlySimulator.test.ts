@@ -181,6 +181,68 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     expect(sheet.abilities.find((ability) => ability.name === 'Feel No Pain 5+')).toMatchObject({ kind: 'core', core: typed })
   })
 
+  it('uses typed core slots, Support and Firing Deck even when the titles disagree', () => {
+    const namesake = `${squad}.namesake`
+    const support = `${squad}.support`
+    const transportNamesake = `${squad}.transport-namesake`
+    const sharedNamesake = `${squad}.shared-namesake`
+    const source = loaded.vsRoster!
+    const unit = source.construction.definitions.unit![squad]!
+    const links = source.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    const current = {
+      ...loaded,
+      vsRoster: {
+        ...source,
+        construction: {
+          ...source.construction,
+          release: '1.19.0',
+          definitions: {
+            ...source.construction.definitions,
+            unit: {
+              ...source.construction.definitions.unit,
+              [squad]: record(unit.name, {
+                ...unit.data,
+                abilities: [namesake, support, transportNamesake, sharedNamesake, 'core.firing-deck'],
+                coreAbilities: [{ ability: 'infiltrators' }, { ability: 'support' }],
+              }),
+            },
+            'transport-profile': { [squad]: record(unit.name, { unit: squad, firingDeck: 2 }) },
+          },
+        },
+        abilities: {
+          ...links,
+          unitRules: { [squad]: ['shared.super-heavy-walker'] },
+          names: {
+            ...links.names,
+            [namesake]: 'Infiltrators',
+            [support]: 'Renamed Support',
+            [transportNamesake]: 'Firing Deck 2',
+            [sharedNamesake]: 'Super-Heavy Walker',
+          },
+        },
+        facts: { ...source.facts, [`ability:${support}`]: { attachment: { kind: 'support' as const, names: ['Scout Squad'] } } },
+      },
+    }
+    const typing = vsDefinitionsOf(current)!.get('unit', squad)!
+    const sheet = vsReferenceUnitSheet(current, list.catalogueId, intercessorSquad.entryId, typing)!
+    expect(sheet.abilities.filter(({ kind }) => kind === 'core')).toMatchObject([
+      { core: { ability: 'infiltrators' } },
+      { id: 'core-ability:firing-deck', name: 'Firing Deck 2' },
+      { id: 'core-ability:super-heavy-walker' },
+      { vsDataId: support, core: { ability: 'support' } },
+    ])
+    expect(sheet.abilities.find(({ vsDataId }) => vsDataId === namesake)?.kind).toBe('datasheet')
+
+    const infiltrators = 'core-ability:infiltrators'
+    const afterRemoving = (id: string) => {
+      const pick = { ...swapped, custom: { removed: [{ id, name: 'Infiltrators' }] } }
+      const fought = rosterCombatant(current, null, { ...list, picks: [pick], pickIndex: 0 })!
+      return fought.selected.abilities.map((row) => row.vsDataId ?? row.id).filter((key) => key === namesake || key === infiltrators)
+    }
+    expect(afterRemoving(infiltrators)).toEqual([namesake])
+    expect(afterRemoving(namesake)).toEqual([infiltrators])
+  })
+
   it('searches its loadouts: one Intercessor in five may take the Grenade Launcher, and carries it', () => {
     const space = combatLoadoutSpace(loaded, { ...list, picks: [swapped], pickIndex: 0 })
     const launcher = space?.choices.flat().find((option) => option.entry === intercessorSquad.grenadeLauncher)
