@@ -1037,6 +1037,7 @@ function calculatePointsRoster(
       return Boolean(record) && (record?.enhancements ?? []).every(({ id }) => reserveRead(id))
     })
   const reserveExemptionSelectors = detachmentRuleReads.flatMap(({ named }) => named.flatMap(({ facts }) => facts?.reserveSelectors ?? []))
+  const startingReserveExclusions = vsRecordFactsOf(loaded, 'core-rule:placing-units-in-strategic-reserves')?.startingReserveExclusions
   const specials = detachmentSpecialsOf(loaded, chosen, rules?.detachmentDetails.get(rulesId))
   const battleSizes = battleSizesOf(loaded)
   const budget = detachmentPointBudget(data.limit, battleSizes)
@@ -1414,6 +1415,9 @@ function calculatePointsRoster(
         ...(embarksWithOwnUnit ? { embarksWithOwnUnit } : {}),
         ...(grantPicks.length ? { grantPicks } : {}),
         ...(strategicReserveExempt ? { strategicReserveExempt: true } : {}),
+        ...(startingReserveExclusions?.some((selector) => matchesKeywordSelector(selector, unitKeywords))
+          ? { startingReservesExcluded: true as const }
+          : {}),
         ...(arrivesEarly ? { arrivesEarly: true } : {}),
         ...(unitKeywords.some((keyword) => keyword.toLowerCase() === 'transport') ? { transport: true } : {}),
         // Wargear above reads the printed names; the list says what an upgrade is under its own
