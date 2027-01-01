@@ -146,14 +146,37 @@ const targetUnitsSchema = z.strictObject({
 })
 const targetGroupSchema = z.strictObject({ allOf: z.array(targetUnitsSchema).min(2) }).transform(({ allOf }) => allOf)
 const targetOptionSchema = z.union([targetGroupSchema, targetUnitsSchema.transform((target) => [target])])
-// The tracker offers individual units. The card still states which selections are made together.
 const stratagemTargetSchema = z.union([
-  z.strictObject({ oneOf: z.array(targetOptionSchema).min(1) }).transform(({ oneOf }) => ({ oneOf: oneOf.flat() })),
-  targetOptionSchema.transform((oneOf) => ({ oneOf })),
+  z.strictObject({ oneOf: z.array(targetOptionSchema).min(1) }).transform(({ oneOf }) => oneOf),
+  targetOptionSchema.transform((targets) => [targets]),
 ])
-const targetsOf = (blocks: Readonly<Record<string, unknown>>) => stratagemTargetSchema.safeParse(blocks.stratagemTarget).data?.oneOf
+const targetGroupsOf = (blocks: Readonly<Record<string, unknown>>) => stratagemTargetSchema.safeParse(blocks.stratagemTarget).data
+const targetsOf = (blocks: Readonly<Record<string, unknown>>) => targetGroupsOf(blocks)?.flat()
 const targetKeywordOptions = ({ keywords = [], anyOf = [{ keywords: [] }] }: z.infer<typeof targetUnitsSchema>) =>
   anyOf.map((alternative) => [...keywords, ...alternative.keywords].map(lower))
+
+function reserveSelectionOf(groups: NonNullable<ReturnType<typeof targetGroupsOf>>): NonNullable<TextFacts['reserveSelection']> {
+  const engagement = (condition: string) => condition === 'unengaged' || condition === 'not-in-engagement-range'
+  const targets = groups.flat()
+  const unengaged = targets.every(({ conditions }) => conditions?.some(engagement))
+  return {
+    alternatives: groups.map((group) =>
+      group.map((target) => ({
+        allowed: targetKeywordOptions(target),
+        excluded: (target.excludedKeywords ?? []).map(lower),
+        count: target.count,
+        upTo: target.upTo,
+        atLeast: target.atLeast,
+      })),
+    ),
+    ...(unengaged ? { unengaged: true } : {}),
+    ...(targets.some(
+      ({ conditions, more, triggering }) => conditions?.some((condition) => !unengaged || !engagement(condition)) || more || triggering,
+    )
+      ? { manual: true }
+      : {}),
+  }
+}
 const stratagemCombatSchema = z.object({
   target: z.enum(['friendly', 'enemy']).optional(),
   duration: z.enum(['phase', 'turn']).optional(),
@@ -500,6 +523,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   // An enabling model can be a card target without moving. Keep each target's restrictions
   // and require the keywords the effect states for the models that actually move.
   const movedKeywords = (reserves?.enters ?? reserves?.arrives)?.recipientKeywords?.map(lower)
+  const reserveGroups = reserves && targetGroupsOf(blocks)
   const printedEmbarking = blockOf(blocks, 'embarking')
   const embarkingModelIds = embarkingModelIdsSchema.safeParse(blocks.embarkingModelIds).data
   const embarking =
@@ -631,7 +655,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
       : {}),
     ...(reserves && blocks.stratagemTarget
       ? {
-          reserveTargets: (targetsOf(blocks) ?? []).map((target) => {
+          reserveTargets: (reserveGroups?.flat() ?? []).map((target) => {
             const allowed = targetKeywordOptions(target)
             return {
               allowed: movedKeywords
@@ -640,6 +664,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
               excluded: (target.excludedKeywords ?? []).map(lower),
             }
           }),
+          ...(reserveGroups && reserves.enters?.returns !== 'same-phase' ? { reserveSelection: reserveSelectionOf(reserveGroups) } : {}),
         }
       : {}),
     ...(blocks.reserves !== undefined && !reserves ? { reserveUnread: true } : {}),
@@ -763,6 +788,7 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'statesElsewhere',
   'stratagemTarget',
   'reserveTargets',
+  'reserveSelection',
   'stratagemCombat',
   'snapShootingRule',
   'snapShootingProfile',

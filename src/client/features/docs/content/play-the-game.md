@@ -46,11 +46,11 @@ Open **Units** under a player's name. Remove models and wounds as they fall, or 
 
 ## Units in reserves
 
-You're asked which units arrive from strategic reserves or deep strike as your Movement phase starts. In round 1, you're only asked about units with a rule that lets them in early.
+You're asked which units arrive from strategic reserves or deep strike as your Movement phase starts. In round 1, it includes units sent into reserves during play and units whose rules always allow early arrival.
 
 Some abilities ask when a unit can arrive outside your Movement phase, such as Boss Snikrot’s after the opponent’s Movement phase.
 
-To record an arrival yourself, open **Units** and press **Arrive**. Units in transports show **Disembark**.
+To record an arrival yourself, including one allowed by a conditional rule, open **Units** and press **Arrive**. Units in transports show **Disembark**.
 
 You can simulate a unit before it arrives.
 
