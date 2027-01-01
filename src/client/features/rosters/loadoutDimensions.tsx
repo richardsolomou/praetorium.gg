@@ -24,6 +24,7 @@ export type OfferedUnit = {
 
 type PricedUnit = AttachmentParty & {
   entryId: string
+  vs?: unknown
   size: { min: number; max: number; options?: readonly number[] }
   choices: readonly { key: string; name: string; options: readonly { name?: string }[] }[]
 }
