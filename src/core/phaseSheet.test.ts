@@ -86,10 +86,13 @@ it('says beside a unit when an ability granted for a time holds', () => {
 it('lists a Detachment rule once under its Detachment when its two copies have different titles', () => {
   const vsDataId = 'champions-of-faith.righteous-purpose'
   const timing = timed('command', 'your-turn')
-  const { placed } = sheetOf([{ name: 'Battle Sisters', abilities: [ability('New title', { ...timing, vsDataId, kind: 'detachment' })] }], {
+  const active = rule('New title', [
+    { label: 'Active', effects: [{ role: 'attacker', phases: [], unitStat: { kind: 'objective-control', add: 1 } }] },
+  ])
+  const { placed } = sheetOf([{ name: 'Battle Sisters', abilities: [], rules: [{ ...active, vsDataId, scope: 'detachment' }] }], {
     detachmentRules: [{ ...timing, name: 'Righteous Purpose', vsDataId, detachment: 'Champions of Faith' }],
   })
-  expect(placed['command your-turn']).toEqual(['New title: Champions of Faith'])
+  expect(placed).toEqual({ 'command either': ['New title: Champions of Faith'] })
 })
 
 it('names a rule once for every unit that holds it, and keeps two rules of one name apart', () => {
