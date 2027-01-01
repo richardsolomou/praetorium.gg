@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.8 (2027-01-01)
+
+### Patch Changes
+
+- 5adc8b1: [simulator] Show older saved combat rules as “Not calculated” when the battle only saved their text.
+
 ## 1.8.7 (2027-01-01)
 
 ### Patch Changes
