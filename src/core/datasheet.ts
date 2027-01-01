@@ -37,7 +37,14 @@ export type Datasheet = {
     equipmentName?: string
     /** The VS Data wargear it is a profile of, only on a builder's loadout. */
     wargear?: string
-    values: { name: string; value: string; baseValue?: string; modifiers?: string[] }[]
+    values: {
+      name: string
+      value: string
+      baseValue?: string
+      modifiers?: string[]
+      /** The VS Data rule keys already counted here. Older sheets have display credits alone. */
+      modifierRecords?: string[]
+    }[]
     /** The variant record each keyword reads, by the keyword as VS Data prints it. */
     keywordRecords?: Record<string, string>
     /** VS Data's typed targets a Hunter profile is limited to; a sheet saved before profiles held them names them only (`savedHunterTargets`). */

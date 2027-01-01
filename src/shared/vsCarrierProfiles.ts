@@ -226,14 +226,14 @@ export function vsCarriersOnShownLines(carriers: readonly CombatCarrier[], profi
 }
 
 /** `source` is the name a line credits the changes to. */
-export type VsCharacteristicGrant = { source: string; changes: readonly CharacteristicChange[] }
+export type VsCharacteristicGrant = { source: string; record?: string; changes: readonly CharacteristicChange[] }
 
 export const vsCharacteristicGrants =
   (loaded: { vsRoster?: VsRosterData }) =>
   (ability: string): VsCharacteristicGrant | undefined => {
     const rule = ability.startsWith('vs:') ? ability.slice('vs:'.length) : ability
     const changes = vsRecordFactsOf(loaded, `ability:${rule}`)?.characteristics
-    return changes?.length ? { source: loaded.vsRoster?.abilities?.names[rule] ?? rule, changes } : undefined
+    return changes?.length ? { source: loaded.vsRoster?.abilities?.names[rule] ?? rule, record: `ability:${rule}`, changes } : undefined
   }
 
 /**
@@ -268,6 +268,7 @@ export function vsDefenderLines(
     const values = [...unitColumns(line.values, save)]
     const granting: GrantedCharacteristics[] = held.map((grant) => ({
       source: grant.source,
+      record: grant.record,
       changes: changesByCopies(grant.changes, bearing.get(grant.ability)),
       bearers: bearing.has(grant.ability) ? [line.name] : [],
       someBearers: [],
@@ -317,16 +318,17 @@ export function onVsLines(
   const credit = (source: string) => plainQuotes(source).toLowerCase()
   // A change VS Data's own grants make is made again on its lines; any other credit is the
   // roster's, which they lack.
-  const granted = new Set(
-    fielded.carriers.flatMap((carrier) =>
-      Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => {
-        const grant = count > 0 ? grants(ability) : undefined
-        return grant ? [credit(grant.source)] : []
-      }),
-    ),
+  const held = fielded.carriers.flatMap((carrier) =>
+    Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => {
+      const grant = count > 0 ? grants(ability) : undefined
+      return grant ? [grant] : []
+    }),
   )
-  const unread = (modifiers: readonly string[] | undefined) => modifiers?.some((source) => !granted.has(credit(source)))
-  if (units.some((profile) => profile.values.some((value) => defends(value.name) && unread(value.modifiers)))) return fielded
+  const records = new Set(held.map((grant) => grant.record))
+  const names = new Set(held.map((grant) => credit(grant.source)))
+  const unread = ({ modifierRecords, modifiers }: Datasheet['profiles'][number]['values'][number]) =>
+    modifierRecords ? modifierRecords.some((record) => !records.has(record)) : modifiers?.some((source) => !names.has(credit(source)))
+  if (units.some((profile) => profile.values.some((value) => defends(value.name) && unread(value)))) return fielded
   const defending = vsDefenderLines(index, catalogueId, entryId, fielded.carriers, grants)
   if (!defending) return fielded
   return { sheet: { ...fielded.sheet, defence: defending.profiles }, carriers: defending.carriers }
