@@ -24,6 +24,8 @@ You gain Command phase CP automatically. Press **+1 CP** for your one extra each
 
 To use a stratagem, press its cost. If it's greyed out, hover or tap to see why.
 
+When a unit's rule changes how it can use a stratagem, choose it under **Also allowed by** in the stratagem's menu.
+
 ![A player's panel with victory points, command points, +1 CP, mission cards and stratagems, each stratagem with a 1 CP button.](screenshot:track-a-battle-stratagems 'Press the cost to use a stratagem')
 
 On a phone, tap the CP figure beside the phase button to see what you can play now.

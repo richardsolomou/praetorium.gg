@@ -45,7 +45,16 @@ import {
   exemptAbilityCpGains,
   type ExemptCpGain,
 } from './battleCp'
-import { NEW_ORDERS, newOrdersRefusal, type ReservesMove, type Stratagem, type StratagemLimit } from './battleStratagems'
+import {
+  NEW_ORDERS,
+  newOrdersRefusal,
+  stratagemRuleCost,
+  stratagemRulesFor,
+  type ReservesMove,
+  type Stratagem,
+  type StratagemLimit,
+  type StratagemRuleUse,
+} from './battleStratagems'
 import type { ReserveSelection } from './battleReserveSelection'
 import { battleUnitCounts } from './attachedUnits'
 import { battleSetupStanding, type BattleSetupStanding, type SetupMission } from './battleSetup'
@@ -204,6 +213,7 @@ export type BattleView = {
       refusal: string | null
       /** Why it cannot be played even for 0 CP, so a changed price is refused only for what it costs; absent from older servers. */
       refusalAtAnyCost?: string | null
+      ruleUses?: StratagemRuleOption[]
     }[]
     /** Absent from older servers, whose pools list it among `stratagems` instead. */
     newOrders?: { cp: number; refusal: string | null }
@@ -248,6 +258,17 @@ export type BattleView = {
   undoable: number | null
   /** Whether taking back that command returns missions from this turn to the deck. */
   undoableDraw: boolean
+}
+
+export type StratagemRuleOption = {
+  playerId: PlayerId
+  ruleUse: StratagemRuleUse
+  ability: string
+  unit: string
+  cp: number
+  destroyed: boolean
+  refusal: string | null
+  refusalAtAnyCost?: string | null
 }
 
 /**
@@ -392,15 +413,26 @@ export function battleView(
         deployed: units.deployed,
         // New Orders' old card stays in the pool for Prep, deck repair and the spectator's tally, but refuses a plain use, as the screen
         // plays it through `newOrders`.
-        stratagems: resources.stratagems.map((stratagem) => ({
-          ...stratagem,
-          uses: resources.uses.filter((use) => use.key === stratagem.key).length,
-          ...(stratagem.reserves
-            ? { lastUse: resources.uses.findLast((use) => use.key === stratagem.key && usedSinceLastTurn(state, use))?.seq }
-            : {}),
-          refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
-          refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
-        })),
+        stratagems: resources.stratagems.map((stratagem) => {
+          const ruleUses = stratagemRulesFor(state, player.side, stratagem).map(({ armyId, unitKey, unit, rule, destroyed }) => {
+            const ruleUse = { record: rule.record, unitKey }
+            const cp = stratagemRuleCost(stratagem, rule)
+            const use = { kind: 'use-stratagem' as const, key: stratagem.key, playerId: armyId, ruleUse }
+            const refusal = validate(state, player.id, { ...use, cp })
+            const refusalAtAnyCost = cp === 0 ? refusal : validate(state, player.id, { ...use, cp: 0 })
+            return { playerId: armyId, ruleUse, cp, ability: rule.ability, unit, destroyed, refusal, refusalAtAnyCost }
+          })
+          return {
+            ...stratagem,
+            uses: resources.uses.filter((use) => use.key === stratagem.key).length,
+            ...(stratagem.reserves
+              ? { lastUse: resources.uses.findLast((use) => use.key === stratagem.key && usedSinceLastTurn(state, use))?.seq }
+              : {}),
+            refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
+            refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
+            ...(ruleUses.length ? { ruleUses } : {}),
+          }
+        }),
         newOrders: { cp: NEW_ORDERS.cp, refusal: newOrdersRefusal(state, resources)?.message ?? null },
         primaryCard: resources.primaryCard,
         missionSelections: resources.missionSelections.map((saved) => ({

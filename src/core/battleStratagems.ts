@@ -1,7 +1,7 @@
-import { refuse, sameSide } from './battlePrimitives'
+import { refuse, sameSide, sidePlayers } from './battlePrimitives'
 import { type Phase, type StratagemWindow, type TurnScope, stratagemTimingRefusal } from './battlePhases'
 import { momentOrder } from './battleMoments'
-import type { BattleMoment, Refusal, PlayerState, BattleState } from './battle'
+import type { BattleMoment, Refusal, PlayerState, BattleState, UnitState } from './battle'
 import { recordCpChange } from './battleCp'
 import type { CombatTarget } from './combatRules'
 
@@ -38,18 +38,64 @@ export type StratagemLimit = (typeof STRATAGEM_LIMITS)[number]
 export const STRATAGEMS_MAX = 48
 export const STRATAGEM_CP_MAX = 6
 
+export const MODIFIED_CORE_STRATAGEMS = ['core.fire-overwatch', 'core.heroic-intervention'] as const
+export const STRATAGEM_RULES_PER_UNIT_MAX = 16
+export type StratagemRuleTerms = {
+  key: (typeof MODIFIED_CORE_STRATAGEMS)[number]
+  cp?: { set: number } | { add: number }
+  limit?: Exclude<StratagemLimit, 'unlimited'>
+  armyLimit?: true
+  otherUses?: 'ignored' | 'uncounted'
+}
+export type FrozenStratagemRule = StratagemRuleTerms & { record: string; ability: string }
+export type StratagemRuleUse = { record: string; unitKey: string }
+
+const fieldedRule = (armyId: string, unit: UnitState, rule: FrozenStratagemRule) => ({
+  armyId,
+  unitKey: unit.key,
+  unit: unit.name,
+  destroyed: unit.destroyed,
+  rule,
+})
+type FieldedStratagemRule = ReturnType<typeof fieldedRule>
+
+export function stratagemRulesFor(state: BattleState, side: number, stratagem: Pick<Stratagem, 'key'>) {
+  if (!MODIFIED_CORE_STRATAGEMS.some((key) => key === stratagem.key)) return []
+  return sidePlayers(state, side).flatMap(({ id: armyId, units }) =>
+    units.flatMap((unit) =>
+      (unit.stratagemRules ?? []).flatMap((rule) => (rule.key === stratagem.key ? [fieldedRule(armyId, unit, rule)] : [])),
+    ),
+  )
+}
+
+export function stratagemRuleOf(
+  state: BattleState,
+  side: number,
+  stratagem: Pick<Stratagem, 'key'>,
+  armyId: string,
+  use: StratagemRuleUse,
+) {
+  const army = state.players.find((player) => player.id === armyId && player.side === side)
+  const unit = army?.units.find((candidate) => candidate.key === use.unitKey)
+  const rule = unit?.stratagemRules?.find((candidate) => candidate.key === stratagem.key && candidate.record === use.record)
+  return unit && rule ? fieldedRule(armyId, unit, rule) : undefined
+}
+
+export function stratagemRuleCost(stratagem: Pick<Stratagem, 'cp'>, rule: FrozenStratagemRule): number {
+  if (!rule.cp) return stratagem.cp
+  return 'set' in rule.cp ? rule.cp.set : Math.max(0, stratagem.cp + rule.cp.add)
+}
+
 export const stratagemRoundAllowed = (stratagem: Pick<Stratagem, 'excludedRounds'>, round: number) =>
   !stratagem.excludedRounds?.includes(round)
 
 /** `turn` and `phase` reset as play moves on. */
-function limitReached(state: BattleState, player: PlayerState, stratagem: Stratagem, moment: BattleMoment): boolean {
-  if (stratagem.limit === 'unlimited') return false
-  // The rule and the card it replaced are one New Orders, whichever key a use was recorded under.
-  const uses = player.uses.filter((use) => use.key === stratagem.key || (isNewOrders(stratagem) && isNewOrders(use)))
-  if (stratagem.limit === 'battle') return uses.length > 0
-  if (stratagem.limit === 'battle-round') return uses.some((use) => use.round === moment.round)
+function limitReached(state: BattleState, uses: PlayerState['uses'], limit: StratagemLimit, moment: BattleMoment): boolean {
+  if (limit === 'unlimited') return false
+  if (limit === 'battle') return uses.length > 0
+  if (limit === 'battle-round') return uses.some((use) => use.round === moment.round)
   const thatTurn = uses.filter((use) => use.round === moment.round && sameSide(state, use.turn, moment.turn))
-  return stratagem.limit === 'turn' ? thatTurn.length > 0 : thatTurn.some((use) => use.phase === moment.phase)
+  return limit === 'turn' ? thatTurn.length > 0 : thatTurn.some((use) => use.phase === moment.phase)
 }
 
 export const isNewOrders = (stratagem: Pick<Stratagem, 'name'>) => stratagem.name.trim().toLocaleLowerCase() === 'new orders'
@@ -86,6 +132,7 @@ export function stratagemRefusal(
   stratagem: Stratagem,
   overriddenCost?: number,
   missed?: BattleMoment,
+  using?: FieldedStratagemRule,
 ): Refusal | null {
   const moment = missed ?? { round: state.round, phase: state.phase, turn: state.activePlayerId ?? '' }
   const when = missed ? 'that' : 'this'
@@ -98,12 +145,27 @@ export function stratagemRefusal(
     )
   if (!stratagemRoundAllowed(stratagem, moment.round))
     return refuse('stratagem-wrong-round', `${stratagem.name} cannot be used in battle round ${moment.round}`)
-  const cost = overriddenCost ?? stratagem.cp
+  const cost = overriddenCost ?? (using ? stratagemRuleCost(stratagem, using.rule) : stratagem.cp)
   if (!Number.isInteger(cost) || cost < 0 || cost > STRATAGEM_CP_MAX) return refuse('invalid-amount', 'that is not a possible cost')
   if (player.cp < cost) return refuse('not-enough-cp', 'not enough command points')
   if (missed && fewestCpSince(state, player, missed) < cost)
     return refuse('not-enough-cp', 'that would leave too few command points at a later moment')
-  if (limitReached(state, player, stratagem, moment))
+  const rule = using?.rule
+  if (using && rule?.armyLimit && rule.limit) {
+    const uses = player.uses.filter((use) => use.fromRule?.record === rule.record && use.fromRule.armyId === using.armyId)
+    if (limitReached(state, uses, rule.limit, moment))
+      return refuse(
+        'stratagem-limit',
+        `${rule.ability} has been used ${rule.limit === 'battle' ? 'this' : when} ${rule.limit.replace('-', ' ')}`,
+      )
+  }
+  // Both exceptions can follow a use in this phase or turn. Only an uncounted use leaves the ordinary allowance available afterwards.
+  const bypass = rule?.otherUses && (stratagem.limit === 'phase' || stratagem.limit === 'turn')
+  // The rule and the card it replaced are one New Orders, whichever key a use was recorded under.
+  const counted = player.uses.filter(
+    (use) => use.fromRule?.otherUses !== 'uncounted' && (use.key === stratagem.key || (isNewOrders(stratagem) && isNewOrders(use))),
+  )
+  if (!bypass && limitReached(state, counted, stratagem.limit, moment))
     return refuse(
       'stratagem-limit',
       `${stratagem.name} has been used ${stratagem.limit === 'battle' ? 'this' : when} ${stratagem.limit.replace('-', ' ')}`,
@@ -118,8 +180,9 @@ export function applyStratagemUse(
   seq: number,
   overriddenCost?: number,
   missed?: BattleMoment,
+  using?: FieldedStratagemRule,
 ) {
-  const spent = overriddenCost ?? stratagem.cp
+  const spent = overriddenCost ?? (using ? stratagemRuleCost(stratagem, using.rule) : stratagem.cp)
   player.cp -= spent
   player.cpSpent += spent
   recordCpChange(state, player, -spent, missed)
@@ -132,6 +195,13 @@ export function applyStratagemUse(
     round: moment.round,
     phase: moment.phase,
     turn: moment.turn,
+    ...(using && {
+      fromRule: {
+        armyId: using.armyId,
+        record: using.rule.record,
+        ...(using.rule.otherUses && { otherUses: using.rule.otherUses }),
+      },
+    }),
   })
 }
 

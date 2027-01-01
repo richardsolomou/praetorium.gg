@@ -24,7 +24,13 @@ import {
   type Roster,
 } from './battle'
 import { SECONDARY_DECK_MAX } from './battlePrep'
-import { STRATAGEM_CP_MAX, STRATAGEM_LIMITS, STRATAGEMS_MAX } from './battleStratagems'
+import {
+  MODIFIED_CORE_STRATAGEMS,
+  STRATAGEM_CP_MAX,
+  STRATAGEM_LIMITS,
+  STRATAGEMS_MAX,
+  STRATAGEM_RULES_PER_UNIT_MAX,
+} from './battleStratagems'
 import { reserveSelectionSchema } from './battleReserveSelection'
 import { UNIT_GROUPS } from './unitGroups'
 import { NON_MATCHED_PLAY_KINDS } from './name'
@@ -633,6 +639,20 @@ const wireCommands = z.discriminatedUnion('kind', [
                 keywords: z.array(z.string().max(100)).max(60).optional(),
                 startsEmbarkedIn: unitKey.optional(),
                 plannedStart: plannedStartSchema.optional(),
+                stratagemRules: z
+                  .array(
+                    z.object({
+                      key: z.enum(MODIFIED_CORE_STRATAGEMS),
+                      record: vsId,
+                      ability: name,
+                      cp: z.union([z.object({ set: z.int().min(0) }), z.object({ add: z.int() })]).optional(),
+                      limit: z.enum(STRATAGEM_LIMITS).exclude(['unlimited']).optional(),
+                      armyLimit: z.literal(true).optional(),
+                      otherUses: z.enum(['ignored', 'uncounted']).optional(),
+                    }),
+                  )
+                  .max(STRATAGEM_RULES_PER_UNIT_MAX)
+                  .optional(),
                 cpGains: z
                   .array(
                     z.object({
@@ -730,6 +750,7 @@ const wireCommands = z.discriminatedUnion('kind', [
     kind: z.literal('use-stratagem'),
     key: ruleId,
     cp: z.number().int().min(0).max(STRATAGEM_CP_MAX).optional(),
+    ruleUse: z.object({ record: vsId, unitKey }).optional(),
     playerId: id.optional(),
     missed,
   }),

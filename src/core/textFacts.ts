@@ -9,6 +9,7 @@ import type { ReminderSuggestion, ReminderTiming } from './reminders'
 import type { SplitsUnit } from './unitSplit'
 import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain, FrozenExemptCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
+import type { StratagemRuleTerms } from './battleStratagems'
 
 /** `successfulRequired` where the roll must also hit, which a hit modifier can stop. */
 export type ConversionFacts = { beyondInches: number; criticalHit: number; successfulRequired: boolean }
@@ -210,6 +211,7 @@ export type TextFacts = {
    * can target.
    */
   coreStratagemChanges?: true
+  coreStratagemUses?: StratagemRuleTerms[]
   /**
    * The rule issues Orders, moves an army resource or gives a status, none of which changes an attack by itself: the rule
    * that names the Order or status does.

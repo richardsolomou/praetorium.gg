@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { type BattleState, type Command, commandRefusal, reduceBattle, validate } from './battle'
-import type { Stratagem } from './battleStratagems'
+import type { FrozenStratagemRule, Stratagem } from './battleStratagems'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
-import { ALICE, BOB, fold, log, NAMES, PLAYERS, roster, setPrep, started, text, turns } from './battle.fixtures'
+import { ALICE, BOB, builtRoster, fold, log, NAMES, PLAYERS, roster, setPrep, started, text, turns } from './battle.fixtures'
+import { commandSchema } from './commands'
+import { sameLoggedCommand } from './offlineBattle'
 
 type Entry = [string, Command]
 
@@ -27,6 +29,62 @@ const alice = (state: BattleState) => state.players.find((player) => player.id =
 const aliceSide = (state: BattleState) => battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]!
 
 describe('stratagems', () => {
+  it('records extra Overwatch from its fielded rule and counts only the allowances that rule spends', () => {
+    const key = 'core.fire-overwatch'
+    const hexmark: FrozenStratagemRule = {
+      key,
+      record: 'ability:test.inescapable-death',
+      ability: 'Inescapable Death',
+      cp: { set: 0 },
+      limit: 'turn',
+      armyLimit: true,
+      otherUses: 'ignored',
+    }
+    const firestrike: FrozenStratagemRule = {
+      key,
+      record: 'ability:test.sentinel-protocols',
+      ability: 'Sentinel Protocols',
+      limit: 'phase',
+      otherUses: 'uncounted',
+    }
+    const army = builtRoster('Defenders', ['Hexmark Destroyer', 'Hexmark Destroyer', 'Firestrike Servo-turret'])
+    army.roster.built.units.forEach((unit, at) => {
+      unit.stratagemRules = [at === 2 ? firestrike : hexmark]
+    })
+    const standard: Extract<Command, { kind: 'use-stratagem' }> = { kind: 'use-stratagem', key }
+    const extra = (unitKey: string, rule: FrozenStratagemRule, cp: number): typeof standard => ({
+      ...standard,
+      cp,
+      ruleUse: { unitKey, record: rule.record },
+    })
+    const free = extra('u0', hexmark, 0)
+    const uncounted = extra('u2', firestrike, 1)
+    const movement = [
+      ...started(army),
+      cardPrep({ stratagems: [{ key, name: 'Fire Overwatch', cp: 1, limit: 'phase', phases: ['movement'], turn: 'opponent-turn' }] }),
+      [ALICE, { kind: 'adjust-cp', delta: 3 }],
+      ...turns(6, ALICE),
+      ...turns(1, BOB),
+    ] satisfies Entry[]
+    const normalSpent = [...movement, [ALICE, standard]] satisfies Entry[]
+    expect(commandRefusal(fold(...normalSpent), ALICE, free)).toBeNull()
+    const surcharged = { ...free, cp: 1 }
+    expect(commandRefusal(fold(...normalSpent), ALICE, surcharged)).toBeNull()
+    expect(alice(fold(...normalSpent, [ALICE, surcharged]))?.uses.at(-1)?.cp).toBe(1)
+    expect(commandRefusal(fold(...normalSpent), ALICE, uncounted)).toBeNull()
+    expect(commandRefusal(fold(...movement, [ALICE, uncounted]), ALICE, standard)).toBeNull()
+    expect(commandRefusal(fold(...movement, [ALICE, free]), ALICE, standard)?.code).toBe('stratagem-limit')
+    const used = [...normalSpent, [ALICE, commandSchema.parse(free)]] satisfies Entry[]
+    const state = fold(...used)
+    expect(alice(state)?.uses.at(-1)).toMatchObject({ cp: 0, fromRule: { record: hexmark.record, armyId: ALICE } })
+    expect(commandRefusal(state, ALICE, extra('u1', hexmark, 0))?.message).toContain('Inescapable Death has been used')
+    expect(battleReport(NAMES, log(...used)).at(-1)?.text).toContain('using Inescapable Death · Hexmark Destroyer')
+    const undone = fold(...used, [ALICE, { kind: 'undo', target: used.length }])
+    expect(commandRefusal(undone, ALICE, extra('u1', hexmark, 0))).toBeNull()
+    expect(sameLoggedCommand({ ...standard, cp: 0 }, free)).toBe(true)
+    expect(sameLoggedCommand(extra('u1', hexmark, 0), free)).toBe(false)
+  })
+
   const STRAT = { key: 's1', name: 'Grenade', cp: 1, limit: 'turn' as const }
   const NEW_ORDERS = {
     // An older pool's card, keyed apart from the rule, so the shared limit is matched by name.

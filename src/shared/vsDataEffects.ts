@@ -570,6 +570,10 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const statedDuration = firstAttack?.kind === 'after-destroyed' ? firstAttack.lasts : targeting?.[0]?.lasts
   const duration = stratagemCombat?.duration ?? (statedCombat ? statedDuration : undefined)
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
+  const coreStratagemUses = coreStratagems?.flatMap<NonNullable<TextFacts['coreStratagemUses']>[number]>(
+    ({ stratagem, target, denied, cp, otherUses, limit, armyLimit }) =>
+      target === 'unit' && !denied && (cp || otherUses) ? [{ key: `core.${stratagem}`, cp, otherUses, limit, armyLimit }] : [],
+  )
   const boundaries = reminder?.timings?.map(reminderTimingOf) ?? []
   const timings = reminder?.events
     ? uniqueBy([...boundaries, ...reminder.events.map(reminderEventTimingOf)], (timing) => JSON.stringify(timing)).slice(
@@ -681,6 +685,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     // still acts outside one (`actsOutsideCombat`).
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
+    ...(coreStratagemUses?.length ? { coreStratagemUses } : {}),
     ...(blockOf(blocks, 'orders') || blockOf(blocks, 'resources') || blockOf(blocks, 'statuses') ? { armyState: true } : {}),
     ...(enemyEffects.length ? { enemyEffects } : {}),
     // A detection range decides who can be targeted, for the rule's own unit (`targeting`) and an
@@ -745,6 +750,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'modelReturns',
   'coreStratagemChanges',
+  'coreStratagemUses',
   'armyState',
   'enemyEffects',
   'overwatchHits',

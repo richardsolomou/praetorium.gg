@@ -16,12 +16,12 @@ import { Choice } from '../../components/Choice'
 import { Stepper } from '../../components/Stepper'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 import { type BattleMoment, type Command, MAX_EXEMPT_CP, type Phase, PHASES } from '../../../core/battle'
-import { isNewOrders, stratagemRoundAllowed } from '../../../core/battleStratagems'
+import { isNewOrders, STRATAGEM_CP_MAX, stratagemRoundAllowed } from '../../../core/battleStratagems'
 import { phaseName, stratagemTiming } from '../../../core/reminders'
 import { type Side, sideName, sideOf } from '../../sides'
 import type { SendCommand } from './useCommand'
 import { stratagemVisibleNow } from './stratagemVisibility'
-import { costChoices } from './Stratagems'
+import { costChoices, stratagemRuleOptionKey, stratagemRuleOptionLabel } from './Stratagems'
 
 type Action = 'stratagem' | 'score' | 'cp'
 
@@ -48,6 +48,7 @@ const PHASE_SHORT: Record<Phase, string> = {
 }
 
 const PRIMARY = 'primary'
+const STANDARD_USE = 'standard'
 
 /** Where the dialog opens: the battle menu names nothing, a stratagem card names its side and stratagem. */
 export type MissedActionDraft = { sideIndex?: number; stratagemKey?: string }
@@ -77,6 +78,7 @@ export function MissedActionDialog({
   const [sideIndex, setSideIndex] = useState(String(firstSide?.index ?? 0))
   const [action, setAction] = useState<Action>('stratagem')
   const [stratagemKey, setStratagemKey] = useState<string | null>(draft.stratagemKey ?? null)
+  const [ruleKey, setRuleKey] = useState<string | null>(STANDARD_USE)
   const [cp, setCp] = useState<number | null>(null)
   const [chosenMoment, setChosenMoment] = useState<number | null>(null)
   const [scoreKey, setScoreKey] = useState(PRIMARY)
@@ -88,7 +90,9 @@ export function MissedActionDialog({
   const side = table.find((candidate) => String(candidate.index) === sideIndex) ?? table[0]
   const stratagems = side?.stratagems.filter((stratagem) => !isNewOrders(stratagem)) ?? []
   const stratagem = action === 'stratagem' ? stratagems.find((candidate) => candidate.key === stratagemKey) : undefined
-  const cost = cp ?? stratagem?.cp ?? 0
+  const ruleUses = stratagem?.ruleUses ?? []
+  const rule = ruleUses.find((option) => stratagemRuleOptionKey(option) === ruleKey)
+  const cost = cp ?? rule?.cp ?? stratagem?.cp ?? 0
   const cards = side?.secondaries.filter((card) => card.status === 'active' && card.key !== 'secret') ?? []
 
   const fits = (candidate: ViewStratagem | undefined, moment: BattleMoment) =>
@@ -112,8 +116,16 @@ export function MissedActionDialog({
     if (!side || !moment) return null
     const target = { playerId: side.captain.id, missed: moment }
     if (action === 'cp') return { kind: 'adjust-cp', delta: exempt ? gained : 1, ...(exempt ? { exempt: true as const } : {}), ...target }
-    if (action === 'stratagem')
-      return stratagem ? { kind: 'use-stratagem', key: stratagem.key, ...(cost === stratagem.cp ? {} : { cp: cost }), ...target } : null
+    if (action === 'stratagem') {
+      if (!stratagem) return null
+      return {
+        kind: 'use-stratagem',
+        key: stratagem.key,
+        ...target,
+        ...(rule ? { ruleUse: rule.ruleUse, playerId: rule.playerId } : {}),
+        ...(rule || cost !== stratagem.cp ? { cp: cost } : {}),
+      }
+    }
     return {
       kind: 'score-settlement',
       scores: [scoreKey === PRIMARY ? { category: 'primary', delta: vp } : { category: 'secondary', key: scoreKey, delta: vp }],
@@ -123,7 +135,7 @@ export function MissedActionDialog({
 
   const summary = (() => {
     if (!side) return null
-    if (action === 'stratagem') return stratagem ? `${stratagem.name} for ${cost} CP` : null
+    if (action === 'stratagem') return stratagem ? `${stratagem.name} for ${cost} CP${rule ? ` using ${rule.ability}` : ''}` : null
     // Read off the command it confirms, so the summary can't name a gain the dialog won't send.
     if (action === 'cp') return command?.kind === 'adjust-cp' ? `${command.delta} CP gained${command.exempt ? ' (exempt)' : ''}` : null
     return `${vp} VP for ${scoreKey === PRIMARY ? 'the primary mission' : (cards.find((card) => card.key === scoreKey)?.name ?? 'a mission')}`
@@ -136,6 +148,8 @@ export function MissedActionDialog({
   }
 
   const choices = costChoices(stratagem?.cp ?? 0)
+  const minCost = rule ? 0 : choices[0]!
+  const maxCost = rule ? STRATAGEM_CP_MAX : choices.at(-1)!
 
   return (
     <Dialog sheet="tall" open onOpenChange={(open) => !open && onClose()}>
@@ -157,6 +171,7 @@ export function MissedActionDialog({
               onChange={(value) => {
                 setSideIndex(value)
                 setStratagemKey(null)
+                setRuleKey(STANDARD_USE)
                 setCp(null)
                 setScoreKey(PRIMARY)
               }}
@@ -173,6 +188,7 @@ export function MissedActionDialog({
                   value={stratagemKey}
                   onValueChange={(value) => {
                     setStratagemKey(value)
+                    setRuleKey(STANDARD_USE)
                     setCp(null)
                   }}
                 >
@@ -200,11 +216,41 @@ export function MissedActionDialog({
                   label="command points"
                   count={stratagem ? cost : null}
                   countLabel={`${cost} CP`}
-                  onRemove={stratagem && cost > choices[0]! ? () => setCp(cost - 1) : undefined}
-                  onAdd={stratagem && cost < choices.at(-1)! ? () => setCp(cost + 1) : undefined}
-                  blocked={stratagem ? `Max ${choices.at(-1)} CP` : null}
+                  onRemove={stratagem && cost > minCost ? () => setCp(cost - 1) : undefined}
+                  onAdd={stratagem && cost < maxCost ? () => setCp(cost + 1) : undefined}
+                  blocked={stratagem ? `Max ${maxCost} CP` : null}
                 />
               </div>
+            </div>
+          ) : null}
+          {side && ruleUses.length ? (
+            <div className="min-w-0">
+              <Label className="eyebrow" htmlFor="missed-stratagem-rule">
+                Also allowed by
+              </Label>
+              <Select
+                value={ruleKey}
+                onValueChange={(value) => {
+                  setRuleKey(value)
+                  setCp(null)
+                }}
+              >
+                <SelectTrigger id="missed-stratagem-rule" className="mt-1.5 w-full">
+                  <SelectValue>{rule ? stratagemRuleOptionLabel(side, rule) : 'Standard use'}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={STANDARD_USE}>Standard use</SelectItem>
+                  {ruleUses.map((option) => {
+                    const key = stratagemRuleOptionKey(option)
+                    const optionLabel = `${stratagemRuleOptionLabel(side, option)} · ${option.cp} CP`
+                    return (
+                      <SelectItem key={key} value={key} label={optionLabel}>
+                        {optionLabel}
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
             </div>
           ) : null}
           {action === 'score' ? (

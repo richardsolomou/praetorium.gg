@@ -26,8 +26,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricin
 import type { LoadedRules } from '../../shared/rules'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { fieldedPatrol } from '../../shared/combatPatrols'
-import { withFrozenCpGains } from '../../shared/abilityCpGains'
-import { withFrozenChoiceLimits } from '../../shared/choiceLimits'
+import { withFrozenBattleRules } from '../../shared/fieldedBattleRules'
 import { appendWithRules, workspaceReport, workspaceScreen as sharedWorkspaceScreen } from '../../shared/workspaceBattle'
 import { hasSyncableWork, type SyncEngine } from './syncEngine'
 import {
@@ -622,7 +621,7 @@ async function fieldOnDevice(
       )
     // The service freezes these again as it syncs; frozen here too, the device's own fold offers and limits them while
     // offline.
-    const withGains = withFrozenChoiceLimits(withFrozenCpGains(fielded, catalogue), catalogue)
+    const withGains = withFrozenBattleRules(fielded, catalogue)
     // Only the player's own rosters are saved here.
     const readsPlan = !forPlayer && planReader(state, command.playerId ?? ownerId, ownerId, {}) === ownerId
     const planned = readsPlan ? withGains : rosterWithoutPlan(withGains)
@@ -869,7 +868,7 @@ export async function createSealedEventBattle(
       const construction =
         command.kind === 'attach-roster' && command.roster.built && (await localConstruction(command.roster.built.catalogueId))
       return construction && command.kind === 'attach-roster'
-        ? { ...command, roster: withFrozenChoiceLimits(withFrozenCpGains(command.roster, construction.catalogue), construction.catalogue) }
+        ? { ...command, roster: withFrozenBattleRules(command.roster, construction.catalogue) }
         : command
     }),
   )

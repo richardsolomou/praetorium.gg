@@ -84,7 +84,17 @@ import {
   sameCpRule,
 } from './abilityCp'
 import { type SplitsUnit, type UnitSplit, unitsAfterSplit, unitSplitRefusal } from './unitSplit'
-import { type Stratagem, isNewOrders, NEW_ORDERS, newOrdersRefusal, stratagemRefusal, applyStratagemUse } from './battleStratagems'
+import {
+  type Stratagem,
+  type FrozenStratagemRule,
+  type StratagemRuleUse,
+  isNewOrders,
+  NEW_ORDERS,
+  newOrdersRefusal,
+  stratagemRefusal,
+  stratagemRuleOf,
+  applyStratagemUse,
+} from './battleStratagems'
 import {
   type BattlePrep,
   type DealtPrep,
@@ -382,6 +392,8 @@ export type SubmittedUnit = {
   embarksAs?: EmbarksAs[]
   /** The CP its abilities gain at a fixed moment, which its side is prompted to claim; absent from older logs. */
   cpGains?: FrozenCpGain[]
+  /** Typed changes to core Stratagems belonging to this fielded unit. */
+  stratagemRules?: FrozenStratagemRule[]
 }
 
 /**
@@ -654,7 +666,7 @@ export type Command =
       deals?: DealtPrep
     } & OnBehalfOf)
   /** `cp` overrides the printed cost, where the price depends on the board. */
-  | ({ kind: 'use-stratagem'; key: string; cp?: number } & OnBehalfOf & Missed)
+  | ({ kind: 'use-stratagem'; key: string; cp?: number; ruleUse?: StratagemRuleUse } & OnBehalfOf & Missed)
   /** `stratagemKey` names the New Orders card, only in commands from before the rule replaced it. */
   | ({ kind: 'use-new-orders'; stratagemKey?: string; secondaryKey: string; secondary: Secondary; cp?: number } & OnBehalfOf)
   | ({ kind: 'score-secondary'; key: string; delta: number } & OnBehalfOf)
@@ -981,7 +993,16 @@ export type ArmyChoiceUse = {
 }
 
 /** `name` and `cp` as they were at the time, so a later pool or price change cannot rewrite them. */
-type StratagemUse = { seq: number; key: string; name: string; cp: number; round: number; phase: Phase; turn: PlayerId | null }
+type StratagemUse = {
+  seq: number
+  key: string
+  name: string
+  cp: number
+  round: number
+  phase: Phase
+  turn: PlayerId | null
+  fromRule?: { armyId: PlayerId; record: string; otherUses?: FrozenStratagemRule['otherUses'] }
+}
 
 export const BATTLE_STATUSES = ['setup', 'playing', 'finished'] as const
 export type BattleStatus = (typeof BATTLE_STATUSES)[number]
@@ -1767,7 +1788,11 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         const refusal = missedMomentRefusal(state, command.missed)
         if (refusal) return refusal
       }
-      return stratagemRefusal(state, player, stratagem, command.cp, command.missed)
+      const using = command.ruleUse && stratagemRuleOf(state, player.side, stratagem, commandTarget(command, by), command.ruleUse)
+      // When recording a missed use, the player confirms whether the unit was still alive then.
+      if (command.ruleUse && (!using || (using.destroyed && !command.missed)))
+        return refuse('unknown-stratagem', 'that unit has no available rule for this Stratagem')
+      return stratagemRefusal(state, player, stratagem, command.cp, command.missed, using)
     }
     case 'use-new-orders': {
       if (command.stratagemKey !== undefined) {
@@ -2232,7 +2257,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'use-stratagem': {
       const stratagem = player.stratagems.find((candidate) => candidate.key === command.key)
       if (!stratagem) return
-      applyStratagemUse(state, player, stratagem, seq, command.cp, command.missed)
+      const using = command.ruleUse && stratagemRuleOf(state, player.side, stratagem, commandTarget(command, by), command.ruleUse)
+      applyStratagemUse(state, player, stratagem, seq, command.cp, command.missed, using)
       return
     }
     case 'use-new-orders': {
