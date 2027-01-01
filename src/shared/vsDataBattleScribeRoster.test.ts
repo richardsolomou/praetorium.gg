@@ -75,6 +75,31 @@ it('writes the god a unit swore to as a choice on the unit, as BattleScribe writ
   expect(xml).toMatch(/name="Nurgle" entryId="nurgle" number="1" type="upgrade"/)
 })
 
+it('exports the ordinary weapon mode again when a custom build removes its ability', () => {
+  const ordinary = 'host.squad.rifle'
+  const variant = `${ordinary}-focused`
+  const ability = 'host.squad.focus'
+  const unit = construction.definitions.unit!['host.squad']!
+  const profiles = construction.definitions['weapon-profile']!
+  const release = releaseOf({
+    ...construction.definitions,
+    unit: { 'host.squad': { ...unit, data: { ...unit.data, abilities: [ability] } } },
+    'weapon-profile': {
+      ...profiles,
+      [variant]: record('Focused rifle', { ...profiles[ordinary]!.data, baseProfile: ordinary, withAbilities: [ability] }),
+    },
+  })
+  const exportWith = (without: string[]) =>
+    vsDataUnitXml(
+      { picked: { ...picked, without }, entryId: 'bs-squad', points: 100, abilities: [] },
+      { faction: 'host', detachments: [], units: [picked] },
+      vsDataDefinitions(release),
+    )
+  expect(exportWith([])).toContain(`<profile id="${variant}"`)
+  expect(exportWith([ability])).toContain(`<profile id="${ordinary}"`)
+  expect(exportWith([ability])).not.toContain(`<profile id="${variant}"`)
+})
+
 it('marks a save against only some attacks as BSData does, so a reader never takes it for a save against every attack', () => {
   const line = (invulnerableSave: Record<string, unknown>) =>
     record('Squad', {

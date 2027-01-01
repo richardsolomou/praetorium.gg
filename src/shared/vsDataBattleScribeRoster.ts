@@ -1,5 +1,7 @@
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
-import { keywordsOf, modelCounts, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
+import { keywordsOf, modelCounts, vsActingAbilities, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
+import { byId } from '../core/collections'
+import { weaponModesOf } from '../core/weaponModes'
 import { abilitiesXml, categoriesXml, costXml, profileXml, type RosterAbility, selectionXml } from './battleScribeXml'
 
 export type VsDataRosterFileUnit = {
@@ -30,11 +32,17 @@ export function vsDataUnitXml(
   const held = heldBy(definitions, picked, sole)
   // A weapon profile naming no wargear (a `no-target` gap) has nothing in the unit to hang off.
   const weapons = new Map<string, Definition<'weapon-profile'>[]>()
-  for (const profile of definitions.weaponProfilesOf(picked.unit))
+  const weaponProfiles = definitions.weaponProfilesOf(picked.unit)
+  for (const profile of weaponProfiles)
     if (profile.data.wargear) weapons.set(profile.data.wargear, [...(weapons.get(profile.data.wargear) ?? []), profile])
+  const byProfile = byId(weaponProfiles)
+  const fieldedModes = weaponModesOf(
+    weaponProfiles.map(({ id, data }) => ({ id, ...data })),
+    vsActingAbilities(definitions, picked),
+  )
   const wargearXml = (wargear: string, number: number): string => {
     const definition = definitions.get('wargear', wargear)
-    const modes = weapons.get(wargear) ?? []
+    const modes = fieldedModes((weapons.get(wargear) ?? []).map(({ id }) => id)).map((id) => byProfile.get(id)!)
     const name = definition?.name ?? wargear
     return selectionXml(
       { entryId: wargear, name, number, type: 'upgrade' },

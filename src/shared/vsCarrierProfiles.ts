@@ -6,7 +6,8 @@ import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
 import { changesByCopies } from '../core/vsDataRoster'
 import { normalizedName } from '../core/name'
-import { countBy } from '../core/collections'
+import { byId as profilesById, countBy } from '../core/collections'
+import { weaponModesOf } from '../core/weaponModes'
 import { plainQuotes } from '../core/text'
 import { printedKeyword } from '../core/printedKeyword'
 import { unitColumns, type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
@@ -41,6 +42,7 @@ export const vsWeaponLineProfile = (line: WeaponLine, facts?: VsRecordFacts): Da
   }),
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
   ...(line.onlyAgainst ? { onlyAgainst: line.onlyAgainst } : {}),
+  ...(line.baseProfile && line.withAbilities ? { baseProfile: line.baseProfile, withAbilities: line.withAbilities } : {}),
   ...conversionOf(line, facts),
 })
 
@@ -99,7 +101,14 @@ export function vsDataFiring(
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } {
   const lines = weaponLinesOf(index, catalogueId, entryId)
   const alike = (line: WeaponLine) =>
-    JSON.stringify([line.wargear, line.melee, normalizedName(line.name), line.onlyAgainst?.toSorted() ?? []])
+    JSON.stringify([
+      line.wargear,
+      line.melee,
+      normalizedName(line.name),
+      line.onlyAgainst?.toSorted() ?? [],
+      line.baseProfile,
+      line.withAbilities?.toSorted(),
+    ])
   const named = countBy(lines, alike)
   const readable = lines.filter(
     (line) => !line.unknownTargets && !savedWithoutTargets(line) && (!line.wargear || named.get(alike(line)) === 1),
@@ -123,6 +132,32 @@ export function vsWeaponLines(
   if (!lines.length) return null
   const weapons = lines.map((line) => ({ ...vsWeaponLineProfile(line, facts), ...(line.wargear ? { wargear: line.wargear } : {}) }))
   return { weapons, carriers: firingLines(carriers, lines) }
+}
+
+/** Field the same profiles on the roster card and on its carriers. The reference keeps all printed lines. */
+export function fieldedWeaponModes(
+  weapons: readonly Datasheet['profiles'][number][],
+  carriers: CombatCarrier[],
+  held: ReadonlySet<string>,
+  legacyAvailable?: (profile: Datasheet['profiles'][number]) => boolean,
+): CombatCarrier[] {
+  const hasVariants = weapons.some((profile) => profile.baseProfile)
+  if (!hasVariants && !legacyAvailable) return carriers
+
+  const modes = weaponModesOf(weapons, held)
+  const profiles = profilesById(weapons)
+  return carriers.map((carrier) => ({
+    ...carrier,
+    weapons: carrier.weapons.map((weapon) => {
+      const ids = weapon.profileIds
+      if (!ids) return weapon
+      const profileIds = modes(ids, (id) => {
+        const profile = profiles.get(id)
+        return !profile || legacyAvailable?.(profile) !== false
+      })
+      return { ...weapon, profileIds }
+    }),
+  }))
 }
 
 /**

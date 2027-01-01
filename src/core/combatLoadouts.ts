@@ -29,6 +29,7 @@ import {
 } from './combatScenario'
 import { weaponPhase } from './datasheetStructure'
 import { wargearKey } from './wargearNames'
+import { heldWeaponAbilities, weaponModesOf } from './weaponModes'
 import { activeCombatRules, combatRuleDefences, combatRuleOptions, ruleInSequence, type CombatRule } from './combatRules'
 
 export type LoadoutOptimizationMode = 'combined' | CombatPhase
@@ -47,13 +48,19 @@ export const namespaceCarriers = (entries: readonly CombatCarrier[], prefix: str
     })),
   }))
 
+const namespaceProfiles = (profiles: Datasheet['profiles'], prefix: string) =>
+  profiles.map((profile) => ({
+    ...profile,
+    id: `${prefix}${profile.id}`,
+    ...(profile.baseProfile ? { baseProfile: `${prefix}${profile.baseProfile}` } : {}),
+  }))
+
 /** Prefixes every profile ID a sheet holds, as `namespaceCarriers` does its carriers'. */
 export function namespaceSheet<Sheet extends Datasheet>(sheet: Sheet, prefix: string): Sheet {
-  const ids = (profiles: Datasheet['profiles']) => profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` }))
   return {
     ...sheet,
-    profiles: ids(sheet.profiles),
-    ...(sheet.defence ? { defence: ids(sheet.defence) } : {}),
+    profiles: namespaceProfiles(sheet.profiles, prefix),
+    ...(sheet.defence ? { defence: namespaceProfiles(sheet.defence, prefix) } : {}),
     ...(sheet.bearerLines
       ? {
           bearerLines: Object.fromEntries(
@@ -68,7 +75,7 @@ export function namespaceLoadoutSpace(space: LoadoutSpace, prefix: string): Load
   const carriers = (entries: CombatCarrier[]) => namespaceCarriers(entries, prefix)
   return {
     carriers: carriers(space.carriers),
-    weapons: space.weapons.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })),
+    weapons: namespaceProfiles(space.weapons, prefix),
     choices: space.choices.map((choices) => choices.map((choice) => ({ ...choice, carriers: carriers(choice.carriers) }))),
   }
 }
@@ -257,12 +264,13 @@ export type ProfileOdds = { phase: CombatPhase; result: CombatResult; models: nu
 export function loadoutProfileOdds(space: LoadoutSpace, scoring: LoadoutScoring) {
   const member = loadoutMember(scoring)
   const held = new Map(member.sheet.profiles.filter(isWeaponProfile).map((profile) => [profile.id, profile.count ?? 0]))
-  const weapons = [...byId([...member.sheet.profiles.filter(isWeaponProfile), ...space.weapons]).values()]
+  const weapons = byId([...member.sheet.profiles.filter(isWeaponProfile), ...space.weapons])
+  const eligibleModes = weaponModesOf([...weapons.values()], heldWeaponAbilities(member.sheet.abilities))
   const sheet = {
     ...member.sheet,
     profiles: [
       ...member.sheet.profiles.filter((profile) => !isWeaponProfile(profile)),
-      ...weapons.map((profile) => ({ ...profile, count: held.get(profile.id) || 1 })),
+      ...eligibleModes([...weapons.keys()]).map((id) => ({ ...weapons.get(id)!, count: held.get(id) || 1 })),
     ],
   }
   // A model can carry two of one weapon, so its bearers are counted rather than the weapons.

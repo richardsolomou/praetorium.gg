@@ -5,14 +5,13 @@ import type { Datasheet } from '../../../../contracts/catalogue'
 import type { CustomUnit } from '../../../../core/customUnits'
 import { datasheetCharacteristicKindOf, datasheetProfileKindOf } from '../../../../core/datasheetStructure'
 import { splitWeaponKeywords } from '../../../../core/ruleReference'
-import { upgradedFrom } from '../../../../core/upgradedWeapon'
 import { keywordCapitals } from '../../../../core/printedKeyword'
 import { printedWeaponName } from '../../../../core/wargearNames'
 import { GRANTED_TAG_CLASS } from '../../../components/Keyword'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../../components/Popover'
 import { Chip, Choice } from '../../simulator/CombatControls'
 import { StepModifier } from '../../simulator/ManualModifiers'
-import { withWeaponKeywords } from '../customUnitEdits'
+import { customWeaponLine, withWeaponKeywords } from '../customUnitEdits'
 import {
   amountOf,
   ANTI_TARGETS,
@@ -47,8 +46,8 @@ export function customWeaponAbilities({
     // A weapon an Enhancement gives (`given:`) is no VS Data line a customisation could name.
     const base = printedOf.get(weapon.id)
     if (!base) return null
-    const line = upgradedFrom(weapon.id) ?? weapon.id
-    const own = splitWeaponKeywords(printedValue(base, 'keywords'))
+    const line = customWeaponLine(weapon, custom, 'keywords')
+    const own = splitWeaponKeywords(printedValue(printedOf.get(line) ?? base, 'keywords'))
     const keywords = custom.weapons?.[line]?.keywords ?? own
     const shown = weapon.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')?.value
     return (

@@ -832,6 +832,14 @@ describe('a rule that makes two options of another active together', () => {
     ]))
 })
 
+it('keeps the stronger of two Anti rolls against the same targets on a linked profile', () => {
+  const sheet = weapons()
+  sheet.profiles[0]!.withAbilities = ['unit.venom']
+  characteristic(sheet, 'Keywords').value = 'Anti-Infantry 2+, Anti-Infantry 3+, Anti-Monster 4+'
+  const grant = { name: 'Venom', effects: [{ ...rangedAttack, keyword: 'Anti-Infantry 3+' }] }
+  expect(characteristic(combatRuleProfiles(sheet, [grant], 'attacker'), 'Keywords').value).toBe('Anti-Infantry 2+, Anti-Monster 4+')
+})
+
 describe('a weapon keyword granted beside one the catalogue credits', () => {
   const granted = (
     credited: { value: string; modifiers: string[] },

@@ -42,6 +42,10 @@ export type Datasheet = {
     keywordRecords?: Record<string, string>
     /** VS Data's typed targets a Hunter profile is limited to; a sheet saved before profiles held them names them only (`savedHunterTargets`). */
     onlyAgainst?: string[]
+    /** The ordinary profile this line replaces for a fielded unit. */
+    baseProfile?: string
+    /** The unit abilities already counted in this profile's weapon keywords. */
+    withAbilities?: string[]
     /**
      * The distance and roll of the Conversion variant `keywordRecords` names, as VS Data types them; a sheet saved before
      * profiles held them has none (`savedConversion`).
