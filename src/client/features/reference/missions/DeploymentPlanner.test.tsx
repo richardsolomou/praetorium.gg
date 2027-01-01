@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { act, type ComponentProps, type ReactNode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { type DeploymentPlan, DeploymentPlanner, type PlannerHeader } from './DeploymentPlanner'
-import { baseOfKey, plannedBases } from './deploymentPlanModel'
+import { baseOfKey, measure, plannedBases } from './deploymentPlanModel'
 import { circleLabel } from './PlannerRanges'
-import { inchesText } from './PlannerRuler'
+import { inchesText, PlannerRuler } from './PlannerRuler'
 import type { PlannerUnit } from './useRosterBases'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -297,6 +298,27 @@ it('scrolls the map to a unit picked in the list, but not to one picked on the m
   await pickRow('Intercessors')
   // To the middle of what shows under the strip.
   expect(scrolled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ top: 585 }))
+})
+
+it('draws a ruler between two bases that touch where they touch', () => {
+  const base = baseOfKey('r32')
+  for (let turn = 0; turn < 360; turn++) {
+    const to = { x: 10 + base.width * Math.cos((turn / 180) * Math.PI), y: 10 + base.width * Math.sin((turn / 180) * Math.PI) }
+    const line = measure(
+      { x: 10, y: 10 },
+      to,
+      [
+        { at: { x: 10, y: 10 }, base },
+        { at: to, base },
+      ],
+      0,
+    )
+    const drawn = renderToStaticMarkup(<PlannerRuler measure={line} turn={90} labelSize={1.2} />)
+    expect(drawn).toContain('0.0"')
+    const places = [...drawn.matchAll(/(?:[ML]| d="M|translate\()(-?[\d.e-]+) (-?[\d.e-]+)/g)].flatMap(([, x, y]) => [Number(x), Number(y)])
+    expect(places.length).toBeGreaterThan(4)
+    expect(places.every((place) => place > 7 && place < 13)).toBe(true)
+  }
 })
 
 it('never reads a length as within a distance it passes', () => {

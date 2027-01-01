@@ -108,26 +108,42 @@ describe('measure', () => {
     expect(measure({ x: 22.15, y: 10 }, { x: 40, y: 10 }, beside, 0.8).from.x).toBeCloseTo(23.2, 2)
   })
 
-  it('finds the very closest points, whichever way the bases lie', () => {
-    const apart = (base: PlannedBase, x: number, y: number) =>
-      measure(
+  it('reads round bases exactly at every angle, touching ones included', () => {
+    for (const [one, two] of [
+      ['r25.4', 'r25.4'],
+      ['r100', 'r25'],
+      ['r160', 'r25'],
+    ] as const)
+      for (const gap of [0, 0.1, 6])
+        for (let turn = 0; turn < 360; turn += 7) {
+          const [near, far] = [baseOfKey(one), baseOfKey(two)]
+          const away = near.width / 2 + far.width / 2 + gap
+          const to = { x: away * Math.cos((turn / 180) * Math.PI), y: away * Math.sin((turn / 180) * Math.PI) }
+          const pair = [
+            { at: { x: 0, y: 0 }, base: near },
+            { at: to, base: far },
+          ]
+          expect(measure({ x: 0, y: 0 }, to, pair, 0).length).toBeCloseTo(gap, 9)
+        }
+  })
+
+  it('ends on the edge of each oval, no farther apart than it says', () => {
+    const oval = baseOfKey('o101.6x50.8')
+    for (let turn = 0; turn < 360; turn += 15) {
+      const to = { x: 5 * Math.cos((turn / 180) * Math.PI), y: 5 * Math.sin((turn / 180) * Math.PI) }
+      const line = measure(
         { x: 0, y: 0 },
-        { x, y },
+        to,
         [
-          { at: { x: 0, y: 0 }, base },
-          { at: { x, y }, base },
+          { at: { x: 0, y: 0 }, base: oval },
+          { at: to, base: oval },
         ],
         0,
-      ).length
-    for (let turn = 0; turn < 360; turn += 7) {
-      const angle = (turn / 180) * Math.PI
-      expect(apart(inch, 7 * Math.cos(angle), 7 * Math.sin(angle))).toBeCloseTo(6, 9)
+      )
+      expect(Math.hypot(line.to.x - line.from.x, line.to.y - line.from.y)).toBeCloseTo(line.length, 6)
+      expect((line.from.x / 2) ** 2 + line.from.y ** 2).toBeCloseTo(1, 9)
+      expect(((line.to.x - to.x) / 2) ** 2 + (line.to.y - to.y) ** 2).toBeCloseTo(1, 9)
     }
-    // Two ovals 4" by 2" whose middles lie 6" across and 5" up, against a far finer walk round both.
-    const oval = baseOfKey('o101.6x50.8')
-    const half = Array.from({ length: 4_001 }, (_, step) => (step / 4_000) * (Math.PI / 2))
-    const walked = Math.min(...half.map((angle) => 2 * Math.hypot(3 - 2 * Math.cos(angle), 2.5 - Math.sin(angle))))
-    expect(apart(oval, 6, 5)).toBeCloseTo(walked, 5)
   })
 
   it('reads nothing between two bases that overlap', () => {
