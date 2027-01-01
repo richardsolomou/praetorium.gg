@@ -158,6 +158,19 @@ describe('wargear in a battle with casualties', () => {
 })
 
 describe('a unit card in a battle with casualties', () => {
+  it('counts and highlights the model line using its wargear record after the label changes', () => {
+    const record = { id: 'adeptus-mechanicus.skitarii-vanguard.radium-carbine', count: 2 }
+    const vanguard = {
+      ...unit,
+      models: 2,
+      wargear: [{ name: 'Radium carbine', count: 2, records: [record] }],
+      modelLines: [{ name: 'Skitarii Vanguard', models: 2, wargear: [{ name: 'Renamed', count: 2, records: [record] }] }],
+      lines: [{ alive: 1, damage: 0 }],
+    } as UnitState
+    expect(standingWargearCounts(vanguard).map(({ name, count }) => ({ name, count }))).toEqual([{ name: 'Radium carbine', count: 1 }])
+    expect(standingWargear(vanguard, 0)?.sought((_name, id) => id === record.id)).toBe(true)
+  })
+
   it('leaves out wargear no model still standing carries', () => {
     const vanguard = {
       ...unit,

@@ -396,13 +396,17 @@ function profilesNamedBy(optionName: string, profiles: readonly WeaponProfileDat
   )
 }
 
-/** Whether a weapon, given every profile it has, is a piece a battle names. */
-export const profilesCarry = (profiles: readonly WeaponProfileData[], piece: string) =>
-  profiles.some((profile) => weaponProfileNames(profile).some((name) => weaponPieceMatches(piece, name)))
+/** Whether a weapon, given every profile it has, is a piece a battle records. */
+export const profilesCarry = (profiles: readonly WeaponProfileData[], piece: string, record?: string) =>
+  profiles.some((profile) =>
+    record && profile.wargear ? profile.wargear === record : weaponProfileNames(profile).some((name) => weaponPieceMatches(piece, name)),
+  )
 
-/** Whether a loadout row holds a piece a battle names: one of its own pieces, never a longer name containing it. */
-export const rowCarries = (row: { name: string; pieces?: readonly string[] }, piece: string) =>
-  (row.pieces?.length ? row.pieces : [row.name]).some((held) => weaponPieceMatches(held, piece))
+/** A loadout row matches by record where both sides kept it, else by its saved equipment labels. */
+export const rowCarries = (row: HeldWargear, piece: string, record?: string) =>
+  record && row.wargearIds?.length
+    ? row.wargearIds.includes(record)
+    : (row.pieces?.length ? row.pieces : [row.name]).some((held) => weaponPieceMatches(held, piece))
 
 // VS Data curls the apostrophe in a name such as "Exarch’s Dragon fusion gun" that the catalogue's profile keeps straight.
 const normalizeName = (name: string) =>

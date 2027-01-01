@@ -178,7 +178,7 @@ export function WargearRow({
   const matching = count === 1 ? printed.map((profile) => improvedOf(profile) ?? profile) : printed
   const base = printed.find(improvedOf)
   const improvement = base && `${count > 1 ? `1 of ${count} improved` : 'Improved'} by ${upgradedBy(improvedOf(base)!.name, base.name)}`
-  const carries = (piece: string) => rowCarries({ name, pieces }, piece)
+  const carries: CarriesWargear = (piece, record) => rowCarries({ name, pieces, wargearIds }, piece, record)
   const fallen = standing?.fallen(carries)
   const compact = useCompactLoadout()
   const kinds = [
@@ -296,7 +296,9 @@ export function WargearRow({
   )
 }
 
-/** What a battle knows of a unit's models, asked of each row through whether the row carries a named piece. */
+type CarriesWargear = (piece: string, record?: string) => boolean
+
+/** What a battle knows of a unit's models, asked of each row through whether it carries a piece. */
 export type StandingWargear = {
   /**
    * `models` by kind where the list tells them apart, and whether a row carries what only the other half holds, which
@@ -308,17 +310,17 @@ export type StandingWargear = {
     absent: (carries: (piece: string) => boolean) => boolean
   }
   /** Whether a piece the row carries is held by no model still standing. */
-  fallen: (carries: (piece: string) => boolean) => boolean
-  sought: (carries: (piece: string) => boolean) => boolean
+  fallen: (carries: CarriesWargear) => boolean
+  sought: (carries: CarriesWargear) => boolean
   /** How many of a piece the row carries the models still standing hold, where the battle knows who holds it. */
-  left: (carries: (piece: string) => boolean) => number | undefined
+  left: (carries: CarriesWargear) => number | undefined
 }
 
 /** How a battle reads each weapon of a datasheet, from what it knows of the unit's models. */
 export const standingMark =
   (standing: StandingWargear): WeaponMark =>
   (profiles) => {
-    const carries = (piece: string) => profilesCarry(profiles, piece)
+    const carries: CarriesWargear = (piece, record) => profilesCarry(profiles, piece, record)
     return { fallen: standing.fallen(carries), sought: standing.sought(carries), left: standing.left(carries) }
   }
 
