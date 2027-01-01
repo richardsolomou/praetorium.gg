@@ -47,7 +47,8 @@ describe.skipIf(!holdsSummaries(source))('recorded combat readings', () => {
     const vsRoster = catalogue.vsRoster!
     const catalogueId = Object.keys(vsRoster.books).find((book) => vsRoster.books[book] === 'adepta-sororitas')!
     const entryId = unitNamed(catalogue, catalogueId, 'Celestian Insidiants')
-    const list = { catalogueId, detachmentIds: [] }
+    const detachment = catalogue.detachments.get(catalogueId)!.options[0]!
+    const list = { catalogueId, detachmentIds: [detachment.id] }
     const data = { ...list, pickIndex: 0, picks: [firstPick(catalogue, list, entryId)] }
     const record = 'ability:adepta-sororitas.celestian-insidiants.rituale-nullificatus'
     const facts = vsRoster.facts![record]!

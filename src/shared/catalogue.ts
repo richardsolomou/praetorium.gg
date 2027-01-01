@@ -149,6 +149,8 @@ export type DatasheetContext = {
   unitKeywords?: readonly string[]
   /** Each VS pick's VS Data unit by its place in `selections`. */
   vsAtSelection?: Readonly<Record<number, VsRosterUnit>>
+  /** The roster pick behind a selection, whose index can include Detachments. */
+  pickAtSelection?: (selectionIndex: number) => number | undefined
   vsRoster?: VsRoster
   /**
    * The list's own book, where the sheet is read with another, as an allied pick's is: the list's
@@ -862,6 +864,7 @@ const leaderGrantsAt = (loaded: LoadedCatalogue, context: DatasheetContext, at: 
         () => vsKeywordNamesAt(loaded, context, at),
         (place) => vsReferencesAt(loaded, context, place),
         removed,
+        context.pickAtSelection,
       )
     : []
 
@@ -927,6 +930,7 @@ function grantedAbilitiesInAttachedUnit(
   selectedKeywordNames: () => readonly string[] | undefined,
   vsReferencesOf: (at: number) => { names: readonly string[]; unit: string } | null,
   removed: readonly AbilityRemoval[],
+  pickAtSelection?: DatasheetContext['pickAtSelection'],
 ): GrantedChip[] {
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
@@ -955,7 +959,7 @@ function grantedAbilitiesInAttachedUnit(
   const take = (
     grants: ReturnType<typeof parsedAbilityGrants>,
     origin: 'self' | 'companion',
-    rule: { record: string; name: string; pickIndex: number },
+    rule: { record: string; name: string; pickIndex?: number },
     // None where the unit has the rule however many models bear its wargear.
     share = (): BearerShare | undefined => undefined,
   ) => {
@@ -996,7 +1000,7 @@ function grantedAbilitiesInAttachedUnit(
       if (grant.keyword && origin === 'self' && (grant.recipient === 'unit' || grant.recipient === 'bearer')) granted.keyword = true
       granted.sources.add(rule.name)
       granted.ids.add(id)
-      granted.grantSources.push({ record: rule.record, pickIndex: rule.pickIndex })
+      if (rule.pickIndex !== undefined) granted.grantSources.push({ record: rule.record, pickIndex: rule.pickIndex })
       granted.texts.add(grant.record ?? grant.statedIn)
       granted.cores.add(grant.core && JSON.stringify(grant.core))
       found.set(key, granted)
@@ -1025,7 +1029,7 @@ function grantedAbilitiesInAttachedUnit(
           references,
           unitIds,
         )
-        take(grants, origin, { record: ability, name, pickIndex: at }, () =>
+        take(grants, origin, { record: ability, name, pickIndex: pickAtSelection?.(at) }, () =>
           holding.carried.has(ability) ? holding.share(ability) : undefined,
         )
       }

@@ -229,6 +229,7 @@ export function rosterDatasheetContext(
     vsAtSelection: Object.fromEntries(
       placed.flatMap((unit) => (roster.vsUnits[unit.pickIndex] ? [[unit.selectionIndex, roster.vsUnits[unit.pickIndex]!.unit]] : [])),
     ),
+    pickAtSelection: (selectionIndex: number) => placed.find((unit) => unit.selectionIndex === selectionIndex)?.pickIndex,
     vsRoster,
     unitSelectionIndex: selected.selectionIndex,
     companions: placed.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
