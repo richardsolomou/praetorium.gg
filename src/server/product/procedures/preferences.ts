@@ -34,7 +34,7 @@ import { isGuestSeat } from '../../../core/newBattle'
 import { UNIT_LOADOUTS_MAX, unitLoadoutNameSchema, unitLoadoutSchema } from '../../../core/unitLoadouts'
 import { discoverListKey, discoverListSchema } from '../../../core/rosterTrending'
 import { SAVED_LISTS_MAX } from '../../../core/savedLists'
-import { DEPLOYMENT_PLANS_MAX, deploymentPlanSaveSchema } from '../../../contracts/deploymentPlans'
+import { DEPLOYMENT_PLANS_MAX, type DeploymentPlacements, deploymentPlanSaveSchema } from '../../../contracts/deploymentPlans'
 import { picksSchema } from '../../../contracts/schemas'
 import type { RosterPick } from '../../../core/roster'
 import { picksWithoutPlan } from '../../../core/startingPlan'
@@ -207,6 +207,10 @@ export const saveDeploymentPlan = procedure(
     const roster = await ctx.db.rosters.id.find(plan.rosterId)
     if (!roster) return 'refused'
     const current = await planOn(ctx.sql, input.userId, plan.rosterId, plan.layoutId)
+    // A tab from before a plan held circles never names them, so they stay as stored; any later one sends even an empty list. Those
+    // of another battlefield stand nowhere on this one.
+    const stored =
+      current && layoutFingerprintOf(current) === plan.layoutFingerprint ? (JSON.parse(current.placements) as DeploymentPlacements) : null
     const now = ctx.now
     const row = {
       id: current?.id ?? input.id,
@@ -219,7 +223,7 @@ export const saveDeploymentPlan = procedure(
       side: plan.side,
       // Plans once had names; the column stays for those.
       name: current?.name ?? '',
-      placements: JSON.stringify(plan.placements),
+      placements: JSON.stringify({ circles: stored?.circles, ...plan.placements }),
       savedAt: now,
     }
     if (current) await ctx.db.deploymentPlans.id.update({ ...row, createdAt: current.createdAt })

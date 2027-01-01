@@ -30,6 +30,13 @@ describe('deployment placements, as a save sends them and a stored plan reads ba
   })
 })
 
+it('keeps ranges and circles at 6 or 8 inches only', () => {
+  const placements = { units: [{ pick: 0, models: [model], range: 8 }], circles: [{ x: 20, y: 30, range: 6 }] }
+  expect(deploymentPlacementsSchema.parse(placements)).toEqual(placements)
+  expect(accepts([{ pick: 0, models: [model], range: 7 }])).toBe(false)
+  expect(deploymentPlacementsSchema.safeParse({ units: [], circles: [{ x: 20, y: 30, range: 9 }] }).success).toBe(false)
+})
+
 // Postgres refuses a NUL in text, and the failed write's error would carry the plan into the logs.
 it('refuses a NUL in a lineup or a base', () => {
   expect(deploymentPlacementsSchema.safeParse({ units: [], lineup: ['squad\u0000'] }).success).toBe(false)

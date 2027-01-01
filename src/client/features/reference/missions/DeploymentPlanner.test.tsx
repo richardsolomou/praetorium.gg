@@ -114,6 +114,101 @@ it('warns of a clash in an icon beside the unit’s name', async () => {
   expect(warning()).not.toBeNull()
 })
 
+const pressNamed = (name: string) =>
+  act(async () =>
+    [...document.querySelectorAll('button')].find((each) => (each.getAttribute('aria-label') ?? each.textContent) === name)!.click(),
+  )
+const pickRow = (name: string) =>
+  act(async () => [...document.querySelectorAll<HTMLElement>('li button')].find((each) => each.textContent?.startsWith(name))!.click())
+
+it('gives a picked unit a range with whoever joined it, and takes it off on a second press', async () => {
+  await render(new Map())
+  await placeAll()
+  await pickRow('Terminators')
+  await pressNamed('8" range')
+  expect(plan.units.map(({ pick, range }) => [pick, range])).toEqual([
+    [0, 8],
+    [1, 8],
+    [2, undefined],
+    [3, undefined],
+  ])
+  await pressNamed('6" range')
+  expect(plan.units.map(({ range }) => range)).toEqual([6, 6, undefined, undefined])
+  await pressNamed('6" range')
+  expect(plan.units.every((placed) => !('range' in placed))).toBe(true)
+  expect(plan.circles).toBeUndefined()
+})
+
+it('puts a circle on the board with no unit picked, and clears it with an undo', async () => {
+  await render(new Map())
+  await pressNamed('6" circle')
+  const ranges = () => plan.circles?.map(({ range }) => range)
+  expect(ranges()).toEqual([6])
+  // It is picked, so the other size changes it.
+  await pressNamed('8" circle')
+  expect(ranges()).toEqual([8])
+  await pressNamed('Clear')
+  expect(ranges()).toBeUndefined()
+  await pressNamed('Undo: Board cleared')
+  expect(ranges()).toEqual([8])
+})
+
+it('drags a circle that isn’t picked in one go, and leaves it once let go', async () => {
+  const circles = [
+    { x: 10, y: 10, range: 6 as const },
+    { x: 30, y: 30, range: 8 as const },
+  ]
+  await render(new Map(), { side: 'attacker', units: [], circles })
+  const pointer = (on: Element, type: string, x: number, y: number, pointerId = 1) =>
+    act(
+      async () =>
+        void on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, isPrimary: pointerId === 1, clientX: x, clientY: y })),
+    )
+  const handles = document.querySelectorAll('[data-circle] > g')
+  await pointer(handles[1]!, 'pointerdown', 30, 30)
+  // Another finger on either hold of the same circle, or on another one, neither moves anything nor ends the drag.
+  const over = [...document.querySelectorAll('g.cursor-grab')].findLast((each) => !each.closest('[data-circle]'))!
+  for (const hold of [handles[1]!, over, handles[0]!]) {
+    await pointer(hold, 'pointerdown', 31, 31, 2)
+    await pointer(hold, 'pointermove', 50, 40, 2)
+    await pointer(hold, 'pointerup', 50, 40, 2)
+  }
+  await pointer(handles[1]!, 'pointermove', 34, 27)
+  await pointer(handles[1]!, 'pointerup', 34, 27)
+  await pointer(handles[1]!, 'pointermove', 50, 40)
+  expect(handles[1]!.isConnected).toBe(true)
+  expect(plan.circles).toEqual([circles[0], { x: 34, y: 27, range: 8 }])
+})
+
+it('puts a circle back where a finger took it from once a second one makes it a pinch', async () => {
+  const circles = [{ x: 30, y: 22, range: 6 as const }]
+  const initial = { side: 'attacker', units: [], circles }
+  await act(async () => root.render(<Planner starts={HELD} initial={initial} units={UNITS} header={() => null} />))
+  const finger = (type: string, pointerId: number, x: number, y: number) =>
+    act(
+      async () =>
+        void document
+          .querySelector('[data-base-ui-swipe-ignore]')!
+          .dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, clientX: x, clientY: y })),
+    )
+  await finger('pointerdown', 1, 30, 22)
+  await finger('pointermove', 1, 42, 30)
+  expect(plan.circles).toEqual([{ x: 42, y: 30, range: 6 }])
+  await finger('pointerdown', 2, 10, 10)
+  expect(plan.circles).toEqual(circles)
+})
+
+it('warns of models out of coherency', async () => {
+  const models = [0, 1.5, 3, 4.5, 12].map((y) => ({ x: 10, y: 10 + y, base: UNITS[2]!.bases![0]!.key }))
+  await render(new Map(), { side: 'attacker', units: [{ pick: 2, models }] })
+  await pickRow('Intercessors')
+  const warned = [...document.querySelectorAll('button')]
+    .map((each) => each.getAttribute('aria-label'))
+    .find((name) => name?.includes('9"'))
+  // The last is 7.5" from the next one and over 9" from the first two.
+  expect(warned).toBe('3 models are over 2" from the nearest of the unit or over 9" from another')
+})
+
 it('undoes clearing the board, but never once the planner is closed', async () => {
   const press = (name: RegExp) =>
     act(async () =>

@@ -132,6 +132,23 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await store.lastDeploymentPlanLayout(owner, await roster(store, owner))).toBeNull()
   })
 
+  it('keeps circles a save leaves out, but not ones it says are gone', async () => {
+    const store = new ProductOperator(fresh.database)
+    const owner = randomUUID()
+    const old = plan(await roster(store, owner))
+    const circles = [{ x: 20, y: 30, range: 6 as const }]
+    const save = async (placements: object, layoutFingerprint = 'board-1') => {
+      await store.saveDeploymentPlan(owner, { ...old, layoutFingerprint, placements: { ...old.placements, ...placements } })
+      return (await read(store, owner, old))!.placements.circles
+    }
+    expect(await save({ circles })).toEqual(circles)
+    expect(await save({})).toEqual(circles)
+    // Those of another battlefield stand nowhere on this one.
+    expect(await save({}, 'board-2')).toBeUndefined()
+    expect(await save({ circles }, 'board-2')).toEqual(circles)
+    expect(await save({ circles: [] }, 'board-2')).toEqual([])
+  })
+
   it('refuses placements its schema doesn’t accept', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

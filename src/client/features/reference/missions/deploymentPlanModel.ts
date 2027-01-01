@@ -117,6 +117,44 @@ const within = (point: Point, { at, radius }: BaseShape) => ((point.x - at.x) / 
 const basesOverlap = (one: BaseShape, two: BaseShape) =>
   !apart(one.box, two.box) && (one.rim.some((point) => within(point, two)) || two.rim.some((point) => within(point, one)))
 
+/** How near a unit's models must keep: one of them, and all of them. */
+const COHERENCY = { nearest: 2, all: 9 }
+
+/** Whether two bases stand within `distance` of each other, edge to edge. */
+function basesWithin(one: BaseShape, two: BaseShape, distance: number) {
+  const centres = Math.hypot(one.at.x - two.at.x, one.at.y - two.at.y)
+  // `baseShape` shrinks the two by `CONTACT` between them, so as much again is the play a drag is given.
+  const reached = distance + CONTACT * 2
+  // Between an oval's two radii only its rim can tell.
+  const [wide, narrow] = [Math.max, Math.min].map((pick) => pick(one.radius.x, one.radius.y) + pick(two.radius.x, two.radius.y))
+  if (centres - narrow! <= reached) return true
+  if (centres - wide! > reached) return false
+  return one.rim.some((from) => two.rim.some((to) => Math.hypot(from.x - to.x, from.y - to.y) <= reached))
+}
+
+/** The models of one unit that stand too far from the nearest other, or from any other. */
+export function outOfCoherency(models: readonly (PlacedBase & { key: string })[]): string[] {
+  if (models.length < 2) return []
+  const bases = models.map(baseShape)
+  return models.flatMap(({ key }, index) => {
+    const others = bases.filter((_, other) => other !== index)
+    const coherent =
+      others.some((other) => basesWithin(bases[index]!, other, COHERENCY.nearest)) &&
+      others.every((other) => basesWithin(bases[index]!, other, COHERENCY.all))
+    return coherent ? [] : [key]
+  })
+}
+
+/** What lies within `range` of an oval base's edge, about its middle: a wider oval would fall short of it between the axes. */
+export function rangeOutline({ width, depth }: PlannedBase, range: number): Point[] {
+  return Array.from({ length: 96 }, (_, index) => {
+    const angle = (index / 96) * Math.PI * 2
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+    const outward = range / Math.hypot(depth * cos, width * sin)
+    return { x: (width / 2) * cos + depth * cos * outward, y: (depth / 2) * sin + width * sin * outward }
+  })
+}
+
 type WallBlock = { from: Point; to: Point; along: Point; length: number; half: number; corners: Point[]; box: Box }
 
 /** Whether a point lies inside a wall segment's block, the rectangle its square-capped stroke is drawn as. */
