@@ -93,6 +93,17 @@ it('names a rule once for every unit that holds it, and keeps two rules of one n
   expect(placed).toEqual({ 'command your-turn': ['Icon: Acolytes ×2', 'Icon: Neophytes'] })
 })
 
+it('counts an attached unit once when two members print the same rule', () => {
+  const member = (name: string, vsDataId: string) => ({
+    selected: datasheetFixture({ id: name, name, abilities: [ability('Flip Belt', { vsDataId })] }),
+  })
+  const troupe = member('Troupe', 'aeldari.troupe.flip-belt')
+  const master = member('Troupe Master', 'aeldari.troupe-master.flip-belt')
+  const units = phaseUnits([{ key: '0', name: 'Troupe', pickIndex: 0 }], [{ ...troupe, companions: [master] }])
+  const { untimed } = phaseSheet({ units, detachmentRules: [], stratagems: [], ruleKey: () => 'same Flip Belt summary' })
+  expect(untimed.map(({ holders }) => holders)).toEqual([['Troupe']])
+})
+
 it('leaves what damage costs a model to the battle, which knows how damaged it is', () => {
   const damaged = rule('Weakened', [
     { label: '1–5 wounds remaining', effects: [{ role: 'attacker', phases: ['ranged'], options: { hitModifier: -1 } }] },
