@@ -716,7 +716,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     const construction = read.vsRoster!.construction
     const original = construction.definitions.unit![priest.unit]!
     const id = 'test.record.for-bracket'
-    const links = read.vsRoster!.abilities!
+    const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
     const linked: LoadedCatalogue = {
       ...read,
       vsRoster: {
@@ -739,7 +739,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         abilities: { ...links, names: { ...links.names, [id]: 'Wounded', [`${priest.unit}.damaged`]: 'Unrelated' } },
       },
     }
-    const sheets = loadout([picked(priest.entryId, sororitas.catalogueId)], 0, linked)
+    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1, linked)
     expect(sheets.selected?.abilities.filter(({ name }) => name.startsWith('Damaged'))).toMatchObject([
       { vsDataId: id, name: 'Damaged: 1-3 Wounds Remaining' },
     ])
