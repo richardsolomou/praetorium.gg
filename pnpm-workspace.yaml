@@ -13,6 +13,10 @@ minimumReleaseAgeExclude:
   - 'posthog-*'
   - '@posthog/*'
   - hog
+  # Security releases checked by hand; each entry does nothing once its version is seven days old.
+  - node-forge@1.7.0
+  - minimatch@11.0.25
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
 minimumReleaseAge: 10080
 packageExtensions:
   # The Expo config plugin's compiled tooling requires @babel/runtime 7 subpaths without declaring it.
@@ -21,12 +25,12 @@ packageExtensions:
       '@babel/runtime': ^7.20.0
 overrides:
   'fflate@0.7.3': 0.7.5
-  '@expo/fingerprint>minimatch': 11.0.10
+  '@expo/fingerprint>minimatch': 11.0.25
   # Patched releases of transitive dependencies whose parents still allow the vulnerable ones (pnpm audit --prod).
   'ws@>=7.0.0 <7.5.16': ^7.5.16
   'ws@>=8.0.0 <8.23.4': ^8.23.4
   'terser@>=5.0.0 <5.51.3': ^5.51.3
-  'node-forge@<1.4.4': ^1.4.4
+  'node-forge@<1.7.0': ^1.7.0
   'js-yaml@>=4.0.0 <4.3.3': ^4.3.3
   'ua-parser-js@<0.7.42': ^0.7.42
   'cross-spawn@<7.1.1': ^7.1.1
