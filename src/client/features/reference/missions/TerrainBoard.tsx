@@ -8,7 +8,8 @@ import {
   battlefieldObjectives,
   deploymentLines,
   deploymentObjectiveMarkers,
-  deploymentNeedsFlip,
+  boardFacing,
+  type BoardFacing,
   formatInches,
   type Measurement,
   type PlacementReference,
@@ -18,7 +19,6 @@ import {
   placeMeasurementLabel,
   pointInPolygon,
   polygonCentroid,
-  portraitPoint,
   isWorkedOut,
   publishedMeasurements,
   type LabelBox,
@@ -63,6 +63,8 @@ export const measurementColours = {
   mat: { border: 'data-[pressed]:border-measure-mat', text: 'text-measure-mat', fill: 'fill-measure-mat', stroke: 'stroke-measure-mat' },
 } satisfies Record<MeasurementSource | 'edges', { border?: string; text?: string; fill: string; stroke: string }>
 
+const UNMEASURED_BOARD = { width: 60, height: 44 }
+
 export const TRACED_NOTE =
   'The walls, ruins, and objectives are traced from published diagrams that print no placement distances, so those positions are approximate.'
 
@@ -76,6 +78,7 @@ export function TerrainBoard({
   ariaLabel,
   overlay,
   bare = false,
+  sideways = false,
 }: {
   layout: { name: string; pieces: TerrainPiece[]; geometry: TerrainGeometry | null; publisherUrl?: string }
   templates: TerrainTemplate[]
@@ -92,11 +95,12 @@ export function TerrainBoard({
   overlay?: ReactNode
   /** Leaves out the note under a traced layout, for a page that says it elsewhere. */
   bare?: boolean
+  /** Lies on its long side, for a wide screen that shows the whole of it. */
+  sideways?: boolean
 }) {
   const patternId = useId().replaceAll(':', '')
-  const board = layout.geometry?.board ?? { width: 60, height: 44 }
-  const flipped = deploymentNeedsFlip(deployment?.zones ?? [], board)
-  const upright = flipped ? `translate(${board.height} 0) rotate(90)` : `translate(0 ${board.width}) rotate(-90)`
+  const board = layout.geometry?.board ?? UNMEASURED_BOARD
+  const facing = useMemo(() => boardFacing(deployment?.zones ?? [], board, sideways), [deployment?.zones, board, sideways])
   const { geometry } = layout
   const objectives = deploymentObjectiveMarkers(geometry, deployment?.objectives ?? [])
   const objectivePositions = useMemo(
@@ -120,7 +124,7 @@ export function TerrainBoard({
 
   const svg = (
     <svg
-      viewBox={`${-margin} ${-margin / 2} ${board.height + margin * 1.5} ${board.width + margin * 1.5}`}
+      viewBox={`${-margin} ${-margin / 2} ${facing.width + margin * 1.5} ${facing.height + margin * 1.5}`}
       className={cn('rounded-lg border border-edge bg-sunken', className)}
       aria-label={ariaLabel ?? layout.name}
     >
@@ -153,8 +157,8 @@ export function TerrainBoard({
           </marker>
         ))}
       </defs>
-      <rect width={board.height} height={board.width} fill={`url(#${patternId}-major)`} />
-      <g transform={upright}>
+      <rect width={facing.width} height={facing.height} fill={`url(#${patternId}-major)`} />
+      <g transform={facing.transform}>
         <rect width={board.width} height={board.height} fill="none" stroke="currentColor" strokeWidth=".25" />
         {deployment?.attackerTerritory ? (
           <>
@@ -209,18 +213,18 @@ export function TerrainBoard({
           geometry={layout.geometry}
           measurements={[...placement, ...(show.includes('published') ? publishedMeasurements(layout.geometry) : [])]}
           publisherUrl={layout.publisherUrl}
-          flipped={flipped}
+          facing={facing}
           arrowId={(source) => `${patternId}-arrow-${source}`}
           objectives={objectivePositions}
         />
       ) : null}
-      {showMat && layout.geometry ? <MatCoordinates geometry={layout.geometry} flipped={flipped} objectives={objectivePositions} /> : null}
-      <g transform={upright}>
+      {showMat && layout.geometry ? <MatCoordinates geometry={layout.geometry} facing={facing} objectives={objectivePositions} /> : null}
+      <g transform={facing.transform}>
         {layout.geometry ? (
           <TerrainAnnotations
             geometry={layout.geometry}
             detailed={detailed}
-            flipped={flipped}
+            facing={facing}
             zones={deployment?.zones ?? []}
             objectives={objectivePositions}
           />
@@ -231,12 +235,12 @@ export function TerrainBoard({
             <ObjectiveTerrainMarker
               key={`${position.x}-${position.y}`}
               position={position}
-              counterRotation={flipped ? -90 : 90}
+              counterRotation={facing.words}
               homePlayer={homeZone?.player}
               detailed={detailed}
             />
           ) : (
-            <g key={`${position.x}-${position.y}`} transform={`translate(${position.x} ${position.y}) rotate(${flipped ? -90 : 90})`}>
+            <g key={`${position.x}-${position.y}`} transform={`translate(${position.x} ${position.y}) rotate(${facing.words})`}>
               <title>{kind === 'marker' ? 'Objective marker outside terrain (40 mm)' : 'Objective marker (40 mm)'}</title>
               <circle
                 r="0.787"
@@ -347,13 +351,13 @@ function ExactTerrainGeometry({ geometry, detailed }: { geometry: TerrainGeometr
 function TerrainAnnotations({
   geometry,
   detailed,
-  flipped,
+  facing,
   zones,
   objectives,
 }: {
   geometry: TerrainGeometry
   detailed: boolean
-  flipped: boolean
+  facing: BoardFacing
   zones: { player: string; points: { x: number; y: number }[] }[]
   objectives: { x: number; y: number }[]
 }) {
@@ -364,7 +368,7 @@ function TerrainAnnotations({
             area.markers.map((marker) => {
               const position = terrainMarkerPosition(area, marker, objectives)
               return (
-                <g key={`${area.id}-${marker.label}`} transform={`translate(${position.x} ${position.y}) rotate(${flipped ? -90 : 90})`}>
+                <g key={`${area.id}-${marker.label}`} transform={`translate(${position.x} ${position.y}) rotate(${facing.words})`}>
                   <circle r="1" className="fill-raised stroke-bone" strokeWidth=".18" />
                   <text textAnchor="middle" dominantBaseline="middle" className="fill-bone" fontSize=".62" fontWeight="700">
                     {marker.label}
@@ -377,7 +381,7 @@ function TerrainAnnotations({
         : null}
       {detailed
         ? terrainAreaJoins(geometry).map((join) => (
-            <g key={`${join.x}-${join.y}`} transform={`translate(${join.x} ${join.y}) rotate(${flipped ? -90 : 90})`}>
+            <g key={`${join.x}-${join.y}`} transform={`translate(${join.x} ${join.y}) rotate(${facing.words})`}>
               <circle r=".8" className="fill-raised stroke-parchment" strokeWidth=".14" />
               <g transform="scale(.05) translate(-12 -12)" fill="none" className="stroke-bone" strokeWidth="2.4" strokeLinecap="round">
                 <path d={eyePath} />
@@ -391,7 +395,7 @@ function TerrainAnnotations({
         <ObjectiveTerrainMarker
           key={objective.key}
           position={objective.position}
-          counterRotation={flipped ? -90 : 90}
+          counterRotation={facing.words}
           homePlayer={zones.find((zone) => pointInPolygon(objective.position, zone.points))?.player}
           detailed={detailed}
         />
@@ -460,43 +464,42 @@ const rulerMargin = 2.2
 
 function MatCoordinates({
   geometry,
-  flipped,
+  facing,
   objectives,
 }: {
   geometry: TerrainGeometry
-  flipped: boolean
+  facing: BoardFacing
   objectives: { x: number; y: number }[]
 }) {
-  const { board } = geometry
-  const across = Array.from({ length: board.height + 1 }, (_, inch) => inch)
-  const up = Array.from({ length: board.width + 1 }, (_, inch) => inch)
+  const across = Array.from({ length: facing.width + 1 }, (_, inch) => inch)
+  const up = Array.from({ length: facing.height + 1 }, (_, inch) => inch)
   const numbered = (inch: number, length: number) => (inch % 6 === 0 && length - inch >= 3) || inch === length
   const placed = useMemo(() => placementMeasurements(geometry, objectives, [], { terrain: false }), [geometry, objectives])
   const points = [...new Map(placed.map(({ to, approximate }) => [`${to.x}-${to.y}`, { point: to, approximate }])).values()].map(
     ({ point, approximate }) => {
-      const portrait = portraitPoint(point, flipped, board)
-      return { portrait, text: `${approximate ? '≈' : ''}${matInches(portrait.x)} · ${matInches(board.width - portrait.y)}` }
+      const portrait = facing.at(point)
+      return { portrait, text: `${approximate ? '≈' : ''}${matInches(portrait.x)} · ${matInches(facing.height - portrait.y)}` }
     },
   )
   const occupied: LabelBox[] = [
     ...points.map(({ portrait }) => ({ left: portrait.x - 0.3, right: portrait.x + 0.3, top: portrait.y - 0.3, bottom: portrait.y + 0.3 })),
     ...objectives.map((position) => {
-      const centre = portraitPoint(position, flipped, board)
+      const centre = facing.at(position)
       return { left: centre.x - 1.3, right: centre.x + 1.3, top: centre.y - 1.3, bottom: centre.y + 1.4 }
     }),
     ...geometry.areas.flatMap((area) => area.markers.map((marker) => terrainMarkerPosition(area, marker, objectives))),
     ...terrainAreaJoins(geometry),
   ].map((box) => {
     if ('left' in box) return box
-    const centre = portraitPoint(box, flipped, board)
+    const centre = facing.at(box)
     return { left: centre.x - 1.1, right: centre.x + 1.1, top: centre.y - 1.1, bottom: centre.y + 1.1 }
   })
   const labels = points.map(({ portrait, text }) => {
-    const towardCentre = { x: portrait.x + (portrait.x < board.height / 2 ? 1 : -1), y: portrait.y }
+    const towardCentre = { x: portrait.x + (portrait.x < facing.width / 2 ? 1 : -1), y: portrait.y }
     return {
       portrait,
       text,
-      label: placeMeasurementLabel(portrait, towardCentre, false, text, occupied, board),
+      label: placeMeasurementLabel(portrait, towardCentre, false, text, occupied, facing),
       size: measurementLabelSize(text),
     }
   })
@@ -505,28 +508,28 @@ function MatCoordinates({
     <g>
       <g className="stroke-bone/70" strokeWidth=".08">
         {across.map((inch) => (
-          <line key={inch} x1={inch} y1={board.width} x2={inch} y2={board.width + (numbered(inch, board.height) ? 0.8 : 0.4)} />
+          <line key={inch} x1={inch} y1={facing.height} x2={inch} y2={facing.height + (numbered(inch, facing.width) ? 0.8 : 0.4)} />
         ))}
         {up.map((inch) => (
-          <line key={inch} x1={0} y1={board.width - inch} x2={numbered(inch, board.width) ? -0.8 : -0.4} y2={board.width - inch} />
+          <line key={inch} x1={0} y1={facing.height - inch} x2={numbered(inch, facing.height) ? -0.8 : -0.4} y2={facing.height - inch} />
         ))}
       </g>
       <g className="fill-dim" fontSize=".85">
         {across
-          .filter((inch) => numbered(inch, board.height) && inch)
+          .filter((inch) => numbered(inch, facing.width) && inch)
           .map((inch) => (
-            <text key={inch} x={inch} y={board.width + 1.6} textAnchor="middle">
+            <text key={inch} x={inch} y={facing.height + 1.6} textAnchor="middle">
               {inch}
             </text>
           ))}
         {up
-          .filter((inch) => numbered(inch, board.width) && inch)
+          .filter((inch) => numbered(inch, facing.height) && inch)
           .map((inch) => (
-            <text key={inch} x={-1} y={board.width - inch} textAnchor="end" dominantBaseline="middle">
+            <text key={inch} x={-1} y={facing.height - inch} textAnchor="end" dominantBaseline="middle">
               {inch}
             </text>
           ))}
-        <text x={-1} y={board.width + 1.6} textAnchor="end">
+        <text x={-1} y={facing.height + 1.6} textAnchor="end">
           0
         </text>
       </g>
@@ -571,41 +574,41 @@ function TerrainMeasurements({
   geometry,
   measurements: all,
   publisherUrl,
-  flipped,
+  facing,
   arrowId,
   objectives,
 }: {
   geometry: TerrainGeometry
   measurements: Measurement[]
   publisherUrl?: string
-  flipped: boolean
+  facing: BoardFacing
   arrowId: (source: PlacementReference | 'published') => string
   objectives: { x: number; y: number }[]
 }) {
   const measurements = uniqueMeasurements(all)
 
   const occupied: LabelBox[] = objectives.map((position) => {
-    const centre = portraitPoint(position, flipped, geometry.board)
+    const centre = facing.at(position)
     return { left: centre.x - 1.3, right: centre.x + 1.3, top: centre.y - 1.3, bottom: centre.y + 1.4 }
   })
   for (const area of geometry.areas) {
     for (const marker of area.markers) {
-      const centre = portraitPoint(terrainMarkerPosition(area, marker, objectives), flipped, geometry.board)
+      const centre = facing.at(terrainMarkerPosition(area, marker, objectives))
       occupied.push({ left: centre.x - 1.1, right: centre.x + 1.1, top: centre.y - 1.1, bottom: centre.y + 1.1 })
     }
   }
   for (const join of terrainAreaJoins(geometry)) {
-    const centre = portraitPoint(join, flipped, geometry.board)
+    const centre = facing.at(join)
     occupied.push({ left: centre.x - 0.9, right: centre.x + 0.9, top: centre.y - 0.9, bottom: centre.y + 0.9 })
   }
   // Each badge sits just inside its piece, past the corner from where its arrows come in, so it never hides them.
   const steps = measurements.flatMap((measurement) => {
     if (!measurement.step) return []
-    const corner = portraitPoint(measurement.to, flipped, geometry.board)
+    const corner = facing.at(measurement.to)
     const inward = measurements
       .filter((other) => other.to.x === measurement.to.x && other.to.y === measurement.to.y)
       .map((other) => {
-        const from = portraitPoint(other.from, flipped, geometry.board)
+        const from = facing.at(other.from)
         const length = Math.hypot(corner.x - from.x, corner.y - from.y) || 1
         return { x: (corner.x - from.x) / length, y: (corner.y - from.y) / length }
       })
@@ -616,8 +619,8 @@ function TerrainMeasurements({
   for (const { at } of steps) occupied.push({ left: at.x - 0.6, right: at.x + 0.6, top: at.y - 0.6, bottom: at.y + 0.6 })
   // A terrain distance starts on a corner already down; a label over it would hide where to put the tape.
   const endpoints = measurements.flatMap((measurement) => [
-    portraitPoint(measurement.to, flipped, geometry.board),
-    ...(measurement.reference === 'terrain' ? [portraitPoint(measurement.from, flipped, geometry.board)] : []),
+    facing.at(measurement.to),
+    ...(measurement.reference === 'terrain' ? [facing.at(measurement.from)] : []),
   ])
   for (const point of endpoints) occupied.push({ left: point.x - 0.3, right: point.x + 0.3, top: point.y - 0.3, bottom: point.y + 0.3 })
   const length = (measurement: Measurement) => Math.hypot(measurement.to.x - measurement.from.x, measurement.to.y - measurement.from.y)
@@ -626,13 +629,13 @@ function TerrainMeasurements({
     .map((measurement, index) => ({ measurement, index }))
     .sort((left, right) => length(left.measurement) - length(right.measurement))
     .map(({ measurement, index }) => {
-      const from = portraitPoint(measurement.from, flipped, geometry.board)
-      const to = portraitPoint(measurement.to, flipped, geometry.board)
+      const from = facing.at(measurement.from)
+      const to = facing.at(measurement.to)
       const vertical = Math.abs(from.x - to.x) < Math.abs(from.y - to.y)
       const distance = formatInches(Math.hypot(to.x - from.x, to.y - from.y), measurement.reference ? 2 : 8)
       const edge = vertical ? (from.y < to.y ? 'top' : 'bottom') : from.x < to.x ? 'left' : 'right'
       const text = `${measurement.approximate ? '≈' : ''}${measurement.ruler ? `${distance} from ${edge}` : distance}`
-      const label = placeMeasurementLabel(to, from, vertical, text, occupied, geometry.board)
+      const label = placeMeasurementLabel(to, from, vertical, text, occupied, facing)
       const source: PlacementReference | 'published' = measurement.reference ?? 'published'
       const { width: labelWidth, height: labelHeight } = measurementLabelSize(text)
       return {

@@ -7,6 +7,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { type DeploymentPlan, DeploymentPlanner, type PlannerHeader } from './DeploymentPlanner'
 import { baseOfKey, measure, plannedBases } from './deploymentPlanModel'
+import { circleLabel } from './PlannerRanges'
 import { inchesText, PlannerRuler } from './PlannerRuler'
 import type { PlannerUnit } from './useRosterBases'
 
@@ -322,6 +323,17 @@ it('draws a ruler between two bases that touch where they touch', () => {
 
 it('never reads a length as within a distance it passes', () => {
   expect([0, 1e-7, 6, 6.0005, 6.1, 0.1 + 0.2, 8.95].map(inchesText)).toEqual(['0.0"', '0.0"', '6.0"', '6.1"', '6.1"', '0.3"', '9.0"'])
+})
+
+it.each([
+  ['upright', 90, { x: 24, y: 20 }, { x: 11, y: 20 }],
+  ['upright, the other way up', -90, { x: 36, y: 20 }, { x: 11, y: 20 }],
+  ['on its side', 0, { x: 30, y: 26 }, { x: 5, y: 26 }],
+  ['on its side, the other way up', 180, { x: 30, y: 14 }, { x: 5, y: 14 }],
+])('stands a circle’s label at its foot on a board %s, and at its top where that is off it', (_, turn, foot, nearEdge) => {
+  const board = { width: 60, height: 44 }
+  expect(circleLabel({ x: 30, y: 20, range: 6 }, turn, board)).toEqual(foot)
+  expect(circleLabel({ x: 5, y: 20, range: 6 }, turn, board)).toEqual(nearEdge)
 })
 
 it('unpicks a unit on a click on empty board, but not on one that ends a drag', async () => {

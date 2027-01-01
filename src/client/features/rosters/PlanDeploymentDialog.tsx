@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Hourglass, MapPinned } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Hourglass, MapPinned, Maximize, Minimize } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { terrainLayoutLabel } from '../../../contracts/terrainReference'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, useOpensSheet } from '../../components/Dialog'
 import { PageState } from '../../components/PageState'
 import { PageTabsList } from '../../components/PageTabs'
 import { dispositionTag } from '../../components/rosterSetup'
@@ -78,11 +78,18 @@ export function PlanDeploymentDialog({
   const loading = !data || !plans.ready
   const slow = useSlow(loading)
   const [openedOn] = useState(tab)
+  // Its first step's size isn't known until then, and a dialog that opened at another would jump to it.
+  const waiting = loading && !slow && openedOn === 'deployment'
   const tabbed = reserves !== undefined
   const onReserves = tabbed && tab === 'reserves'
   const wide = useMediaQuery(WIDE)
   // Kept here, as the board is drawn anew each time the player comes back to it.
   const [shade, setShade] = useState(true)
+  // Held while the player looks at the reserves, or narrows the window, where a board never has the whole screen.
+  const [wantsFull, setFull] = useState(false)
+  // One opened as a sheet stays one on a tablet turned wide, and a sheet never fills the screen. Settled as the dialog itself opens.
+  const sheet = useOpensSheet(!waiting)
+  const offersFull = wide && !sheet
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
   const lastPack = last && data ? data.packs.find((each) => each.id === last.packId) : undefined
@@ -116,11 +123,18 @@ export function PlanDeploymentDialog({
         ? () => setStep({})
         : null
 
+  const backButton = back ? (
+    <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Back" onClick={back}>
+      <ChevronLeft aria-hidden />
+    </Button>
+  ) : null
+
   let title = 'Plan deployment'
   let description = 'Choose the force disposition this roster plays as.'
   let body: ReactNode = null
   let fill = false
   let mapHeader: PlannerHeader | undefined
+  let fullHeader: FullHeader | undefined
   // The disposition steps hold short cards, which a full-width dialog spreads too thin on a wide screen.
   let narrow = false
   // The lists start under the header's own rule rather than drawing a second one; cards and the board keep the padding.
@@ -253,6 +267,19 @@ export function PlanDeploymentDialog({
           ) : null}
         </DialogHeader>
       )
+    if (wantsFull && offersFull && fill)
+      fullHeader = (measureRow) => (
+        <DialogHeader className="flex-row items-center gap-x-6 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {backButton}
+            <div className="min-w-0">
+              <DialogTitle className="truncate text-base">{title}</DialogTitle>
+              <DialogDescription className="truncate text-xs">{description}</DialogDescription>
+            </div>
+          </div>
+          {measureRow}
+        </DialogHeader>
+      )
     body = (
       <PlanBoard
         key={layout.id}
@@ -264,6 +291,7 @@ export function PlanDeploymentDialog({
         priceFailed={priceFailed}
         plans={plans}
         header={mapHeader}
+        fullHeader={fullHeader}
         starts={starts}
         onReserves={tabbed ? () => onTab('reserves') : undefined}
         shade={shade}
@@ -272,21 +300,40 @@ export function PlanDeploymentDialog({
     )
   }
 
-  // Its first step's size isn't known until then, and a dialog that opened at another would jump to it.
-  const onMap = Boolean(mapHeader) && !onReserves
-  if (loading && !slow && openedOn === 'deployment') return null
+  const full = Boolean(fullHeader) && !onReserves
+  const onMap = (Boolean(mapHeader) || full) && !onReserves
+  if (waiting) return null
   const deployment = fill && layout ? body : <DialogBody className={layout || !flush ? undefined : 'pt-0'}>{body}</DialogBody>
   return (
-    <Dialog sheet="tall" open onOpenChange={(next) => !next && onClose()}>
+    <Dialog
+      sheet="tall"
+      open
+      onBack={full ? () => setFull(false) : undefined}
+      onOpenChange={(next, details) => {
+        if (next) return
+        // Esc and Back leave the full screen first, as they would a dialog over this one.
+        if (full && details.reason === 'escape-key') {
+          details.cancel()
+          setFull(false)
+        } else onClose()
+      }}
+    >
       {/* Only the board needs the whole height. Its top holds still, so a shorter step never moves the tabs from under the pointer. */}
-      <DialogContent size={narrow && !tabbed ? 'md' : 'lg'} fill={fill && !onReserves} hung={tabbed}>
+      <DialogContent
+        size={full ? 'full' : narrow && !tabbed ? 'md' : 'lg'}
+        fill={fill && !onReserves && !full}
+        hung={tabbed && !full}
+        actions={
+          offersFull && fill && !onReserves ? (
+            <Button variant="ghost" size="icon-sm" aria-label={full ? 'Leave full screen' : 'Full screen'} onClick={() => setFull(!full)}>
+              {full ? <Minimize /> : <Maximize />}
+            </Button>
+          ) : undefined
+        }
+      >
         {onMap ? null : (
           <DialogHeader className={cn('flex-row items-center gap-2', tabbed && 'border-b-0 pb-1')}>
-            {back && !onReserves ? (
-              <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Back" onClick={back}>
-                <ChevronLeft aria-hidden />
-              </Button>
-            ) : null}
+            {onReserves ? null : backButton}
             <div className="min-w-0 space-y-1.5">
               <DialogTitle>{onReserves ? RESERVES_PLAN.title : title}</DialogTitle>
               <DialogDescription>{onReserves ? RESERVES_PLAN.description : description}</DialogDescription>
@@ -354,7 +401,7 @@ function PlanBoard(props: PlanBoardProps) {
   if (saved.failed && !kept && !apart)
     return (
       <>
-        {props.header?.()}
+        {props.fullHeader?.(null) ?? props.header?.()}
         <PageState
           className="min-h-64"
           headingLevel={2}
@@ -376,7 +423,7 @@ function PlanBoard(props: PlanBoardProps) {
   if ((!saved.ready && !apart) || ((kept || saved.plan) && !known))
     return (
       <>
-        {props.header?.()}
+        {props.fullHeader?.(null) ?? props.header?.()}
         <PageState
           className="min-h-64"
           headingLevel={2}
@@ -404,6 +451,8 @@ function PlanBoard(props: PlanBoardProps) {
   return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} drawn={drawn} saved={saved.plan} />
 }
 
+type FullHeader = NonNullable<ComponentProps<typeof DeploymentPlanner>['fullHeader']>
+
 type PlanBoardProps = {
   planned: PlannedLayout
   layout: TerrainLayout
@@ -417,6 +466,7 @@ type PlanBoardProps = {
   shade: boolean
   onShade: (shade: boolean) => void
   header: PlannerHeader | undefined
+  fullHeader: FullHeader | undefined
 }
 
 function PlannedBoard({
@@ -432,6 +482,7 @@ function PlannedBoard({
   shade,
   onShade,
   header,
+  fullHeader,
   initial,
   worked: workedBefore,
   drawn,
@@ -487,6 +538,7 @@ function PlannedBoard({
       show={measured}
       overlay={overlay}
       bare={fit}
+      sideways={Boolean(fullHeader)}
     />
   )
   const addUnit: ComponentProps<typeof DeploymentPlanner>['addUnit'] = (onAdd) => <AddPlanUnit roster={roster} onAdd={onAdd} />
@@ -509,7 +561,7 @@ function PlannedBoard({
       legend={
         <>
           <TerrainKey layout={layout} deployment={deployment} show={measured} />
-          {header && layout.publisherUrl ? <p className="text-sm text-dim">{TRACED_NOTE}</p> : null}
+          {(header || fullHeader) && layout.publisherUrl ? <p className="text-sm text-dim">{TRACED_NOTE}</p> : null}
         </>
       }
       keyLine={<TerrainKeyLine layout={layout} deployment={deployment} />}
@@ -519,6 +571,7 @@ function PlannedBoard({
       shade={shade}
       onShade={onShade}
       header={header}
+      fullHeader={fullHeader}
       planNote={
         saves && failure ? (
           <div role="alert" className="flex items-center gap-3">

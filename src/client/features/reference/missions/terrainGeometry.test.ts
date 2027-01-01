@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Point } from './terrainGeometry'
 import {
   areaOutlineRuns,
+  boardFacing,
   deploymentNeedsFlip,
   footprintCorners,
   formatInches,
@@ -38,6 +39,57 @@ const openArea = (points: { x: number; y: number }[], markers: { label: string; 
 })
 
 const board = { width: 60, height: 44 }
+
+describe('boardFacing', () => {
+  const strikeForce = { width: 60, height: 44 }
+  const zone = (player: string, x: number) => ({
+    player,
+    name: player,
+    points: [
+      { x, y: 0 },
+      { x: x + 10, y: 0 },
+      { x: x + 10, y: 44 },
+      { x, y: 44 },
+    ],
+  })
+
+  it.each([
+    ['the near end', 0, 50],
+    ['the far end', 50, 0],
+  ])('puts an attacker at %s on top of an upright board and on the left of one on its side', (_, attacker, defender) => {
+    const zones = [zone('attacker', attacker), zone('defender', defender)]
+    const middle = { x: attacker + 5, y: 22 }
+    const upright = boardFacing(zones, strikeForce)
+    expect([upright.width, upright.height, upright.at(middle)]).toEqual([44, 60, { x: 22, y: 5 }])
+    const sideways = boardFacing(zones, strikeForce, true)
+    expect([sideways.width, sideways.height, sideways.at(middle)]).toEqual([60, 44, { x: 5, y: 22 }])
+    // Words turn back by as much as what they stand on was turned.
+    const turned = Number(/rotate\((-?\d+)\)/.exec(sideways.transform ?? 'rotate(0)')![1])
+    expect((turned + sideways.words) % 360).toBe(0)
+  })
+
+  it('puts an attacker along a long edge on the left of an upright board and at the foot of one on its side', () => {
+    const along = (player: string, y: number) => ({
+      player,
+      name: player,
+      points: [
+        { x: 0, y },
+        { x: 60, y },
+        { x: 60, y: y + 10 },
+        { x: 0, y: y + 10 },
+      ],
+    })
+    for (const [attacker, defender] of [
+      [0, 34],
+      [34, 0],
+    ] as const) {
+      const zones = [along('attacker', attacker), along('defender', defender)]
+      const middle = { x: 30, y: attacker + 5 }
+      expect(boardFacing(zones, strikeForce).at(middle)).toEqual({ x: 5, y: 30 })
+      expect(boardFacing(zones, strikeForce, true).at(middle)).toEqual({ x: 30, y: 39 })
+    }
+  })
+})
 
 describe('outlining a terrain area', () => {
   it('outlines a lone footprint all the way round', () => {
