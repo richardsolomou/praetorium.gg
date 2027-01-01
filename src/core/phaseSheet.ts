@@ -3,6 +3,7 @@ import { PHASES, type Phase, TURN_SCOPES, type TurnScope } from './battlePhases'
 import { groupBy, uniqueBy } from './collections'
 import {
   isPrintedState,
+  phaseAbilityKey,
   type PhaseAbility,
   type PhaseLine,
   type PhaseUnit,
@@ -46,7 +47,7 @@ const limitOf = ({ phase, round, firstRoundOnly }: Slot) =>
 /** A model's losses as it is damaged and its printed saves are figures the battle screen brings up when they count. */
 const worthReading = ({ line }: Placed) => !isPrintedState(line.ability.name) && !line.woundsRemaining
 
-type Held = Omit<SheetEntry, 'key' | 'holders'> & { holder: string }
+type Held = Omit<SheetEntry, 'key' | 'holders'> & { holder: string; unitKey: string | null }
 
 /** `ruleKey` tells apart rules that share a name. */
 function merged(held: readonly Held[], ruleKey: (rule: SheetRule) => string): SheetEntry[] {
@@ -54,10 +55,11 @@ function merged(held: readonly Held[], ruleKey: (rule: SheetRule) => string): Sh
     JSON.stringify([routeSlug(name), ruleKey(rule), effects, partial, limit]),
   )
   return [...same].map(([key, entries]) => {
-    const { holder: _holder, ...entry } = entries[0]!
-    const holders = [...groupBy(entries, ({ holder }) => holder)].map(([name, each]) =>
-      each.length > 1 ? `${name} ×${each.length}` : name,
-    )
+    const { holder: _holder, unitKey: _unitKey, ...entry } = entries[0]!
+    const holders = [...groupBy(entries, ({ holder }) => holder)].map(([name, each]) => {
+      const count = new Set(each.map(({ unitKey }) => unitKey)).size
+      return count > 1 ? `${name} ×${count}` : name
+    })
     return { ...entry, key, holders }
   })
 }
@@ -84,13 +86,14 @@ export function phaseSheet({
   const known = new Set(units.flatMap(({ placed }) => placed.map(({ line }) => routeSlug(line.ability.name))))
   // The units' sheets hold a Detachment's rule only where it changes a roll, so its reference gives the rest.
   const missing = detachmentRules.filter((rule) => !known.has(routeSlug(rule.name)))
-  const named = (rule: SheetRule, holder: string, limit: string | null): Held => ({
+  const named = (rule: SheetRule, holder: string, limit: string | null, unitKey: string | null = null): Held => ({
     name: rule.name,
     rule,
     effects: [],
     partial: true,
     limit,
     holder,
+    unitKey,
   })
   const missingRule = ({ name, vsDataId }: SheetDetachmentRule): SheetRule => ({ name, ...(vsDataId ? { vsDataId } : {}) })
   const missingSlots = missing.map((rule) => ({ rule, slots: (rule.reminder?.timings ?? []).flatMap(timingSlots) }))
@@ -110,7 +113,7 @@ export function phaseSheet({
       const placed = unit.placed.filter(
         (each) => at(each.slot) && worthReading(each) && (unit.key === null || !armyHas.has(routeSlug(each.line.ability.name))),
       )
-      const abilities = groupBy(placed, ({ slot, line }) => JSON.stringify([routeSlug(line.ability.name), limitOf(slot)]))
+      const abilities = groupBy(placed, ({ slot, line }) => JSON.stringify([phaseAbilityKey(line.ability), limitOf(slot)]))
       return [...abilities.values()].map((same): Held => {
         const { slot, line } = same[0]!
         const reminders = remindersIn(same.map((each) => each.line))
@@ -123,7 +126,7 @@ export function phaseSheet({
             : [{ role, text, note: [bearer, conditions.join(', or ')].filter(Boolean).join(', ') }],
         )
         return {
-          ...named(line.ability, holderOf(unit, line.ability), [limitOf(slot), when].filter(Boolean).join(', ') || null),
+          ...named(line.ability, holderOf(unit, line.ability), [limitOf(slot), when].filter(Boolean).join(', ') || null, unit.key),
           effects,
           partial: !effects.length || same.some(({ line: each }) => each.role === 'ability' || Boolean(each.conditional || each.condition)),
         }
@@ -146,9 +149,9 @@ export function phaseSheet({
       // Every unit prints its army's rules, which the army has once.
       (unit.key === null ? uniqueBy(unit.untimed, ({ name }) => routeSlug(name)) : unit.untimed).flatMap((ability) =>
         // One the unit holds twice, as printed and through a rule, can be placed by the other copy.
-        unit.placed.some(({ line }) => routeSlug(line.ability.name) === routeSlug(ability.name))
+        unit.placed.some(({ line }) => phaseAbilityKey(line.ability) === phaseAbilityKey(ability))
           ? []
-          : [named(ability, holderOf(unit, ability), null)],
+          : [named(ability, holderOf(unit, ability), null, unit.key)],
       ),
     ),
   ]

@@ -22,18 +22,13 @@ const textKeys = new RecentlyUsed<string, string>(5_000)
 /** Rules are matched against their names on every attack a search builds, so each name is normalised once. */
 export const combatTextKey = (text: string) => remember(textKeys, text, () => withoutFactionPrefix(normalizeCombatText(text)).toLowerCase())
 
-/**
- * What a typed reading asks of its place in a roster: whether its unit's keywords cover a phrase or hold a keyword, and whether it is a
- * psychic ability.
- */
-export type RuleQuestion = `covers:${string}` | `every:${string}` | `is:${string}` | 'psychic'
+/** What a typed reading asks of its unit's keywords or those every model has. */
+export type RuleQuestion = `covers:${string}` | `every:${string}` | `is:${string}`
 
-/** Answers from the rule's name and the unit's keywords. */
-export function ruleAnswers(rule: Pick<CombatRule, 'keywords' | 'partialKeywords' | 'name'>): (question: RuleQuestion) => boolean {
+export function ruleAnswers(rule: Pick<CombatRule, 'keywords' | 'partialKeywords'>): (question: RuleQuestion) => boolean {
   let known: string[] | undefined
   let everyModel: string[] | undefined
   return (question) => {
-    if (question === 'psychic') return /\(Psychic\)/i.test(rule.name)
     known ??= (rule.keywords ?? []).map(combatTextKey)
     if (question.startsWith('is:')) return known.includes(question.slice(3))
     if (question.startsWith('covers:')) return combatKeywordPhraseMatches(question.slice(7), known)

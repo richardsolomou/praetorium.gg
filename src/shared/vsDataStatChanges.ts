@@ -5,7 +5,6 @@ import type { changeSchema, VsDataEffect, choiceSchema, treeNodeSchema, combatSc
 
 export const PROFILE = { ranged: 'Ranged Weapons', melee: 'Melee Weapons' } as const
 
-/** A psychic question adds no keyword answer. */
 function pathsOf(tree: readonly z.infer<typeof treeNodeSchema>[]) {
   const found: { reading: number; path: UnitKeywordPath }[] = []
   const walk = (at: number, path: UnitKeywordPath, seen: ReadonlySet<number>) => {
@@ -19,8 +18,7 @@ function pathsOf(tree: readonly z.infer<typeof treeNodeSchema>[]) {
       walk(node.no, { ...path, notEvery: [...(path.notEvery ?? []), asked] }, next)
       return
     }
-    const asked = 'unitHas' in node.ask ? node.ask.unitHas : 'keyword' in node.ask ? node.ask.keyword : null
-    if (asked === null) return
+    const asked = 'unitHas' in node.ask ? node.ask.unitHas : node.ask.keyword
     walk(node.yes, { ...path, has: [...path.has, asked] }, next)
     walk(node.no, { ...path, lacks: [...path.lacks, asked] }, next)
   }

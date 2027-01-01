@@ -5,8 +5,7 @@ import { carriesAll, carriesNeeded } from './combatLoadout'
 
 /**
  * What VS Data's effect blocks say a rule decides, so the server and a device read the same. Each placement (its scope, a lone model,
- * known keywords, a Stratagem's phases) keeps a tree of questions about the unit's keywords and the rule's name, with a reading at every
- * leaf.
+ * known keywords, a Stratagem's phases) keeps a tree of questions about the unit's keywords, with a reading at every leaf.
  */
 export type CombatFacts = {
   judging: CombatJudging

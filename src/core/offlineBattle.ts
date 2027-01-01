@@ -81,6 +81,14 @@ function withoutServiceFreeze(command: Command) {
   const units = built.units.map(({ splitsUnit: _splits, cpGains: _gains, wounds: _wounds, ...unit }) => ({
     ...unit,
     ...(unit.wargear ? { wargear: unit.wargear.map(withoutGearRecords) } : {}),
+    ...(unit.transportCapacity?.conditions.length
+      ? {
+          transportCapacity: {
+            ...unit.transportCapacity,
+            conditions: unit.transportCapacity.conditions.map(({ equipment: _equipment, ...condition }) => condition),
+          },
+        }
+      : {}),
     ...(unit.modelLines
       ? {
           modelLines: unit.modelLines.map(({ model: _model, loadout: _loadout, wounds: _lineWounds, ...line }) => ({

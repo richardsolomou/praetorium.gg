@@ -57,7 +57,14 @@ export const definitions = vsDataDefinitions(
         uniformOptions: [['host.veterans.sergeant-pistol', 'host.veterans.veteran-pistol']],
       }),
       'titans.walker': record('Walker', { faction: 'titans', keywords: ['TITANIC'], sizes: [1] }),
-      'host.band': record('Band', { faction: 'host', keywords: [], sizes: [4], defaultModels: { 'host.band.archer': 4 } }),
+      // Its amulet is the unit's, as a Strike Team's support turret.
+      'host.band': record('Band', {
+        faction: 'host',
+        keywords: [],
+        sizes: [4],
+        defaultModels: { 'host.band.archer': 4 },
+        wargear: { 'host.amulet': 1 },
+      }),
       'host.tank': record('Tank', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
       // A Character unit whose Warlord is its one CHARACTER model, unless a Detachment names another.
       'host.retinue': record('Retinue', { faction: 'host', keywords: ['INFANTRY', 'CHARACTER'], sizes: [3] }),
@@ -95,7 +102,7 @@ export const definitions = vsDataDefinitions(
         unit: 'host.primarch',
         min: 1,
         max: 1,
-        wargear: { 'host.sword': 1 },
+        wargear: { 'host.pistol': 1, 'host.sword': 2, 'host.flamers': 1 },
         warlord: 'required',
       }),
       'host.knight.knight': record('Knight', {
@@ -141,8 +148,9 @@ export const definitions = vsDataDefinitions(
         per: 'carrier',
         choose: { min: 0, max: 1 },
         uniform: true,
+        substitutes: ['host.spike'],
         replaces: { 'host.pistol': 1 },
-        choices: ['host.sword'],
+        choices: ['host.sword', 'host.spike'],
       }),
       'host.veterans.veteran-pistol': record('Veteran pistol', {
         unit: 'host.veterans',
@@ -150,8 +158,9 @@ export const definitions = vsDataDefinitions(
         per: 'carrier',
         choose: { min: 0, max: 1 },
         uniform: true,
+        substitutes: ['host.spike'],
         replaces: { 'host.pistol': 1 },
-        choices: ['host.sword'],
+        choices: ['host.sword', 'host.spike'],
       }),
       'host.brood.fleshborer': record('Gaunt fleshborer', {
         unit: 'host.brood',
@@ -161,7 +170,7 @@ export const definitions = vsDataDefinitions(
         uniform: true,
         substitutes: ['host.spike'],
         replaces: { 'host.fleshborer': 1 },
-        choices: ['host.devourer', 'host.spike'],
+        choices: ['host.devourer', 'host.spike', 'host.spinefist'],
         caps: [{ choices: ['host.spike'], max: 1 }],
       }),
       'host.squad.sergeant-rifle': record('Sergeant rifle', {
@@ -218,6 +227,19 @@ export const definitions = vsDataDefinitions(
         choices: ['host.flamers'],
         slotLabel: 'Sponsons',
       }),
+      // Carried by no model, as Skorpekh Destroyers' Plasmacyte.
+      'host.primarch.relic': record('Primarch relic', {
+        unit: 'host.primarch',
+        choose: { min: 0, max: 1 },
+        choices: ['host.orb', 'host.flamers'],
+      }),
+      'host.band.horn': record('Spear horn', {
+        unit: 'host.band',
+        carrier: 'host.band.spear',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.orb'],
+      }),
       'host.oathsworn.blade': record('Warrior blade', {
         unit: 'host.oathsworn',
         carrier: 'host.oathsworn.warrior',
@@ -245,6 +267,7 @@ export const definitions = vsDataDefinitions(
     wargear: {
       'host.fleshborer': record('Fleshborer', {}),
       'host.devourer': record('Devourer', {}),
+      'host.spinefist': record('Spinefist', {}),
       'host.spike': record('Spike', {}),
       'host.rifle': record('Rifle', {}),
       'host.sword': record('Sword', {}),

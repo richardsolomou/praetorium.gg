@@ -1,3 +1,5 @@
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import { beforeEnhancement, enhancementModelAdmits, keywordsOf, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import type { CombatCarrier } from '../core/combatLoadout'
 import { adjustedCharacteristic } from '../core/combatRules'
 import type { Datasheet } from '../core/datasheet'
@@ -7,21 +9,45 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsWeaponKey } from './wargearSpellings'
 
+export type WeaponBearerContext = { definitions: VsDataDefinitions | null; roster: VsRoster; unit: VsRosterUnit }
+
+/** Evaluate each carrier with the same unit keywords the roster uses to admit the Enhancement. */
+export function weaponEnhancementBearer(
+  enhancement: string,
+  carriers: readonly CombatCarrier[],
+  context: WeaponBearerContext | undefined,
+  carries: (carrier: CombatCarrier) => boolean = () => true,
+): number {
+  const candidates = carriers.flatMap((carrier, index) =>
+    !carrier.unitWide && carrier.models > 0 && carries(carrier) ? [{ carrier, index }] : [],
+  )
+  // Older projections, or a stale purchase with no identifiable bearer, keep the first matching carrier.
+  const legacyBearer = candidates[0]?.index ?? -1
+  const definitions = context?.definitions
+  const rule = definitions?.get('enhancement', enhancement)
+  if (!context || !definitions || !rule || !candidates.length) return legacyBearer
+  const { unit, roster } = context
+  const models = candidates.map(({ carrier }) => (carrier.model ? definitions.get('model', carrier.model) : undefined))
+  if (models.some((model) => !model || model.data.unit !== unit.unit)) return legacyBearer
+  const keywords = keywordsOf(definitions, roster, beforeEnhancement(unit))
+  return candidates.find((_, at) => enhancementModelAdmits(definitions, rule, unit, keywords, models[at]))?.index ?? legacyBearer
+}
+
 /**
- * Improves the one weapon copy an Enhancement reaches (`weaponUpgrade`), as Plasma Accelerator
- * Rifle does, on a profile of its own credited to the Enhancement; the copies are alike, so the
- * first model holding the weapon bears it, and the list's sheet and the simulator agree.
+ * Improves one weapon copy the Enhancement reaches, as Plasma Accelerator Rifle does. The list's
+ * sheet and the simulator use the same carrier and weapon profiles.
  */
 export function withWeaponUpgrade<Carrier extends CombatCarrier>(
   loaded: Pick<LoadedCatalogue, 'vsRoster'>,
   enhancement: string | undefined,
   armed: { sheet: Datasheet; carriers: Carrier[] },
+  context?: WeaponBearerContext,
 ): { sheet: Datasheet; carriers: Carrier[] } {
   const upgrade = enhancement ? vsRecordFactsOf(loaded, `ability:${enhancement}`)?.weaponUpgrade : undefined
   if (!enhancement || !upgrade) return armed
   const names = (weapon: Carrier['weapons'][number]) =>
     Boolean(weapon.count && weapon.profileIds?.length) && vsWeaponKey(weapon.name) === vsWeaponKey(upgrade.weapon)
-  const bearer = armed.carriers.findIndex((carrier) => !carrier.unitWide && carrier.models > 0 && carrier.weapons.some(names))
+  const bearer = weaponEnhancementBearer(enhancement, armed.carriers, context, (carrier) => carrier.weapons.some(names))
   const held = armed.carriers[bearer]?.weapons.find(names)
   if (!held) return armed
   const source = loaded.vsRoster?.abilities?.names[enhancement] ?? enhancement

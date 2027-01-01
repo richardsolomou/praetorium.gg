@@ -88,7 +88,6 @@ export const lower = (text: string) => text.toLocaleLowerCase('en-GB')
  * match.
  */
 function questionOf(question: z.infer<typeof questionSchema>): RuleQuestion {
-  if ('psychic' in question) return 'psychic'
   if ('unitHas' in question) return `covers:${combatTextKey(question.unitHas)}`
   if ('everyModelHas' in question) return `every:${combatTextKey(question.everyModelHas)}`
   return `is:${combatTextKey(question.keyword)}`

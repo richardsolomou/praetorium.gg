@@ -9,6 +9,7 @@ import { tournamentDiscoverySchema } from '../../core/tournamentDiscovery'
 import { tournamentDiscoveryPage } from '../tournamentDiscoveryPage'
 import { withRosterEngagement } from '../rosterEngagement'
 import { heldListBookSchema } from '../../contracts/schemas'
+import { entryIdSchema } from '../../core/commands'
 
 /** As many as the first import has checked, and whether it still is. */
 export const winningLists = createServerFn({ method: 'GET' }).handler(() => rpc(async () => app().winningLists.lists()))
@@ -32,7 +33,7 @@ export const topFinishUnitCounts = createServerFn({ method: 'GET' })
 
 /** Newest first; null while the first import is still running. */
 export const topFinishUnitLists = createServerFn({ method: 'GET' })
-  .validator(z.object({ catalogueId: heldListBookSchema, entryId: z.string().max(80) }))
+  .validator(z.object({ catalogueId: heldListBookSchema, entryId: entryIdSchema }))
   .handler(({ data }) => rpc(async () => app().winningLists.unitLists(data.catalogueId, data.entryId)))
 
 /** Never a list itself. */

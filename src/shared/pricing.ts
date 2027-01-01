@@ -28,7 +28,7 @@ import type { TextFacts } from '../core/textFacts'
 import { countedEnhancements, holdsAutomatically, leadsByOwnRule, vsActingAbilities, vsHeldAbilities } from '../core/vsDataRoster'
 import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
-import { hasWarlordToggle, type UnitChoice } from '../core/unitChoices'
+import { hasWarlordToggle, VS_ENHANCEMENT, VS_UPGRADE } from '../core/unitChoices'
 import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
 import { isOfferedToLists, vsArmyOf, vsFirstPickOf } from './vsDataPicks'
@@ -78,7 +78,7 @@ import { choiceOptionsForPricing, vsDataUnitPoints } from './unitPoints'
 import { customPointsOf, isCustomPick } from '../core/customUnits'
 import { withCustomLines } from './customLines'
 import { vsLinesWounds } from './unitBattleDetails'
-import { isUpgrade, withoutUpgrade } from './mfm'
+import { withoutUpgrade } from './mfm'
 import { deploymentRules, type Embarking, ownUnitEmbarking } from './rosterDeployment'
 import { grantedDeployment } from '../core/deploymentAbility'
 import {
@@ -668,17 +668,6 @@ export function savedRosterPriceInput(saved: {
   }
 }
 
-type SpecialOption = { id: string; name: string }
-
-function specialKind(choice: UnitChoice, upgradeOption: (option: SpecialOption) => boolean) {
-  if (!/enhancement|upgrade/i.test(choice.name)) return null
-  return choiceOptionsForPricing(choice).every(upgradeOption)
-    ? ('upgrade' as const)
-    : /enhancement/i.test(choice.name)
-      ? ('enhancement' as const)
-      : null
-}
-
 type ChosenDetachment = ReturnType<typeof rosterDetachments>['chosen'][number]
 
 /**
@@ -725,7 +714,6 @@ function detachmentSpecialsOf(
     const detail = detachmentNamed(details, option.name)
     return { option, detail, described: describedEnhancements(option, detail) }
   })
-  const mfmDetachments = chosen.flatMap((option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [])
   const enhancementDescriptions = new Map(detachmentSpecials.flatMap(({ described }) => [...described]))
   const describe = (name: string) => findEnhancementDescription(enhancementDescriptions, chosen, name)
   // The one chosen detachment whose card prints its name, else the list's only one, so its summary
@@ -771,15 +759,7 @@ function detachmentSpecialsOf(
       })
     })
   }
-  const upgradeNames = new Set([
-    ...detachmentSpecials.flatMap(({ detail }) => detail?.upgrades.map((upgrade) => cardName(upgrade.name)) ?? []),
-    ...mfmDetachments.flatMap(
-      (detachment) => detachment.enhancements?.filter((entry) => isUpgrade(entry.name)).map((entry) => cardName(entry.name)) ?? [],
-    ),
-  ])
-  // The frozen maps file nothing by VS Data's own records, so an upgrade is read by name.
-  const upgradeOption = (option: SpecialOption) => upgradeNames.has(cardName(option.name))
-  return { describe, printedBy, filedAs, savedIds, automaticEnhancements, upgradeOption }
+  return { describe, printedBy, filedAs, savedIds, automaticEnhancements }
 }
 type DetachmentSpecials = ReturnType<typeof detachmentSpecialsOf>
 
@@ -820,11 +800,10 @@ function describedChoicesOf(
         ? { ...option, pieces: pieceCounts.map((piece) => piece.name), pieceCounts, wargearIds: inside.map(([id]) => id) }
         : { ...option, wargearIds: [option.id] }
     })
-    const kind = specialKind(choice, specials.upgradeOption)
-    if (!kind) return { ...choice, options: choiceOptions }
+    if (choice.key !== VS_ENHANCEMENT && choice.key !== VS_UPGRADE) return { ...choice, options: choiceOptions }
     return {
       ...choice,
-      kind,
+      kind: choice.key,
       options: choiceOptions.map((option) => {
         const description = specials.describe(option.name)
         const filed = specials.filedAs(option.id, vsDefinitions?.get('enhancement', option.id))
