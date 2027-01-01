@@ -170,12 +170,13 @@ const terrainArea = (id: string): TerrainGeometry['areas'][number] => ({
   group: null,
   measurements: [],
 })
-function renderBoard(geometry: TerrainGeometry, detailed: boolean, flipped = false, objectives = [{ x: 1, y: 1 }]) {
+function renderBoard(geometry: TerrainGeometry, detailed: boolean, flipped = false, objectives = [{ x: 1, y: 1 }], sideways = false) {
   return renderToStaticMarkup(
     createElement(TerrainBoard, {
       layout: { name: 'Test layout', pieces: [], geometry },
       templates: [],
       detailed,
+      sideways,
       deployment: {
         zones: [
           { name: 'Attacker', player: 'attacker', points: rectangle(flipped ? 0 : 45, 0, 10, 44) },
@@ -282,6 +283,19 @@ describe('source-backed battlefield annotations', () => {
     const markup = renderBoard({ board, areas: [{ ...terrainArea('area'), objective: { position: { x: 25, y: 20 }, group: null } }] }, true)
     expect(markup).toContain('<title>Objective terrain</title>')
     expect(markup).not.toContain('translate(1 1)')
+  })
+
+  it.each([false, true])('draws the same lengths on a board on its side (flipped: %s)', (flipped) => {
+    const markup = renderBoard(
+      { board, areas: [{ ...terrainArea('area'), measurements: [{ from: { x: 0, y: 10 }, to: { x: 18, y: 10 } }] }] },
+      true,
+      flipped,
+      undefined,
+      true,
+    )
+    expect(markup).toContain('viewBox="0 0 60 44"')
+    const [ruler] = [...markup.matchAll(/<line x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"[^>]+marker-end=/g)]
+    expect(ruler!.slice(1).map(Number)).toEqual(flipped ? [0, 10, 18, 10] : [60, 34, 42, 34])
   })
 
   it.each([false, true])('keeps all placement references and their lengths when rotating the board (flipped: %s)', (flipped) => {

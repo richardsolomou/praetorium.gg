@@ -155,6 +155,73 @@ export function rangeOutline({ width, depth }: PlannedBase, range: number): Poin
   })
 }
 
+export type Measure = { from: Point; to: Point; length: number }
+
+/** From edge to edge where an end lies on a base, or within `near` inches of one, else from the point itself. */
+export function measure(from: Point, to: Point, bases: readonly PlacedBase[], near: number): Measure {
+  const fromEdge = (point: Point, base: PlacedBase) => gapBetween(base, { at: point, base: POINT }).length
+  // The one pressed, or of two that overlap the one with the nearer middle, else the nearest edge: a small base's middle can be nearer
+  // than that of the large one beside it.
+  const held = (point: Point) =>
+    bases
+      .filter((base) => covers(base, point, near))
+      .map((base) => ({ base, away: fromEdge(point, base), middle: Math.hypot(base.at.x - point.x, base.at.y - point.y) }))
+      .toSorted((a, b) => a.away - b.away || a.middle - b.middle)[0]?.base
+  let [start, end] = [held(from), held(to)]
+  // Within a single base only an end that leaves it has an edge to be measured from.
+  if (start && start === end) {
+    const [starts, stops] = [covers(start, from, 0), covers(start, to, 0)]
+    if (starts === stops) start = end = undefined
+    else if (starts) end = undefined
+    else start = undefined
+  }
+  return gapBetween(start ?? { at: from, base: POINT }, end ?? { at: to, base: POINT })
+}
+
+const POINT: Pick<PlannedBase, 'width' | 'depth'> = { width: 0, depth: 0 }
+type Footprint = { at: Point; base: Pick<PlannedBase, 'width' | 'depth'> }
+
+/**
+ * The gap between two bases is the widest strip that fits between them, which one direction settles: searching round both rims for the
+ * closest pair instead stalls where a large base and a small one nearly touch. Nothing fits between two that overlap.
+ */
+function gapBetween(one: Footprint, two: Footprint): Measure {
+  /** How far a base reaches from its middle towards (x, y), and the point of it that does. */
+  const towards = ({ at, base }: Footprint, x: number, y: number) => {
+    const [across, along] = [(base.width / 2) * x, (base.depth / 2) * y]
+    const reached = Math.hypot(across, along)
+    const scale = reached ? 1 / reached : 0
+    return { reached, point: { x: at.x + (base.width / 2) * across * scale, y: at.y + (base.depth / 2) * along * scale } }
+  }
+  const strip = (angle: number) => {
+    const [x, y] = [Math.cos(angle), Math.sin(angle)]
+    return (two.at.x - one.at.x) * x + (two.at.y - one.at.y) * y - towards(one, x, y).reached - towards(two, -x, -y).reached
+  }
+  const step = (Math.PI * 2) / STRIP_SAMPLES
+  const widest = Array.from({ length: STRIP_SAMPLES }, (_, index) => index * step).reduce((best, angle) =>
+    strip(angle) > strip(best) ? angle : best,
+  )
+  // Strips narrow steadily either side of the widest, so each third dropped holds none as wide.
+  let [low, high] = [widest - step, widest + step]
+  for (let round = 0; round < 50; round++) {
+    const third = (high - low) / 3
+    if (strip(low + third) < strip(high - third)) low += third
+    else high -= third
+  }
+  const angle = (low + high) / 2
+  const length = strip(angle)
+  const [x, y] = [Math.cos(angle), Math.sin(angle)]
+  const from = towards(one, x, y).point
+  return length > TOUCHING ? { from, to: towards(two, -x, -y).point, length } : { from, to: from, length: 0 }
+}
+const STRIP_SAMPLES = 72
+/** What adding fractions leaves between two bases that touch, in inches. */
+const TOUCHING = 1e-9
+
+/** Whether the point lies on the base, or within about `near` inches of it. */
+const covers = ({ at, base }: PlacedBase, point: Point, near: number) =>
+  ((point.x - at.x) / (base.width / 2 + near)) ** 2 + ((point.y - at.y) / (base.depth / 2 + near)) ** 2 <= 1
+
 type WallBlock = { from: Point; to: Point; along: Point; length: number; half: number; corners: Point[]; box: Box }
 
 /** Whether a point lies inside a wall segment's block, the rectangle its square-capped stroke is drawn as. */

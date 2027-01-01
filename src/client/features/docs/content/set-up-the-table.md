@@ -68,7 +68,7 @@ Practise your deployment before the game.
 1. In the roster's **⋮** menu, choose **Plan deployment**.
 2. Pick a mission and layout, then your side.
 3. Press **+** beside a unit, or **Place all**. Units you [plan to hold back](/docs/set-up-a-unit#plan-reserves-and-embarked-units) are left out.
-4. Drag units where you want them.
+4. Drag units where you want them. On a computer, **Full screen** at the top right shows the whole map on its side.
 
 On a phone, tap a unit under the map to place it, then drag it on the map to move it. Pinch to zoom and drag the map to look around, or use the button on the map to enlarge it. The full key is below the units. Choosing a side and measuring need a wider screen.
 
@@ -78,6 +78,7 @@ Pick a unit to shade what it can't see. The **Shade** switch turns this off. Sha
 
 - Pick a unit and press **6"** or **8"** on the map to see how far it reaches from every model's base. Press again to turn it off.
 - With nothing picked, the same buttons add a circle you can drag anywhere.
+- Press the ruler, then drag between two points to read the inches. From or to a model, it measures from the edge of its base.
 
 Models with a dashed ring are out of coherency, on another model or on a wall. The warning by the unit's name says which.
 

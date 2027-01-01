@@ -1,5 +1,33 @@
 # praetorium
 
+## 1.15.1 (2027-01-01)
+
+### Patch Changes
+
+- 804f009: [battles] Transport cards that split a squad stay off the phase sheet, as you split it in battle setup.
+
+## 1.15.0 (2027-01-01)
+
+### Minor Changes
+
+- 1d9e100: [rosters] A Full screen button in Plan deployment shows the whole map at once on a computer.
+
+## 1.14.1 (2027-01-01)
+
+### Patch Changes
+
+- d03cd9e: [assistant] Matchup answers now list each calculated Feel No Pain grant once.
+
+## 1.14.0 (2027-01-01)
+
+### Minor Changes
+
+- d687e51: [rosters] Measure between any two points or units in Plan deployment with a ruler.
+
+### Patch Changes
+
+- d687e51: [rosters] A unit picked in Plan deployment stands out in green, comes into view, and unpicks with a click on empty space.
+
 ## 1.13.2 (2027-01-01)
 
 ### Patch Changes

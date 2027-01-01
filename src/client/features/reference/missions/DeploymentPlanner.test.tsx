@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { act, type ComponentProps, type ReactNode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { type DeploymentPlan, DeploymentPlanner, type PlannerHeader } from './DeploymentPlanner'
-import { plannedBases } from './deploymentPlanModel'
+import { baseOfKey, measure, plannedBases } from './deploymentPlanModel'
+import { circleLabel } from './PlannerRanges'
+import { inchesText, PlannerRuler } from './PlannerRuler'
 import type { PlannerUnit } from './useRosterBases'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -239,6 +242,122 @@ it('puts a circle back where a finger took it from once a second one makes it a 
   expect(plan.circles).toEqual([{ x: 42, y: 30, range: 6 }])
   await finger('pointerdown', 2, 10, 10)
   expect(plan.circles).toEqual(circles)
+})
+
+describe('the ruler', () => {
+  const at = (pick: number, x: number, y: number) => ({ pick, models: [{ x, y, base: 'r25.4' }] })
+  const initial = { side: 'attacker', units: [at(0, 10, 10), at(1, 20, 10)] }
+  const pair = [0, 1].map((pick): PlannerUnit => ({ pick, name: `Unit ${pick}`, bases: [baseOfKey('r25.4')] }))
+  const finger = (on: Element, type: string, pointerId: number, x: number, y: number) =>
+    act(
+      async () =>
+        void on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, isPrimary: pointerId === 1, clientX: x, clientY: y })),
+    )
+  const line = () => document.querySelector('[data-ruler]')?.textContent
+
+  it.each([
+    ['beside a computer’s board', undefined],
+    ['on a phone', () => null],
+  ])('measures between two units without moving either, %s', async (_, header) => {
+    await act(async () => root.render(<Planner starts={new Map()} initial={initial} units={pair} header={header} />))
+    await pressNamed('Ruler')
+    const from = document.querySelector('[data-base="0-0"]')!
+    await finger(from, 'pointerdown', 1, 10, 10)
+    await finger(from, 'pointermove', 1, 20, 10)
+    expect(line()).toBe('9.0"')
+    expect(plan.units).toEqual(initial.units)
+
+    // A second finger makes it a pinch, which leaves what was measured before.
+    await finger(from, 'pointerup', 1, 20, 10)
+    await finger(from, 'pointerdown', 1, 10, 10)
+    await finger(from, 'pointermove', 1, 10, 30)
+    expect(line()).toBe('19.5"')
+    await finger(from, 'pointerdown', 2, 40, 40)
+    expect(line()).toBe('9.0"')
+
+    await pressNamed('Put the ruler away')
+    expect(line()).toBeUndefined()
+  })
+})
+
+it('scrolls the map to a unit picked in the list, but not to one picked on the map', async () => {
+  await render(new Map())
+  await placeAll()
+  const scroller = document.querySelector('[data-slot="dialog-body"]')!
+  const scrolled = vi.spyOn(scroller, 'scrollBy')
+  scroller.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  const bases = [...document.querySelectorAll('[data-base^="2-"]')]
+  for (const base of bases) base.getBoundingClientRect = () => new DOMRect(100, 900, 20, 20)
+  await act(async () => {
+    bases[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }))
+    bases[0]!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
+  })
+  expect(scrolled).not.toHaveBeenCalled()
+  await pickRow('Scouts')
+  scrolled.mockClear()
+  await pickRow('Intercessors')
+  // To the middle of what shows under the strip.
+  expect(scrolled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ top: 585 }))
+})
+
+it('draws a ruler between two bases that touch where they touch', () => {
+  const base = baseOfKey('r32')
+  for (let turn = 0; turn < 360; turn++) {
+    const to = { x: 10 + base.width * Math.cos((turn / 180) * Math.PI), y: 10 + base.width * Math.sin((turn / 180) * Math.PI) }
+    const line = measure(
+      { x: 10, y: 10 },
+      to,
+      [
+        { at: { x: 10, y: 10 }, base },
+        { at: to, base },
+      ],
+      0,
+    )
+    const drawn = renderToStaticMarkup(<PlannerRuler measure={line} turn={90} labelSize={1.2} />)
+    expect(drawn).toContain('>0.0&quot;<')
+    const places = [...drawn.matchAll(/(?:[ML]| d="M|translate\()(-?[\d.e-]+) (-?[\d.e-]+)/g)].flatMap(([, x, y]) => [Number(x), Number(y)])
+    expect(places.length).toBeGreaterThan(4)
+    expect(places.every((place) => place > 7 && place < 13)).toBe(true)
+  }
+})
+
+it('never reads a length as within a distance it passes', () => {
+  expect([0, 1e-7, 6, 6.0005, 6.1, 0.1 + 0.2, 8.95].map(inchesText)).toEqual(['0.0"', '0.0"', '6.0"', '6.1"', '6.1"', '0.3"', '9.0"'])
+})
+
+it.each([
+  ['upright', 90, { x: 24, y: 20 }, { x: 11, y: 20 }],
+  ['upright, the other way up', -90, { x: 36, y: 20 }, { x: 11, y: 20 }],
+  ['on its side', 0, { x: 30, y: 26 }, { x: 5, y: 26 }],
+  ['on its side, the other way up', 180, { x: 30, y: 14 }, { x: 5, y: 14 }],
+])('stands a circle’s label at its foot on a board %s, and at its top where that is off it', (_, turn, foot, nearEdge) => {
+  const board = { width: 60, height: 44 }
+  expect(circleLabel({ x: 30, y: 20, range: 6 }, turn, board)).toEqual(foot)
+  expect(circleLabel({ x: 5, y: 20, range: 6 }, turn, board)).toEqual(nearEdge)
+})
+
+it('unpicks a unit on a click on empty board, but not on one that ends a drag', async () => {
+  await render(new Map())
+  await placeAll()
+  await pickRow('Intercessors')
+  const picked = () => document.querySelector('button[aria-label="Deselect"]') !== null
+  const svg = document.querySelector('[data-base]')!.closest('svg')!
+  const at = (clientX: number) => ({ bubbles: true, pointerId: 1, pointerType: 'mouse', clientX, clientY: 40 })
+  /** Presses, moves through each place, and lets go at the last, where the browser clicks. */
+  const press = (...through: number[]) =>
+    act(async () => {
+      svg.dispatchEvent(new PointerEvent('pointerdown', at(50)))
+      for (const x of through) svg.dispatchEvent(new PointerEvent('pointermove', at(x)))
+      svg.dispatchEvent(new PointerEvent('pointerup', at(through.at(-1)!)))
+      svg.dispatchEvent(new MouseEvent('click', at(through.at(-1)!)))
+    })
+  await press(65, 80)
+  expect(picked()).toBe(true)
+  // Back where it started, but the board was moved on the way.
+  await press(80, 51)
+  expect(picked()).toBe(true)
+  await press(51)
+  expect(picked()).toBe(false)
 })
 
 it('warns of models out of coherency', async () => {

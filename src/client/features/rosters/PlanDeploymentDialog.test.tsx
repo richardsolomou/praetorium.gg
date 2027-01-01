@@ -194,6 +194,32 @@ it('holds back a plan of circles alone made on another battlefield, and saves on
   expect(saved(0).circles).toMatchObject([{ range: 8 }])
 })
 
+it('keeps the plan and the picked unit in and out of the full screen, which Esc leaves first', async () => {
+  const wide = vi
+    .spyOn(window, 'matchMedia')
+    .mockImplementation(
+      (query) => Object.assign(new EventTarget(), { matches: query.includes('min-width'), media: query }) as unknown as MediaQueryList,
+    )
+  await visit([CAPTAIN, SQUAD])
+  await step(() => server.reads[0]!.answer(stored([CAPTAIN, SQUAD], [0, 1])))
+  await step(() => [...document.querySelectorAll<HTMLElement>('li button')].find((each) => each.textContent?.startsWith('squad'))!.click())
+  const escape = () =>
+    step(() => document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  const picked = () => document.querySelector('li.bg-raised')?.textContent
+  const before = picked()
+  await press('Full screen')
+  expect([button('Leave full screen') !== undefined, board(), picked()]).toEqual([true, [0, 1], before])
+  await escape()
+  expect([button('Full screen') !== undefined, board(), picked()]).toEqual([true, [0, 1], before])
+  await press('Full screen')
+  await press('Leave full screen')
+  expect([button('Full screen') !== undefined, board(), picked()]).toEqual([true, [0, 1], before])
+  await escape()
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  expect(server.saves).toHaveLength(0)
+  wide.mockRestore()
+})
+
 it('leaves a placement with its own squad of two built alike when another unit is moved past them', async () => {
   await visit([CAPTAIN, SQUAD, SQUAD])
   await step(() => server.reads[0]!.answer({ ...stored([SQUAD, CAPTAIN, SQUAD], [2]), unitsChanged: true }))

@@ -582,7 +582,7 @@ export function placeMeasurementLabel(
   vertical: boolean,
   text: string,
   occupied: LabelBox[],
-  board: TerrainGeometry['board'],
+  drawn: { width: number; height: number },
 ) {
   const { width, height } = measurementLabelSize(text)
   const length = Math.hypot(boardEdge.x - arrow.x, boardEdge.y - arrow.y)
@@ -598,8 +598,8 @@ export function placeMeasurementLabel(
     }))
 
   for (const offset of offsets) {
-    const x = Math.min(board.height - width / 2 - 0.25, Math.max(width / 2 + 0.25, arrow.x + offset.x))
-    const y = Math.min(board.width - height / 2 - 0.25, Math.max(height / 2 + 0.25, arrow.y + offset.y))
+    const x = Math.min(drawn.width - width / 2 - 0.25, Math.max(width / 2 + 0.25, arrow.x + offset.x))
+    const y = Math.min(drawn.height - height / 2 - 0.25, Math.max(height / 2 + 0.25, arrow.y + offset.y))
     const box = { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 }
     if (occupied.every((other) => !boxesOverlap(box, other))) {
       occupied.push(box)
@@ -607,8 +607,8 @@ export function placeMeasurementLabel(
     }
   }
 
-  const x = Math.min(board.height - width / 2 - 0.25, Math.max(width / 2 + 0.25, arrow.x + direction.x * inlineDistance))
-  const y = Math.min(board.width - height / 2 - 0.25, Math.max(height / 2 + 0.25, arrow.y + direction.y * inlineDistance))
+  const x = Math.min(drawn.width - width / 2 - 0.25, Math.max(width / 2 + 0.25, arrow.x + direction.x * inlineDistance))
+  const y = Math.min(drawn.height - height / 2 - 0.25, Math.max(height / 2 + 0.25, arrow.y + direction.y * inlineDistance))
   occupied.push({ left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 })
   return { x, y }
 }
@@ -633,6 +633,40 @@ export function deploymentNeedsFlip(
   const blue = portraitPoint(polygonCentroid(defender.points), false, board)
   const horizontalSeparation = Math.abs(red.x - blue.x) > Math.abs(red.y - blue.y)
   return horizontalSeparation ? red.x > blue.x : red.y > blue.y
+}
+
+/** How a board is drawn: where its inches land, the turn that gets them there, and the one that stands words on it upright. */
+export type BoardFacing = {
+  at: (point: { x: number; y: number }) => { x: number; y: number }
+  transform: string | undefined
+  words: number
+  width: number
+  height: number
+}
+
+/** Upright with the attacker at the top or on the left, or `sideways`, a quarter turn from that, with them on the left or at the foot. */
+export function boardFacing(
+  zones: Parameters<typeof deploymentNeedsFlip>[0],
+  board: TerrainGeometry['board'],
+  sideways = false,
+): BoardFacing {
+  const flipped = deploymentNeedsFlip(zones, board)
+  const { width, height } = board
+  if (!sideways)
+    return {
+      at: (point) => portraitPoint(point, flipped, board),
+      transform: flipped ? `translate(${height} 0) rotate(90)` : `translate(0 ${width}) rotate(-90)`,
+      words: flipped ? -90 : 90,
+      width: height,
+      height: width,
+    }
+  return {
+    at: flipped ? ({ x, y }) => ({ x, y }) : ({ x, y }) => ({ x: width - x, y: height - y }),
+    transform: flipped ? undefined : `translate(${width} ${height}) rotate(180)`,
+    words: flipped ? 0 : 180,
+    width,
+    height,
+  }
 }
 
 export function portraitPoint(point: { x: number; y: number }, flipped: boolean, board: TerrainGeometry['board']) {

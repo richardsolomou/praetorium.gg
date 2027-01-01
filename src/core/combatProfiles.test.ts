@@ -89,8 +89,15 @@ describe('combat profiles', () => {
     ]
     const key = 'ranged:ability:weapon:anti'
     const plan = combatPlan(data, squad(5), ['Infantry'], 'ranged', { [key]: 'Second target' })
-    expect(plan.choices.find((choice) => choice.key === key)?.value).toBe('Second target')
+    const chosen = plan.choices.find((choice) => choice.key === key)!
+    expect(chosen.value).toBe(chosen.options[1]!.value)
     expect(plan.used[0]?.weapon).toMatchObject({ rapidFire: { dice: 1, sides: 6, bonus: 3 }, criticalWound: 4 })
+    data.profiles[1]!.values.find(({ name }) => name === 'Keywords')!.value = 'Additional shots, Same target, Same target'
+    const renamed = combatPlan(data, squad(5), ['Infantry'], 'ranged', { [key]: chosen.value })
+    expect(renamed.choices.find((choice) => choice.key === key)?.options.map(({ value }) => value)).toEqual(
+      chosen.options.map(({ value }) => value),
+    )
+    expect(renamed.used[0]?.weapon).toEqual(plan.used[0]?.weapon)
     expect(fired(data, ['Vehicle'])?.weapon?.criticalWound).toBe(6)
   })
   it('keeps an unresolved occurrence uncalculated even when its label is recognised', () => {

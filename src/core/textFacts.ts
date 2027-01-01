@@ -272,6 +272,7 @@ export type TextFacts = {
 
 export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusions?: string; profileTypes: string[] }
 export type GrantedWeaponKeyword = { keyword: string; profileTypes: string[] }
+export type AbilityGrantAgainst = 'psychic-attacks' | 'mortal-wounds'
 
 /** As written: the context it holds in decides whether it applies. */
 export type WrittenAbilityGrant = (
@@ -318,6 +319,8 @@ export type WrittenAbilityGrant = (
       core?: CoreAbility
     }
 ) & {
+  /** The typed damage sources the granted ability applies against. */
+  against?: AbilityGrantAgainst[]
   /** Stable within the granting rule, for a grant with no record or core identity. */
   localId?: string
   /** The menu that explicitly owns the local choice ID, when the grant identifies a choice. */

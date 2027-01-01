@@ -11,7 +11,7 @@ import {
 } from './vsDataOptionIdentity'
 import { z } from 'zod'
 import { uniqueBy } from '../core/collections'
-import type { CombatTarget } from '../core/combatRules'
+import type { CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { REMINDER_TIMINGS_MAX } from '../core/reminders'
 import type { CpGainTerms } from '../core/abilityCp'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
@@ -20,7 +20,7 @@ import type { CharacteristicChange, PickedGrant, TextFacts, WrittenAbilityGrant,
 import type { EnemyEffect } from '../core/enemyEffects'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { grantedDeployment } from '../core/deploymentAbility'
-import type { CoreAbility } from '../core/vsDataConstruction'
+import { vsDataReleaseAtLeast, type CoreAbility } from '../core/vsDataConstruction'
 import {
   selectors,
   flag,
@@ -70,7 +70,9 @@ type GrantIdentity = z.infer<typeof compactGrantIdentitiesSchema>[number]
 function grantOf(grant: z.infer<typeof grantSchema>, identity?: GrantIdentity): WrittenAbilityGrant {
   const local = !grant.record && !grant.core ? identity?.localId : undefined
   const qualifiers = {
-    ...(grant.against ? { condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` } : {}),
+    ...(grant.against
+      ? { against: grant.against, condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` }
+      : {}),
     ...(grant.conditional ? { conditional: true as const } : {}),
     ...(grant.option ? { option: grant.option } : {}),
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
@@ -336,7 +338,7 @@ function movementFactsOf(movement: NonNullable<BlockRead<'movement'>>): Pick<Tex
 }
 
 /** What the rule's own unit always has, which its datasheet prints. */
-function alwaysGivenBy(combat: z.infer<typeof combatSchema>) {
+function alwaysGivenBy(combat: z.infer<typeof combatSchema>, defaultCover: CombatRuleEffect['coverFrom']) {
   // Some records state their standing ability only in the combat block.
   const ownTree = combat.trees[combat.contexts['own.many.known'] ?? -1]
   const ownNode = ownTree?.length === 1 ? ownTree[0] : undefined
@@ -344,9 +346,10 @@ function alwaysGivenBy(combat: z.infer<typeof combatSchema>) {
   const abilities = uniqueBy(
     (own?.choices?.[0]?.conditions.length ? [] : (own?.choices?.[0]?.effects ?? [])).flatMap((effect) => {
       const cover = effect.role === 'defender' && effect.rolls?.cover && !effect.weapon
+      const coverFrom = effect.coverFrom ?? defaultCover
       const ability =
-        cover && effect.coverFrom
-          ? effect.coverFrom.id === 'stealth'
+        cover && coverFrom !== undefined
+          ? coverFrom?.id === 'stealth'
             ? 'Stealth'
             : 'Benefit of Cover'
           : legacyShownAbility(effect, Boolean(cover))
@@ -543,6 +546,13 @@ const reachOf = ({ to, recipientKeywords }: { to: 'unit' | 'friendly'; recipient
  * A block held back as unresolved states nothing, so what it would cover reads as not calculated.
  */
 export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, source?: ReminderRelease): TextFacts {
+  // The core Stealth record is itself the source. From v1.20 other Stealth effects link that core ability.
+  const defaultCover =
+    source?.record === 'ability:core.stealth'
+      ? ({ kind: 'core-ability', id: 'stealth' } as const)
+      : vsDataReleaseAtLeast(source?.release, 20)
+        ? null
+        : undefined
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
@@ -662,7 +672,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     return addresses.size === matches.length ? addresses : undefined
   }
   const combat = blockOf(blocks, 'combat')
-  const always = combat && alwaysGivenBy(combat)
+  const always = combat && alwaysGivenBy(combat, defaultCover)
   const shown = (always?.abilities ?? []).filter(
     (shownGrant) => !grants?.abilities?.some((grant) => grant.ability.toLowerCase() === shownGrant.ability.toLowerCase()),
   )
@@ -837,7 +847,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
         : combat
           ? isUnresolvedBlock(blocks.combatMetadata)
             ? UNREAD_COMBAT
-            : combatOptionIdentities(combatOf(combat, combatMetadata, attackerScopes), optionIdentity)
+            : combatOptionIdentities(combatOf(combat, combatMetadata, attackerScopes, defaultCover), optionIdentity)
           : unreadCombat
             ? UNREAD_COMBAT
             : statedCombat,

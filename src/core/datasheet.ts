@@ -4,7 +4,7 @@ import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
 import type { EnemyEffect } from './enemyEffects'
 import type { CoreAbility } from './vsDataConstruction'
-import type { ConversionFacts } from './textFacts'
+import type { AbilityGrantAgainst, ConversionFacts } from './textFacts'
 import { splitWeaponKeywords } from './ruleReference'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
 
@@ -19,6 +19,8 @@ export type DatasheetRelationship = {
 
 export type Datasheet = {
   id: string
+  /** The member's roster pick on a combat projection. */
+  combatPickIndex?: number
   /** Optional, so an answer saved before it, as an offline download holds, still reads. */
   vsUnitId?: string
   slug: string
@@ -100,6 +102,10 @@ export type Datasheet = {
     grantStatedIn?: string
     /** An inline ability identified by the granting rule and a local ID. */
     grantLocalId?: string
+    /** The grant's identity for combat. It has no standing roll on the datasheet. */
+    conditionalFeelNoPain?: { threshold: number; against?: AbilityGrantAgainst[] }
+    /** The granting record and, for a unit ability, the pick holding it. */
+    grantSources?: { record: string; pickIndex?: number }[]
     /**
      * A granted chip shown among the faction abilities, as Strategic Commander; its kind stays core, as readers of granted
      * chips expect.
@@ -164,7 +170,7 @@ export type Datasheet = {
   transport: string | null
   /** Set from the VS Data unit's Transport ability, which `transport` can't say. */
   transportRule?: boolean
-  /** The linked capacity card. A card with independent rules also stays on the phase sheet. */
+  /** The linked capacity card. One that says more than its capacity and a split before the battle also stays on the phase sheet. */
   capacityAbility?: { id: string; only: boolean }
   /** For pages that cannot read `composition`'s lines. */
   modelCount?: string

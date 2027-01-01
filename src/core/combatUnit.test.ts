@@ -364,6 +364,27 @@ it('removes bodyguard-granted Feel No Pain before the next phase', () => {
   expect(calculateCombatSequence([input, input]).meanDamage).toBeCloseTo(5 / 3, 12)
 })
 
+it('ends a typed shared defence when its actor falls, even when both units have the same name', () => {
+  const owner = member('Unit')
+  owner.sheet.combatPickIndex = 0
+  owner.sheet.profiles[0]!.values.find(({ name }) => name === 'W')!.value = '1'
+  const protectedMember = member('Unit')
+  protectedMember.sheet.combatPickIndex = 1
+  protectedMember.sheet.abilities.push({
+    id: 'grant',
+    name: 'Renamed grant',
+    source: 'Old source title',
+    description: null,
+    kind: 'core',
+    core: { ability: 'feel-no-pain', threshold: 4 },
+    grantSources: [{ record: 'example.protection', pickIndex: 0 }],
+  })
+  const target = combatUnitTarget(attach(owner, protectedMember)).target!
+  expect(target.groups[1]!.feelNoPainSources).toEqual([{ unit: 'Unit', actor: 0, record: 'example.protection', value: 4 }])
+  const input = { ...bodyguardProtection(), target }
+  expect(calculateCombatSequence([input, input]).meanDamage).toBeCloseTo(5 / 3, 12)
+})
+
 it('retains a better personal Feel No Pain after the bodyguard is destroyed', () => {
   const input = bodyguardProtection()
   input.target.groups[1]!.feelNoPain = 2
