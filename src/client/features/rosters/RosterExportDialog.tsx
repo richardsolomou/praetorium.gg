@@ -358,7 +358,7 @@ function TabletopExport({
                 ref={reveal}
                 className="mt-1 flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-edge bg-sunken px-4 py-3"
               >
-                <span translate="no" className="font-mono text-2xl text-bone select-text">
+                <span translate="no" className="ph-no-capture font-mono text-2xl text-bone select-text">
                   {code}
                 </span>
                 <span className="text-xs">Works for about 10 minutes</span>
