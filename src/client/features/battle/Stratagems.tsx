@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import type { Command } from '../../../core/battle'
 import { isNewOrders, STRATAGEM_CP_MAX } from '../../../core/battleStratagems'
-import { type BattleView } from '../../../core/battleView'
+import { type BattleView, type StratagemRuleOption } from '../../../core/battleView'
 import { stratagemTiming } from '../../../core/reminders'
 import type { Side } from '../../sides'
 import { hiddenNow, stratagemVisibleNow } from './stratagemVisibility'
@@ -15,7 +15,14 @@ import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import type { StratagemText } from './MissionCards'
 import { CARD_NAME, CARD_NAME_LINK } from './battleTints'
 import { asSentence } from '../../text'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  MenuSection,
+} from '../../components/Menu'
 import { PANEL_INSET } from './panelBand'
 import { cn } from '@/lib/utils'
 
@@ -63,10 +70,16 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
                   stratagem={stratagem}
                   written={writtenFor(stratagem.key)}
                   pending={pending}
-                  available={side.cp}
+                  side={side}
                   onRecordMissed={onRecordMissed ? () => onRecordMissed(stratagem.key) : undefined}
-                  onUse={(cp) =>
-                    send({ kind: 'use-stratagem', key: stratagem.key, playerId: side.captain.id, ...(cp === undefined ? {} : { cp }) })
+                  onUse={(cp, rule) =>
+                    send({
+                      kind: 'use-stratagem',
+                      key: stratagem.key,
+                      playerId: rule?.playerId ?? side.captain.id,
+                      ...(rule ? { ruleUse: rule.ruleUse } : {}),
+                      ...(cp === undefined ? {} : { cp }),
+                    })
                   }
                 />
               ))}
@@ -102,19 +115,20 @@ function StratagemCard({
   stratagem,
   written,
   pending,
-  available,
+  side,
   onRecordMissed,
   onUse,
 }: {
   stratagem: ViewStratagem
   written: StratagemText | undefined
   pending: boolean
-  available: number
+  side: Pick<Side, 'armies' | 'cp'>
   onRecordMissed: (() => void) | undefined
-  onUse: (cp?: number) => void
+  onUse: (cp?: number, rule?: StratagemRuleOption) => void
 }) {
   const refusal = stratagem.refusal
   const use = (cp = stratagem.cp) => onUse(cp === stratagem.cp ? undefined : cp)
+  const ruleUses = stratagem.ruleUses?.filter((rule) => !rule.destroyed) ?? []
   return (
     <div className={cn('flex min-h-10 items-center gap-1 py-1', PANEL_INSET)}>
       <BattlePromptDialog minimizedLabel={stratagem.name} resumeLabel="Return to stratagem">
@@ -151,12 +165,27 @@ function StratagemCard({
           {costChoices(stratagem.cp).map((cost) => (
             <DropdownMenuItem
               key={cost}
-              disabled={pending || cost > available || Boolean(stratagem.refusalAtAnyCost)}
+              disabled={pending || cost > side.cp || Boolean(stratagem.refusalAtAnyCost)}
               onClick={() => use(cost)}
             >
               Use for {cost} CP
             </DropdownMenuItem>
           ))}
+          {ruleUses.length ? (
+            <MenuSection label="Also allowed by">
+              {ruleUses.map((rule) => (
+                <DropdownMenuItem
+                  key={stratagemRuleOptionKey(rule)}
+                  disabled={pending || rule.refusal !== null}
+                  title={rule.refusal ?? undefined}
+                  onClick={() => onUse(rule.cp, rule)}
+                >
+                  <span className="min-w-0 flex-1">{stratagemRuleOptionLabel(side, rule)}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-dim">{rule.cp} CP</span>
+                </DropdownMenuItem>
+              ))}
+            </MenuSection>
+          ) : null}
           {onRecordMissed ? (
             <>
               <DropdownMenuSeparator />
@@ -180,6 +209,14 @@ function StratagemCard({
       </Button>
     </div>
   )
+}
+
+export const stratagemRuleOptionKey = ({ playerId, ruleUse }: StratagemRuleOption) =>
+  JSON.stringify([playerId, ruleUse.unitKey, ruleUse.record])
+
+export function stratagemRuleOptionLabel(side: Pick<Side, 'armies'>, rule: StratagemRuleOption) {
+  const army = side.armies.length > 1 ? side.armies.find(({ playerId }) => playerId === rule.playerId)?.playerName : undefined
+  return [rule.ability, rule.unit, army].filter(Boolean).join(' · ')
 }
 
 export function StratagemDetails({

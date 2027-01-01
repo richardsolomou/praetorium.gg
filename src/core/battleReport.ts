@@ -19,7 +19,7 @@ import {
   type SetupTick,
   transportLabel,
 } from './battle'
-import { NEW_ORDERS } from './battleStratagems'
+import { NEW_ORDERS, stratagemRuleCost, stratagemRuleOf } from './battleStratagems'
 import { playedSeatNames, playedSeatPlace } from './newBattle'
 import { capitalised, formatList } from './text'
 
@@ -343,9 +343,11 @@ function describe(
     }
     case 'use-stratagem': {
       const stratagem = player?.stratagems.find((candidate) => candidate.key === command.key)
-      return stratagem
-        ? `${who} uses ${targetId === by ? '' : `${whose} `}${stratagem.name} for ${command.cp ?? stratagem.cp} CP`
-        : `${who} uses a stratagem${forTarget}`
+      if (!player || !stratagem) return `${who} uses a stratagem${forTarget}`
+      const using = command.ruleUse && stratagemRuleOf(after, player.side, stratagem, targetId, command.ruleUse)
+      const cost = command.cp ?? (using ? stratagemRuleCost(stratagem, using.rule) : stratagem.cp)
+      const ability = using ? ` using ${using.rule.ability} · ${using.unit}` : ''
+      return `${who} uses ${targetId === by ? '' : `${whose} `}${stratagem.name} for ${cost} CP${ability}`
     }
     case 'use-new-orders': {
       const discarded = secondaryName(command.secondaryKey)

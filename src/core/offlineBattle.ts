@@ -42,7 +42,7 @@ export function sameLoggedCommand(logged: Command, replayed: Command) {
 }
 
 /**
- * An older server strips optional attribution from a CP claim or a pick. Match a newer device's retry to
+ * An older server strips optional attribution from a CP claim, Stratagem or pick. Match a newer device's retry to
  * the command that landed.
  */
 function asLogged(logged: Command, replayed: Command): Command {
@@ -55,6 +55,10 @@ function asLogged(logged: Command, replayed: Command): Command {
   }
   if (logged.kind === 'use-army-choice' && replayed.kind === 'use-army-choice' && logged.ruleRecord === undefined) {
     const { ruleRecord: _record, ...command } = replayed
+    return command
+  }
+  if (logged.kind === 'use-stratagem' && replayed.kind === 'use-stratagem' && logged.ruleUse === undefined) {
+    const { ruleUse: _rule, ...command } = replayed
     return command
   }
   return replayed
@@ -78,7 +82,7 @@ function withoutServiceFreeze(command: Command, other: Command) {
     exemptCpGains: _exempt,
     ...built
   } = roster.built
-  const units = built.units.map(({ splitsUnit: _splits, cpGains: _gains, wounds: _wounds, ...unit }) => ({
+  const units = built.units.map(({ splitsUnit: _splits, cpGains: _gains, stratagemRules: _stratagemRules, wounds: _wounds, ...unit }) => ({
     ...unit,
     ...(unit.wargear ? { wargear: unit.wargear.map(withoutGearRecords) } : {}),
     ...(unit.transportCapacity?.conditions.length
