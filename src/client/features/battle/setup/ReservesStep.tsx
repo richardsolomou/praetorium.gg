@@ -258,6 +258,7 @@ function UnitFormationRow({
       const command: FormationCommand = { kind: 'set-unit-formation', unitKey: host.key, formation, playerId: army.playerId }
       return { formation, command, refusal: formationRefusal(view, command) }
     })
+    .filter(({ refusal }) => refusal?.code !== 'starting-reserves-excluded')
   const reasons = [...new Set(choices.flatMap((choice) => (choice.refusal ? [asSentence(choice.refusal.message)] : [])))]
   const refused = moves.refusalFor(row)
   const boards = ride === undefined ? embarkChoices(view, army, [unit], units) : []
