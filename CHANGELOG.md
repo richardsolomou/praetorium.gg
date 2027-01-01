@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.11.2 (2027-01-01)
+
+### Patch Changes
+
+- d303db6: [battles] Show nearby units' Stratagem discounts with their range and enforce shared allowances.
+- d303db6: [simulator] Apply printed Damaged thresholds and carry defensive effects across attackers when their duration covers them.
+
 ## 1.11.1 (2027-01-01)
 
 ### Patch Changes
