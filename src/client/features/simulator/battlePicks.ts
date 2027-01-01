@@ -4,7 +4,7 @@ import { recordsArmyUses } from '../../../core/armyChoiceUses'
 import { type BattleChoice, battleChoices, type StratagemChoicePick } from '../../../core/battleChoices'
 import type { BattleView } from '../../../core/battleView'
 import type { CombatRule, RecordedCombatPick } from '../../../core/combatRules'
-import { readUnitPick, recordsUnitUses, unitOptionAt, unitOptionLabels, unitPickClock } from '../../../core/unitChoicePicks'
+import { readUnitPick, recordsUnitUses, unitOptionAt, unitPickClock } from '../../../core/unitChoicePicks'
 import { combatantDatasheetQuery } from '../../queries'
 import { armyCombatantsQuery, armyPickSources, fieldedPlacement } from '../battle/armyPickSources'
 
@@ -47,9 +47,15 @@ export function battleUnitPicks(
       const source = { ...line, key: line.keys[0]!, army, limits: built?.choiceLimits, clock, round: view.round }
       const picks = choices.flatMap((choice) => {
         const rule = combatChoiceRule(choice.rule)
-        const active = recordsUnitUses(choice)
-          ? unitOptionLabels(choice, clock ? unitOptionAt(uses, rule.ruleRecord, line.keys, clock.now)?.unitOptionId : undefined)
-          : readUnitPick(choice, uses, source).active
+        if (recordsUnitUses(choice)) {
+          const optionId = clock && unitOptionAt(uses, rule.ruleRecord, line.keys, clock.now)?.unitOptionId
+          if (!optionId) return []
+          const selections = choice.options.flatMap(({ label, optionId: id, ruleRecord }) =>
+            optionId === id ? [{ label, optionId, ruleRecord }] : [],
+          )
+          return selections.length ? [{ ...rule, options: selections.map(({ label }) => label), selections }] : []
+        }
+        const active = readUnitPick(choice, uses, source).active
         return active.length ? [{ ...rule, options: eachOption(choice, active) }] : []
       })
       return picks.length ? line.keys.map((key) => [key, picks] as const) : []

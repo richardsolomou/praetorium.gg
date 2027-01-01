@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { restoreWeaponPreferences, storeWeaponPreferences, type PreferenceMember } from './combatPreferences'
+import { invalidWeaponChoices, restoreWeaponPreferences, storeWeaponPreferences, type PreferenceMember } from './combatPreferences'
 
 const members: PreferenceMember[] = [
   { identity: 'book:0:squad', pickIndex: 0, profileIds: ['rifle-focused', 'rifle-spread'] },
@@ -90,4 +90,12 @@ it('retains surviving profile and literal choices when another profile is remove
   const stored = storeWeaponPreferences({}, members, chosen)
   const changed = [...members.slice(0, 2), { ...members[2]!, profileIds: ['attached:2:plasma-focused'] }]
   expect(restoreWeaponPreferences(stored, changed)).toEqual(chosen)
+})
+
+it('keeps a saved weapon ability label when its choice uses a typed value', () => {
+  const key = 'ranged:ability:weapon:anti'
+  const option = { value: 'keyword:anti', label: 'Anti-Vehicle 3+', savedLabel: 'Anti-Vehicle 3+' }
+  const choices = [{ key, label: 'Weapon ability', value: option.value, options: [option] }]
+  expect(invalidWeaponChoices({ [key]: option.savedLabel }, choices)).toEqual([])
+  expect(invalidWeaponChoices({ [key]: 'Anti-Vehicle 2+' }, choices)).toEqual([key])
 })

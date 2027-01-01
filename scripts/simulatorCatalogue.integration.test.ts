@@ -219,7 +219,14 @@ describe.skipIf(!holdsSummaries(directory))('simulator catalogue projections', (
         groups.flatMap((group) =>
           group.feelNoPainSources?.length ? [[group.unit, group.models, group.wounds, group.feelNoPainSources]] : [],
         ),
-      ).toEqual([['Cadian Command Squad', 1, 3, [{ unit: 'Nork Deddog', value: 4 }]]])
+      ).toEqual([
+        [
+          'Cadian Command Squad',
+          1,
+          3,
+          [{ unit: 'Nork Deddog', value: 4, actor: 2, record: 'astra-militarum.nork-deddog.ogryn-bodyguard' }],
+        ],
+      ])
     })
 
     // A search keeps what a loadout seldom changes, such as the Detachment's judged rules, between the loadouts it tries.

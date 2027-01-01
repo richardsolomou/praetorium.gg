@@ -239,6 +239,7 @@ function choiceOf(
   choice: z.infer<typeof choiceSchema>,
   metadata: CompactCombatMetadata[number] | undefined,
   allAttackers: (effect: number) => boolean,
+  defaultCover: CombatRuleEffect['coverFrom'],
 ): CombatRuleChoice {
   const targetRollOnly = choice.effects.some((effect) => effect.mortalWounds?.to === 'around-target')
   const conditionParts = choice.conditions.map((condition) => ({
@@ -270,6 +271,7 @@ function choiceOf(
       return [
         {
           ...read,
+          ...(defaultCover !== undefined && read.options?.cover && read.coverFrom === undefined ? { coverFrom: defaultCover } : {}),
           ...(linked?.activatesOptions ? { activatesOptions: linked.activatesOptions } : {}),
           ...(linked?.lasts !== undefined ? { lasts: linked.lasts } : {}),
           ...(allAttackers(index) ? { allAttackers: true as const } : {}),
@@ -388,6 +390,7 @@ export function combatOf(
   combat: z.infer<typeof combatSchema>,
   metadata?: CompactCombatMetadata,
   attackerScopes?: CombatAttackerScopes,
+  defaultCover?: CombatRuleEffect['coverFrom'],
 ): CombatFacts {
   const leaves: CombatReading[] = []
   const leafAt = new Map<string, number>()
@@ -409,7 +412,12 @@ export function combatOf(
       const choicesOf = (choices: z.infer<typeof choiceSchema>[], branch?: CompactCombatMetadata[number]['branch']) =>
         choices.map((choice, index) => {
           const choiceAddress = address(at, branch, index)
-          return choiceOf(choice, links?.get(choiceAddress), (effect) => scopes.get(`${choiceAddress}:${effect}`) === 'all-attackers')
+          return choiceOf(
+            choice,
+            links?.get(choiceAddress),
+            (effect) => scopes.get(`${choiceAddress}:${effect}`) === 'all-attackers',
+            defaultCover,
+          )
         })
       const compiledOf = (part: { choices: z.infer<typeof choiceSchema>[]; default: number }, branch?: 'shown') => ({
         choices: choicesOf(part.choices, branch),

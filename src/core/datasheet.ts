@@ -19,6 +19,8 @@ export type DatasheetRelationship = {
 
 export type Datasheet = {
   id: string
+  /** The member's roster pick on a combat projection. */
+  combatPickIndex?: number
   /** Optional, so an answer saved before it, as an offline download holds, still reads. */
   vsUnitId?: string
   slug: string

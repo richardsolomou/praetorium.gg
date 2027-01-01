@@ -25,7 +25,7 @@ import {
   type WeaponAdjustment,
 } from './combatAdjustments'
 import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
-import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
+import { preferredWeaponOption, SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
 import { combatTextKey } from './combatRuleText'
 import { combatRuleOptions, companionWeaponDefences, ruleInSequence, snapShootingOf, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
@@ -248,7 +248,7 @@ export async function strongestWeaponPreferences(
           // Option values are profile IDs within one member, so another member's choice never fights with this mode.
           memberOf(choice.key) === memberOf(key) &&
           weaponChoice(choice.key) &&
-          (!settled.has(choice.key) || !choice.options.some((option) => option.value === preferences[choice.key])),
+          (!settled.has(choice.key) || !preferredWeaponOption(choice.options, preferences[choice.key])),
       )
       .flatMap((choice) => {
         if (FOUGHT_WITH.test(choice.key))

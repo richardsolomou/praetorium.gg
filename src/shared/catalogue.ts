@@ -10,7 +10,7 @@ import {
   combatKeywordKind,
   combatKeywordPhraseMatches,
   weaponKeywordOccurrences,
-  withWeaponKeywordLabels,
+  withWeaponKeywordOccurrences,
 } from '../core/combatKeywords'
 import { countBy, remember, uniqueBy } from '../core/collections'
 import type { Selection } from '../core/roster'
@@ -1066,7 +1066,7 @@ function grantedAbilitiesInAttachedUnit(
         kind: 'core' as const,
         ...(core ? { core } : {}),
         ...(conditionalFeelNoPain ? { conditionalFeelNoPain } : {}),
-        ...(conditionalFeelNoPain && grantSources.length ? { grantSources } : {}),
+        ...((core?.ability === 'feel-no-pain' || conditionalFeelNoPain) && grantSources.length ? { grantSources } : {}),
         ...(local ? { grantLocalId: local } : {}),
         ...(text ? { grantStatedIn: text } : {}),
         ...(models ? { models } : {}),
@@ -1500,19 +1500,17 @@ function withShownWeaponChanges(
     if (granted?.amount === undefined || granted.target || !keywords) return false
     const [low, high] = bounds(granted.amount)
     const held = weaponKeywordOccurrences(keywords)
-    const alike = held.flatMap(({ label, ability }) =>
-      ability?.kind === granted.kind && ability.amount !== undefined && !ability.target
-        ? [{ written: label, range: bounds(ability.amount) }]
-        : [],
+    const alike = held.flatMap(({ index, ability }) =>
+      ability?.kind === granted.kind && ability.amount !== undefined && !ability.target ? [{ index, range: bounds(ability.amount) }] : [],
     )
     if (!alike.length) return false
     if (alike.some(({ range }) => range[0]! >= high!)) return true
-    const weaker = new Set(alike.filter(({ range }) => low! >= range[1]!).map(({ written }) => written))
+    const weaker = new Set(alike.filter(({ range }) => low! >= range[1]!).map(({ index }) => index))
     if (!weaker.size) return false
     current = current.map((value) =>
       value === keywords
         ? {
-            ...withWeaponKeywordLabels(value, [...held.flatMap(({ label }) => (weaker.has(label) ? [] : [label])), keyword]),
+            ...withWeaponKeywordOccurrences(value, [...held.filter(({ index }) => !weaker.has(index)), { label: keyword }]),
             baseValue: value.baseValue ?? value.value,
             modifiers: [...new Set([...(value.modifiers ?? []), source])],
           }
@@ -1739,12 +1737,14 @@ function addGrantedWeaponAbilities(
       },
     ]
   }
-  const printed = new Set(splitWeaponKeywords(keywords.value).map((keyword) => keyword.toLowerCase()))
+  const held = uniqueBy(weaponKeywordOccurrences(keywords), ({ index, label, mechanic }) => (mechanic ? index : label))
+  const printed = new Set(held.map(({ label }) => label.toLowerCase()))
   const additions = granted.filter((ability) => !printed.has(ability.keyword.toLowerCase()))
   if (!additions.length) return values
   const changed = {
-    ...withWeaponKeywordLabels(keywords, [
-      ...new Set([...splitWeaponKeywords(keywords.value), ...additions.map((ability) => ability.keyword)]),
+    ...withWeaponKeywordOccurrences(keywords, [
+      ...held,
+      ...uniqueBy(additions, ({ keyword }) => keyword).map(({ keyword: label }) => ({ label })),
     ]),
     baseValue: keywords.baseValue ?? keywords.value,
     modifiers: [...new Set([...(keywords.modifiers ?? []), ...additions.map((ability) => ability.source)])],

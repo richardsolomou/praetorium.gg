@@ -118,8 +118,20 @@ export function weaponKeywordOccurrences(characteristic: KeywordCharacteristic |
       : !mechanics || mechanic === null
         ? combatKeyword(label)
         : null
-    return { label, ability }
+    return { label, ability, mechanic, index }
   })
+}
+
+/** Keep the mechanics from the selected positions. A newly granted label has no recorded mechanic. */
+export function withWeaponKeywordOccurrences<T extends KeywordCharacteristic>(
+  characteristic: T,
+  kept: readonly { label: string; mechanic?: WeaponMechanic | null }[],
+): T {
+  return {
+    ...characteristic,
+    value: kept.map(({ label }) => label).join(', '),
+    ...(characteristic.mechanics ? { mechanics: kept.map(({ mechanic }) => mechanic ?? null) } : {}),
+  }
 }
 
 /** Filtering a keyword or adding a grant must keep the typed occurrences beside their original labels. */

@@ -3,7 +3,7 @@ import { type ChoiceRule, combatChoiceRule, uniqueChoiceRules } from './choiceRu
 import { choiceAllowance, type BattleChoiceAllowance } from './choiceAllowances'
 export { allowancesWhile, type BattleChoiceAllowance, type StatedAllowance } from './choiceAllowances'
 import { uniqueBy } from './collections'
-import { choiceConditions, combatTextKey, unshouted } from './combatRuleText'
+import { battleOptionLabel, choiceConditions, combatTextKey, unshouted } from './combatRuleText'
 import {
   type ActiveCombatRule,
   activatedMenuOptions,
@@ -132,13 +132,13 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     const optionKey = (choice: ReturnType<typeof shownRuleChoices>[number]) =>
       choice.optionId
         ? JSON.stringify([choice.optionRuleRecord ?? target.ruleRecord, choice.optionId])
-        : choice.option && optionLabel(choice.option)
+        : choice.option && battleOptionLabel(choice.option)
     let armyWide = false
     let selected: string | undefined
     for (const choice of shown.get(rule)!) {
       armyWide ||= Boolean(choice.armyWide)
       selected ??= choice.selected
-      const label = choice.option && optionLabel(choice.option)
+      const label = choice.option && battleOptionLabel(choice.option)
       const key = optionKey(choice)
       if (!label || !key || options.has(key)) continue
       const named = shown.get(rule)!.filter((other) => other.option && optionKey(other) === key)
@@ -171,8 +171,6 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     return [{ rule, options: [...chosen, ...offered], armyWide, ...extent }]
   })
 }
-
-const optionLabel = (option: string) => option.split(' and ').map(unshouted).join(' and ')
 
 /** Names options VS Data only numbers, as "Option 1", by what each does, where every one reads so and no two alike. */
 function namedByEffects(options: BattleChoice['options']): BattleChoice['options'] {
@@ -250,7 +248,7 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
   if (conditions.some(({ kind }) => kind === 'leading') || choiceWoundsRemaining(choice)) return undefined
   // A condition the reader keeps even partly to itself is never named as if it were whole.
   const unstated = conditions.some(({ kind, label }) => kind === 'stated' && !label)
-  const label = choice.option ? optionLabel(choice.option) : unstated ? 'Active' : choice.label
+  const label = choice.option ? battleOptionLabel(choice.option) : unstated ? 'Active' : choice.label
   const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
   // A named option's label leads with that option, and a reading with no condition falls back to Active: neither names one.
   const condition = unstated

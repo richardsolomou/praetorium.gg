@@ -756,6 +756,19 @@ it('projects standing Stealth from the typed cover source even when the effect l
   ])
 })
 
+it('keeps current ordinary cover ordinary under the name Stealth', () => {
+  const record = 'ability:example.holy-cover'
+  const cover = { role: 'defender', attacks: ['ranged'], rolls: { cover: true }, ability: 'Stealth' }
+  const options = (release: string) => {
+    const facts = textFactsOfVsData(always(cover), { release, record })
+    const effects = leafAt(facts, 'unit:0:1').compiled!.choices[0]!.effects
+    return combatRuleOptions([{ name: 'Stealth', effects }], 'defender', 'ranged')
+  }
+  expect(options('1.19.0')).toMatchObject({ cover: true, stealth: true })
+  expect(options('1.20.0')).toMatchObject({ cover: true })
+  expect(options('1.20.0').stealth).toBeUndefined()
+})
+
 it('answers a keyword question VS Data spells with a typographic apostrophe', () => {
   const facts = textFactsOfVsData({
     combat: {
