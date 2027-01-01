@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.10.1 (2027-01-01)
+
+### Patch Changes
+
+- 60b7415: [rosters] A tournament list's page on a phone takes two lines above the list's name instead of three.
+
 ## 1.10.0 (2027-01-01)
 
 ### Minor Changes
