@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.8.15 (2027-01-01)
+
+### Patch Changes
+
+- e1688a6: [battles] Preserve transport space and unit-splitting rules when models or abilities are renamed.
+- 9ecb698: [battles] Show eligible units in the reserve prompts for Binding Shadow and Squires of the Hunt.
+
 ## 1.8.14 (2027-01-01)
 
 ### Patch Changes
