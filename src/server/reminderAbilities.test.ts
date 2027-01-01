@@ -213,17 +213,20 @@ describe('a fielded Detachment rule’s alert', () => {
         { references: ['Strategic Reserves'], reminder: { timings: [timing] } },
       ],
       ['brings its unit back in the same phase', typed({ to: 'unit', when: [fightEnd], returns: 'same-phase' })],
-      ['acts in its player’s own Movement phase', typed({ to: 'unit', when: [{ at: 'phase', phase: 'movement', turn: 'own' }] })],
+      [
+        'is an older own Movement rule with no round reading',
+        typed({ to: 'unit', when: [{ at: 'phase', phase: 'movement', turn: 'own' }] }),
+      ],
       ['only lets units arrive', textFactsOfVsData({ reserves: { arrives: { to: 'unit', fromRound: 1 } } })],
     ])('adds none for a rule that %s', (_, facts) => {
       expect(enhanced(facts)).toEqual([])
     })
 
-    // As Shokk Attack Engine, used at any time in its player's Command phase.
-    it('asks as a phase starts for a rule used at any time during it', () => {
-      const during = { at: 'phase', phase: 'command', turn: 'own' }
-      const [only] = enhanced(textFactsOfVsData({ reserves: { enters: { to: 'unit', when: [during] } } }))
-      expect(only?.toReserves).toEqual({ timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }] })
+    // Shokk Attack Engine and Da Jump can both leave their holders in reserves.
+    it.each(['command', 'movement'])('asks at the start of %s for a departure during that phase', (phase) => {
+      const during = { at: 'phase', phase, turn: 'own' }
+      const [only] = enhanced(textFactsOfVsData({ reserves: { enters: { to: 'unit', when: [during] } }, reserveDepartureFromRound: null }))
+      expect(only?.toReserves).toEqual({ timings: [{ moment: 'phase-start', phase, turn: 'your-turn' }] })
     })
 
     it.each([

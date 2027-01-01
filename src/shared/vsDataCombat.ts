@@ -236,8 +236,12 @@ const TARGET_ROLL_ONLY = 'Target’s roll only'
 
 function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const targetRollOnly = choice.effects.some((effect) => effect.mortalWounds?.to === 'around-target')
+  const conditionParts = choice.conditions.map((condition) => ({
+    kind: condition.kind,
+    label: condition.kind === 'option' ? choice.option! : condition.kind === 'stated' ? condition.label : conditionLabel(condition),
+  }))
   const label = [
-    ...choice.conditions.map((condition) => (condition.kind === 'option' ? choice.option! : conditionLabel(condition))),
+    ...conditionParts.map((condition) => condition.label ?? UNSTATED_CONDITION),
     ...(targetRollOnly ? [TARGET_ROLL_ONLY] : []),
   ].join(' · ')
   const wounds = choice.conditions.find(
@@ -253,6 +257,7 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const carriesCounts = counts.size ? Object.fromEntries(counts) : undefined
   return {
     label: label || 'Active',
+    conditionParts: targetRollOnly ? [...conditionParts, { kind: 'target-roll-only', label: TARGET_ROLL_ONLY }] : conditionParts,
     effects: choice.effects.flatMap((effect) => effectOf(effect) ?? []),
     ...(choice.option ? { option: choice.option } : {}),
     ...(choice.armyWide ? { armyWide: true } : {}),

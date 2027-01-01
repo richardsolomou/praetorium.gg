@@ -3,7 +3,7 @@ import { type ChoiceRule, combatChoiceRule, uniqueChoiceRules } from './choiceRu
 import { choiceAllowance, type BattleChoiceAllowance } from './choiceAllowances'
 export { allowancesWhile, type BattleChoiceAllowance, type StatedAllowance } from './choiceAllowances'
 import { uniqueBy } from './collections'
-import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleText'
+import { choiceConditions, combatTextKey, unshouted } from './combatRuleText'
 import {
   type ActiveCombatRule,
   activatedMenuOptions,
@@ -241,14 +241,16 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
   const start = rule.reading ? (rule.reading.shown ?? rule.reading.compiled) : undefined
   const off = (start ? start.defaultChoice : combatRuleDefault(rule)) === 0
   if (!choice || others.length || !off || !choice.effects.some(drawn)) return undefined
-  const conditions = choice.label.split(' · ')
-  if (conditions.includes(LEADING_CONDITION) || choiceWoundsRemaining(choice)) return undefined
+  const conditions = choiceConditions(choice)
+  if (conditions.some(({ kind }) => kind === 'leading') || choiceWoundsRemaining(choice)) return undefined
   // A condition the reader keeps even partly to itself is never named as if it were whole.
-  const unstated = conditions.includes(UNSTATED_CONDITION)
+  const unstated = conditions.some(({ kind, label }) => kind === 'stated' && !label)
   const label = choice.option ? optionLabel(choice.option) : unstated ? 'Active' : choice.label
   const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
   // A named option's label leads with that option, and a reading with no condition falls back to Active: neither names one.
-  const condition = unstated ? '' : conditions.filter((part) => part !== choice.option && part !== 'Active').join(' · ')
+  const condition = unstated
+    ? ''
+    : conditions.flatMap(({ kind, label: text }) => (kind === 'option' || kind === 'active' ? [] : (text ?? []))).join(' · ')
   return {
     rule,
     options: [
@@ -259,7 +261,7 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
         ...(condition ? { condition } : {}),
       },
     ],
-    // A Detachment rule whose condition says nothing of the unit, as one the army meets by a kill, is the army's.
+    // VS Data has no force-wide trigger field for a single unstated switch. Keep the existing placement until it supplies one.
     armyWide: Boolean(choice.armyWide) || (rule.scope === 'detachment' && unstated),
     limit: 1,
     ...(choice.selected ? { selected: choice.selected } : {}),

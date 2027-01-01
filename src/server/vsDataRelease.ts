@@ -119,8 +119,12 @@ const typedStratagemSchema = z.object({
 /** Only versioned facts are typed; the unversioned format is a draft reading. */
 const factsSchema = z.object({
   format: z.literal('vs-data-facts'),
-  fields: z.object({ stratagem: z.object({ limit: z.string().optional() }).optional() }),
+  fields: z.object({ stratagem: z.object({ limit: z.string().optional() }).optional(), detail: z.unknown().optional() }),
 })
+const battleRound = z.int().min(1).max(BATTLE_ROUNDS)
+const excludedRoundsSchema = z.object({ restrictions: z.object({ notInBattleRound: z.array(battleRound).max(BATTLE_ROUNDS) }) })
+const minimumRoundSchema = z.object({ restrictions: z.array(z.object({ fromBattleRound: battleRound })) })
+const reserveDepartureRoundSchema = z.object({ trigger: z.object({ earliestBattleRound: battleRound }) })
 const effectFactsSchema = z.object({
   format: z.literal('vs-data-facts'),
   version: z.literal('1'),
@@ -248,6 +252,13 @@ function stratagemOf(
   const core = data.ruleType === 'core-stratagem'
   const detachment = core ? null : (identity.find((entry) => entry.kind === 'detachment' && entry.id === data.detachment?.id)?.name ?? null)
   const facts = factsSchema.safeParse(data.facts)
+  const detail = facts.data?.fields.detail
+  // VS Data types Rapid Ingress's exclusion and Outflanking Armour's minimum in their respective detail records.
+  const excluded = excludedRoundsSchema.safeParse(detail).data?.restrictions.notInBattleRound ?? []
+  const minimum = minimumRoundSchema.safeParse(detail).data?.restrictions[0]?.fromBattleRound ?? 1
+  const excludedRounds = Array.from({ length: BATTLE_ROUNDS }, (_, index) => index + 1).filter(
+    (round) => round < minimum || excluded.includes(round),
+  )
   const parsed = vsDataStratagemSchema.safeParse({
     id,
     name,
@@ -256,6 +267,7 @@ function stratagemOf(
     phases: stratagem.data.phases,
     turn: stratagem.data.turn,
     ...(stratagem.data.windows ? { windows: stratagem.data.windows } : {}),
+    ...(excludedRounds.length ? { excludedRounds } : {}),
     type: stratagem.data.type ?? null,
     limit: (facts.success && facts.data.fields.stratagem?.limit) || null,
   })
@@ -522,11 +534,15 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
+    if (blocks.reserves && typeof blocks.reserves === 'object' && 'enters' in blocks.reserves)
+      blocks.reserveDepartureFromRound =
+        reserveDepartureRoundSchema.safeParse(facts.data.fields.detail).data?.trigger.earliestBattleRound ?? null
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
-    // A Stratagem without a combat block is offered only to these units; a target on the enemy's side says nothing of
-    // the player's own.
+    // Reserve prompts need the card's target even when it also carries a combat block.
     const target = targetedSchema.safeParse(facts.data.fields.stratagem).data?.target
-    if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
+    if (acts && blocks.reserves && facts.data.fields.stratagem !== undefined)
+      blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
+    else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (blocks.combat || blocks.stratagemTarget) {
       const timing = combatTimingOf(target, facts.data.fields.detail)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing

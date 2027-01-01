@@ -3,6 +3,7 @@ import { type Phase, type StratagemWindow, type TurnScope, stratagemTimingRefusa
 import { momentOrder } from './battleMoments'
 import type { BattleMoment, Refusal, PlayerState, BattleState } from './battle'
 import { recordCpChange } from './battleCp'
+import type { CombatTarget } from './combatRules'
 
 /** Which way a Stratagem moves units between the table and Strategic Reserves. */
 export type ReservesMove = 'to-reserves' | 'from-reserves'
@@ -18,6 +19,9 @@ export type Stratagem = {
   windows?: StratagemWindow[]
   /** Asked about once it is used (`stratagemReserves`); absent from older pools. */
   reserves?: ReservesMove
+  /** One keyword filter per friendly target option; empty when the record gives no readable target. */
+  reserveTargets?: CombatTarget[]
+  excludedRounds?: number[]
   /**
    * The detachment that prints it, since an ally's detachment never affects the other ally's army; absent on core stratagems and in older
    * pools.
@@ -33,6 +37,9 @@ export type StratagemLimit = (typeof STRATAGEM_LIMITS)[number]
 /** One side's pool holds the core cards and every detachment of both armies in a 2v1. */
 export const STRATAGEMS_MAX = 48
 export const STRATAGEM_CP_MAX = 6
+
+export const stratagemRoundAllowed = (stratagem: Pick<Stratagem, 'excludedRounds'>, round: number) =>
+  !stratagem.excludedRounds?.includes(round)
 
 /** `turn` and `phase` reset as play moves on. */
 function limitReached(state: BattleState, player: PlayerState, stratagem: Stratagem, moment: BattleMoment): boolean {
@@ -89,6 +96,8 @@ export function stratagemRefusal(
       'stratagem-wrong-turn',
       `${stratagem.name} is used on ${timing.turn === 'your-turn' ? 'your' : 'your opponent’s'} turn${stratagem.windows ? ` in ${when} phase` : ''}`,
     )
+  if (!stratagemRoundAllowed(stratagem, moment.round))
+    return refuse('stratagem-wrong-round', `${stratagem.name} cannot be used in battle round ${moment.round}`)
   const cost = overriddenCost ?? stratagem.cp
   if (!Number.isInteger(cost) || cost < 0 || cost > STRATAGEM_CP_MAX) return refuse('invalid-amount', 'that is not a possible cost')
   if (player.cp < cost) return refuse('not-enough-cp', 'not enough command points')

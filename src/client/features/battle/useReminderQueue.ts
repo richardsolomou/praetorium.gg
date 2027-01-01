@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { BattleView } from '../../../core/battleView'
-import { unitsToReserves } from '../../../core/battleUnits'
+import { unitsFromReserves, unitsToReserves } from '../../../core/battleUnits'
 import {
   movesToReserves,
+  movesFromReserves,
   remindersDueAt,
   reminderTimingLabel,
   roundReminderMoment,
@@ -92,11 +93,12 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
       keepReminders(queued, (reminder, each) => !isActionReminder(reminder) || (actionWindow && sameContext(each.context, context))),
     [context, actionWindow],
   )
-  // Nobody is asked which units go into reserves while none on the battlefield can.
+  // Skip a reserve move reminder when none of its units can move.
   const units = viewer?.units
   const canAsk = useCallback(
     (reminder: RosterReminder, timings: readonly ReminderTiming[], round: number) =>
-      !movesToReserves(reminder, timings, round) || unitsToReserves(units ?? [], reminder).length > 0,
+      (!movesToReserves(reminder, timings, round) || unitsToReserves(units ?? [], reminder).length > 0) &&
+      (!movesFromReserves(reminder, timings, round) || unitsFromReserves(units ?? [], reminder).length > 0),
     [units],
   )
   const current = useMemo(
@@ -214,7 +216,11 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
         // One already shown keeps only what it asks about reserves, which an older prompt still open can have held back.
         const missed =
           previous && sameSeenMoment(passed, previous)
-            ? keepReminders(started, (reminder, each) => movesToReserves(reminder, each.timings, passed.round))
+            ? keepReminders(
+                started,
+                (reminder, each) =>
+                  movesToReserves(reminder, each.timings, passed.round) || movesFromReserves(reminder, each.timings, passed.round),
+              )
             : started
         missed.forEach(enqueue)
         enqueuePhaseEnd(passed, { confirmLabel: 'Dismiss' })

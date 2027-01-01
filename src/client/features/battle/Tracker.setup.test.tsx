@@ -511,6 +511,73 @@ it('asks who arrives as the Movement phase starts, and again about a unit that d
   await settles(() => expect(opened()).not.toContain('Units from reserves'))
 })
 
+const abilityArrivalBattle = (anotherReminder = false): Entries => {
+  const start = waitingBattle({}, [])
+  const command = arriving([])
+  const timing = { moment: 'phase-end' as const, phase: 'movement' as const, turn: 'your-turn' as const, fromRound: 1 }
+  const arrival = {
+    key: 'arrival',
+    ability: 'Reserve ingress',
+    description: '',
+    timings: [timing],
+    fromReserves: { timings: [timing], units: [0] },
+  }
+  const other = { key: 'other', ability: 'Another rule', description: '', timings: [timing] }
+  start[1] = [ALICE, { ...command, roster: { ...command.roster, reminders: anotherReminder ? [arrival, other] : [arrival] } }]
+  return [...start, ...turns(1, ALICE)]
+}
+
+it('retries an ability arrival and finishes the other reminder before advancing', async () => {
+  const start = abilityArrivalBattle(true)
+  const { sent, answer, show, press, settles } = await renderBattle(start)
+  expect(opened()).not.toContain('Reserve ingress')
+  await press('End the movement phase')
+  await settles(() => expect(opened()).toContain('Reserve ingress'))
+  expect(opened()).not.toContain('Immortals')
+  expect(ticks()).toHaveLength(1)
+
+  await act(async () => ticks()[0]!.click())
+  await press('Bring in 1')
+  const move = sent.at(-1)!
+  expect(move).toMatchObject({ kind: 'set-unit-formation', playerId: ALICE, unitKey: 'u0', formation: 'battlefield' })
+  await answer((options) => options.complete?.(false))
+  await settles(() => expect(opened()).toContain('Bring in 1'))
+
+  await press('Bring in 1')
+  await show([...start, [ALICE, sent.at(-1)!]])
+  await answer((options) => options.complete?.(true))
+  await settles(() => expect(opened()).toContain('Another rule'))
+  expect(opened()).not.toContain('Reserve ingress')
+  expect(sent.some(({ kind }) => kind === 'advance')).toBe(false)
+  await press('End the phase')
+  expect(sent.at(-1)).toMatchObject({ kind: 'advance', playerId: ALICE })
+})
+
+it('ends the phase without moving any units when the player keeps them in reserves', async () => {
+  const { sent, press, settles } = await renderBattle(abilityArrivalBattle())
+  await press('End the movement phase')
+  await settles(() => expect(opened()).toContain('Reserve ingress'))
+  await press('Keep all in reserves')
+  await settles(() => expect(opened()).not.toContain('Reserve ingress'))
+  expect(sent.some(({ kind }) => kind === 'set-unit-formation')).toBe(false)
+  expect(sent.at(-1)).toMatchObject({ kind: 'advance', playerId: ALICE })
+})
+
+it('disables recording a missed Stratagem when the past moments are in its excluded round', async () => {
+  const stratagems = [{ key: 'ingress', name: 'Test Ingress', cp: 1, limit: 'phase' as const, excludedRounds: [1] }]
+  const start: Entries = [...waitingBattle({ stratagems }, []), ...turns(1, ALICE)]
+  const { button, press, settles } = await renderBattle(start)
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Test Ingress options"]')!.click())
+  const missed = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.trim() === 'Record as missed…')
+  await settles(() => expect(missed()).toBeDefined())
+  await act(async () => missed()!.click())
+  await settles(() => expect(opened()).toContain('Record a missed action'))
+  expect(document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label^="Round 1"]')?.disabled).toBe(true)
+  expect(button('Record missed action')?.disabled).toBe(true)
+  await press('Cancel')
+})
+
 it('asks in round 1 only about the unit that may arrive early', async () => {
   const { settles } = await renderBattle([...waitingBattle({}, ['u1']), ...turns(1, ALICE)])
   await settles(() => expect(ticks()).toHaveLength(1))

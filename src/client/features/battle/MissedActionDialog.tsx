@@ -16,7 +16,7 @@ import { Choice } from '../../components/Choice'
 import { Stepper } from '../../components/Stepper'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 import { type BattleMoment, type Command, MAX_EXEMPT_CP, type Phase, PHASES } from '../../../core/battle'
-import { isNewOrders } from '../../../core/battleStratagems'
+import { isNewOrders, stratagemRoundAllowed } from '../../../core/battleStratagems'
 import { phaseName, stratagemTiming } from '../../../core/reminders'
 import { type Side, sideName, sideOf } from '../../sides'
 import type { SendCommand } from './useCommand'
@@ -92,7 +92,10 @@ export function MissedActionDialog({
   const cards = side?.secondaries.filter((card) => card.status === 'active' && card.key !== 'secret') ?? []
 
   const fits = (candidate: ViewStratagem | undefined, moment: BattleMoment) =>
-    !candidate || !side || stratagemVisibleNow(candidate, moment.phase, sideOf(table, moment.turn)?.index === side.index)
+    !candidate ||
+    !side ||
+    (stratagemRoundAllowed(candidate, moment.round) &&
+      stratagemVisibleNow(candidate, moment.phase, sideOf(table, moment.turn)?.index === side.index))
   const latestFitting = (candidate: ViewStratagem | undefined) => moments.findLastIndex((moment) => fits(candidate, moment))
   // A choice the stratagem's timing rules out falls back to the latest phase it fits, so the record is always placeable.
   const momentAt =

@@ -865,6 +865,7 @@ export type RefusalCode =
   | 'settlement-owed'
   | 'stratagem-limit'
   | 'stratagem-wrong-phase'
+  | 'stratagem-wrong-round'
   | 'stratagem-wrong-turn'
   | 'tactical-hand-unreviewed'
   | 'terrain-geometry-missing'
