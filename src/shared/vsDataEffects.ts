@@ -27,7 +27,7 @@ import {
   type VsDataCondition,
   type combatSchema,
   type grantSchema,
-  grantIdentitiesSchema,
+  compactGrantIdentitiesSchema,
   type keywordGrantSchema,
   type cpGainSchema,
   type coreStratagemsSchema,
@@ -64,9 +64,10 @@ export const STATE_NO_EFFECT = new Set<string>(['references', 'partOf', 'reminde
 const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting', 'coreStratagems'])
 
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
-type GrantIdentity = z.infer<typeof grantIdentitiesSchema>[number]
+type GrantIdentity = z.infer<typeof compactGrantIdentitiesSchema>[number]
 
 function grantOf(grant: z.infer<typeof grantSchema>, identity?: GrantIdentity): WrittenAbilityGrant {
+  const local = !grant.record && !grant.core ? identity?.localId : undefined
   const qualifiers = {
     ...(grant.against ? { condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` } : {}),
     ...(grant.conditional ? { conditional: true as const } : {}),
@@ -75,7 +76,7 @@ function grantOf(grant: z.infer<typeof grantSchema>, identity?: GrantIdentity): 
     ...(grant.record ? { record: grant.record } : {}),
     ...(grant.statedIn ? { statedIn: grant.statedIn } : {}),
     ...(grant.core ? { core: grant.core } : {}),
-    ...(identity?.localId && !grant.record && !grant.core ? { localId: identity.localId } : {}),
+    ...(local ? { localId: local, ...(identity?.optionRule ? { optionRule: identity.optionRule } : {}) } : {}),
   }
   const attachment = {
     ...(grant.whileAttached ? { attached: true as const } : {}),
@@ -158,7 +159,7 @@ const targetUnitsSchema = z.strictObject({
 })
 const targetGroupSchema = z.strictObject({ allOf: z.array(targetUnitsSchema).min(2) }).transform(({ allOf }) => allOf)
 const targetOptionSchema = z.union([targetGroupSchema, targetUnitsSchema.transform((target) => [target])])
-const stratagemTargetSchema = z.union([
+export const stratagemTargetSchema = z.union([
   z.strictObject({ oneOf: z.array(targetOptionSchema).min(1) }).transform(({ oneOf }) => oneOf),
   targetOptionSchema.transform((targets) => [targets]),
 ])
@@ -646,7 +647,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
   const optionIdentity = compactOptionIdentitySchema.safeParse(blocks.optionIdentity).data
-  const grantIdentities = blocks.grantIdentities === undefined ? undefined : grantIdentitiesSchema.safeParse(blocks.grantIdentities).data
+  const grantIdentities =
+    blocks.grantIdentities === undefined ? undefined : compactGrantIdentitiesSchema.safeParse(blocks.grantIdentities).data
   const grantAddresses = (normalized: boolean, count = 0) => {
     const matches = grantIdentities?.filter((identity) => Boolean(identity.normalized) === normalized && identity.grant < count)
     if (!matches?.length) return undefined

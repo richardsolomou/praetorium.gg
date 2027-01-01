@@ -161,23 +161,23 @@ export const stratagemTargetRemaindersSchema = z
   )
   .min(1)
 
-export const grantIdentitiesSchema = z
-  .array(
-    z
-      .strictObject({
-        grant: z.int().nonnegative(),
-        normalized: z.literal(true).optional(),
-        localId: z
-          .string()
-          .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/)
-          .optional(),
-        counterpartUnits: z
-          .array(z.strictObject({ kind: z.literal('unit'), id: z.string().min(1) }))
-          .min(1)
-          .optional(),
-      })
-      .refine(({ localId, counterpartUnits }) => localId !== undefined || counterpartUnits !== undefined),
-  )
+const grantIdentitySchema = z.strictObject({
+  grant: z.int().nonnegative(),
+  normalized: z.literal(true).optional(),
+  localId: z
+    .string()
+    .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/)
+    .optional(),
+  counterpartUnits: z
+    .array(z.strictObject({ kind: z.literal('unit'), id: z.string().min(1) }))
+    .min(1)
+    .optional(),
+})
+const identifiesGrant = ({ localId, counterpartUnits }: z.infer<typeof grantIdentitySchema>) =>
+  localId !== undefined || counterpartUnits !== undefined
+export const grantIdentitiesSchema = z.array(grantIdentitySchema.refine(identifiesGrant)).min(1)
+export const compactGrantIdentitiesSchema = z
+  .array(grantIdentitySchema.extend({ optionRule: z.string().startsWith('ability:').optional() }).refine(identifiesGrant))
   .min(1)
 const sourcedCover = ({ coverFrom, role, attacks, rolls }: VsDataEffect) =>
   !coverFrom || (role === 'defender' && attacks.join() === 'ranged' && rolls?.cover === true)

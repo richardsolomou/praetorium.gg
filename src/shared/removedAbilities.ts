@@ -40,6 +40,12 @@ function legacyCoreRecord(ability: CoreAbility, own: readonly string[], names?: 
   return title && own.find((id) => (names?.[id] ?? id).toLowerCase() === title)
 }
 
+export function linkedCoreRecords(slots: readonly CoreAbility[] = [], names: Readonly<Record<string, string>> = {}) {
+  return slots.flatMap((slot) =>
+    slot.ability !== 'damaged' && slot.record?.kind === 'ability' && names[slot.record.id] ? [slot.record.id] : [],
+  )
+}
+
 /**
  * What a custom unit's player took away that its datasheet still prints (`VsRosterUnit.without`),
  * by VS Data ID with those one of them has the player pick from, and core abilities as
@@ -54,15 +60,17 @@ export function removedAbilityIds(
 ): string[] {
   if (!custom?.removed?.length) return []
   const chosen = new Set(custom.removed.map(({ id }) => id))
-  const own = vsOwnAbilities(definitions, picked.unit).filter(
+  const slots = definitions.get('unit', picked.unit)?.data.coreAbilities ?? []
+  const linked = linkedCoreRecords(slots, links?.names)
+  const own = [...new Set([...vsOwnAbilities(definitions, picked.unit), ...linked])].filter(
     (id) => id !== picked.enhancement && !staysPrinted({ id, vsDataId: id }, picked.unit),
   )
   const offered = new Set(own.flatMap((id) => (chosen.has(id) ? (links?.offers?.[id] ?? []) : [])))
   const removed = own.filter((id) => chosen.has(id) || offered.has(id))
   const held = vsDataReleaseAtLeast(definitions.release, 19)
-    ? [...vsHeldAbilities(definitions, picked)].filter((id) => id !== picked.enhancement)
+    ? [...vsHeldAbilities(definitions, picked), ...linked].filter((id) => id !== picked.enhancement)
     : undefined
-  const typed = (definitions.get('unit', picked.unit)?.data.coreAbilities ?? []).filter((core) => !core.models)
+  const typed = slots.filter((core) => !core.models)
   const shared = (links?.unitRules?.[picked.unit] ?? []).flatMap((id) => {
     const ability = id.startsWith('shared.') ? id.slice('shared.'.length) : ''
     return isPlainCore(ability) ? [{ ability }] : []

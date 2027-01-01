@@ -12,6 +12,7 @@ import { rosterCombatant } from '../shared/rosterCombatRules'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsReferenceUnitSheet } from '../shared/vsOnlySheet'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import {
   characterRecord,
   gladiusTaskForce,
@@ -277,6 +278,63 @@ describe('the simulator on a rules version with no catalogue tree', () => {
       { kind: 'core', vsDataId: support, core: slot },
       { kind: 'datasheet', vsDataId: namesake },
     ])
+  })
+
+  it('keeps the models and recorded defence of a linked Feel No Pain slot', () => {
+    const defence = `${squad}.feel-no-pain`
+    const source = loaded.vsRoster!
+    const unit = source.construction.definitions.unit![squad]!
+    const links = source.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    const slots = ['intercessor-sergeant', 'intercessor'].map((model, index) => ({
+      ability: 'feel-no-pain',
+      threshold: index === 0 ? 5 : 6,
+      models: [`${squad}.${model}`],
+      record: { kind: 'ability', id: defence },
+    }))
+    const current = {
+      ...loaded,
+      vsRoster: {
+        ...source,
+        construction: {
+          ...source.construction,
+          release: '1.20.0',
+          definitions: {
+            ...source.construction.definitions,
+            unit: {
+              ...source.construction.definitions.unit,
+              [squad]: record(unit.name, { ...unit.data, abilities: [defence], coreAbilities: slots }),
+            },
+          },
+        },
+        abilities: { ...links, names: { ...links.names, [defence]: 'Feel No Pain' } },
+        facts: {
+          ...source.facts,
+          [`ability:${defence}`]: textFactsOfVsData({
+            combat: {
+              readings: [
+                {
+                  choices: [
+                    {
+                      conditions: [],
+                      effects: [{ role: 'defender', attacks: ['ranged'], feelNoPain: 5, modelKeywords: ['INTERCESSOR SERGEANT'] }],
+                    },
+                  ],
+                  default: 1,
+                },
+              ],
+              trees: [[{ reading: 0 }]],
+              contexts: { 'own.many.known': 0 },
+            },
+          }),
+        },
+      },
+    }
+    const combatant = rosterCombatant(current, null, { ...list, picks: [swapped], pickIndex: 0 })!
+    expect(combatant.selected.abilities.filter(({ vsDataId }) => vsDataId === defence).map(({ core }) => core)).toEqual(slots)
+    const rules = combatant.rules.filter(({ choiceRuleRecord }) => choiceRuleRecord === `ability:${defence}`)
+    expect(rules).toHaveLength(1)
+    expect(rules[0]?.included).toBe(false)
+    expect(activeCombatRules(rules, {})[0]?.effects).toMatchObject([{ feelNoPain: 5, modelKeywords: ['INTERCESSOR SERGEANT'] }])
   })
 
   it('searches its loadouts: one Intercessor in five may take the Grenade Launcher, and carries it', () => {

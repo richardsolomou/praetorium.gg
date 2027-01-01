@@ -276,7 +276,8 @@ const WHOLE_UNIT = new Set(Object.keys(CORE_SLOTS).filter((slug) => slug !== 'fi
 /** Without the value it takes, as Scouts 6" does. */
 const legacyCoreSlug = (name: string) => routeSlug(name.replace(/\s+\d.*$/, ''))
 
-function typedCore({ core, id, kind, vsDataId }: Datasheet['abilities'][number]): string | null | undefined {
+function typedCore({ core, id, kind, vsDataId, grantLocalId }: Datasheet['abilities'][number]): string | null | undefined {
+  if (grantLocalId || core?.models) return null
   if (core) return core.ability
   if (id.startsWith('core-ability:')) return id.slice('core-ability:'.length)
   if (vsDataId?.startsWith('core.')) return vsDataId.slice('core.'.length)
@@ -420,7 +421,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
       })
       const matched = new Set<CombatRule>()
       for (const ability of abilitiesOf(member)) {
-        if (ability.weaponRule || !holds(ability.name)) continue
+        if (ability.weaponRule || ability.grantLocalId || !holds(ability.name)) continue
         const identity = combatChoiceRule(ability)
         const ownRules = rules.filter((rule) => sameChoiceRule(combatChoiceRule(rule), identity, routeSlug))
         for (const rule of ownRules) matched.add(rule)

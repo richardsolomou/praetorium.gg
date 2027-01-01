@@ -27,7 +27,7 @@ import { unitColumns, unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfi
 import { coreAbilityName as coreName, isPlainCore } from '../core/coreAbilityName'
 import type { CustomUnit } from '../core/customUnits'
 import { customSaveLines, withCustomLines } from './customLines'
-import { typedCoreRecord } from './removedAbilities'
+import { linkedCoreRecords, typedCoreRecord } from './removedAbilities'
 
 export function vsOnlyEntryNamed(loaded: LoadedCatalogue, catalogueId: string, name: string) {
   const wanted = unitNameKey(name)
@@ -231,10 +231,10 @@ function vsUnitSheet(
   const damaged = wounds === undefined ? undefined : `Damaged: 1-${wounds} Wounds Remaining`
   const isDamaged = (id: string) => id === damageRecord
   const nameOf = (id: string) => (damaged && isDamaged(id) ? damaged : (names[id] ?? id))
-  const ability = (id: string, kind: AbilityKind): Datasheet['abilities'][number] => {
-    const typed = heldCore.get(id)
+  type CoreSlot = { core: NonNullable<Datasheet['abilities'][number]['core']>; name: string }
+  const ability = (id: string, kind: AbilityKind, typed?: CoreSlot, index?: number): Datasheet['abilities'][number] => {
     return {
-      id: vsAbilityId(id),
+      id: vsAbilityId(index === undefined ? id : `${id}:slot:${index}`),
       name: typed?.name ?? nameOf(id),
       description: null,
       kind,
@@ -255,9 +255,7 @@ function vsUnitSheet(
       ...vsHeldAbilities(definitions, picked),
       ...(offered ? carried : []),
       ...(damageLink?.kind === 'ability' ? [damageLink.id] : []),
-      ...(unit.data.coreAbilities ?? []).flatMap((coreSlot) =>
-        coreSlot.ability !== 'damaged' && coreSlot.record?.kind === 'ability' && names[coreSlot.record.id] ? [coreSlot.record.id] : [],
-      ),
+      ...linkedCoreRecords(unit.data.coreAbilities, names),
     ]),
   ].filter((id) => id !== picked.enhancement && !(recordLinks && firingDeck && id === 'core.firing-deck'))
   const damageRecord =
@@ -270,7 +268,7 @@ function vsUnitSheet(
   // read by that record (`heldKind`).
   const recorded = new Set(held.map((id) => (names[id] ?? id).toLowerCase()))
   const legacyCoreNames = new Set<string>()
-  const heldCore = new Map<string, { core: NonNullable<Datasheet['abilities'][number]['core']>; name: string }>()
+  const heldCore = new Map<string, CoreSlot[]>()
   const core = (unit.data.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
     const linked = typed.record?.kind === 'ability' && held.includes(typed.record.id) ? typed.record.id : undefined
     const name = (!typed.models || linked) && coreName(typed)
@@ -279,7 +277,9 @@ function vsUnitSheet(
     const canonical = `core.${typed.ability}`
     const record = linked ?? (recordLinks ? typedCoreRecord(typed, held, loaded.vsRoster?.facts) : held.find((id) => id === canonical))
     if (record) {
-      heldCore.set(record, { core: typed, name: record === canonical || (linked && !isPlainCore(typed.ability)) ? name : nameOf(record) })
+      const slots = heldCore.get(record) ?? []
+      slots.push({ core: typed, name: record === canonical || (linked && !isPlainCore(typed.ability)) ? name : nameOf(record) })
+      heldCore.set(record, slots)
       return []
     }
     if (!recordLinks && recorded.has(name.toLowerCase())) return []
@@ -289,7 +289,7 @@ function vsUnitSheet(
   // A record standing for a core ability the unit types prints among those, since one printed with
   // the unit's own would be left out beside the attachments that name the units it joins.
   const heldKind = (id: string): AbilityKind =>
-    heldCore.get(id)?.core.record?.id === id
+    heldCore.get(id)?.some(({ core: typed }) => typed.record?.id === id)
       ? 'core'
       : carried.has(id)
         ? 'wargear'
@@ -321,7 +321,11 @@ function vsUnitSheet(
     ...core,
     ...shared,
     ...armyRules,
-    ...held.map((id) => ability(id, heldKind(id))),
+    ...held.flatMap((id) => {
+      const slots = heldCore.get(id)
+      const kind = heldKind(id)
+      return slots ? slots.map((typed, index) => ability(id, kind, typed, slots.length > 1 ? index : undefined)) : [ability(id, kind)]
+    }),
     // A Damaged VS Data types with no record of the unit's own to read it by.
     ...(damaged && !held.some(isDamaged)
       ? [

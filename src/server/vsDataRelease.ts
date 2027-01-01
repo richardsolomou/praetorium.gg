@@ -20,7 +20,7 @@ import {
 import { abilityKey } from '../shared/vsDataAbilities'
 import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
-import { STATE_NO_EFFECT } from '../shared/vsDataEffects'
+import { STATE_NO_EFFECT, stratagemTargetSchema } from '../shared/vsDataEffects'
 import { combatMetadataSchema } from '../shared/vsDataOptionIdentity'
 import {
   ATTACK_ROLL,
@@ -554,43 +554,19 @@ function stratagemCombatDuration(detail: unknown, hasStratagemTarget: boolean, k
   return common
 }
 
-const targetMemberSchema = targetAlternativeSchema.extend({
-  count: z.int().positive().optional(),
-  triggering: z.literal(true).optional(),
-  more: z.literal(true).optional(),
-  allOf: z.never().optional(),
-  oneOf: z.never().optional(),
-  unresolved: z.never().optional(),
-})
-const targetGroupSchema = z.strictObject({ allOf: z.array(targetMemberSchema).min(2) })
-const addressedTargetBranch = z.union([targetGroupSchema, targetMemberSchema])
-const targetWithRemaindersSchema = z.union([
-  z.strictObject({ oneOf: z.tuple([addressedTargetBranch, addressedTargetBranch]) }).transform(({ oneOf }) => ({
-    alternatives: true,
-    branches: oneOf,
-  })),
-  addressedTargetBranch.transform((branch) => ({ alternatives: false, branches: [branch] })),
-])
-
 /** Match the addresses before removing selection requirements from the carry decision. */
-function selectionOnlyRemainders(target: unknown, remainders: unknown) {
-  const parsed = targetWithRemaindersSchema.safeParse(target).data
+function selectionOnlyRemainders(target: Record<string, unknown> | undefined, remainders: unknown) {
+  const branches = stratagemTargetSchema.safeParse(target).data
   const scopes = stratagemTargetRemaindersSchema.safeParse(remainders).data
-  if (!parsed || !scopes) return false
-  const { alternatives, branches } = parsed
-  const incomplete = branches.flatMap<{ alternative?: number; member?: number }>((branch, branchIndex) => {
-    const alternative = alternatives ? branchIndex : undefined
-    return branch.allOf
-      ? branch.allOf.flatMap((leaf, member) => (leaf.more ? [{ alternative, member }] : []))
-      : branch.more
-        ? [{ alternative, member: undefined }]
-        : []
-  })
+  const alternatives = target?.oneOf !== undefined
+  if (!branches || !scopes || (alternatives && branches.length !== 2)) return false
+  const incomplete = branches.flatMap((branch, branchIndex) =>
+    branch.flatMap(({ more }, member) =>
+      more ? [{ alternative: alternatives ? branchIndex : undefined, member: branch.length > 1 ? member : undefined }] : [],
+    ),
+  )
   return (
-    branches.every((branch) => {
-      const members = branch.allOf ?? [branch]
-      return members.every(({ side, count, triggering }) => side === 'friendly' && (count !== undefined || triggering === true))
-    }) &&
+    branches.flat().every(({ side, count, triggering }) => side === 'friendly' && (count !== undefined || triggering === true)) &&
     incomplete.length === scopes.length &&
     incomplete.every(
       ({ alternative, member }) =>

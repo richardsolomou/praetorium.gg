@@ -65,7 +65,9 @@ export function heldRecordsOf(loaded: LoadedCatalogue, roster: GainRoster) {
     if (!pick) continue
     const records: HeldRecord[] = []
     const vsUnit = unit.vs?.unit.unit ?? inBook(loaded.vsRoster?.units, pickBookOf(data.catalogueId, pick.catalogueId), pick.entryId)
-    const shared = ((vsUnit && links.shared?.[vsUnit]) || []).filter((id) => !unit.vs?.unit.without?.includes(id))
+    const shared = ((vsUnit && links.shared?.[vsUnit]) || []).filter(
+      (id) => links.sharedBy?.[id]?.kind !== 'datasheet-group' && !unit.vs?.unit.without?.includes(id),
+    )
     // An ability its player took away gives nothing, and still stands for the army rule of its name
     // the sheet prints.
     const own = unit.vs && definitions ? [...vsHeldAbilities(definitions, unit.vs.unit)] : []

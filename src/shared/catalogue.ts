@@ -256,7 +256,7 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
       const partly = grant.recipient === 'bearer' && !grant.keyword && !borneByEveryModel(share)
       if (partly && (grant.localId || !heldPerModel(grant.written, grant.core))) return []
       const source = vsAbilityId(ability)
-      const local = grant.localId && grantLocalKey(source, grant.localId)
+      const local = grantLocalKey(source, grant)
       return [
         {
           id: local || `granted:${source}:${abilityKey(grant.written)}`,
@@ -492,7 +492,7 @@ function abilitiesFromDetachments(
       if (typedGrantRemoved(grant, removed)) continue
       const limited = Boolean(grant.condition || grant.option || grant.conditional)
       // By its whole name, so Protocol (Alpha) and Protocol (Beta) stay two abilities.
-      const local = grant.localId && grantLocalKey(vsAbilityId(rule.id), grant.localId)
+      const local = grantLocalKey(vsAbilityId(rule.id), grant)
       const key = JSON.stringify([
         local ?? grant.name.trim().toLowerCase(),
         grant.models?.toLowerCase() ?? '',
@@ -539,7 +539,7 @@ function abilitiesFromDetachments(
       const statedBy = !record && statedIn.size === 1 ? [...statedIn][0] : undefined
       const core = stated ? undefined : typedCore(cores)
       return {
-        id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
+        id: local ? `${local}:${scope}` : ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
         name: stated && !name.endsWith('*') ? `${name}*` : name,
         source: rules.join(', '),
         description: null,
@@ -890,8 +890,7 @@ function grantHolder(held: Datasheet['abilities']) {
     if (record && granted) return record === granted
     if (ability.core && grant.core) {
       const { record: _heldRecord, ...heldCore } = ability.core
-      const { record: _grantRecord, ...grantedCore } = grant.core
-      return JSON.stringify(heldCore) === JSON.stringify(grantedCore)
+      return JSON.stringify(heldCore) === JSON.stringify(grant.core)
     }
     return named(ability.name) === named(grant.name)
   }
@@ -958,7 +957,7 @@ function grantedAbilitiesInAttachedUnit(
       const name = (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name
       // Keyed by the name the chip shows, so a profile's "feel no pain 4+*" and VS Data's "Feel No
       // Pain 4+" for one rule make one chip.
-      const local = grant.localId && grantLocalKey(rule.id, grant.localId)
+      const local = grantLocalKey(rule.id, grant)
       const key = `${local ?? name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}:${bearers ?? ''}`
       const granted = found.get(key) ?? {
         name,

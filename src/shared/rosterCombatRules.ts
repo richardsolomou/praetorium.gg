@@ -1054,11 +1054,16 @@ function rosterCombatRules(
     const own = summaryRecordOf(ability, pick)
     return own ? { summaryVsDataId: own } : {}
   }
+  const linkedSlotsRead = new Set<VsRuleKey>()
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     // A linked weapon ability's definition only explains what the unit's own rules and weapons give
     // (`weaponRule`).
     if (ability.weaponRule) continue
     const record = recordOf(ability)
+    if (ability.core?.record?.kind === 'ability' && record) {
+      if (linkedSlotsRead.has(record)) continue
+      linkedSlotsRead.add(record)
+    }
     const stated = record ? vsRecordFactsOf(loaded, record) : undefined
     const facts =
       record === 'core-ability:damaged' && ability.core?.ability === 'damaged'
@@ -1100,7 +1105,7 @@ function rosterCombatRules(
         // A Feel No Pain is applied by its typed roll or its name (`feelNoPainRoll`), and one
         // limited to some models or to the leader reaches those models alone.
         included:
-          feelNoPainRoll(ability) !== null ||
+          (!ability.core?.models && feelNoPainRoll(ability) !== null) ||
           grants.some(
             (grant) =>
               !grant.localId &&
@@ -1218,7 +1223,7 @@ function addListedRules(
     Boolean(facts.abilityGrants?.grants.length) &&
     facts.abilityGrants!.grants.every((grant) => {
       if (grant.localId) {
-        const key = grantLocalKey(vsAbilityId(id), grant.localId)
+        const key = grantLocalKey(vsAbilityId(id), grant)
         return sheet.abilities.some((ability) => ability.grantLocalId === key)
       }
       const given = 'written' in grant ? grant.written : grant.name

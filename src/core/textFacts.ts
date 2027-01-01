@@ -311,6 +311,8 @@ export type WrittenAbilityGrant = (
 ) & {
   /** Stable within the granting rule, for a grant with no record or core identity. */
   localId?: string
+  /** The menu that explicitly owns the local choice ID, when the grant identifies a choice. */
+  optionRule?: string
   /** Unit IDs that can meet the attachment counterpart requirement. */
   counterpartUnits?: string[]
 }

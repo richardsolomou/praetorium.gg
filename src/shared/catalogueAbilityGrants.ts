@@ -3,7 +3,8 @@ import { escapeRegExp } from '../core/text'
 import type { AbilityGrantStatement } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
 
-export const grantLocalKey = (source: string, local: string) => `granted:${source}:local:${local}`
+export const grantLocalKey = (source: string, { localId, optionRule }: { localId?: string; optionRule?: string }) =>
+  localId ? (optionRule ? `granted:${optionRule}:option:${localId}` : `granted:${source}:local:${localId}`) : undefined
 
 type AbilityGrant = {
   name: string
@@ -15,6 +16,7 @@ type AbilityGrant = {
   /** Set where VS Data links the grant to one record. */
   record?: string
   localId?: string
+  optionRule?: string
   /** The record whose summary states an ability with no record of its own, for its text alone. */
   statedIn?: string
   /** A keyword rather than an ability, which a unit has where any of its models has it. */
@@ -48,7 +50,10 @@ export function parseAbilityGrants(
     written: string,
     recipient: Exclude<AbilityGrant['recipient'], 'models'>,
     explicitDeployment = false,
-    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'localId' | 'statedIn' | 'keyword' | 'core'> = {},
+    limits: Pick<
+      AbilityGrant,
+      'condition' | 'conditional' | 'option' | 'record' | 'localId' | 'optionRule' | 'statedIn' | 'keyword' | 'core'
+    > = {},
   ): AbilityGrant[] => {
     // A typed identity describes one ability, including an inline grant with no record of its own.
     if (limits.localId) return [{ name: printedAbility(written), recipient, ...limits }]
@@ -105,6 +110,7 @@ export function parseAbilityGrants(
         ...(written.option ? { option: written.option } : {}),
         ...(written.record ? { record: written.record } : {}),
         ...(written.localId ? { localId: written.localId } : {}),
+        ...(written.optionRule ? { optionRule: written.optionRule } : {}),
         ...(written.statedIn ? { statedIn: written.statedIn } : {}),
         ...(written.keyword ? { keyword: written.keyword } : {}),
         ...(written.core ? { core: written.core } : {}),

@@ -10,7 +10,7 @@ import { checkVsDataRelease, compactVsDataRelease, retiredVsDataLine, vsDataRele
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsDataRecordOfBsdata, vsDataSummariesSchema, vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData } from '../shared/vsDataEffects'
-import { parsedAbilityGrants } from '../shared/catalogueAbilityGrants'
+import { grantLocalKey, parsedAbilityGrants } from '../shared/catalogueAbilityGrants'
 import { vsDataEffectsPath } from '../shared/vsDataEffectBlocks'
 import type { RuleSummaryBlock } from '../contracts/rules'
 import { optionsWithSharedLimits, unitOption } from '../shared/vsDataUnitLines'
@@ -1287,6 +1287,25 @@ it('keeps typed shared placements for the referenced units independently of the 
   expect(release.sharedBy).toEqual({ [army.id]: { kind: 'army' }, [group.id]: { kind: 'datasheet-group' } })
   expect(release.units['test.first'].shared).toEqual(expect.arrayContaining([army.id, group.id]))
   expect(release.units['test.second'].shared).toEqual(expect.arrayContaining([army.id, group.id]))
+})
+
+it('uses a grant’s stated menu only when it owns the local choice ID', () => {
+  const menu = 'test.menu'
+  const grant = (ability: string) => ({ ability, to: 'unit', statedIn: menu })
+  const source = statingRecord('test.giver', {
+    grants: { abilities: [grant('Renamed gift'), grant('Menu label')] },
+    grantIdentities: [
+      { grant: 0, localId: 'chosen' },
+      { grant: 1, localId: 'inline' },
+    ],
+  })
+  const { effects } = compacted([source, statingRecord(menu, { optionIdentity: { choices: [{ id: 'chosen', label: 'Menu label' }] } })])
+  const facts = textFactsOfVsData(effects['ability:test.giver'])
+  const grants = parsedAbilityGrants(facts.abilityGrants, false, [], true)
+  expect(grants.map((each) => [each.name, grantLocalKey('vs:test.giver', each)])).toEqual([
+    ['Renamed gift', 'granted:ability:test.menu:option:chosen'],
+    ['Menu label', 'granted:vs:test.giver:local:inline'],
+  ])
 })
 
 describe('compacting a Stratagem with a linked duration default', () => {
