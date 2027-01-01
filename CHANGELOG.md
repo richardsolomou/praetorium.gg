@@ -1,5 +1,13 @@
 # praetorium
 
+## 1.8.11 (2027-01-01)
+
+### Patch Changes
+
+- 689ed7b: [simulator] Imperium’s Sword goes to the Ravenwing Champion in the Ravenwing Command Squad.
+- 35d209b: [battles] Attached units open the correct rule from phase reminders when two abilities share a name.
+- a0256ad: [simulator] Death Company squads and leaders keep both Black Rage rules when their re-rolls differ.
+
 ## 1.8.10 (2027-01-01)
 
 ### Patch Changes
