@@ -22,14 +22,15 @@ export type AdminListSearch = Omit<AdminSearch, 'tab'>
 export const startsDescending = (sort: AdminUserSort) => sort !== 'name'
 
 /**
- * Defaults stay out of the address. Every key is named even when undefined, since the router keeps an address's own value for a key
+ * Defaults stay out of the address the page writes, though one naming the default sort keeps it, so it wins over the kept one.
+ * Every key is named even when undefined, since the router keeps an address's own value for a key
  * left out, such as a tab or order this page no longer has.
  */
 export function readAdminSearch(search: Record<string, unknown>): AdminSearch {
   const tab = ADMIN_TABS.find((value) => value === search.tab)
   // The router parses a numeric value such as `q=42` as a number.
   const q = typeof search.q === 'string' || typeof search.q === 'number' ? String(search.q).slice(0, 100) : ''
-  const sort = ADMIN_USER_SORTS.find((value) => value === search.sort && value !== DEFAULT_SORT)
+  const sort = ADMIN_USER_SORTS.find((value) => value === search.sort)
   const reversed = startsDescending(sort ?? DEFAULT_SORT) ? 'asc' : 'desc'
   return { tab, q: q || undefined, sort, order: search.order === reversed ? reversed : undefined }
 }

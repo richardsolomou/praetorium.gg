@@ -24,6 +24,10 @@ describe('readAdminSearch', () => {
     })
   })
 
+  it('keeps a default sort the address names, which wins over the kept search', () => {
+    expect(readAdminSearch({ sort: 'joined' }).sort).toBe('joined')
+  })
+
   it('leaves out the direction a column starts with', () => {
     expect([readAdminSearch({ sort: 'name', order: 'asc' }).order, readAdminSearch({ sort: 'name', order: 'desc' }).order]).toEqual([
       undefined,
