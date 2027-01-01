@@ -329,10 +329,10 @@ const has = (profile: Profile, keyword: string) =>
   splitWeaponKeywords(value(profile, 'keywords')).some((written) => combatKeyword(written)?.kind === keyword)
 /**
  * Only a sheet saved before profiles held VS Data's typed targets, as a battle froze, names them alone, as
- * "Melta Rifle HUNTER:Monster/Vehicle"; a current profile with no `onlyAgainst` prints none.
+ * "Melta Rifle HUNTER:Monster/Vehicle".
  */
 const savedHunterTargets = (profile: Profile) => hunterTargets(profile.name)
-const huntedBy = (profile: Profile) => profile.onlyAgainst ?? savedHunterTargets(profile)
+const huntedBy = (profile: Profile) => (profile.unrestrictedTargets ? null : (profile.onlyAgainst ?? savedHunterTargets(profile)))
 /** A Hunter profile may target only a unit with a keyword it is limited to. */
 const huntsTarget = (profile: Profile, targetKeywords: readonly string[]) => {
   const hunted = huntedBy(profile)

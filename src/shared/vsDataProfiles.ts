@@ -1,5 +1,6 @@
 import type { DatasheetCharacteristicKind } from '../core/datasheet'
 import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
+import { vsDataReleaseAtLeast } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
 import { wargearKey } from '../core/wargearNames'
 import { same } from './vsDataModelNames'
@@ -30,6 +31,8 @@ export type WeaponLine = {
   /** Its wargear's name, only where `name` does not say it, as Leader's cult weapons for Leader's bio-weapons. */
   equipmentName?: string
   onlyAgainst?: string[]
+  /** Current unrestricted profiles carry this so their display name never becomes a restriction. */
+  unrestrictedTargets?: true
   baseProfile?: string
   withAbilities?: string[]
   /** VS Data types a gap for its targets, as for the Indomitors' Hunter Melta Rifle, so a fight cannot read it. */
@@ -39,6 +42,8 @@ export type WeaponLine = {
 }
 /** By the BSData entry IDs saved lists hold. */
 export type VsProfilesIndex = {
+  /** Absent from downloads whose firing lines were read by name. */
+  release?: string
   /** Keyed as `idsIn` keys units; a book key VS Data prints no lines for is null. */
   units: Record<string, string | null>
   /**
@@ -198,6 +203,7 @@ export function vsProfilesIndex(
   nameOf: (entryId: string) => string | undefined,
   books: Readonly<Record<string, string>> = {},
 ): VsProfilesIndex {
+  const typedTargets = vsDataReleaseAtLeast(definitions.release, 19)
   const named = (kind: 'model' | 'wargear', id: string) => definitions.get(kind, id)?.name
   const lines: VsProfilesIndex['lines'] = {}
   const linesOf = (unit: string): VsProfilesIndex['lines'][string] => {
@@ -229,6 +235,7 @@ export function vsProfilesIndex(
       // and rules naming the weapon read.
       const printed = !wargear ? name : count > 1 ? weaponModeName(wargear, name) : (profiles.get(data.wargear!) ?? 1) > 1 ? wargear : name
       const namesWargear = !wargear || [false, true].some((unmarked) => wargearKey(printed, unmarked) === wargearKey(wargear))
+      const unknownTargets = data.gaps?.some((gap) => gap.field === 'onlyAgainst')
       return {
         keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
         melee: data.range === 'melee',
@@ -237,9 +244,13 @@ export function vsProfilesIndex(
         name: printed,
         ...(data.wargear ? { wargear: data.wargear } : {}),
         ...(namesWargear ? {} : { equipmentName: wargear }),
-        ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
+        ...(data.onlyAgainst?.length
+          ? { onlyAgainst: data.onlyAgainst }
+          : typedTargets && !unknownTargets
+            ? { unrestrictedTargets: true as const }
+            : {}),
         ...(data.baseProfile && data.withAbilities?.length ? { baseProfile: data.baseProfile, withAbilities: data.withAbilities } : {}),
-        ...(data.gaps?.some((gap) => gap.field === 'onlyAgainst') ? { unknownTargets: true as const } : {}),
+        ...(unknownTargets ? { unknownTargets: true as const } : {}),
         ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
       }
     })
@@ -282,7 +293,7 @@ export function vsProfilesIndex(
     const found = linesOf(id)
     if (found.unit.length || found.weapons.length) lines[id] = found
   }
-  return { units: joined, lines, ...(Object.keys(battleFromDatasheet).length ? { battleFromDatasheet } : {}) }
+  return { release: definitions.release, units: joined, lines, ...(Object.keys(battleFromDatasheet).length ? { battleFromDatasheet } : {}) }
 }
 
 /**

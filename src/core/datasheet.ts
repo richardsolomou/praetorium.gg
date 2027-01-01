@@ -47,8 +47,10 @@ export type Datasheet = {
     }[]
     /** The variant record each keyword reads, by the keyword as VS Data prints it. */
     keywordRecords?: Record<string, string>
-    /** VS Data's typed targets a Hunter profile is limited to; a sheet saved before profiles held them names them only (`savedHunterTargets`). */
+    /** Typed targets. Older saved sheets can name them instead (`savedHunterTargets`). */
     onlyAgainst?: string[]
+    /** VS Data's current profile has no target restriction. */
+    unrestrictedTargets?: true
     /** The ordinary profile this line replaces for a fielded unit. */
     baseProfile?: string
     /** The unit abilities already counted in this profile's weapon keywords. */
