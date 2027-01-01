@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.14 (2027-01-01)
+
+### Patch Changes
+
+- d9079ed: [battles] Keep a battle's Stratagem cards tied to the Detachment it bought when another Detachment shares its name.
+
 ## 1.8.13 (2027-01-01)
 
 ### Patch Changes
