@@ -95,6 +95,21 @@ it('lists a Detachment rule once under its Detachment when its two copies have d
   expect(placed).toEqual({ 'command either': ['New title: Champions of Faith'] })
 })
 
+it('keeps Detachment namesakes apart by record and retains the old holder for a copy without one', () => {
+  const name = 'Shared title'
+  const timing = timed('command', 'your-turn')
+  const detachmentRules = [
+    { ...timing, name, detachment: 'First Detachment', vsDataId: 'first.rule' },
+    { ...timing, name, detachment: 'Last Detachment', vsDataId: 'last.rule' },
+  ]
+  const sheets = (vsDataId?: string) =>
+    sheetOf([{ name: 'Bearer', abilities: [ability(name, { ...timing, kind: 'faction', vsDataId })] }], { detachmentRules }).placed[
+      'command your-turn'
+    ]
+  expect(sheets('first.rule')).toEqual(['Shared title: First Detachment', 'Shared title: Last Detachment'])
+  expect(sheets()).toEqual(['Shared title: Last Detachment'])
+})
+
 it('names a rule once for every unit that holds it, and keeps two rules of one name apart', () => {
   const icon = (vsDataId: string) => [ability('Icon', { ...timed('command', 'your-turn'), vsDataId })]
   const { placed } = sheetOf([

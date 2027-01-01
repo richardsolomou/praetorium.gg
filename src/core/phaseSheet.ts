@@ -83,8 +83,12 @@ export function phaseSheet({
   /** Equal for two rules that say the same, as one piece of wargear's on two datasheets. */
   ruleKey: (rule: SheetRule) => string
 }): PhaseSheet {
-  const holderOf = (unit: PhaseUnit, ability: SheetRule) =>
-    unit.key === null ? (detachmentRules.find((rule) => samePhaseRule(rule, ability))?.detachment ?? 'Army rule') : unit.name
+  const holderOf = (unit: PhaseUnit, ability: SheetRule) => {
+    if (unit.key !== null) return unit.name
+    const linked = ability.vsDataId && detachmentRules.findLast((rule) => rule.vsDataId === ability.vsDataId)
+    const detachment = linked || detachmentRules.findLast((rule) => samePhaseRule(rule, ability))
+    return detachment?.detachment ?? 'Army rule'
+  }
   const known = units.flatMap(({ placed }) => placed.map(({ line }) => line.ability))
   // The units' sheets hold a Detachment's rule only where it changes a roll, so its reference gives the rest.
   const missing = detachmentRules.filter((rule) => !known.some((ability) => samePhaseRule(rule, ability)))
