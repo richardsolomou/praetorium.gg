@@ -1,7 +1,15 @@
 import { reachesTarget, type CombatInput, type CombatPhase, type CombatResult } from './combat'
 import { combineAttackAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { focusFireSteps, type CombatantSnapshot, type CombatRequest, type FocusFireAttack } from './combatMatchup'
-import { combatRuleChoices, combatRuleKey, combatRuleOptions, damageStateOf, ruleInSequence, type CombatRule } from './combatRules'
+import {
+  combatRuleChoices,
+  combatRuleKey,
+  combatRuleOptions,
+  damageStateOf,
+  ruleInSequence,
+  type CombatRule,
+  type CombatRuleEffect,
+} from './combatRules'
 import { combatUnitKeywords } from './combatUnit'
 
 /** In turn order. */
@@ -98,6 +106,21 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[], defend
 
 const covers = (limit: StratagemUse['limit'], samePhase: boolean) => limit !== 'unlimited' && (limit !== 'phase' || samePhase)
 
+function coversNextStep(lasts: CombatRuleEffect['lasts'], samePhase: boolean) {
+  switch (lasts) {
+    case 'phase':
+      return samePhase
+    case 'turn':
+    case 'next-command-phase':
+    case 'next-own-command-phase':
+    case 'next-own-turn':
+    case 'battle':
+      return true
+    default:
+      return false
+  }
+}
+
 /**
  * By the attacker it stops: rules that follow the defender's wounds, or a single re-roll or a change of an attack's Damage to 0 it can
  * spend once in a phase, can't be carried between several attackers.
@@ -123,13 +146,28 @@ function carryProblems(
     const chosen = combatRuleChoices(rule)[defender.choices[combatRuleKey(rule)]! - 1]
     if (!chosen) continue
     const active = ruleInSequence({ name: rule.name, effects: chosen.effects, usedIn: chosen.usedIn })
-    // The card's target and duration do not say which attackers its effects cover.
-    const phases = new Set(active.effects.flatMap((effect) => (effect.role === 'defender' ? effect.phases : [])))
-    const [, second] = attacks.flatMap(({ phase }, at) => {
+    const effects = active.effects.filter((effect) => effect.role === 'defender')
+    const affectedPhases = new Set(effects.flatMap((effect) => effect.phases))
+    const [first, ...later] = attacks.flatMap(({ phase }, at) => {
       const input = inputs[at]
-      return phases.has(phase) && input && reachesTarget(input) ? [at] : []
+      return affectedPhases.has(phase) && input && reachesTarget(input) ? [at] : []
     })
-    if (second !== undefined) problems[second]!.push(`The simulator cannot determine whether ${rule.name} still applies at this step.`)
+    if (first === undefined || !later.length) continue
+
+    const firstPhase = attacks[first]!.phase
+    const knownFriendly = rule.stratagem?.target === 'friendly' && !rule.stratagem.targetIncomplete
+    const sharedDuration = rule.stratagem?.duration ?? chosen.lasts ?? (chosen.usedIn && 'phase')
+    const refused = later.find((at) => {
+      if (!knownFriendly) return true
+      const phase = attacks[at]!.phase
+      // The same use must stay active across both phases, even if they project different effects.
+      return effects.some(
+        ({ phases, allAttackers, lasts }) =>
+          (phases.includes(phase) || phases.includes(firstPhase)) &&
+          (!allAttackers || !coversNextStep(lasts === undefined ? sharedDuration : lasts, phase === firstPhase)),
+      )
+    })
+    if (refused !== undefined) problems[refused]!.push(`The simulator cannot determine whether ${rule.name} still applies at this step.`)
   }
   for (const [phase, name] of PHASES) {
     const steps = stepsIn(attacks, phase)

@@ -145,6 +145,8 @@ export type CombatRuleEffect = {
   phases: CombatPhase[]
   /** Null for an explicitly unresolved endpoint. Older readings can omit duration. */
   lasts?: 'phase' | 'turn' | 'attacks' | 'next-command-phase' | 'next-own-command-phase' | 'next-own-turn' | 'battle' | 'attack' | null
+  /** The typed Stratagem effect applies to every attacker while its other terms hold. */
+  allAttackers?: true
   keyword?: string
   /** A weapon ability the attacks lose; with `keyword`, the one replaces the other. */
   lostKeyword?: string
@@ -586,7 +588,7 @@ function singleChoices(rule: CombatRule, compiled: CombatRuleChoice[]): ListedCh
     choice.lasts === 'phase' && COMBAT_PHASES.every((phase) => choice.effects.some((effect) => effect.phases.includes(phase)))
   if (!compiled.some(splits)) return compiled.map(listedChoice)
   // An activation can time an effect that the unit also has as a standing rule.
-  const effectKey = ({ lasts: _lasts, ...effect }: CombatRuleEffect) => JSON.stringify(effect)
+  const effectKey = ({ lasts: _lasts, allAttackers: _allAttackers, ...effect }: CombatRuleEffect) => JSON.stringify(effect)
   const standing = new Map(
     compiled.flatMap((choice) => (splits(choice) ? [] : choice.effects.map((effect) => [effectKey(effect), effect] as const))),
   )
@@ -751,7 +753,8 @@ function ruleChoices(rule: CombatRule, compiled: ReturnType<typeof compiledRule>
         if (rule.appliedDefences?.includes('invulnerable-save')) delete next.invulnerable
         if (rule.appliedDefences?.includes('toughness')) delete next.toughness
         return Object.keys(next).some(
-          (field) => !['role', 'phases', 'weapon', 'targetKeywords', 'excludedTargetKeywords', 'condition', 'lasts'].includes(field),
+          (field) =>
+            !['role', 'phases', 'weapon', 'targetKeywords', 'excludedTargetKeywords', 'condition', 'lasts', 'allAttackers'].includes(field),
         )
           ? [next]
           : []

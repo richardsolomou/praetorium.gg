@@ -6,7 +6,7 @@ import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } 
 import { ACTIVATED_CONDITION, combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleText'
 import type { TextFacts } from '../core/textFacts'
 import { titleCaseAbility } from './catalogueAbilityGrants'
-import type { CompactCombatMetadata } from './vsDataOptionIdentity'
+import type { CombatAttackerScopes, CompactCombatMetadata } from './vsDataOptionIdentity'
 import type {
   VsDataEffect,
   VsDataCondition,
@@ -235,7 +235,11 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
 
 const TARGET_ROLL_ONLY = 'Target’s roll only'
 
-function choiceOf(choice: z.infer<typeof choiceSchema>, metadata?: CompactCombatMetadata[number]): CombatRuleChoice {
+function choiceOf(
+  choice: z.infer<typeof choiceSchema>,
+  metadata: CompactCombatMetadata[number] | undefined,
+  allAttackers: (effect: number) => boolean,
+): CombatRuleChoice {
   const targetRollOnly = choice.effects.some((effect) => effect.mortalWounds?.to === 'around-target')
   const conditionParts = choice.conditions.map((condition) => ({
     kind: condition.kind,
@@ -263,15 +267,14 @@ function choiceOf(choice: z.infer<typeof choiceSchema>, metadata?: CompactCombat
       const read = effectOf(effect)
       if (!read) return []
       const linked = metadata?.effects?.find((entry) => entry.index === index)
-      return linked
-        ? [
-            {
-              ...read,
-              ...(linked.activatesOptions ? { activatesOptions: linked.activatesOptions } : {}),
-              ...(linked.lasts !== undefined ? { lasts: linked.lasts } : {}),
-            },
-          ]
-        : [read]
+      return [
+        {
+          ...read,
+          ...(linked?.activatesOptions ? { activatesOptions: linked.activatesOptions } : {}),
+          ...(linked?.lasts !== undefined ? { lasts: linked.lasts } : {}),
+          ...(allAttackers(index) ? { allAttackers: true as const } : {}),
+        },
+      ]
     }),
     ...(choice.option ? { option: choice.option } : {}),
     ...(metadata?.option
@@ -381,12 +384,21 @@ export function recordedPhases(combat: CombatFacts): CombatPhase[] {
 /** Placements where a rule applies unless a condition says otherwise. */
 const APPLIES = new Set(['unit', 'attached', 'detachment'])
 
-export function combatOf(combat: z.infer<typeof combatSchema>, metadata?: CompactCombatMetadata): CombatFacts {
+export function combatOf(
+  combat: z.infer<typeof combatSchema>,
+  metadata?: CompactCombatMetadata,
+  attackerScopes?: CombatAttackerScopes,
+): CombatFacts {
   const leaves: CombatReading[] = []
   const leafAt = new Map<string, number>()
   const address = (reading: number, branch: CompactCombatMetadata[number]['branch'], choice: number) =>
     `${reading}:${branch ?? ''}:${choice}`
   const links = metadata && new Map(metadata.map((entry) => [address(entry.reading, entry.branch, entry.choice), entry]))
+  const scopes = new Map(
+    attackerScopes?.flatMap((entry) =>
+      'reading' in entry ? [[`${address(entry.reading, entry.branch, entry.choice)}:${entry.index}`, entry.attackerScope] as const] : [],
+    ),
+  )
   const leaf = (at: number, applies: boolean) => {
     const key = `${at}:${applies}`
     let found = leafAt.get(key)
@@ -395,7 +407,10 @@ export function combatOf(combat: z.infer<typeof combatSchema>, metadata?: Compac
       // The metadata addresses pre-projection positions. Attach it before filtering missing effects
       // and making separate readings for different scopes.
       const choicesOf = (choices: z.infer<typeof choiceSchema>[], branch?: CompactCombatMetadata[number]['branch']) =>
-        choices.map((choice, index) => choiceOf(choice, links?.get(address(at, branch, index))))
+        choices.map((choice, index) => {
+          const choiceAddress = address(at, branch, index)
+          return choiceOf(choice, links?.get(choiceAddress), (effect) => scopes.get(`${choiceAddress}:${effect}`) === 'all-attackers')
+        })
       const compiledOf = (part: { choices: z.infer<typeof choiceSchema>[]; default: number }, branch?: 'shown') => ({
         choices: choicesOf(part.choices, branch),
         defaultChoice: startingChoice(part, applies),
@@ -448,6 +463,7 @@ const PLACEMENTS = ['1:1', '1:0', '0:1', '0:0']
 export function extraAttacksCombatOf(
   entries: z.infer<typeof extraAttacksSchema>,
   stratagemTarget: CombatTarget | undefined,
+  allAttackers = false,
 ): CombatFacts | null {
   const [entry, ...others] = entries
   if (!entry || others.length || entry.kind !== 'after-destroyed' || entry.to === 'friendly' || entry.conditional) return null
@@ -472,6 +488,7 @@ export function extraAttacksCombatOf(
         role: 'defender',
         phases: ['melee'],
         afterDestroyed: { when: entry.when, ...(min ? { min } : {}) },
+        ...(allAttackers ? { allAttackers: true as const } : {}),
         ...(entry.modelKeywords ? { modelKeywords: entry.modelKeywords } : {}),
         ...(entry.to === 'bearer' ? { bearerOnly: true } : {}),
       },

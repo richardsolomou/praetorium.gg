@@ -402,7 +402,7 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * Effect blocks by `kind:id`, naming rules by their printed names, which is how Praetorium finds them; a record in the
  * unversioned format has no typed blocks.
  */
-const COMPANION_FIELDS = ['optionIdentity', 'combatMetadata', 'weaponUpgradeTargets'] as const
+const COMPANION_FIELDS = ['optionIdentity', 'combatMetadata', 'combatAttackerScopes', 'weaponUpgradeTargets'] as const
 const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', 'combatDurationDefaults', ...COMPANION_FIELDS])
 const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival', 'effectDurationDefault'])
 const keywordSchema = z.string().min(1)

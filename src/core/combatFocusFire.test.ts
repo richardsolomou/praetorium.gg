@@ -87,6 +87,30 @@ it('refuses to carry a defensive effect with a typed endpoint across phases', ()
   expect(request?.steps?.inputs).toHaveLength(1)
 })
 
+it('carries a typed defence only while a complete friendly use still covers every attacker', () => {
+  const defenderWith = (target: CombatRule['stratagem'], lasts: 'phase' | 'turn' | null) => {
+    const rule = stratagem('defender')
+    const choice = rule.reading!.compiled!.choices[0]!
+    const effect = choice.effects[0]!
+    choice.effects = [
+      { ...effect, allAttackers: true, phases: ['ranged'], lasts },
+      { ...effect, allAttackers: true, phases: ['melee'], lasts },
+    ]
+    return side(unit('1'), [{ ...rule, stratagem: target }])
+  }
+  const first = shoots(side(unit('1')))
+  const next = side(unit('2'))
+  const friendly = { target: 'friendly', duration: 'turn' } as const
+  const length = (defender: FocusFireSide, second: FocusFireStep) =>
+    focusFireSequence(defender, [first, second]).request?.steps?.inputs.length
+  expect(length(defenderWith(friendly, 'phase'), shoots(next))).toBe(2)
+  expect(length(defenderWith(friendly, 'phase'), fights(next))).toBe(1)
+  expect(length(defenderWith(friendly, 'turn'), fights(next))).toBe(2)
+  expect(length(defenderWith(friendly, null), shoots(next))).toBe(1)
+  expect(length(defenderWith({ ...friendly, targetIncomplete: true }, 'turn'), shoots(next))).toBe(1)
+  expect(length(defenderWith({ ...friendly, target: 'enemy' }, 'turn'), shoots(next))).toBe(1)
+})
+
 it('counts only steps in phases the defensive Stratagem affects', () => {
   const rule = stratagem('defender')
   const attacker = side(unit('1'))
