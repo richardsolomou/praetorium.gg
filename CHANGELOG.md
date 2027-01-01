@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.11.6 (2027-01-01)
+
+### Patch Changes
+
+- fe61082: [rosters] An imported Aggressor Squad keeps its boltstorm gauntlets when the list shortens the launcher's name.
+- c6bc799: [battles] Reloading a roster opened from a battle no longer flickers or loses your first tap.
+
 ## 1.11.5 (2027-01-01)
 
 ### Patch Changes
