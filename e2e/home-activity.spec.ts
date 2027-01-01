@@ -298,7 +298,7 @@ test('Battles asks a player with no roster for one first', async ({ page }) => {
   await page.goto('/battles')
   await expect(page.getByRole('heading', { name: 'Battles start with a roster' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'New battle', exact: true })).toHaveCount(0)
-  await expect(page.locator('[data-battle-shelf="Public games"]')).toBeVisible()
+  await expect(page.locator('[data-battle-shelf="Others’ games"]')).toBeVisible()
   await screenshot(page, 'home-no-active-game.png')
 })
 

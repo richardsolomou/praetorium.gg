@@ -18,11 +18,39 @@ import { myDraftsQuery } from '../../queries'
 import { formatList } from '../../text'
 import type { Battle } from './battle'
 
+/** What a draft waits for, its own player's army first. A draft leaves this list once every place has an army. */
+export function draftNeeds(draft: Battle, viewerId?: string) {
+  if (!draft.armies[draft.playerIds.indexOf(viewerId ?? '')]) return 'Needs your army'
+  if (new Set(draft.sides).size < 2) return 'Needs an opponent'
+  return draft.armies.every(Boolean) ? 'Needs another player' : 'Needs their army'
+}
+
 /** Drafts stay out of every battle list, and New battle reuses an untouched one. */
-export function DraftResume({ viewerId, onDelete }: { viewerId?: string; onDelete: (battle: Battle) => void }) {
+export function useListedDrafts() {
   const { data: drafts } = useQuery(myDraftsQuery())
-  const draft = drafts?.find((candidate) => candidate.players.length > 1 || candidate.armies.some(Boolean))
-  if (!draft) return null
+  return drafts?.filter((draft) => draft.players.length > 1 || draft.armies.some(Boolean)) ?? []
+}
+
+export function DraftList({
+  drafts,
+  viewerId,
+  onDelete,
+}: {
+  drafts: readonly Battle[]
+  viewerId?: string
+  onDelete: (battle: Battle) => void
+}) {
+  if (!drafts.length) return null
+  return (
+    <div className="space-y-2">
+      {drafts.map((draft) => (
+        <DraftRow key={draft.token} draft={draft} viewerId={viewerId} onDelete={onDelete} />
+      ))}
+    </div>
+  )
+}
+
+function DraftRow({ draft, viewerId, onDelete }: { draft: Battle; viewerId?: string; onDelete: (battle: Battle) => void }) {
   const sides = summarySides(draft).map((side) => formatList(side.armies.length ? side.armies : side.players))
   const canDelete = Boolean(viewerId && draft.playerIds[0] === viewerId)
   return (
@@ -36,9 +64,9 @@ export function DraftResume({ viewerId, onDelete }: { viewerId?: string; onDelet
         >
           <span className="chip shrink-0 text-dim">Draft</span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold">Continue your draft</span>
+            <span className="block text-sm font-bold">{draftNeeds(draft, viewerId)}</span>
             <span className="block truncate text-xs text-dim">
-              {sides.length > 1 ? sides.join(' vs ') : `${sides[0]} · no opponent yet`} · <TimeAgo at={draft.lastActivity} />
+              {sides.join(' vs ')} · <TimeAgo at={draft.lastActivity} />
             </span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-parchment" aria-hidden />
@@ -51,7 +79,7 @@ export function DraftResume({ viewerId, onDelete }: { viewerId?: string; onDelet
                   variant="ghost"
                   size="icon-sm"
                   className="absolute top-1/2 right-2 size-7 -translate-y-1/2 opacity-60 group-hover:opacity-100"
-                  aria-label="Actions for your draft"
+                  aria-label={`Actions for your draft: ${sides.join(' vs ')}`}
                 />
               }
             >

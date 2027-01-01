@@ -1,5 +1,8 @@
 import { Crown } from 'lucide-react'
 import { Fragment } from 'react'
+import { DatasheetMatchReasons } from '../../../components/DatasheetMatchReasons'
+import { uniqueBy } from '../../../../core/collections'
+import type { UnitMatch } from '../rosterFind'
 import { CustomTag } from './CustomUnit'
 import type { StartTag } from './startModel'
 import { hasUnitMenu, UnitActionMenu, UnitContextMenu, UnitMenuItems, type UnitMenuActions } from './UnitCard'
@@ -12,11 +15,15 @@ export type ListMember = {
   /** Enhancements and upgrades, which change what the unit costs and does. */
   specials: string[]
   check?: string
+  /** Why a search of the roster found the unit. */
+  match?: UnitMatch
   /** Built, but its army may not take it. */
   refused?: boolean
   custom?: boolean
   actions?: UnitMenuActions
 }
+
+const matchKey = ({ reasons, fuzzy }: UnitMatch) => JSON.stringify([reasons, fuzzy])
 
 /** The row opens its first datasheet's loadout, and an attached unit's other names open theirs. */
 export function RosterListRow({
@@ -34,6 +41,11 @@ export function RosterListRow({
 }) {
   const current = members.some((member) => member.index === selected)
   const host = members[0]!
+  // Units found for the same reason say it once.
+  const matches = uniqueBy(
+    members.flatMap(({ match }) => match ?? []),
+    matchKey,
+  )
   // Only an attached unit's names need their own targets; a lone unit's name is the row's.
   const named = onSelect && members.length > 1 ? onSelect : undefined
   const menu = members.flatMap(({ index, name, actions }) => (actions && hasUnitMenu(actions) ? [{ index, name, actions }] : []))
@@ -69,6 +81,9 @@ export function RosterListRow({
             · {start.name ? `in ${start.name}` : start.label.toLocaleLowerCase()}
           </span>
         ) : null}
+        {matches.map((match) => (
+          <DatasheetMatchReasons key={matchKey(match)} {...match} />
+        ))}
       </span>
       <span className="readout pointer-events-none relative mt-0.5 shrink-0 self-start text-xs text-dim">{points}</span>
       {/*

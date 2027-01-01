@@ -186,6 +186,11 @@ export function CollectionPage() {
       { owned: 0, built: 0, painted: 0 },
     )
   const shelf = totals([...owned])
+  const modelsOf = (army: Army) => army.entries.reduce((models, sheet) => models + countOf(sheet.id), 0)
+  const shelved = sortedArmies
+    .filter((army) => army.entries.length)
+    .toSorted((one, other) => modelsOf(other) - modelsOf(one))
+    .flatMap((army) => army.presentation ?? [])
   const exchanged = new Map<string, ShelfEntry>()
   for (const id of new Set([...owned, ...Object.keys(wanted)]))
     exchanged.set(id, {
@@ -214,6 +219,7 @@ export function CollectionPage() {
     <main className="w-full">
       <PageHeader
         icon={Boxes}
+        listed={shelved}
         title="Collection"
         description="The models on your shelf, from sprue to painted, counted by datasheet, with those you want under each. Add them here or from any datasheet’s page."
         actions={<CollectionExchange sheets={[...datasheets.values()]} current={exchanged} />}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { playerColour, sideColour } from '../../../core/playerColours'
 import type { BattleOutcome } from '../../../core/standings'
+import { fieldedIn } from '../../battleSummary'
 import { AvatarStack } from '../../components/AvatarStack'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
@@ -47,6 +48,7 @@ export function FriendPage({ userId }: { userId: string }) {
     <main className="w-full">
       <PageHeader
         icon={UserRound}
+        listed={fieldedIn(battlesFrom(feed.data), (id) => id === userId)}
         colours={[sideColour(playerColour(friend)).text]}
         title={<span style={nameColour(friend)}>{friend.name}</span>}
         media={<AvatarStack people={[friend]} className="size-16 text-2xl sm:size-20" />}

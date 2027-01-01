@@ -3,6 +3,7 @@ import { CompactLoadout } from './builder/compactLoadout'
 import { useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
+import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnitCount } from '../../../core/attachedUnits'
@@ -74,6 +75,7 @@ import { factionDisposition } from '../../components/rosterSetup'
 import { pointsOver } from './builder/PointsChip'
 import { useRosterAutosave } from './useRosterAutosave'
 import { useDeviceCopyTakenIn } from './useDeviceCopyTakenIn'
+import { useRosterFound } from './useRosterFind'
 import { useRosterPrice } from './useRosterPrice'
 import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
@@ -285,6 +287,7 @@ function PointsListBuilder({
     return () => window.removeEventListener(ONBOARDING_FOCUS_EVENT, reveal)
   }, [closeAllPanes, showing, wideWorkspace])
   const [pickerQuery, setPickerQuery] = useState('')
+  const [find, setFind] = useState<string | null>(null)
   const { hiddenSources, pickerFilters, togglePickerFilter } = usePickerFilters()
   const factionRead = useQuery({
     ...factionQuery(catalogueId),
@@ -441,7 +444,13 @@ function PointsListBuilder({
     exporting: take.isPending || !positioned.length,
     onExchange: () => exchange.mutate(),
     exchanging: exchange.isPending || !positioned.length,
-    onPrint: frozenReference ? () => window.print() : preparePrint,
+    onPrint: frozenReference
+      ? () => {
+          // The page itself prints, so a search is put away first rather than leave units off the paper.
+          flushSync(() => setFind(null))
+          window.print()
+        }
+      : preparePrint,
     printDisabled: !frozenReference && (!priced || pricePending || priceLoading),
     onLend: editable && guest ? () => account.ask('lend') : savedId && (editable || locked) ? () => setLending(true) : undefined,
   }
@@ -488,6 +497,8 @@ function PointsListBuilder({
   const addUnit = useCallback(
     (entryId: string, unitName: string) => {
       if (reading) switchToEditToAdd(unitName)
+      // A search the new unit doesn't match would hide it.
+      setFind(null)
       add(entryId)
     },
     [add, reading],
@@ -495,6 +506,7 @@ function PointsListBuilder({
   const addLoadout = useCallback(
     (loadout: readonly RosterPick[], loadoutName: string) => {
       if (reading) switchToEditToAdd(loadoutName)
+      setFind(null)
       applyLoadout(loadout)
     },
     [applyLoadout, reading],
@@ -541,8 +553,10 @@ function PointsListBuilder({
       const { picks: currentPicks } = selection.current
       const key = currentPicks[index]?.key
       if (key === undefined) return
-      if (choice.kind === 'new') add(choice.entryId, direction === 'join' ? { joinedBy: key } : { joins: key })
-      else if (direction === 'join') join(index, choice.key)
+      if (choice.kind === 'new') {
+        setFind(null)
+        add(choice.entryId, direction === 'join' ? { joinedBy: key } : { joins: key })
+      } else if (direction === 'join') join(index, choice.key)
       else {
         const joiner = currentPicks.findIndex((pick) => pick.key === choice.key)
         join(joiner, key)
@@ -590,10 +604,10 @@ function PointsListBuilder({
     [catalogueId],
   )
   const reminders = useReminderEditor({ abilityAlerts, editable, catalogueId, detachmentIds, positioned, units })
-  const { data: attachCandidates } = useQuery({
+  const { data: attachCandidates, isLoading: candidatesLoading } = useQuery({
     ...unitsQuery(catalogueId, limit, waivedRules, detachmentIds),
-    // A unit looked at from Read shows its points too.
-    enabled: (building || preview !== null) && workspaceMeasured && Boolean(catalogueId),
+    // A unit looked at from Read shows its points too, and a search reads its keywords and abilities.
+    enabled: (building || preview !== null || find !== null) && workspaceMeasured && Boolean(catalogueId),
     placeholderData: keepPreviousData,
   })
   const budget = pointsBudget ?? limit
@@ -707,6 +721,7 @@ function PointsListBuilder({
       )
   const settledErrors = priced && !pricePending ? priced.errors : null
   const cards = useMemo(() => rosterCards(frozen, units, picks, settledErrors), [frozen, units, picks, settledErrors])
+  const found = useRosterFound({ query: find, cards, picks, frozen, catalogueId, candidates: attachCandidates, candidatesLoading })
   // By pick, as the cards are: after a pick the price could not build, each check stays on its own unit.
   const checks = useMemo(() => carrierChecks(picks, pickUnits, editable), [picks, pickUnits, editable])
   const variantCompare = useVariantCompare({
@@ -984,6 +999,8 @@ function PointsListBuilder({
         }
         variantMenu={variantMenu}
         historyButton={<HistoryButton history={history} shown={historyShown} onShow={backToHistory} />}
+        find={find}
+        onFind={showsUnits ? setFind : undefined}
         layout={layout}
         display={
           showsUnits ? (
@@ -1221,6 +1238,7 @@ function PointsListBuilder({
                 onReselect={pricePending ? undefined : edit.reselect}
                 canReselect={edit.canReselect}
                 marks={history.open ? history.marks : variantCompare.marks}
+                found={found}
               />
             </ListBar>
           </PricedMenu>
