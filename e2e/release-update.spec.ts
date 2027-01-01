@@ -167,6 +167,26 @@ test('a page built before the deployed release loads its next route from the new
   expect(await page.evaluate(() => 'previousDocument' in window)).toBe(false)
 })
 
+test('a tap on another page during a slow stale reload opens that page', async ({ page }) => {
+  await serveRelease(page, () => '99.0.0')
+  await page.goto('/')
+  await expect(page.getByRole('complementary', { name: 'Release update' })).toBeVisible()
+  // Never answered, as by a server too busy to.
+  await page.route('**/rosters?*', (route) => (route.request().isNavigationRequest() ? undefined : route.fallback()))
+  // Both taps are made in the page, since Playwright waits on a page whose next document is held.
+  await page.evaluate(() => {
+    const tap = (path: string) => document.querySelector<HTMLElement>(`a[href="${path}"]`)!.click()
+    tap('/rosters')
+    const reloading = setInterval(() => {
+      if (location.pathname !== '/rosters') return
+      clearInterval(reloading)
+      tap('/leaderboard')
+    }, 50)
+  })
+  await expect(page).toHaveURL((url) => url.pathname === '/leaderboard' && staleBuildMarker.test(url.search))
+  await expect(page.getByRole('heading', { name: 'Leaderboard', exact: true }).first()).toBeVisible()
+})
+
 test('a stale page reopens a tab where the reader left it', async ({ page }) => {
   let served = version
   await serveRelease(page, () => served)

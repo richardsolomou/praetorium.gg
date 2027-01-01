@@ -43,20 +43,23 @@ export function getRouter() {
     for (const route of routes)
       route.options.shouldReload ??= ({ location }) => (location.href === router.state.resolvedLocation?.href ? false : undefined)
     // A blocker sees the destination's history state before the router commits it, which a reload in place then keeps.
-    // Once reloading, a second tap must not push another entry onto the back stack.
+    // Once reloading, a second tap on the same page must not push another entry onto the back stack, while a tap on
+    // another page moves the reload there: the page stays up until the server answers, which can take a minute.
     let reloading = false
     router.history.block({
       enableBeforeUnload: false,
       blockerFn: ({ currentLocation, nextLocation, action }) => {
-        const release = !reloading && nextLocation.pathname !== currentLocation.pathname && staleBuildRelease(queryClient)
-        reloading ||= Boolean(
+        const release = nextLocation.pathname !== currentLocation.pathname && staleBuildRelease(queryClient)
+        if (
           release &&
           reloadStaleBuild(release, 'navigation', {
             href: new URL(nextLocation.href, window.location.origin).href,
-            saving: writesPending(queryClient),
+            // A save that opens a page when it lands stays pending until that page opens, so it can't hold a reload under way.
+            saving: !reloading && writesPending(queryClient),
             entry: { state: nextLocation.state, push: action === 'PUSH' },
-          }),
+          })
         )
+          reloading = true
         // Back and forward have already reached their entry; blocking them would make the router step the browser back.
         return reloading && (action === 'PUSH' || action === 'REPLACE')
       },
