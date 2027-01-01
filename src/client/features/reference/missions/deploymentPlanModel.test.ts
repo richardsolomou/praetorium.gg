@@ -108,6 +108,35 @@ describe('measure', () => {
     expect(measure({ x: 22.15, y: 10 }, { x: 40, y: 10 }, beside, 0.8).from.x).toBeCloseTo(23.2, 2)
   })
 
+  it('finds the very closest points, whichever way the bases lie', () => {
+    const apart = (base: PlannedBase, x: number, y: number) =>
+      measure(
+        { x: 0, y: 0 },
+        { x, y },
+        [
+          { at: { x: 0, y: 0 }, base },
+          { at: { x, y }, base },
+        ],
+        0,
+      ).length
+    for (let turn = 0; turn < 360; turn += 7) {
+      const angle = (turn / 180) * Math.PI
+      expect(apart(inch, 7 * Math.cos(angle), 7 * Math.sin(angle))).toBeCloseTo(6, 9)
+    }
+    // Two ovals 4" by 2" whose middles lie 6" across and 5" up, against a far finer walk round both.
+    const oval = baseOfKey('o101.6x50.8')
+    const half = Array.from({ length: 4_001 }, (_, step) => (step / 4_000) * (Math.PI / 2))
+    const walked = Math.min(...half.map((angle) => 2 * Math.hypot(3 - 2 * Math.cos(angle), 2.5 - Math.sin(angle))))
+    expect(apart(oval, 6, 5)).toBeCloseTo(walked, 5)
+  })
+
+  it('reads nothing between two bases that overlap', () => {
+    const over = [bases[0]!, { at: { x: 10.7, y: 10 }, base: inch }]
+    expect(measure({ x: 9.8, y: 10 }, { x: 11, y: 10 }, over, 0.3).length).toBeCloseTo(0, 4)
+    // Where both lie under the press, the one whose middle is nearer.
+    expect(measure({ x: 10.3, y: 10 }, { x: 10, y: 20 }, over, 0.3).from.y).toBeCloseTo(10.5, 2)
+  })
+
   it('goes from the edge of a base to a point just off it', () => {
     expect(measure({ x: 10, y: 10 }, { x: 10, y: 10.7 }, bases, 0.3).length).toBeCloseTo(0.2, 3)
   })

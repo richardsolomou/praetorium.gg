@@ -159,14 +159,14 @@ export type Measure = { from: Point; to: Point; length: number }
 
 /** From edge to edge where an end lies on a base, or within `near` inches of one, else from the point itself. */
 export function measure(from: Point, to: Point, bases: readonly PlacedBase[], near: number): Measure {
-  const fromEdge = (point: Point, base: PlacedBase) =>
-    covers(base, point, 0) ? 0 : Math.min(...rimOf(base).map((edge) => Math.hypot(edge.x - point.x, edge.y - point.y)))
-  // The one pressed, else the nearest edge: a small base's middle can be nearer than that of the large one beside it.
+  const fromEdge = (point: Point, base: PlacedBase) => (covers(base, point, 0) ? 0 : measure(base.at, point, [base], 0).length)
+  // The one pressed, or of two that overlap the one with the nearer middle, else the nearest edge: a small base's middle can be nearer
+  // than that of the large one beside it.
   const held = (point: Point) =>
     bases
       .filter((base) => covers(base, point, near))
-      .map((base) => ({ base, away: fromEdge(point, base) }))
-      .toSorted((a, b) => a.away - b.away)[0]?.base
+      .map((base) => ({ base, away: fromEdge(point, base), middle: Math.hypot(base.at.x - point.x, base.at.y - point.y) }))
+      .toSorted((a, b) => a.away - b.away || a.middle - b.middle)[0]?.base
   let [start, end] = [held(from), held(to)]
   // Within a single base only an end that leaves it has an edge to be measured from.
   if (start && start === end) {
@@ -175,25 +175,34 @@ export function measure(from: Point, to: Point, bases: readonly PlacedBase[], ne
     else if (starts) end = undefined
     else start = undefined
   }
-  const ends = [start ? rimOf(start) : [from], end ? rimOf(end) : [to]]
-  let best: Measure = { from, to, length: Number.POSITIVE_INFINITY }
-  for (const one of ends[0]!)
-    for (const two of ends[1]!) {
-      const length = Math.hypot(one.x - two.x, one.y - two.y)
-      if (length < best.length) best = { from: one, to: two, length }
-    }
-  return best
+  const [one, two] = [start ? rimAt(start) : () => from, end ? rimAt(end) : () => to]
+  const between = (a: number, b: number) => Math.hypot(one(a).x - two(b).x, one(a).y - two(b).y)
+  // The closest of points all round each base, then of ever finer ones about it: one left where it was first sampled would read too long.
+  let best = { a: 0, b: 0, length: Number.POSITIVE_INFINITY }
+  const among = (as: readonly number[], bs: readonly number[]) => {
+    for (const a of as)
+      for (const b of bs) {
+        const length = between(a, b)
+        if (length < best.length) best = { a, b, length }
+      }
+  }
+  const around = (base: PlacedBase | undefined) => Array.from({ length: base ? RIM_SAMPLES : 1 }, (_, index) => index * RIM_STEP)
+  among(around(start), around(end))
+  for (let step = RIM_STEP / 2; step > 1e-6; step /= 2) {
+    const close = (angle: number, base: PlacedBase | undefined) => (base ? [-2, -1, 0, 1, 2].map((by) => angle + by * step) : [angle])
+    among(close(best.a, start), close(best.b, end))
+  }
+  return { from: one(best.a), to: two(best.b), length: best.length }
 }
+
+const RIM_STEP = (Math.PI * 2) / RIM_SAMPLES
+const rimAt =
+  ({ at, base }: PlacedBase) =>
+  (angle: number): Point => ({ x: at.x + (base.width / 2) * Math.cos(angle), y: at.y + (base.depth / 2) * Math.sin(angle) })
 
 /** Whether the point lies on the base, or within about `near` inches of it. */
 const covers = ({ at, base }: PlacedBase, point: Point, near: number) =>
   ((point.x - at.x) / (base.width / 2 + near)) ** 2 + ((point.y - at.y) / (base.depth / 2 + near)) ** 2 <= 1
-
-const rimOf = ({ at, base }: PlacedBase): Point[] =>
-  Array.from({ length: 180 }, (_, index) => {
-    const angle = (index / 180) * Math.PI * 2
-    return { x: at.x + (base.width / 2) * Math.cos(angle), y: at.y + (base.depth / 2) * Math.sin(angle) }
-  })
 
 type WallBlock = { from: Point; to: Point; along: Point; length: number; half: number; corners: Point[]; box: Box }
 
