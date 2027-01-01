@@ -50,7 +50,7 @@ import {
   type Wall,
   whollyWithin,
 } from './deploymentPlanModel'
-import { circleLabel, type PlannedCircle, RangeCircle, UnitRange } from './PlannerRanges'
+import { circleLabel, holdTouch, type PlannedCircle, RangeCircle, UnitRange } from './PlannerRanges'
 import { BoardZoom, type BoardTouch, type Press } from './BoardZoom'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
@@ -174,6 +174,7 @@ export function DeploymentPlanner({
   const [dragged, setDragged] = useState(false)
   const layerRef = useRef<SVGGElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
+  const circleDrag = useRef<{ at: number; last: Point } | null>(null)
   const beforeDrag = useRef<{ placed: Placed[]; circles: readonly PlannedCircle[]; selected: Selection | null; circleAt: number | null }>({
     placed: [],
     circles: NO_CIRCLES,
@@ -518,18 +519,20 @@ export function DeploymentPlanner({
           const down = placed.find((each) => each.pick === member.pick)
           return down ? [{ pick: member.pick, models: new Set(down.models.map((_, index) => index)) }] : []
         })
-  /** The circle a finger means by its middle or its label. The picked one comes before a model it lies over. */
+  /** The circle a finger means by its middle or its label, where no model is nearer. The picked one comes before a model it lies over. */
   const meantCircle = (at: Press, base: Selection | null) => {
     const scale = layerRef.current?.getScreenCTM()
     if (!scale) return null
     const point = boardPoint(layerRef.current, at)
     const [nearest] = circles
       .flatMap((each, index) =>
-        [each, circleLabel(each, turn)].map((spot) => ({ index, away: Math.hypot(spot.x - point.x, spot.y - point.y) })),
+        [each, circleLabel(each, turn, boardSize)].map((spot) => ({ index, away: Math.hypot(spot.x - point.x, spot.y - point.y) })),
       )
       .filter(({ index, away }) => away * Math.hypot(scale.a, scale.b) <= FINGER_REACH && (!base || index === circleAt))
       .sort((a, b) => Number(b.index === circleAt) - Number(a.index === circleAt) || a.away - b.away)
-    return nearest?.index ?? null
+    if (!nearest || nearest.index === circleAt) return nearest?.index ?? null
+    const nearer = placed.some((unit) => unit.models.some((model) => Math.hypot(model.x - point.x, model.y - point.y) < nearest.away))
+    return nearer ? null : nearest.index
   }
   /** The model a finger means: the one under it, or the nearest within reach, as a small base is far narrower than a fingertip. */
   const meant = (at: Press, base: Selection | null) => {
@@ -589,14 +592,37 @@ export function DeploymentPlanner({
           current={picked}
           turn={turn}
           labelSize={labelSize}
-          toBoard={(event) => boardPoint(layerRef.current, event)}
-          onPick={header ? undefined : () => selectCircle(at)}
-          onMove={(delta) => moveCircle(at, delta)}
+          label={circleLabel(each, turn, boardSize)}
+          onPress={
+            header
+              ? undefined
+              : (event) => {
+                  event.stopPropagation()
+                  // Picking it draws it anew over the models, so the board holds the drag.
+                  event.currentTarget.closest('[data-planner]')?.setPointerCapture(event.pointerId)
+                  circleDrag.current = { at, last: boardPoint(layerRef.current, event) }
+                  selectCircle(at)
+                }
+          }
         />
       ) : null,
     )
+  const endCircleDrag = () => {
+    circleDrag.current = null
+  }
   const layer = (
-    <>
+    <g
+      data-planner
+      onPointerMove={(event) => {
+        const held = circleDrag.current
+        if (!held) return
+        const point = boardPoint(layerRef.current, event)
+        moveCircle(held.at, { x: point.x - held.last.x, y: point.y - held.last.y })
+        held.last = point
+      }}
+      onPointerUp={endCircleDrag}
+      onPointerCancel={endCircleDrag}
+    >
       {/* Mounted only while the shade is on, so turning it off forgets the shade and turning it on never shows an old one. */}
       {sightOf && geometry && selection ? (
         <LiveSight geometry={geometry} board={boardSize} selection={selection} viewers={sightOf} />
@@ -626,7 +652,7 @@ export function DeploymentPlanner({
         onMove={move}
       />
       {drawCircles(true)}
-    </>
+    </g>
   )
   const changeSide = (next: string) => {
     undoable('Side changed, board cleared')
@@ -1166,15 +1192,7 @@ function PlannerLayer({
     drag.current = null
   }
   useEffect(() => {
-    const element = layer.current
-    if (!element) return
-    // A phone takes `touch-action` from the board's <svg>, not the bases in it, so only a non-passive listener stops a finger
-    // dragging a base from scrolling the dialog.
-    const hold = (event: TouchEvent) => {
-      if (event.cancelable) event.preventDefault()
-    }
-    element.addEventListener('touchstart', hold, { passive: false })
-    return () => element.removeEventListener('touchstart', hold)
+    return holdTouch(layer.current)
   })
   return (
     <g ref={layer}>

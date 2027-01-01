@@ -1,17 +1,32 @@
-import { type PointerEvent, useId, useRef } from 'react'
+import { type PointerEvent, useEffect, useId, useRef } from 'react'
 import type { PlanRange } from '../../../../contracts/deploymentPlans'
 import type { Point } from '../../../../contracts/terrain'
 import { type PlacedBase, rangeOutline } from './deploymentPlanModel'
 import { svgPoints } from './terrainGeometry'
 
 const LINE = 0.18
+
+/**
+ * A phone takes `touch-action` from the board's <svg>, not from what is in it, so only a non-passive listener stops a finger that
+ * drags something on the board from scrolling the dialog.
+ */
+export function holdTouch(element: SVGElement | null) {
+  const hold = (event: TouchEvent) => {
+    if (event.cancelable) event.preventDefault()
+  }
+  element?.addEventListener('touchstart', hold, { passive: false })
+  return () => element?.removeEventListener('touchstart', hold)
+}
 /** Room past every board for a range that reaches over its edge. */
 const AROUND = { x: -50, y: -50, width: 300, height: 300 }
 
 export type PlannedCircle = Point & { range: PlanRange }
 
-/** Where a circle's label stands: upright, at its top on the board as drawn, which is turned a quarter. */
-export const circleLabel = ({ x, y, range }: PlannedCircle, turn: number): Point => ({ x: x + (turn > 0 ? -range : range), y })
+/** Where a circle's label stands: upright, at its top on the board as drawn, which is turned a quarter, or at its foot where that is off it. */
+export const circleLabel = ({ x, y, range }: PlannedCircle, turn: number, board: { width: number }): Point => {
+  const up = turn > 0 ? -range : range
+  return { x: x + up < 0 || x + up > board.width ? x - up : x + up, y }
+}
 
 function RangeLabel({ at, turn, size, range }: { at: Point; turn: number; size: number; range: PlanRange }) {
   return (
@@ -73,26 +88,21 @@ export function UnitRange({
 export function RangeCircle({
   circle,
   current,
+  label,
   turn,
   labelSize,
-  toBoard,
-  onPick,
-  onMove,
+  onPress,
 }: {
   circle: PlannedCircle
   current: boolean
+  label: Point
   turn: number
   labelSize: number
-  toBoard: (event: PointerEvent) => Point
   /** Absent where the board itself takes every press. */
-  onPick: (() => void) | undefined
-  onMove: (delta: Point) => void
+  onPress: ((event: PointerEvent) => void) | undefined
 }) {
-  const last = useRef<Point | null>(null)
-  const end = () => {
-    last.current = null
-  }
-  const label = circleLabel(circle, turn)
+  const held = useRef<SVGGElement>(null)
+  useEffect(() => holdTouch(held.current), [])
   return (
     <g data-circle>
       <circle
@@ -102,25 +112,7 @@ export function RangeCircle({
         className="pointer-events-none fill-bone/14 stroke-bone"
         strokeWidth={current ? LINE * 2 : LINE}
       />
-      <g
-        className="cursor-grab"
-        style={{ touchAction: 'none' }}
-        onPointerDown={(event) => {
-          if (!onPick) return
-          event.stopPropagation()
-          event.currentTarget.setPointerCapture(event.pointerId)
-          last.current = toBoard(event)
-          onPick()
-        }}
-        onPointerMove={(event) => {
-          if (!last.current) return
-          const point = toBoard(event)
-          onMove({ x: point.x - last.current.x, y: point.y - last.current.y })
-          last.current = point
-        }}
-        onPointerUp={end}
-        onPointerCancel={end}
-      >
+      <g ref={held} className="cursor-grab" style={{ touchAction: 'none' }} onPointerDown={onPress}>
         <title>{`${circle.range}" circle`}</title>
         <circle cx={circle.x} cy={circle.y} r="1.3" fill="transparent" />
         <circle cx={label.x} cy={label.y} r="1.3" fill="transparent" />
