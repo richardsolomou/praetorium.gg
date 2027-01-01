@@ -170,7 +170,7 @@ export type Datasheet = {
   transport: string | null
   /** Set from the VS Data unit's Transport ability, which `transport` can't say. */
   transportRule?: boolean
-  /** The linked capacity card. A card with independent rules also stays on the phase sheet. */
+  /** The linked capacity card. One that says more than its capacity and a split before the battle also stays on the phase sheet. */
   capacityAbility?: { id: string; only: boolean }
   /** For pages that cannot read `composition`'s lines. */
   modelCount?: string

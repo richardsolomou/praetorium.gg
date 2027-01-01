@@ -207,7 +207,14 @@ describe('the simulator on a rules version with no catalogue tree', () => {
                 coreAbilities: [{ ability: 'infiltrators' }, { ability: 'support' }],
               }),
             },
-            'transport-profile': { [squad]: record(unit.name, { unit: squad, firingDeck: 2 }) },
+            'transport-profile': {
+              [squad]: record(unit.name, {
+                unit: squad,
+                firingDeck: 2,
+                capacityAbility: transportNamesake,
+                splitAbility: transportNamesake,
+              }),
+            },
           },
         },
         abilities: {
@@ -221,7 +228,11 @@ describe('the simulator on a rules version with no catalogue tree', () => {
             [sharedNamesake]: 'Super-Heavy Walker',
           },
         },
-        facts: { ...source.facts, [`ability:${support}`]: { attachment: { kind: 'support' as const, names: ['Scout Squad'] } } },
+        facts: {
+          ...source.facts,
+          [`ability:${support}`]: { attachment: { kind: 'support' as const, names: ['Scout Squad'] } },
+          [`ability:${transportNamesake}`]: { splitsUnit: { selectors: ['SCOUT SQUAD'] } },
+        },
       },
     }
     const typing = vsDefinitionsOf(current)!.get('unit', squad)!
@@ -233,6 +244,8 @@ describe('the simulator on a rules version with no catalogue tree', () => {
       { vsDataId: support, core: { ability: 'support' } },
     ])
     expect(sheet.abilities.find(({ vsDataId }) => vsDataId === namesake)?.kind).toBe('datasheet')
+    // Splitting a squad is settled in battle setup, so the card says nothing more for the phase sheet.
+    expect(sheet.capacityAbility).toEqual({ id: transportNamesake, only: true })
 
     const infiltrators = 'core-ability:infiltrators'
     const afterRemoving = (id: string) => {
