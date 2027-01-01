@@ -632,7 +632,8 @@ export function DeploymentPlanner({
       const before = beforeDrag.current
       if (before.placed.length) setPlaced((current) => current.map((unit) => before.placed.find((each) => each.pick === unit.pick) ?? unit))
       else setCircles(() => before.circles)
-      setSelected(before.selected)
+      // As if picked on the board, so the start of a pinch never moves the map to it.
+      setSelected(before.selected && { ...before.selected, onBoard: true })
       setCircleAt(before.circleAt)
     },
     tap: (at, base) => {
@@ -1348,11 +1349,11 @@ function PlannerLayer({
           )
         }),
       )}
-      {/* Over its neighbours, which stand close enough to cover it. */}
+      {/* Over its neighbours, which stand close enough to cover it, and outside the ring of one that can't stand there. */}
       {oneAt && oneBase ? (
         <g className="pointer-events-none" fill="none" transform={`translate(${oneAt.x} ${oneAt.y})`} data-one>
-          <ellipse rx={oneBase.width / 2 + 0.4} ry={oneBase.depth / 2 + 0.4} className="stroke-void" strokeWidth=".5" />
-          <ellipse rx={oneBase.width / 2 + 0.4} ry={oneBase.depth / 2 + 0.4} className="stroke-bone" strokeWidth=".26" />
+          <ellipse rx={oneBase.width / 2 + 0.62} ry={oneBase.depth / 2 + 0.62} className="stroke-void" strokeWidth=".5" />
+          <ellipse rx={oneBase.width / 2 + 0.62} ry={oneBase.depth / 2 + 0.62} className="stroke-bone" strokeWidth=".26" />
         </g>
       ) : null}
       {numbers.map(({ pick, number, x, y, size }) => (

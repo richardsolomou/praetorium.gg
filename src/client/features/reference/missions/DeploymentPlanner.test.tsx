@@ -277,6 +277,26 @@ describe('the ruler', () => {
   })
 })
 
+it('scrolls the map to a unit picked in the list, but not to one picked on the map', async () => {
+  await render(new Map())
+  await placeAll()
+  const scroller = document.querySelector('[data-slot="dialog-body"]')!
+  const scrolled = vi.spyOn(scroller, 'scrollBy')
+  scroller.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  const bases = [...document.querySelectorAll('[data-base^="2-"]')]
+  for (const base of bases) base.getBoundingClientRect = () => new DOMRect(100, 900, 20, 20)
+  await act(async () => {
+    bases[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }))
+    bases[0]!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
+  })
+  expect(scrolled).not.toHaveBeenCalled()
+  await pickRow('Scouts')
+  scrolled.mockClear()
+  await pickRow('Intercessors')
+  // To the middle of what shows under the strip.
+  expect(scrolled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ top: 585 }))
+})
+
 it('unpicks a unit on a click on empty board, but not on one that ends a drag', async () => {
   await render(new Map())
   await placeAll()

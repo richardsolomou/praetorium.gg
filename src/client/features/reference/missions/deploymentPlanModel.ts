@@ -159,13 +159,23 @@ export type Measure = { from: Point; to: Point; length: number }
 
 /** From edge to edge where an end lies on a base, or within `near` inches of one, else from the point itself. */
 export function measure(from: Point, to: Point, bases: readonly PlacedBase[], near: number): Measure {
+  const fromEdge = (point: Point, base: PlacedBase) =>
+    covers(base, point, 0) ? 0 : Math.min(...rimOf(base).map((edge) => Math.hypot(edge.x - point.x, edge.y - point.y)))
+  // The one pressed, else the nearest edge: a small base's middle can be nearer than that of the large one beside it.
   const held = (point: Point) =>
     bases
-      .filter(({ at, base }) => ((point.x - at.x) / (base.width / 2 + near)) ** 2 + ((point.y - at.y) / (base.depth / 2 + near)) ** 2 <= 1)
-      .toSorted((a, b) => Math.hypot(a.at.x - point.x, a.at.y - point.y) - Math.hypot(b.at.x - point.x, b.at.y - point.y))[0]
-  const [start, end] = [held(from), held(to)]
-  // A line within one base has no edge to start from.
-  const ends = start === end ? [[from], [to]] : [start ? rimOf(start) : [from], end ? rimOf(end) : [to]]
+      .filter((base) => covers(base, point, near))
+      .map((base) => ({ base, away: fromEdge(point, base) }))
+      .toSorted((a, b) => a.away - b.away)[0]?.base
+  let [start, end] = [held(from), held(to)]
+  // Within a single base only an end that leaves it has an edge to be measured from.
+  if (start && start === end) {
+    const [starts, stops] = [covers(start, from, 0), covers(start, to, 0)]
+    if (starts === stops) start = end = undefined
+    else if (starts) end = undefined
+    else start = undefined
+  }
+  const ends = [start ? rimOf(start) : [from], end ? rimOf(end) : [to]]
   let best: Measure = { from, to, length: Number.POSITIVE_INFINITY }
   for (const one of ends[0]!)
     for (const two of ends[1]!) {
@@ -174,6 +184,10 @@ export function measure(from: Point, to: Point, bases: readonly PlacedBase[], ne
     }
   return best
 }
+
+/** Whether the point lies on the base, or within about `near` inches of it. */
+const covers = ({ at, base }: PlacedBase, point: Point, near: number) =>
+  ((point.x - at.x) / (base.width / 2 + near)) ** 2 + ((point.y - at.y) / (base.depth / 2 + near)) ** 2 <= 1
 
 const rimOf = ({ at, base }: PlacedBase): Point[] =>
   Array.from({ length: 180 }, (_, index) => {

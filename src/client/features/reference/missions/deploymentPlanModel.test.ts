@@ -98,6 +98,20 @@ describe('measure', () => {
     expect([from.x, to.x]).toEqual([expect.closeTo(10.5, 3), expect.closeTo(18, 3)])
   })
 
+  it('holds the base that was pressed, though the middle of one beside it is nearer', () => {
+    const beside = [...bases, { at: { x: 22.7, y: 10 }, base: inch }]
+    expect(measure({ x: 21.95, y: 10 }, { x: 20, y: 30 }, beside, 0.8).from).toEqual({
+      x: expect.closeTo(20, 1),
+      y: expect.closeTo(11, 2),
+    })
+    // Between the two, the nearer edge.
+    expect(measure({ x: 22.15, y: 10 }, { x: 40, y: 10 }, beside, 0.8).from.x).toBeCloseTo(23.2, 2)
+  })
+
+  it('goes from the edge of a base to a point just off it', () => {
+    expect(measure({ x: 10, y: 10 }, { x: 10, y: 10.7 }, bases, 0.3).length).toBeCloseTo(0.2, 3)
+  })
+
   it('goes from the point itself away from any base, and within a single one', () => {
     expect(measure({ x: 10, y: 20 }, { x: 10, y: 10 }, bases, 0.3).length).toBeCloseTo(9.5, 3)
     expect(measure({ x: 0, y: 0 }, { x: 3, y: 4 }, bases, 0.3)).toEqual({ from: { x: 0, y: 0 }, to: { x: 3, y: 4 }, length: 5 })
