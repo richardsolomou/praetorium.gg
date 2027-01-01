@@ -652,6 +652,51 @@ describe('a unit holding an upgrade that removes a keyword', () => {
     ))
 })
 
+it('requires the eligible bearer to carry the recorded wargear', () => {
+  const unit = 'host.team'
+  const bearer = `${unit}.leader`
+  const companion = `${unit}.escort`
+  const wargear = `${unit}.pistol`
+  const enhancement = 'host.guard.relic'
+  const admits = (carrier: string) => {
+    const team = vsDataDefinitions(
+      releaseOf({
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
+        unit: { [unit]: record('Team', { faction: 'host', keywords: [], sizes: [2] }) },
+        model: Object.fromEntries(
+          [bearer, companion].map((id) => [
+            id,
+            record(id, {
+              unit,
+              min: 1,
+              max: 1,
+              keywords: id === bearer ? ['CHARACTER'] : [],
+              wargear: id === carrier ? { [wargear]: 1 } : {},
+            }),
+          ]),
+        ),
+        wargear: { [wargear]: record('Renamed pistol', {}) },
+        enhancement: {
+          [enhancement]: record('Relic', {
+            type: 'model',
+            detachment: 'host.guard',
+            eligibility: { anyOf: [{}], requiredWargear: ['Old pistol'], requiredWargearOnBearer: true, requiredWargearIds: [wargear] },
+          }),
+        },
+      }),
+    )
+    const picked = { unit, models: { [bearer]: 1, [companion]: 1 }, enhancement }
+    const carriesRelic = { faction: 'host', detachments: ['host.guard'], units: [picked] }
+    return [
+      enhancementAdmits(team, team.get('enhancement', enhancement)!, picked, keywordsOf(team, carriesRelic, picked)),
+      !checkVsRoster(team, carriesRelic).some(({ code }) => code === 'enhancement-keywords'),
+    ]
+  }
+  expect(admits(bearer)).toEqual([true, true])
+  expect(admits(companion)).toEqual([false, false])
+})
+
 describe('a unit an upgrade makes a CHARACTER', () => {
   const flown = vsDataDefinitions(
     releaseOf({

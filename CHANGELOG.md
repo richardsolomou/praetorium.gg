@@ -1,5 +1,24 @@
 # praetorium
 
+## 1.11.8 (2027-01-01)
+
+### Patch Changes
+
+- 9dec6ef: [battles] Track each unit's limits when it uses its own rule for Fire Overwatch or Heroic Intervention.
+
+## 1.11.7 (2027-01-01)
+
+### Patch Changes
+
+- 1edad4c: [simulator] Focus fire stops before extending a defensive Stratagem to attacks it might not cover.
+
+## 1.11.6 (2027-01-01)
+
+### Patch Changes
+
+- fe61082: [rosters] An imported Aggressor Squad keeps its boltstorm gauntlets when the list shortens the launcher's name.
+- c6bc799: [battles] Reloading a roster opened from a battle no longer flickers or loses your first tap.
+
 ## 1.11.5 (2027-01-01)
 
 ### Patch Changes

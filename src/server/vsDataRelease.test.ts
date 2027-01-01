@@ -1722,6 +1722,9 @@ it('reads a coreStratagems block as one that acts outside a fight', () => {
     { hitsOn: 4, when: 'On an objective marker you control' },
     { hitsOn: 3, led: true, keywords: ['GUARDIANS'] },
   ])
+  expect(textFactsOfVsData(blocks).coreStratagemUses).toContainEqual(
+    expect.objectContaining({ key: 'core.heroic-intervention', perTarget: 'phase' }),
+  )
   const denial = effectsOf({
     coreStratagems: [{ stratagem: 'fire-overwatch', target: 'selected-enemy', denied: true }],
     stratagem: { target: { side: 'friendly', keywords: ['TEST KEYWORD'] } },

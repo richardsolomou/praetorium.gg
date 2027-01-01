@@ -18,13 +18,19 @@ export function weaponEnhancementBearer(
   context: WeaponBearerContext | undefined,
   carries: (carrier: CombatCarrier) => boolean = () => true,
 ): number {
-  const candidates = carriers.flatMap((carrier, index) =>
-    !carrier.unitWide && carrier.models > 0 && carries(carrier) ? [{ carrier, index }] : [],
-  )
-  // Older projections, or a stale purchase with no identifiable bearer, keep the first matching carrier.
-  const legacyBearer = candidates[0]?.index ?? -1
   const definitions = context?.definitions
   const rule = definitions?.get('enhancement', enhancement)
+  const required = rule?.data.eligibility.requiredWargearIds
+  const candidates = carriers.flatMap((carrier, index) =>
+    !carrier.unitWide &&
+    carrier.models > 0 &&
+    carries(carrier) &&
+    (!required || carrier.weapons.some((weapon) => weapon.count > 0 && weapon.wargear?.some((id) => required.includes(id))))
+      ? [{ carrier, index }]
+      : [],
+  )
+  // For older definitions, a stale purchase with no identifiable bearer keeps the first matching carrier.
+  const legacyBearer = required ? -1 : (candidates[0]?.index ?? -1)
   if (!context || !definitions || !rule || !candidates.length) return legacyBearer
   const { unit, roster } = context
   const models = candidates.map(({ carrier }) => (carrier.model ? definitions.get('model', carrier.model) : undefined))

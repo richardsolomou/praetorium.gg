@@ -338,8 +338,8 @@ importers:
         specifier: ^3.7.3
         version: 3.7.3
       vs-data:
-        specifier: https://github.com/richardsolomou/vs-data/releases/download/package-v1.1.0/vs-data-1.1.0.tgz
-        version: https://github.com/richardsolomou/vs-data/releases/download/package-v1.1.0/vs-data-1.1.0.tgz
+        specifier: https://github.com/richardsolomou/vs-data/releases/download/package-v1.2.0/vs-data-1.2.0.tgz
+        version: https://github.com/richardsolomou/vs-data/releases/download/package-v1.2.0/vs-data-1.2.0.tgz
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -7379,9 +7379,9 @@ packages:
   vlq@1.0.1:
     resolution: {integrity: sha512-gQpnTgkubC6hQgdIcRdYGDSDc+SaujOdyesZQMv6JlfQee/9Mp0Qhnys6WxDWvQnL5WZdT7o2Ul187aSt0Rq+w==}
 
-  vs-data@https://github.com/richardsolomou/vs-data/releases/download/package-v1.1.0/vs-data-1.1.0.tgz:
-    resolution: {integrity: sha512-wCHYJyUsgWOxTJr1eyeBen1EG8RQMJ9nVueUCvmD41tvVGP/7XApbOdKtU5Apoexq/LFbR7LXEQIOxL/JS/Qow==, tarball: https://github.com/richardsolomou/vs-data/releases/download/package-v1.1.0/vs-data-1.1.0.tgz}
-    version: 1.1.0
+  vs-data@https://github.com/richardsolomou/vs-data/releases/download/package-v1.2.0/vs-data-1.2.0.tgz:
+    resolution: {integrity: sha512-zrt2biCVHF7s3S7xrmVTMf5s2E9OU6NpfpMADHYxMUkCbcXz1plhylTg6M/v1l9p2Zp4SbJ9DUAKZPT7Dmz+pQ==, tarball: https://github.com/richardsolomou/vs-data/releases/download/package-v1.2.0/vs-data-1.2.0.tgz}
+    version: 1.2.0
     engines: {node: '>=24'}
 
   wcwidth@1.0.1:
@@ -14538,7 +14538,7 @@ snapshots:
 
   vlq@1.0.1: {}
 
-  vs-data@https://github.com/richardsolomou/vs-data/releases/download/package-v1.1.0/vs-data-1.1.0.tgz:
+  vs-data@https://github.com/richardsolomou/vs-data/releases/download/package-v1.2.0/vs-data-1.2.0.tgz:
     dependencies:
       ajv: 8.20.0
 

@@ -4,6 +4,7 @@ import { rosterExposure, rosterPreview } from '../../linkPreview'
 import {
   battleQuery,
   combatPatrolQuery,
+  factionQuery,
   sealedEventRosterQuery,
   outdatedSealedEventEntriesQuery,
   setupPriceQuery,
@@ -12,11 +13,25 @@ import {
   rosterChangesQuery,
 } from '../../queries'
 import { fieldedRoster } from './fieldedRoster'
+import type { Roster } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
 import { patrolIdOf } from '../../../core/combatPatrol'
 import { normalisePicks } from './rosterPicks'
 import { peekGuestDraft } from './guestDraft'
 import { preparePickerUnits } from '../../functions'
+
+/**
+ * What a battle's or sealed event's list is headed with and, for a Combat Patrol, drawn from. A device can hold both already,
+ * so a page sent without them differs from its first render there, and React throws the page away.
+ */
+async function loadSnapshotReferences(queryClient: QueryClient, { built, frozenRules }: Pick<Roster, 'built' | 'frozenRules'>) {
+  if (!built || frozenRules) return
+  const patrolId = patrolIdOf(built)
+  await Promise.allSettled([
+    queryClient.query({ ...factionQuery(built.catalogueId), staleTime: 'static' }),
+    ...(patrolId ? [queryClient.query({ ...combatPatrolQuery(built.catalogueId, patrolId), staleTime: 'static' })] : []),
+  ])
+}
 
 export async function loadRoster(
   queryClient: QueryClient,
@@ -27,6 +42,7 @@ export async function loadRoster(
   if (deps.sealedEvent) {
     const roster = await queryClient.query({ ...sealedEventRosterQuery(deps.sealedEvent, deps.event, id), staleTime: Infinity })
     if (!roster) throw notFound()
+    await loadSnapshotReferences(queryClient, roster)
     return { editable: false, snapshot: true, sealedEvent: true }
   }
   if (deps.battle) {
@@ -34,6 +50,7 @@ export async function loadRoster(
     if (!screen || screen.kind === 'unavailable') throw notFound()
     const roster = fieldedRoster(screen.view, id)
     if (!roster) throw notFound()
+    await loadSnapshotReferences(queryClient, roster)
     return { editable: false, snapshot: true }
   }
   // A visitor's list lives in this browser under the id an account will save it with.
