@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.10.7 (2027-01-01)
+
+### Patch Changes
+
+- b8a57c1: [app] The account menu holds only your account; Docs and What's new are in More, or the page footer on a computer.
+
 ## 1.10.6 (2027-01-01)
 
 ### Patch Changes
