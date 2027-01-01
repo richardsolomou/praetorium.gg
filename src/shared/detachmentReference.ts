@@ -4,7 +4,7 @@ import { routeSlug } from '../core/slug'
 import { sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
 import { enhancementBearerOf, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
-import type { LoadedCatalogue } from './catalogueIndex'
+import type { DetachmentOption, LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import { vsMfmDetachment } from './vsDataPoints'
@@ -17,12 +17,20 @@ import { VS_DATA_ATTRIBUTION } from './vsData'
 import { bookNameIn } from './factionNames'
 
 export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
+  const option = loaded.detachments.get(catalogueId)?.options.find((candidate) => routeSlug(candidate.name) === detachmentSlug)
+  return option ? readDetachmentReference(loaded, rules, catalogueId, option) : null
+}
+
+export function detachmentReferenceById(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, id: string) {
+  const option = loaded.detachments.get(catalogueId)?.options.find((candidate) => candidate.id === id)
+  return option ? readDetachmentReference(loaded, rules, catalogueId, option) : null
+}
+
+function readDetachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, option: DetachmentOption) {
   // A Detachment's page sits under a book the rules version lists, as a catalogue with no BSData
   // books lists VS Data's.
   const bookName = bookNameIn(loaded, catalogueId)
   if (!bookName) return null
-  const option = loaded.detachments.get(catalogueId)?.options.find((candidate) => routeSlug(candidate.name) === detachmentSlug)
-  if (!option) return null
   const rulesId = rulesFaction(rules, routeSlug(bookName))
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
   const record = vsDetachmentRecord(loaded, rules, option.id)

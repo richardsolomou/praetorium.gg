@@ -54,7 +54,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await expect(mobileHeader.getByRole('button', { name: 'Account menu' })).toBeVisible()
   await expect(primary).toBeHidden()
   await expect(sections).toBeVisible()
-  await expect(sections.getByRole('link')).toHaveText(['Rosters', 'Battles', 'Friends', 'Factions', 'More'])
+  await expect(sections.getByRole('link')).toHaveText(['Rosters', 'Battles', 'Factions', 'Friends', 'More'], { useInnerText: true })
   // The welcome page is in no tab.
   await expect(sections.locator('[aria-current]')).toHaveCount(0)
   await screenshot(page, 'navigation-phone.png', { fullPage: true })

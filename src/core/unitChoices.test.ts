@@ -15,6 +15,10 @@ describe('isLegacyUnitCompositionChoice', () => {
 })
 
 describe('hasWarlordToggle', () => {
+  it('reads a Warlord with a different label by its typed role', () => {
+    expect(hasWarlordToggle([{ kind: 'warlord', name: 'Commander', selected: true }])).toBe(true)
+  })
+
   it('counts only a taken Warlord as one', () => {
     expect(hasWarlordToggle([{ name: 'Retinue', selected: true }])).toBe(false)
   })

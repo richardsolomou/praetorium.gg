@@ -28,6 +28,7 @@ import {
 } from './frozenScreen'
 import { useLiveGame } from '../battles/liveGame'
 import { LiveDot } from './LiveDot'
+import { TabFaces, useTabFaces } from './TabFaces'
 import { useUnreadFriendPaths } from '../notifications/Notifications'
 import { withoutRecoveryKeys } from '../../routeErrors'
 
@@ -36,8 +37,8 @@ type Tab = { icon: ComponentType<{ className?: string }>; label: string; section
 const PRIMARY_TABS: readonly Tab[] = [
   { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
   { icon: Swords, label: 'Battles', section: 'battles', to: '/battles' },
-  { icon: Users, label: 'Friends', section: 'friends', to: '/friends' },
   { icon: Flag, label: 'Factions', section: 'factions', to: '/factions' },
+  { icon: Users, label: 'Friends', section: 'friends', to: '/friends' },
 ]
 
 /**
@@ -155,6 +156,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   const { data: me } = useQuery(meQuery())
   const friendsUnread = useUnreadFriendPaths(Boolean(me)).length > 0
   const liveGame = useLiveGame()
+  const faces = useTabFaces()
   const navigate = useNavigate()
   const router = useRouter()
   const navigation = nativeNavigation(path, search)
@@ -453,6 +455,31 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         : 'text-dim hover:text-bone'
     }`
 
+  const tabLink = ({ icon: Icon, label, section, to }: Tab) => (
+    <Link
+      key={section}
+      to={to}
+      onClick={(event) => openSection(event, section, to)}
+      aria-current={active === section ? 'page' : undefined}
+      aria-description={section === 'battles' && liveGame ? 'Game under way' : undefined}
+      className={`flex ${tabClass(lit === section)}`}
+    >
+      <span className="relative">
+        {section === 'friends' && faces.length ? <TabFaces people={faces} /> : <Icon className={TAB_ICON} />}
+        {section === 'friends' && friendsUnread ? (
+          <span data-unread-friends aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
+        ) : null}
+        {section === 'battles' && liveGame ? <LiveDot /> : null}
+      </span>
+      <span className={TAB_LABEL}>
+        {label}
+        {/* The page's whole name, where the tab is wide enough for it. */}
+        {section === 'friends' ? <span className="hidden @min-[5.5rem]:inline"> &amp; groups</span> : null}
+      </span>
+      {section === 'friends' && friendsUnread ? <span className="sr-only">, something new</span> : null}
+    </Link>
+  )
+
   return (
     <>
       <div data-native-account-bridge aria-hidden className="pointer-events-none invisible fixed top-0 right-0 z-30 size-12">
@@ -465,26 +492,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         aria-label="Application sections"
         className="fixed right-0 bottom-0 left-0 z-50 hidden h-16 items-stretch border-t border-edge bg-sunken px-1"
       >
-        {PRIMARY_TABS.map(({ icon: Icon, label, section, to }) => (
-          <Link
-            key={section}
-            to={to}
-            onClick={(event) => openSection(event, section, to)}
-            aria-current={active === section ? 'page' : undefined}
-            aria-description={section === 'battles' && liveGame ? 'Game under way' : undefined}
-            className={`flex ${tabClass(lit === section)}`}
-          >
-            <span className="relative">
-              <Icon className={TAB_ICON} />
-              {section === 'friends' && friendsUnread ? (
-                <span data-unread-friends aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
-              ) : null}
-              {section === 'battles' && liveGame ? <LiveDot /> : null}
-            </span>
-            <span className={TAB_LABEL}>{label}</span>
-            {section === 'friends' && friendsUnread ? <span className="sr-only">, something new</span> : null}
-          </Link>
-        ))}
+        {PRIMARY_TABS.map(tabLink)}
         <Link to="/more" className={`flex ${tabClass(lit === 'more')}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>
           <Ellipsis className={TAB_ICON} />
           <span className={TAB_LABEL}>More</span>

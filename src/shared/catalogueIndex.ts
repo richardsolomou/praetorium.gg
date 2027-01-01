@@ -13,7 +13,7 @@ import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdit
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
-type DetachmentOption = { id: string; name: string; disposition: string | null }
+export type DetachmentOption = { id: string; name: string; disposition: string | null }
 export type LoadedCatalogue = VsLoaded & {
   /** Every roster and battle pins this, so two clients agree on legality. */
   revision: string

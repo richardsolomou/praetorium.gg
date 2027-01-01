@@ -19,7 +19,7 @@ export const detachmentRuleOwners = (
 /** `detachmentId` and `vsDataId` are optional, as a caller may hold only the reminder subject, whose id starts with the detachment's. */
 export type DetachmentRule = ReminderSubject & { detachmentId?: string; vsDataId?: string }
 
-type DetachmentRuleCard = Parameters<typeof detachmentRuleSubject>[1] & { vsDataId?: string }
+type DetachmentRuleCard = Parameters<typeof detachmentRuleSubject>[1]
 
 /** A detachment's rule card as the datasheet's ability summary names it, with the ids it is read by. */
 export const detachmentRule = (detachmentId: string, rule: DetachmentRuleCard) => ({

@@ -182,16 +182,18 @@ describe('vsUnitToggles', () => {
     ['the CHARACTER model among a unit’s models', 'host.retinue', 'host.retinue.lord'],
     ['the unit’s one leader when no model is a CHARACTER', 'host.pack', 'host.pack.leader'],
   ])('offers the Warlord to %s', (_title, unit, model) => {
-    expect(toggles(unit)).toEqual([{ key: model, name: 'Warlord', selected: false }])
+    expect(toggles(unit)).toEqual([{ key: model, kind: 'warlord', name: 'Warlord', selected: false }])
   })
 
   it('keys the Warlord by the model a Detachment grants it', () => {
-    expect(toggles('host.retinue', ['host.court'])).toEqual([{ key: 'host.retinue.herald', name: 'Warlord', selected: false }])
+    expect(toggles('host.retinue', ['host.court'])).toEqual([
+      { key: 'host.retinue.herald', kind: 'warlord', name: 'Warlord', selected: false },
+    ])
   })
 
   it('keys and requires the Warlord by the model a Detachment requires', () => {
     expect(toggles('host.retinue', ['host.conclave'])).toEqual([
-      { key: 'host.retinue.herald', name: 'Warlord', selected: false, required: true },
+      { key: 'host.retinue.herald', kind: 'warlord', name: 'Warlord', selected: false, required: true },
     ])
   })
 

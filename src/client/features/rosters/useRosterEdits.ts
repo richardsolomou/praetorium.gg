@@ -1,3 +1,4 @@
+import { hasWarlordToggle } from '../../../core/unitChoices'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
@@ -213,7 +214,7 @@ export function useRosterEdits({
       setSelected(null)
       if (!removed) return
       const id = `removed-unit-${removed.pick.key}`
-      const warlord = Boolean(removed.pick.vs?.warlord ?? unit?.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected))
+      const warlord = Boolean(removed.pick.vs?.warlord ?? (unit && hasWarlordToggle(unit.toggles)))
       undoable.current.add(id)
       offerUndo(id, removed.pick.nickname || unit?.name || 'Unit', () => {
         if (listed.current.picks.length >= 100) {

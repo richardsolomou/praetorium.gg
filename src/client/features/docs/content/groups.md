@@ -1,6 +1,6 @@
-**Friends** keeps score of the games you play with one friend or with several.
+**Friends & groups** keeps score of the games you play with one friend or with several.
 
-1. On [Friends](/friends), press **New group**.
+1. On [Friends & groups](/friends), press **New group**.
 2. Pick who you play with. A name is optional.
 3. Press **Create**.
 
