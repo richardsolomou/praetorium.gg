@@ -167,6 +167,54 @@ test('a page built before the deployed release loads its next route from the new
   expect(await page.evaluate(() => 'previousDocument' in window)).toBe(false)
 })
 
+/**
+ * Leaves the stale page's reload of `path` unanswered, as by a server too busy to, and taps each step once the one before
+ * it has led there. The taps are made in the page, since Playwright waits on a page whose next document is held.
+ */
+async function tapDuringReload(page: Page, path: string, steps: { selector: string; label?: string }[]) {
+  await page.route(
+    (url) => url.pathname === path,
+    (route) => (route.request().isNavigationRequest() ? undefined : route.fallback()),
+  )
+  await page.evaluate(
+    ([held, taps]) => {
+      document.querySelector<HTMLElement>(`a[href="${held}"]`)!.click()
+      const timer = setInterval(() => {
+        const { selector, label } = taps[0]
+        const target = [...document.querySelectorAll<HTMLElement>(selector)].find((each) => !label || each.textContent?.trim() === label)
+        if (location.pathname !== held || !target) return
+        target.click()
+        taps.shift()
+        if (!taps.length) clearInterval(timer)
+      }, 100)
+    },
+    [path, steps] as const,
+  )
+}
+
+test('a tap on another page during a slow stale reload opens that page', async ({ page }) => {
+  await serveRelease(page, () => '99.0.0')
+  await page.goto('/')
+  await expect(page.getByRole('complementary', { name: 'Release update' })).toBeVisible()
+  await tapDuringReload(page, '/rosters', [{ selector: 'a[href="/leaderboard"]' }])
+  await expect(page).toHaveURL((url) => url.pathname === '/leaderboard' && staleBuildMarker.test(url.search))
+  await expect(page.getByRole('heading', { name: 'Leaderboard', exact: true }).first()).toBeVisible()
+})
+
+test('a battle created during a slow stale reload opens', async ({ page }) => {
+  await signUp(page, uniqueName('Slow reload'))
+  await serveRelease(page, () => '99.0.0')
+  await page.goto('/')
+  await expect(page.getByRole('complementary', { name: 'Release update' })).toBeVisible()
+  await tapDuringReload(page, '/battles', [
+    { selector: 'button[aria-label="More for battles"]' },
+    { selector: '[role="menuitem"]', label: 'New battle' },
+    { selector: 'button', label: 'Open battle' },
+  ])
+  await expect(page).toHaveURL((url) => /^\/battles\/.+/.test(url.pathname) && staleBuildMarker.test(url.search))
+  await expect(page.getByRole('button', { name: /^Format/ })).toBeVisible()
+})
+
 test('a stale page reopens a tab where the reader left it', async ({ page }) => {
   let served = version
   await serveRelease(page, () => served)
