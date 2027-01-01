@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.10.2 (2027-01-01)
+
+### Patch Changes
+
+- 778ab3d: [app] The Friends page is now called Friends & groups, so your groups are easier to find.
+- 6786e30: [app] The Friends tab on a phone is now on the far right and shows the faces of friends you play.
+
 ## 1.10.1 (2027-01-01)
 
 ### Patch Changes
