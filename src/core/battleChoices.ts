@@ -105,6 +105,9 @@ type Effect = ActiveCombatRule['effects'][number]
 const unconditional = (effect: Effect) =>
   !effect.condition && !effect.targetKeywords && !effect.excludedTargetKeywords && !effect.attackerKeywords
 
+/** Older readings can word a condition as an option without giving it a menu identity. */
+const legacyConditionalOption = ({ label, optionId }: ChoiceOption) => optionId === undefined && /^If /i.test(label)
+
 /**
  * An option's condition, as being near a Battleline unit, is the player's to check, so each option is read without it where its words
  * allow (`standingReading`).
@@ -147,8 +150,7 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       const single = conditionalSwitch(rule, shown.get(rule)!)
       return single ? [single] : []
     }
-    // Options worded as conditions are the player's to check rather than to pick.
-    if (chosen.some(({ label }) => /^If /i.test(label))) return []
+    if (chosen.some(legacyConditionalOption)) return []
     // One option kept always active is fixed as several are; offered only when a condition is met, it is already offered on its own.
     const together = activators.flatMap((activator) => {
       const active = activatedMenuOptions(activator.effects, activator.targets, target)

@@ -43,6 +43,18 @@ const advance = namedOption(
   ],
   { armyWide: true },
 )
+
+it('keeps recorded options when a title starts with If and retains the legacy condition guard', () => {
+  const renamed = { ...advance, option: 'If advancing' }
+  const withReading = (choices: CombatRuleChoice[]) => rule('', { reading: readingOf(choices) })
+  expect(battleChoices([withReading([hold, renamed])])).toEqual([])
+  const recorded = withReading([
+    { ...hold, optionId: 'hold' },
+    { ...renamed, optionId: 'advance' },
+  ])
+  expect(battleChoices([recorded])[0]?.options.map(({ optionId }) => optionId)).toEqual(['hold', 'advance'])
+})
+
 const stances = rule('', {
   reading: readingOf([
     hold,
