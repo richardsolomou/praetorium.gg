@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { record, releaseOf } from '../core/vsRecord.fixtures'
-import { vsWeaponLineProfile } from './vsCarrierProfiles'
+import { vsDataFiring, vsWeaponLineProfile } from './vsCarrierProfiles'
 import { vsProfilesIndex, vsUnitOf } from './vsDataProfiles'
 
 const unit = 'test.squad'
@@ -84,6 +84,30 @@ it.each([
     'weapon-profile': { [`${unit}.rifle`]: record('Rifle - Hunter', { unit, wargear: `${unit}.rifle`, ...RIFLE, ...data }) },
   })
   expect(index.lines[unit]!.weapons[0]).toMatchObject(line)
+})
+
+it('fields distinct current profiles with the same Hunter label and leaves out a recorded target gap', () => {
+  const wargear = `${unit}.rifle`
+  const profile = { unit, wargear, ...RIFLE }
+  const index = indexOf(
+    {
+      'weapon-profile': {
+        first: record('Rifle - Hunter', profile),
+        second: record('Rifle - Hunter', profile),
+        gap: record('Rifle - Hunter', { ...profile, gaps: [{ field: 'onlyAgainst', reason: 'no-source' }] }),
+      },
+    },
+    'Squad',
+    '1.19.0',
+  )
+  const fired = vsDataFiring(index, 'book', 'entry', [
+    { name: 'Trooper', models: 1, weapons: [{ name: 'Rifle', count: 1, wargear: [wargear] }] },
+  ])
+  expect(fired.weapons).toMatchObject([
+    { id: 'first', unrestrictedTargets: true },
+    { id: 'second', unrestrictedTargets: true },
+  ])
+  expect(fired.carriers[0]?.weapons[0]?.profileIds).toEqual(['first', 'second'])
 })
 
 it('reads no skill from a 7, which no hit roll makes', () => {

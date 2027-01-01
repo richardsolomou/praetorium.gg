@@ -104,17 +104,6 @@ it('keeps the legacy profile match only for weapon lines with no wargear record'
 })
 
 describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwing chainfist’s', () => {
-  it('keeps distinct current profiles even if their names match and end in Hunter', () => {
-    const first = { ...blade, name: 'Blade - Hunter', unrestrictedTargets: true as const }
-    const second = { ...first, id: 'vs-other' }
-    const gap = { ...first, id: 'vs-unreadable', unrestrictedTargets: undefined, unknownTargets: true as const }
-    const fired = vsDataFiring({ ...weaponsIndex(first, second, gap), release: '1.19.0' }, 'book', 'entry', armed)
-    expect([fired.weapons.map(({ id }) => id), fired.carriers[0]?.weapons[0]?.profileIds]).toEqual([
-      [first.id, second.id],
-      [first.id, second.id],
-    ])
-  })
-
   it('fires neither where nothing tells them apart', () => {
     const fired = fire(blade, { ...blade, id: 'vs-other' })
     expect([fired.weapons, fired.carriers[0]?.weapons[0]?.profileIds]).toEqual([[], []])
