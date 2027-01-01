@@ -41,6 +41,8 @@ export type PhaseAbility = {
   sheetId: string
   pickIndex: number
   abilityId?: string
+  /** Scoped identity for a grant whose summary belongs to another record. */
+  grantLocalId?: string
   /** Null for a known record that has no core identity, absent for an older or unlinked ability. */
   phaseCore?: string | null
   vsDataId?: string
@@ -276,7 +278,8 @@ const WHOLE_UNIT = new Set(Object.keys(CORE_SLOTS).filter((slug) => slug !== 'fi
 /** Without the value it takes, as Scouts 6" does. */
 const legacyCoreSlug = (name: string) => routeSlug(name.replace(/\s+\d.*$/, ''))
 
-function typedCore({ core, id, kind, vsDataId }: Datasheet['abilities'][number]): string | null | undefined {
+function typedCore({ core, id, kind, vsDataId, grantLocalId }: Datasheet['abilities'][number]): string | null | undefined {
+  if (grantLocalId || core?.models) return null
   if (core) return core.ability
   if (id.startsWith('core-ability:')) return id.slice('core-ability:'.length)
   if (vsDataId?.startsWith('core.')) return vsDataId.slice('core.'.length)
@@ -421,17 +424,19 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
       const matched = new Set<CombatRule>()
       for (const ability of abilitiesOf(member)) {
         if (ability.weaponRule || !holds(ability.name)) continue
-        const identity = combatChoiceRule(ability)
-        const ownRules = rules.filter((rule) => sameChoiceRule(combatChoiceRule(rule), identity, routeSlug))
+        const local = ability.grantLocalId
+        const identity = local ? { rule: local, ruleRecord: local } : combatChoiceRule(ability)
+        const ownRules = local ? [] : rules.filter((rule) => sameChoiceRule(combatChoiceRule(rule), identity, routeSlug))
         for (const rule of ownRules) matched.add(rule)
         // One can be granted twice, each for its own time; `grantedWhen` reads every copy of one the whole unit needs.
         const ofItsOwn = ability.kind === 'core' && !WHOLE_UNIT.has(coreOf(ability))
         const condition = ofItsOwn ? ability.condition : undefined
         if (hasShown(identity, condition)) continue
         shown.push({ identity, condition })
-        const vsDataId = ability.vsDataId ?? (ability.condition ? ability.grantRecord : undefined)
+        const vsDataId = ability.vsDataId ?? (local ? ability.grantStatedIn : ability.condition ? ability.grantRecord : undefined)
         const core = typedCore(ability)
         const of = subject(unstarred(ability), {
+          ...(local ? { grantLocalId: local } : {}),
           ...(core !== undefined ? { phaseCore: core } : {}),
           ...(ability.kind === 'core' || ability.kind === 'faction' ? {} : { abilityId: ability.id }),
           ...(vsDataId ? { vsDataId } : {}),
@@ -608,7 +613,8 @@ export function remindersIn(lines: readonly PhaseLine[], woundsLeft?: number): R
     .toSorted((left, right) => ROLE_ORDER[left.line.role] - ROLE_ORDER[right.line.role])
 }
 
-export const phaseAbilityKey = ({ name, vsDataId }: Pick<PhaseAbility, 'name' | 'vsDataId'>) => vsDataId ?? name
+export const phaseAbilityKey = ({ name, vsDataId, grantLocalId }: Pick<PhaseAbility, 'name' | 'vsDataId' | 'grantLocalId'>) =>
+  grantLocalId ?? vsDataId ?? name
 
 /** Units that read the same share an entry. */
 export function phaseReminders(units: readonly PhaseUnit[], now: Reading): UnitReminders[] {

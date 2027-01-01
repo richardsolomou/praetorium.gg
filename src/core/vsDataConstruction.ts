@@ -2,7 +2,7 @@ import type { Cost, Detachment, Enhancement, Unit } from 'vs-data/points'
 import type {
   AllegianceData,
   BattleSizeData,
-  CoreAbility,
+  CoreAbility as PackageCoreAbility,
   DetachmentData,
   FactionData,
   FactsEnhancementData,
@@ -13,7 +13,12 @@ import type {
 } from 'vs-data/roster'
 import { z } from 'zod'
 
-export type { Bounds, CoreAbility, Counts, FactsEnhancementData as EnhancementData, OptionGroup, Per } from 'vs-data/roster'
+export type { Bounds, Counts, FactsEnhancementData as EnhancementData, OptionGroup, Per } from 'vs-data/roster'
+
+/** Construction preserves slot links even with the package that only types Damaged links. */
+export type CoreAbility =
+  | Extract<PackageCoreAbility, { ability: 'damaged' }>
+  | (Exclude<PackageCoreAbility, { ability: 'damaged' }> & { record?: { kind: 'ability'; id: string } })
 
 export function vsDataReleaseAtLeast(release: string | undefined, minor: number): boolean {
   const version = /(?:^|-)v?(\d+)\.(\d+)\.\d+$/.exec(release ?? '')
@@ -41,7 +46,8 @@ type LinkedDetachmentData = DetachmentData & {
   /** By VS Data id, where the release links them. */
   rules?: string[]
 }
-type LinkedUnitData = UnitData & {
+type LinkedUnitData = Omit<UnitData, 'coreAbilities'> & {
+  coreAbilities?: CoreAbility[]
   /** By VS Data id, where the release links them. */
   abilities?: string[]
   /** By VS Data id, where the release links them (vs-data#359). */

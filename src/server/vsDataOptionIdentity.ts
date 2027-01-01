@@ -5,7 +5,7 @@ import {
   type CompactCombatMetadata,
   type CompactOptionIdentity,
 } from '../shared/vsDataOptionIdentity'
-import { vsDataEffectBlocksSchema, type VsDataEffectsFile } from '../shared/vsDataEffectBlocks'
+import { grantIdentitiesSchema, vsDataEffectBlocksSchema, type VsDataEffectsFile } from '../shared/vsDataEffectBlocks'
 import type { z } from 'zod'
 
 type Identity = z.infer<typeof optionIdentitySchema>
@@ -31,6 +31,7 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects'], r
   const statusesByMenu = new Map([...alertMenus].map((record) => [record, statusesOf(effects[record]).map(({ status }) => status)]))
 
   for (const [source, blocks] of Object.entries(effects)) {
+    if (blocks.grantIdentities !== undefined) linkGrantOptions(blocks, identities)
     const identity = identities.get(source)
     const optionOf = (rule: RecordRef, ref: Key) => {
       const ruleRecord = recordKey(rule)
@@ -102,4 +103,17 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects'], r
       ...(reopens.length ? { reopensUnitOptions: reopens } : {}),
     } satisfies CompactOptionIdentity
   }
+}
+
+/** Some grants name a choice by the local ID the referenced menu owns. */
+function linkGrantOptions(blocks: Record<string, unknown>, identities: ReadonlyMap<string, Identity>) {
+  const rows = grantIdentitiesSchema.safeParse(blocks.grantIdentities).data
+  const grants = vsDataEffectBlocksSchema.shape.grants.safeParse(blocks.grants).data
+  if (!rows || !grants || 'unresolved' in grants) return
+  blocks.grantIdentities = rows.map((row) => {
+    const grant = (row.normalized ? grants.normalized : grants)?.abilities?.[row.grant]
+    if (!row.localId || !grant?.statedIn || grant.record || grant.core) return row
+    const optionRule = `ability:${grant.statedIn}`
+    return identities.get(optionRule)?.choices?.some(({ id }) => id === row.localId) ? { ...row, optionRule } : row
+  })
 }

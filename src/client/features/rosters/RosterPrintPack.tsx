@@ -585,7 +585,8 @@ function appendixRules(
       }
       for (const ability of sheet.abilities) {
         if (ability.kind !== 'core' && ability.kind !== 'faction') continue
-        const record = abilityRecordKey(ability) ?? (ability.kind === 'core' ? keywordRecordKey(ability.name, has) : null)
+        const linked = ability.grantLocalId || ability.core?.record?.kind === 'ability'
+        const record = abilityRecordKey(ability) ?? (ability.kind === 'core' && !linked ? keywordRecordKey(ability.name, has) : null)
         // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
         const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
         // An ability VS Data gives by record is read by it before its words, which name it only by a Game Datacards token.

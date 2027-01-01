@@ -3,6 +3,9 @@ import { escapeRegExp } from '../core/text'
 import type { AbilityGrantStatement } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
 
+export const grantLocalKey = (source: string, { localId, optionRule }: { localId?: string; optionRule?: string }) =>
+  localId ? (optionRule ? `granted:${optionRule}:option:${localId}` : `granted:${source}:local:${localId}`) : undefined
+
 type AbilityGrant = {
   name: string
   recipient: 'bearer' | 'leader' | 'unit' | 'models'
@@ -12,6 +15,8 @@ type AbilityGrant = {
   option?: string
   /** Set where VS Data links the grant to one record. */
   record?: string
+  localId?: string
+  optionRule?: string
   /** The record whose summary states an ability with no record of its own, for its text alone. */
   statedIn?: string
   /** A keyword rather than an ability, which a unit has where any of its models has it. */
@@ -35,6 +40,7 @@ export function parseAbilityGrants(
   linkedAbilities: readonly string[],
   allowUnlinkedDeployment: boolean,
   counterpartReferences: readonly string[] = [],
+  counterpartUnitIds: readonly string[] = [],
 ): { matched: boolean; grants: AbilityGrant[] } {
   const statement = description ?? NO_GRANTS
   const linked = (written: string) =>
@@ -44,9 +50,13 @@ export function parseAbilityGrants(
     written: string,
     recipient: Exclude<AbilityGrant['recipient'], 'models'>,
     explicitDeployment = false,
-    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'statedIn' | 'keyword' | 'core'> = {},
+    limits: Pick<
+      AbilityGrant,
+      'condition' | 'conditional' | 'option' | 'record' | 'localId' | 'optionRule' | 'statedIn' | 'keyword' | 'core'
+    > = {},
   ): AbilityGrant[] => {
-    // A linked grant or typed core grant describes one ability.
+    // A typed identity describes one ability, including an inline grant with no record of its own.
+    if (limits.localId) return [{ name: printedAbility(written), recipient, ...limits }]
     if (limits.record || limits.core)
       return [{ name: explicitDeployment ? printedAbility(written) : titleCaseAbility(written), recipient, ...limits }]
     // An invulnerable save is a characteristic the save collectors read, never a named ability.
@@ -82,21 +92,25 @@ export function parseAbilityGrants(
     matched: statement.matched,
     grants: statement.grants.flatMap((written): AbilityGrant[] => {
       if (written.attached && !attached) return []
-      if (written.target !== undefined && !attachmentTargetMatches(written.target, counterpartReferences)) return []
+      if (written.counterpartUnits) {
+        if (!attached || !written.counterpartUnits.some((id) => counterpartUnitIds.includes(id))) return []
+      } else if (written.target !== undefined && !legacyAttachmentTargetMatches(written.target, counterpartReferences)) return []
       if (written.recipient === 'models') {
-        const { attached: _attached, target: _target, ...models } = written
+        const { attached: _attached, target: _target, counterpartUnits: _counterpartUnits, ...models } = written
         // A list of deployment abilities splits and reads as the core abilities, as a unit's does;
         // any other name stays as printed.
-        if (models.record || models.core) return [models]
+        if (models.record || models.core || models.localId) return [models]
         const deploying = deploymentAbilities(models.name)
         return deploying.length ? deploying.map((name) => ({ ...models, name: titleCaseAbility(name) })) : [models]
       }
-      if (written.linked && !allowUnlinkedDeployment && !linked(written.written)) return []
+      if (written.linked && !allowUnlinkedDeployment && (written.localId || !linked(written.written))) return []
       return grant(written.written, written.recipient, written.explicit, {
         ...(written.condition ? { condition: written.condition } : {}),
         ...(written.conditional ? { conditional: written.conditional } : {}),
         ...(written.option ? { option: written.option } : {}),
         ...(written.record ? { record: written.record } : {}),
+        ...(written.localId ? { localId: written.localId } : {}),
+        ...(written.optionRule ? { optionRule: written.optionRule } : {}),
         ...(written.statedIn ? { statedIn: written.statedIn } : {}),
         ...(written.keyword ? { keyword: written.keyword } : {}),
         ...(written.core ? { core: written.core } : {}),
@@ -118,11 +132,13 @@ export function parsedAbilityGrants(
   linkedAbilities: readonly string[],
   allowUnlinkedDeployment: boolean,
   counterpartReferences: readonly string[] = [],
+  counterpartUnitIds: readonly string[] = [],
 ): AbilityGrant[] {
-  return parseAbilityGrants(description, attached, linkedAbilities, allowUnlinkedDeployment, counterpartReferences).grants
+  return parseAbilityGrants(description, attached, linkedAbilities, allowUnlinkedDeployment, counterpartReferences, counterpartUnitIds)
+    .grants
 }
 
-function attachmentTargetMatches(written: string, references: readonly string[]): boolean {
+function legacyAttachmentTargetMatches(written: string, references: readonly string[]): boolean {
   const normalize = (value: string) =>
     normalizeRuleReference(value)
       .replaceAll(/[’']/g, '')

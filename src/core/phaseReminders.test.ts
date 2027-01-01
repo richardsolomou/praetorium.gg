@@ -53,6 +53,22 @@ const timed = (phase: Exclude<Phase, 'end'>, turn: 'your-turn' | 'opponent-turn'
 const lance: CombatRuleChoice['effects'] = [{ role: 'attacker', phases: ['melee'], keyword: 'Lance' }]
 
 describe('what to remember of a unit', () => {
+  it('keeps a local grant’s timing alongside a namesake’s own combat rule', () => {
+    const ward = ability('Ward', {
+      kind: 'core',
+      grantLocalId: 'granted:vs:test.source:local:ward',
+      grantStatedIn: 'test.source',
+      ...timed('command', 'your-turn'),
+    })
+    const namesake = rule('Ward', [{ label: 'Active', effects: lance }], { vsDataId: 'test.namesake' })
+    const units = unitsOf([ward], [namesake])
+    expect(read(units, 'command')).toEqual(['Ward'])
+    expect(phaseReminders(units, reading('command', true))[0]?.reminders[0]?.line.ability.vsDataId).toBe('test.source')
+    expect(
+      phaseReminders(units, reading('fight', true)).flatMap(({ reminders }) => reminders.map(({ line }) => line.ability.vsDataId)),
+    ).toEqual(['test.namesake'])
+  })
+
   it('leaves out what the other half of a split unit kept', () => {
     const abilities = [ability('Cherub', timed('command', 'your-turn')), ability('Icon', timed('command', 'your-turn'))]
     const projection = { ...member('Squad', abilities), companions: [] }

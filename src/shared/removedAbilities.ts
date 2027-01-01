@@ -24,10 +24,12 @@ function removalByName(removed: string, held: { name?: string; core?: CoreAbilit
 }
 
 /** A held record that can stand for this core slot. A unit's Support slot needs a unique support record. */
-export function typedCoreRecord(ability: CoreAbility['ability'], held: readonly string[], facts?: VsRecordFacts) {
-  const record = `core.${ability}`
+export function typedCoreRecord(slot: CoreAbility, held: readonly string[], facts?: VsRecordFacts) {
+  if (slot.record?.kind === 'ability' && held.includes(slot.record.id)) return slot.record.id
+  if (slot.models) return undefined
+  const record = `core.${slot.ability}`
   if (held.includes(record)) return record
-  if (ability !== 'support') return undefined
+  if (slot.ability !== 'support') return undefined
   const [support, anotherSupport] = held.filter((id) => facts?.[`ability:${id}`]?.attachment?.kind === 'support')
   return anotherSupport === undefined ? support : undefined
 }
@@ -36,6 +38,12 @@ export function typedCoreRecord(ability: CoreAbility['ability'], held: readonly 
 function legacyCoreRecord(ability: CoreAbility, own: readonly string[], names?: Readonly<Record<string, string>>) {
   const title = coreAbilityName(ability)?.toLowerCase()
   return title && own.find((id) => (names?.[id] ?? id).toLowerCase() === title)
+}
+
+export function linkedCoreRecords(slots: readonly CoreAbility[] = [], names: Readonly<Record<string, string>> = {}) {
+  return slots.flatMap((slot) =>
+    slot.ability !== 'damaged' && slot.record?.kind === 'ability' && names[slot.record.id] ? [slot.record.id] : [],
+  )
 }
 
 /**
@@ -52,23 +60,25 @@ export function removedAbilityIds(
 ): string[] {
   if (!custom?.removed?.length) return []
   const chosen = new Set(custom.removed.map(({ id }) => id))
-  const own = vsOwnAbilities(definitions, picked.unit).filter(
+  const slots = definitions.get('unit', picked.unit)?.data.coreAbilities ?? []
+  const linked = linkedCoreRecords(slots, links?.names)
+  const own = [...new Set([...vsOwnAbilities(definitions, picked.unit), ...linked])].filter(
     (id) => id !== picked.enhancement && !staysPrinted({ id, vsDataId: id }, picked.unit),
   )
   const offered = new Set(own.flatMap((id) => (chosen.has(id) ? (links?.offers?.[id] ?? []) : [])))
   const removed = own.filter((id) => chosen.has(id) || offered.has(id))
   const held = vsDataReleaseAtLeast(definitions.release, 19)
-    ? [...vsHeldAbilities(definitions, picked)].filter((id) => id !== picked.enhancement)
+    ? [...vsHeldAbilities(definitions, picked), ...linked].filter((id) => id !== picked.enhancement)
     : undefined
-  const typed = (definitions.get('unit', picked.unit)?.data.coreAbilities ?? []).filter((core) => !core.models)
+  const typed = slots.filter((core) => !core.models)
   const shared = (links?.unitRules?.[picked.unit] ?? []).flatMap((id) => {
-    const ability = id.slice(id.indexOf('.') + 1)
+    const ability = id.startsWith('shared.') ? id.slice('shared.'.length) : ''
     return isPlainCore(ability) ? [{ ability }] : []
   })
   const core = [...typed, ...shared].flatMap((each) => {
     const id = `core-ability:${each.ability}`
     if (staysPrinted({ id, core: each })) return []
-    const record = held ? typedCoreRecord(each.ability, held, facts) : legacyCoreRecord(each, own, links?.names)
+    const record = held ? typedCoreRecord(each, held, facts) : legacyCoreRecord(each, own, links?.names)
     return (record ? removed.includes(record) : chosen.has(id)) ? [id] : []
   })
   return [...new Set([...removed, ...core])]

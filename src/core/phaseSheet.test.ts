@@ -110,6 +110,38 @@ it('keeps Detachment namesakes apart by record and retains the old holder for a 
   expect(sheets()).toEqual(['Shared title: Last Detachment'])
 })
 
+it('lists an untimed local grant beside its timed granting rule', () => {
+  const source = 'test.source'
+  const abilities = [
+    ability('Granted Ward', { grantLocalId: 'granted:ability:test.source:local:ward', grantStatedIn: source }),
+    ability('Granting Rule', { vsDataId: source, ...timed('command', 'your-turn') }),
+  ]
+  expect(sheetOf([{ name: 'Bearer', abilities }])).toEqual({
+    placed: { 'command your-turn': ['Granting Rule: Bearer'] },
+    untimed: ['Granted Ward: Bearer'],
+  })
+})
+
+it('lists both timed local grants stated in one record', () => {
+  const timing = timed('command', 'your-turn')
+  const abilities = [
+    ability('Granted Ward', { ...timing, grantLocalId: 'granted:ability:test.source:local:ward', grantStatedIn: 'test.source' }),
+    ability('Granted Shield', { ...timing, grantLocalId: 'granted:ability:test.source:local:shield', grantStatedIn: 'test.source' }),
+  ]
+  const { placed } = sheetOf([{ name: 'Bearer', abilities }])
+  expect(placed).toEqual({ 'command your-turn': ['Granted Ward: Bearer', 'Granted Shield: Bearer'] })
+})
+
+it('lists a Detachment rule beside a timed local grant that uses its summary', () => {
+  const timing = timed('command', 'your-turn')
+  const vsDataId = 'test.source'
+  const ward = ability('Granted Ward', { ...timing, grantLocalId: 'granted:ability:test.source:local:ward', grantStatedIn: vsDataId })
+  const { placed } = sheetOf([{ name: 'Bearer', abilities: [ward] }], {
+    detachmentRules: [{ ...timing, name: 'Granting Rule', vsDataId, detachment: 'Raiders' }],
+  })
+  expect(placed).toEqual({ 'command your-turn': ['Granted Ward: Bearer', 'Granting Rule: Raiders'] })
+})
+
 it('names a rule once for every unit that holds it, and keeps two rules of one name apart', () => {
   const icon = (vsDataId: string) => [ability('Icon', { ...timed('command', 'your-turn'), vsDataId })]
   const { placed } = sheetOf([
