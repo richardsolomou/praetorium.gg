@@ -39,8 +39,8 @@ it('recovers from a failed read, then compares with the lists measured so far un
       work()
       await vi.advanceTimersByTimeAsync(ms)
     })
-  /** The next poll's answer. */
-  const answer = (comparison: object) => step(() => (server.comparison = comparison), 2_000)
+  /** Long enough for the next poll, two seconds after the last, to be answered and drawn. */
+  const answer = (comparison: object) => step(() => (server.comparison = comparison), 2_500)
   const text = () => document.querySelector('[data-roster-stats]')?.textContent ?? ''
   const compared = () => document.querySelector('[data-figure="units"]')?.textContent?.includes('Middle half of the lists') ?? false
   try {
@@ -68,6 +68,8 @@ it('recovers from a failed read, then compares with the lists measured so far un
         </QueryClientProvider>,
       ),
     )
+    // The first read starts once the dialog has mounted.
+    await step(() => {})
     expect(text()).toContain('could not be loaded')
 
     server.comparison = { lists: 12, waiting: 3, spreads: null }
