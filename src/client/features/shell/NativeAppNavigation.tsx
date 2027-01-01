@@ -492,13 +492,11 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         aria-label="Application sections"
         className="fixed right-0 bottom-0 left-0 z-50 hidden h-16 items-stretch border-t border-edge bg-sunken px-1"
       >
-        {PRIMARY_TABS.slice(0, -1).map(tabLink)}
+        {PRIMARY_TABS.map(tabLink)}
         <Link to="/more" className={`flex ${tabClass(lit === 'more')}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>
           <Ellipsis className={TAB_ICON} />
           <span className={TAB_LABEL}>More</span>
         </Link>
-        {/* Friends keeps the far right, past More. */}
-        {PRIMARY_TABS.slice(-1).map(tabLink)}
       </nav>
     </>
   )
