@@ -76,18 +76,17 @@ type Props = {
 export function NewGameDialog({ open, ...props }: Props & { open: boolean }) {
   // Read as it closes, so a start under way keeps the dialog without drawing it again.
   const pending = useRef(false)
-  const toBattle = useRef<(() => void) | null>(null)
-  const close = () => {
-    if (!pending.current) props.onClose()
-  }
+  const [kind, setKind] = useState<GameKind>('battle')
+  if (!open && kind !== 'battle') setKind('battle')
   return (
     <Dialog
       sheet="tall"
       open={open}
-      onOpenChange={(next) => !next && close()}
-      onBack={() => (toBattle.current && !pending.current ? toBattle.current() : close())}
+      onOpenChange={(next) => !next && !pending.current && props.onClose()}
+      // Left alone on the battle, as only the dialog's own way of closing leaves a menu under it open.
+      onBack={kind === 'battle' ? undefined : () => !pending.current && setKind('battle')}
     >
-      {open ? <NewGame {...props} pendingRef={pending} toBattleRef={toBattle} /> : null}
+      {open ? <NewGame {...props} pendingRef={pending} kind={kind} onKindChange={setKind} /> : null}
     </Dialog>
   )
 }
@@ -107,17 +106,17 @@ const withFirst = <T,>(rows: readonly T[], first: T | undefined, same: (one: T, 
 function NewGame({
   onClose,
   pendingRef,
-  toBattleRef,
+  kind,
+  onKindChange,
   source,
   friend,
   group,
   roster,
 }: Props & {
   pendingRef: RefObject<boolean>
-  /** Leads from a group's game back to the battle, and is null on the battle itself. */
-  toBattleRef: RefObject<(() => void) | null>
+  kind: GameKind
+  onKindChange: (kind: GameKind) => void
 }) {
-  const [kind, setKind] = useState<GameKind>('battle')
   const openedOn = friend ? friendValue(friend.id) : group ? groupValue(group.token) : null
   const [picked, setPicked] = useState(openedOn)
   const { played, unplayed } = usePlayedWith()
@@ -186,15 +185,10 @@ function NewGame({
     ...everyone.toSorted((one, other) => Number(other.value === openedOn) - Number(one.value === openedOn)),
   ]
 
-  useEffect(() => {
-    toBattleRef.current = kind === 'battle' ? null : () => setKind('battle')
-    return () => void (toBattleRef.current = null)
-  }, [toBattleRef, kind])
-
   return (
     <GameForm
       kind={kind}
-      onKindChange={setKind}
+      onKindChange={onKindChange}
       pendingRef={pendingRef}
       pending={pending}
       roster={roster?.name}

@@ -555,6 +555,26 @@ test('Back on a phone closes only the dialog on top', async ({ page }) => {
   // Neither the dialogs Back closed nor the one Cancel did leaves anything in the way.
   await page.goBack()
   await expect(page).toHaveURL('/friends')
+
+  // Opened from a menu, it goes back to the menu. What it shows while it first loads takes the menu with it, so it loads before.
+  await page.goto('/battles', { waitUntil: 'networkidle' })
+  await openNewBattle(page)
+  await expect(newBattle.getByRole('button', { name: 'Open battle' })).toBeVisible()
+  await newBattle.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(newBattle).toBeHidden()
+  await page.getByRole('link', { name: 'Rosters', exact: true }).click()
+  const start = page.getByRole('menuitem', { name: 'Start a battle' })
+  await retryUntilVisible(start, () =>
+    page
+      .getByRole('button', { name: /^Actions for/ })
+      .first()
+      .click({ timeout: 1_000 }),
+  )
+  await start.click()
+  await expect(newBattle).toBeVisible()
+  await page.goBack()
+  await expect(newBattle).toBeHidden()
+  await expect(start).toBeVisible()
 })
 
 test('New battle on Battles starts a round robin for the group picked there', async ({ page }) => {
