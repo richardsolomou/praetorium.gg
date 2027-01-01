@@ -301,8 +301,13 @@ const sameAbility = (left: string, right: string, loosely = false) => {
 type SheetProfile = Datasheet['profiles'][number]
 type CarriedWeapon = CombatCarrier['weapons'][number]
 
-/** Older releases distinguished an ability-dependent mode by its printed label. */
-function legacyPrintedModeAvailable(decided: (ability: AbilityNamed) => boolean, held: Datasheet['abilities']) {
+/** Crucible weapon modes in catalogue snapshots before VS Data v1.15.0 use printed ability names. */
+function legacyPrintedModeAvailable(loaded: LoadedCatalogue, unit: string, held: Datasheet['abilities']) {
+  const version = /^(\d+)\.(\d+)\.\d+$/.exec(loaded.vsRoster?.construction.release ?? '')
+  if (!version) return undefined
+  const major = Number(version[1])
+  if (major > 1 || (major === 1 && Number(version[2]) >= 15)) return undefined
+  const decided = decidedBy(loaded, unit)
   return (profile: SheetProfile) => {
     const ability = profile.name.match(/\(([^)]+)\)\s*$/)?.[1]
     return !ability || !decided({ name: ability }) || held.some((entry) => sameAbility(entry.name, ability))
@@ -407,12 +412,11 @@ function vsFielding(
   })
   const onLines = onVsLines(index, catalogueId, linesEntry, armed, vsCharacteristicGrants(loaded))
   const { sheet: own } = onLines
-  const legacyAvailable = legacyPrintedModeAvailable(decidedBy(loaded, built.unit.unit), own.abilities)
   const armedCarriers = fieldedWeaponModes(
     own.profiles.filter(isWeaponProfile),
     onLines.carriers,
     heldWeaponAbilities(own.abilities),
-    legacyAvailable,
+    legacyPrintedModeAvailable(loaded, built.unit.unit, own.abilities),
   )
   const printed = inPrintedOrder({ sheet: own, carriers: armedCarriers }, vsPrintedOrder(loaded, built.unit.unit))
   const lined = withWeaponUpgrade(loaded, pick.vs?.enhancement, printed)
