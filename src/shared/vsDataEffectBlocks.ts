@@ -372,7 +372,12 @@ const weaponAbilitiesSchema = z
 const embarkingSpace = { space: z.int().min(1).optional() }
 const embarkingSchema = z.union([
   z.strictObject({ with: z.literal('attached-unit'), ...embarkingSpace }),
-  z.strictObject({ with: z.literal('own-unit'), models: selectors, ...embarkingSpace }),
+  z.strictObject({
+    with: z.literal('own-unit'),
+    models: selectors,
+    modelIds: z.array(z.string().min(1)).min(1).optional(),
+    ...embarkingSpace,
+  }),
   z.strictObject({ as: selectors, within: selectors, space: z.int().nonnegative().optional() }),
 ])
 export const duringSchema = z.strictObject({ phase: anyPhase, turn: turnSchema })

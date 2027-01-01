@@ -138,13 +138,17 @@ const targetUnitsSchema = z.strictObject({
   entity: z.enum(['unit', 'model']).optional(),
   count: z.int().min(1).optional(),
   upTo: flag,
+  atLeast: flag,
   triggering: flag,
   conditions: z.array(z.string().min(1)).min(1).optional(),
   more: flag,
 })
+const targetGroupSchema = z.strictObject({ allOf: z.array(targetUnitsSchema).min(2) }).transform(({ allOf }) => allOf)
+const targetOptionSchema = z.union([targetGroupSchema, targetUnitsSchema.transform((target) => [target])])
+// The tracker offers individual units. The card still states which selections are made together.
 const stratagemTargetSchema = z.union([
-  z.strictObject({ oneOf: z.array(targetUnitsSchema).min(1) }),
-  targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
+  z.strictObject({ oneOf: z.array(targetOptionSchema).min(1) }).transform(({ oneOf }) => ({ oneOf: oneOf.flat() })),
+  targetOptionSchema.transform((oneOf) => ({ oneOf })),
 ])
 const stratagemCombatSchema = z.object({
   target: z.enum(['friendly', 'enemy']).optional(),

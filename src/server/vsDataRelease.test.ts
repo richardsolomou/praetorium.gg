@@ -102,6 +102,18 @@ it('keeps transport keyword permissions and typed ability removals in a compact 
   expect(facts.abilityRemovals).toEqual(abilities.map(({ ability, core, to }) => ({ ability, core, recipient: to })))
 })
 
+it('keeps the affected reserve models separate from the targets that enable their move', () => {
+  const trooper = { count: 1, side: 'friendly', entity: 'model', keywords: ['TROOPER'] }
+  const commander = { count: 1, side: 'friendly', entity: 'model', keywords: ['COMMANDER'] }
+  const target = { oneOf: [trooper, { allOf: [commander, { ...trooper, atLeast: true }] }] }
+  const compact = effectsOf({
+    stratagem: { target },
+    reserves: { enters: { to: 'friendly', recipientKeywords: ['TROOPER'], conditional: true } },
+  })
+  expect(compact.stratagemTarget).toEqual({ anyOf: [{ keywords: ['TROOPER'] }] })
+  expect(effectsOf({ stratagem: { target }, reserves: { enters: { to: 'unit' } } }).stratagemTarget).toEqual(target)
+})
+
 it('accepts a release holding exactly what its manifest lists', () => {
   expect(vsDataReleaseErrors(directory)).toEqual([])
 })

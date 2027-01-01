@@ -531,6 +531,12 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       const timing = combatTimingOf(target, facts.data.fields.detail)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
+    if (target && !('unresolved' in target) && target.side !== 'enemy' && blocks.reserves) {
+      // A card can select a model that enables the move without moving that model itself.
+      const move = vsDataEffectBlocksSchema.shape.reserves.safeParse(blocks.reserves).data
+      const moved = move && !('unresolved' in move) ? (move.enters ?? move.arrives)?.recipientKeywords : undefined
+      blocks.stratagemTarget = moved ? { anyOf: moved.map((selector) => ({ keywords: [selector] })) } : target
+    }
     const key = vsDataKey(parsed.data!)
     const references = z.array(refSchema).optional().parse(blocks.references)
     Object.assign(blocks, compactSnapShooting(key, facts.data.fields, references))

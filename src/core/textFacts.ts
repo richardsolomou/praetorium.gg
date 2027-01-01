@@ -170,7 +170,7 @@ export type TextFacts = {
    */
   embarking?:
     | { with: 'attached-unit'; space?: number }
-    | { with: 'own-unit'; models: string[]; space?: number }
+    | { with: 'own-unit'; models: string[]; modelIds?: string[]; space?: number }
     | { as: string[]; within: string[]; space?: number }
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
