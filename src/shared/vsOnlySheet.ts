@@ -27,6 +27,7 @@ import { unitColumns, unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfi
 import { coreAbilityName as coreName, isPlainCore } from '../core/coreAbilityName'
 import type { CustomUnit } from '../core/customUnits'
 import { customSaveLines, withCustomLines } from './customLines'
+import { typedCoreRecord } from './removedAbilities'
 
 export function vsOnlyEntryNamed(loaded: LoadedCatalogue, catalogueId: string, name: string) {
   const wanted = unitNameKey(name)
@@ -243,13 +244,16 @@ function vsUnitSheet(
     }
   }
   const damageLink = slot?.record
+  const recordLinks = vsDataReleaseAtLeast(definitions.release, 19)
+  // VS Data types the number on the transport profile. That row stands for the core record.
+  const firingDeck = definitions.get('transport-profile', unit.id)?.data.firingDeck
   const held = [
     ...new Set([
       ...vsHeldAbilities(definitions, picked),
       ...(offered ? carried : []),
       ...(damageLink?.kind === 'ability' ? [damageLink.id] : []),
     ]),
-  ].filter((id) => id !== picked.enhancement)
+  ].filter((id) => id !== picked.enhancement && !(recordLinks && firingDeck && id === 'core.firing-deck'))
   const damageRecord =
     damageLink?.kind === 'ability'
       ? damageLink.id
@@ -258,27 +262,17 @@ function vsUnitSheet(
         : undefined
   // A core ability a record of the unit's own also stands for, as a Ministorum Priest's Support, is
   // read by that record (`heldKind`).
-  const recordLinks = vsDataReleaseAtLeast(definitions.release, 19)
   const recorded = new Set(held.map((id) => (names[id] ?? id).toLowerCase()))
   const legacyCoreNames = new Set<string>()
-  const [support, anotherSupport] = recordLinks
-    ? held.filter((id) => vsRecordFactsOf(loaded, `ability:${id}`)?.attachment?.kind === 'support')
-    : []
-  const firingDeck = definitions.get('transport-profile', unit.id)?.data.firingDeck
-  const isLinkedFiringDeck = (id: string) => recordLinks && Boolean(firingDeck) && id === 'core.firing-deck'
   const heldCore = new Map<string, { core: NonNullable<Datasheet['abilities'][number]['core']>; name: string }>()
   const core = (unit.data.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
     const name = !typed.models && coreName(typed)
     if (!name) return []
     if (!recordLinks) legacyCoreNames.add(name.toLowerCase())
-    const record = `core.${typed.ability}`
-    if (held.includes(record)) {
-      heldCore.set(record, { core: typed, name })
-      return []
-    }
-    // Only one candidate can stand for the unit's Support slot.
-    if (typed.ability === 'support' && support && !anotherSupport) {
-      heldCore.set(support, { core: typed, name: nameOf(support) })
+    const canonical = `core.${typed.ability}`
+    const record = recordLinks ? typedCoreRecord(typed.ability, held, loaded.vsRoster?.facts) : held.find((id) => id === canonical)
+    if (record) {
+      heldCore.set(record, { core: typed, name: record === canonical ? name : nameOf(record) })
       return []
     }
     if (!recordLinks && recorded.has(name.toLowerCase())) return []
@@ -288,11 +282,7 @@ function vsUnitSheet(
   // A record standing for a core ability the unit types prints among those, since one printed with
   // the unit's own would be left out beside the attachments that name the units it joins.
   const heldKind = (id: string): AbilityKind =>
-    carried.has(id)
-      ? 'wargear'
-      : heldCore.has(id) || isLinkedFiringDeck(id) || legacyCoreNames.has(nameOf(id).toLowerCase())
-        ? 'core'
-        : 'datasheet'
+    carried.has(id) ? 'wargear' : heldCore.has(id) || legacyCoreNames.has(nameOf(id).toLowerCase()) ? 'core' : 'datasheet'
   // These print among its faction abilities, or its core ones where one is a core ability, as
   // Super-heavy Walker; the unit's own typing or record wins, so one typed for some models doesn't
   // become the whole unit's.
@@ -309,7 +299,7 @@ function vsUnitSheet(
   })
   const armyRules = vsOnlyArmyRules(loaded, catalogueId, unit, held).map((id) => ability(id, 'faction'))
   // VS Data types Firing Deck on the transport profile rather than among the core abilities.
-  if (firingDeck && !(recordLinks ? held.some(isLinkedFiringDeck) : recorded.has(`firing deck ${firingDeck}`))) {
+  if (firingDeck && (recordLinks || !recorded.has(`firing deck ${firingDeck}`))) {
     core.push({ id: 'core-ability:firing-deck', name: `Firing Deck ${firingDeck}`, description: null, kind: 'core' })
   }
   const factionKeywords = new Set(unit.data.factionKeywords)

@@ -202,7 +202,7 @@ describe('the simulator on a rules version with no catalogue tree', () => {
               ...source.construction.definitions.unit,
               [squad]: record(unit.name, {
                 ...unit.data,
-                abilities: [namesake, support, transportNamesake, sharedNamesake],
+                abilities: [namesake, support, transportNamesake, sharedNamesake, 'core.firing-deck'],
                 coreAbilities: [{ ability: 'infiltrators' }, { ability: 'support' }],
               }),
             },
@@ -227,11 +227,20 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     const sheet = vsReferenceUnitSheet(current, list.catalogueId, intercessorSquad.entryId, typing)!
     expect(sheet.abilities.filter(({ kind }) => kind === 'core')).toMatchObject([
       { core: { ability: 'infiltrators' } },
-      { id: 'core-ability:firing-deck' },
+      { id: 'core-ability:firing-deck', name: 'Firing Deck 2' },
       { id: 'core-ability:super-heavy-walker' },
       { vsDataId: support, core: { ability: 'support' } },
     ])
     expect(sheet.abilities.find(({ vsDataId }) => vsDataId === namesake)?.kind).toBe('datasheet')
+
+    const infiltrators = 'core-ability:infiltrators'
+    const afterRemoving = (id: string) => {
+      const pick = { ...swapped, custom: { removed: [{ id, name: 'Infiltrators' }] } }
+      const fought = rosterCombatant(current, null, { ...list, picks: [pick], pickIndex: 0 })!
+      return fought.selected.abilities.map((row) => row.vsDataId ?? row.id).filter((key) => key === namesake || key === infiltrators)
+    }
+    expect(afterRemoving(infiltrators)).toEqual([namesake])
+    expect(afterRemoving(namesake)).toEqual([infiltrators])
   })
 
   it('searches its loadouts: one Intercessor in five may take the Grenade Launcher, and carries it', () => {

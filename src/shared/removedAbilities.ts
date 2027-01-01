@@ -1,8 +1,8 @@
 import { coreAbilityName, isPlainCore } from '../core/coreAbilityName'
 import { type CustomUnit, staysPrinted } from '../core/customUnits'
-import type { AbilityRemoval } from '../core/textFacts'
-import type { CoreAbility, VsDataDefinitions } from '../core/vsDataConstruction'
-import { vsOwnAbilities, type VsRosterUnit } from '../core/vsDataRoster'
+import type { AbilityRemoval, VsRecordFacts } from '../core/textFacts'
+import { vsDataReleaseAtLeast, type CoreAbility, type VsDataDefinitions } from '../core/vsDataConstruction'
+import { vsHeldAbilities, vsOwnAbilities, type VsRosterUnit } from '../core/vsDataRoster'
 import { abilityKey } from './vsDataAbilities'
 import type { VsRosterData } from './vsDataLegality'
 
@@ -23,6 +23,21 @@ function removalByName(removed: string, held: { name?: string; core?: CoreAbilit
   return held.core !== undefined && key.startsWith(abilityKey(held.core.ability))
 }
 
+/** A held record that can stand for this core slot. A unit's Support slot needs a unique support record. */
+export function typedCoreRecord(ability: CoreAbility['ability'], held: readonly string[], facts?: VsRecordFacts) {
+  const record = `core.${ability}`
+  if (held.includes(record)) return record
+  if (ability !== 'support') return undefined
+  const [support, anotherSupport] = held.filter((id) => facts?.[`ability:${id}`]?.attachment?.kind === 'support')
+  return anotherSupport === undefined ? support : undefined
+}
+
+/** Before the release linked core slots, the printed record of the same title decided. */
+function legacyCoreRecord(ability: CoreAbility, own: readonly string[], names?: Readonly<Record<string, string>>) {
+  const title = coreAbilityName(ability)?.toLowerCase()
+  return title && own.find((id) => (names?.[id] ?? id).toLowerCase() === title)
+}
+
 /**
  * What a custom unit's player took away that its datasheet still prints (`VsRosterUnit.without`),
  * by VS Data ID with those one of them has the player pick from, and core abilities as
@@ -30,19 +45,21 @@ function removalByName(removed: string, held: { name?: string; core?: CoreAbilit
  * out, so it changes nothing.
  */
 export function removedAbilityIds(
-  { abilities: links }: Pick<VsRosterData, 'abilities'>,
+  { abilities: links, facts }: Pick<VsRosterData, 'abilities' | 'facts'>,
   definitions: VsDataDefinitions,
   picked: VsRosterUnit,
   custom: CustomUnit | undefined,
 ): string[] {
   if (!custom?.removed?.length) return []
   const chosen = new Set(custom.removed.map(({ id }) => id))
-  const nameOf = (id: string) => links?.names[id] ?? id
   const own = vsOwnAbilities(definitions, picked.unit).filter(
     (id) => id !== picked.enhancement && !staysPrinted({ id, vsDataId: id }, picked.unit),
   )
   const offered = new Set(own.flatMap((id) => (chosen.has(id) ? (links?.offers?.[id] ?? []) : [])))
   const removed = own.filter((id) => chosen.has(id) || offered.has(id))
+  const held = vsDataReleaseAtLeast(definitions.release, 19)
+    ? [...vsHeldAbilities(definitions, picked)].filter((id) => id !== picked.enhancement)
+    : undefined
   const typed = (definitions.get('unit', picked.unit)?.data.coreAbilities ?? []).filter((core) => !core.models)
   const shared = (links?.unitRules?.[picked.unit] ?? []).flatMap((id) => {
     const ability = id.slice(id.indexOf('.') + 1)
@@ -51,10 +68,7 @@ export function removedAbilityIds(
   const core = [...typed, ...shared].flatMap((each) => {
     const id = `core-ability:${each.ability}`
     if (staysPrinted({ id, core: each })) return []
-    const name = coreAbilityName(each)
-    // The sheet prints a core ability by the unit's own record of it where it has one, so that
-    // record decides.
-    const record = name && own.find((held) => nameOf(held).toLowerCase() === name.toLowerCase())
+    const record = held ? typedCoreRecord(each.ability, held, facts) : legacyCoreRecord(each, own, links?.names)
     return (record ? removed.includes(record) : chosen.has(id)) ? [id] : []
   })
   return [...new Set([...removed, ...core])]
