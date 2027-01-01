@@ -29,6 +29,7 @@ const simple = [
   'harpooned',
 ] as const
 const numberedKinds = ['sustained hits', 'rapid fire', 'melta', 'blast', 'cleave', 'anti'] as const
+export const UNNUMBERED_BLAST_DICE = 1
 type KeywordKind = (typeof simple)[number] | (typeof numberedKinds)[number]
 /** By the name its rule goes by. */
 export const WEAPON_ABILITY_KINDS: readonly KeywordKind[] = [...simple, ...numberedKinds]
@@ -72,7 +73,7 @@ function parseCombatKeyword(text: string): CombatKeyword | null {
       return null
     return { kind, amount: amount.dice ? amount : amount.bonus, ...suffix }
   }
-  if (name === 'blast') return { kind: 'blast', amount: 1, ...suffix }
+  if (name === 'blast') return { kind: 'blast', amount: UNNUMBERED_BLAST_DICE, ...suffix }
   const anti = /^anti[- ](.+) ([2-6])\+?$/.exec(name)
   if (anti && !target) {
     const against = targets(anti[1]!)

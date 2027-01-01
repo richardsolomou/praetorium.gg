@@ -4,6 +4,7 @@ import { diceExpression } from './combat'
 import { editionFamilyId } from './catalogueEdition'
 import { abilityGrantsSchema } from './combatAdjustments'
 import { canonicalJson } from './text'
+import type { CoreAbility } from './vsDataConstruction'
 
 /**
  * These schemas name no pick and no VS Data ID, so a homebrew datasheet could reuse them; only `rosterPickSchema` keys them
@@ -65,17 +66,23 @@ export const customAbilitySchema = z.object({
 export const removedAbilitySchema = z.object({ id: z.string().min(1).max(256), name: z.string().trim().min(1).max(200) })
 export const REMOVED_ABILITIES_MAX = 20
 
+type AbilityIdentity = { id: string; core?: Pick<CoreAbility, 'ability'>; vsDataId?: string }
+const PROTECTED_ROLES = ['leader', 'support', 'transport', 'firing-deck']
+
 /** Lists and battles read these from the unit itself, so a customisation can't change them. */
-export const staysPrinted = (name: string) => /^(leader|support|transport|firing deck\b.*)$/i.test(name.trim())
+export const staysPrinted = ({ id, core, vsDataId }: AbilityIdentity, unit?: string) =>
+  PROTECTED_ROLES.some(
+    (role) => core?.ability === role || id === `core-ability:${role}` || (unit !== undefined && vsDataId === `${unit}.${role}`),
+  )
 
 /**
  * Only the unit's own and core abilities: an army's rule, and what wargear, an Enhancement or another unit gives, change
  * where they come from.
  */
-export const isRemovableAbility = (ability: { id: string; name: string; kind: string; source?: string; vsDataId?: string }) =>
+export const isRemovableAbility = (ability: AbilityIdentity & { kind: string; source?: string }, unit?: string) =>
   (ability.kind === 'core' || ability.kind === 'datasheet') &&
   !ability.source &&
-  !staysPrinted(ability.name) &&
+  !staysPrinted(ability, unit) &&
   (ability.vsDataId !== undefined || ability.id.startsWith('core-ability:'))
 export const removableId = (ability: { id: string; vsDataId?: string }) => ability.vsDataId ?? ability.id
 

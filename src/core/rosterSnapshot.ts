@@ -210,6 +210,7 @@ export function frozenUnits(
     const { nickname, note } = picks[unit.key] ?? {}
     const facts = sealed?.get(unit.key)
     const canSplit = splittingTransports.some((transport) => splitsThisUnit(transport, unit))
+    const keepsWargearRecords = canSplit || detail?.transportCapacity?.conditions.some(({ equipment }) => equipment?.kind === 'wargear')
     return {
       key: `${index}-${unit.entryId}`,
       entryId: unit.entryId,
@@ -238,7 +239,7 @@ export function frozenUnits(
       // Pricing names a Legends or Crucible copy and leaves a matched-play unit unmarked, which freezes as such.
       nonMatchedPlay: unit.nonMatchedPlay ?? null,
       wargear: unit.wargear.map((piece, gearIndex) => {
-        const records = canSplit ? unit.wargearRecords?.[gearIndex] : undefined
+        const records = keepsWargearRecords ? unit.wargearRecords?.[gearIndex] : undefined
         return { ...piece, ...(records ? { records: records.map((record) => ({ ...record })) } : {}) }
       }),
       enhancements: [...unit.enhancements],

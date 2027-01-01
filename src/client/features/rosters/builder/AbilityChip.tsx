@@ -1,6 +1,6 @@
 import { Undo2, X } from 'lucide-react'
 import type { CustomUnit } from '../../../../core/customUnits'
-import { isRemovableAbility, removableId } from '../../../../core/customUnits'
+import { isRemovableAbility, removableId, staysPrinted } from '../../../../core/customUnits'
 import type { Datasheet } from '../../../../contracts/catalogue'
 
 type Ability = Datasheet['abilities'][number]
@@ -53,26 +53,32 @@ export function abilityRemoval(
   written: { custom: CustomUnit; onChange?: (custom: CustomUnit) => void } | undefined,
   printed: readonly Ability[],
   removed: readonly Ability[],
+  unit?: string,
 ) {
   const custom = written?.custom
   const onChange = written?.onChange
   const chosen = new Set(onChange ? custom?.removed?.map(({ id }) => id) : [])
-  const isChosen = (ability: Ability) => isRemovableAbility(ability) && chosen.has(removableId(ability))
+  const removable = (ability: Ability) => isRemovableAbility(ability, unit)
+  const isChosen = (ability: Ability) => removable(ability) && chosen.has(removableId(ability))
   // An ability the player picks others from takes them with it.
   const offered = new Set(printed.flatMap((ability) => (isChosen(ability) ? (ability.offers ?? []) : [])))
   const gone = new Set(
-    onChange ? printed.filter((ability) => isChosen(ability) || (ability.vsDataId && offered.has(ability.vsDataId))) : removed,
+    onChange
+      ? printed.filter(
+          (ability) => isChosen(ability) || (ability.vsDataId && offered.has(ability.vsDataId) && !staysPrinted(ability, unit)),
+        )
+      : removed,
   )
   const set = (next: NonNullable<CustomUnit['removed']>) => {
     const { removed: _previous, ...rest } = custom ?? {}
     onChange?.(next.length ? { ...rest, removed: next } : rest)
   }
   const kept = (ids: readonly string[]) => (custom?.removed ?? []).filter(({ id }) => !ids.includes(id))
-  const known = new Set(printed.filter(isRemovableAbility).map(removableId))
+  const known = new Set(printed.filter(removable).map(removableId))
   return {
     isGone: (ability: Ability) => gone.has(ability),
     chip: (ability: Ability) =>
-      onChange && isRemovableAbility(ability) ? (
+      onChange && removable(ability) ? (
         <AbilityChip
           name={ability.name}
           label={gone.has(ability) ? `Put ${ability.name} back` : `Remove ${ability.name}`}
