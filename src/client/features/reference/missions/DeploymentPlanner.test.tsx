@@ -27,6 +27,7 @@ const ZONE = {
     { x: 0, y: 44 },
   ],
 }
+const MINES = plannedBases([{ count: 3, sizes: [{ diameter: 25 }], who: null }], 3)!
 const HELD = new Map([
   [0, 'Deep strike'],
   [1, 'Deep strike'],
@@ -75,6 +76,11 @@ function Planner({
         shade={false}
         onShade={() => {}}
         onPlan={setPlan}
+        addUnit={(onAdd) => (
+          <button type="button" onClick={() => onAdd({ name: 'Spore Mines', bases: MINES })}>
+            Add mines
+          </button>
+        )}
       />
       <Toaster />
     </TooltipProvider>
@@ -151,6 +157,35 @@ it('puts a circle on the board with no unit picked, and clears it with an undo',
   expect(ranges()).toBeUndefined()
   await pressNamed('Undo: Board cleared')
   expect(ranges()).toEqual([8])
+})
+
+it('adds units outside the roster, sizes and ranges them, and keeps each with its own models', async () => {
+  await render(new Map())
+  await pressNamed('Add mines')
+  await pressNamed('Add mines')
+  const sizes = () => plan.added?.map(({ name, models, range }) => [name, models.length, range])
+  expect(sizes()).toEqual([
+    ['Spore Mines', 3, undefined],
+    ['Spore Mines', 3, undefined],
+  ])
+  // The last added is picked.
+  await pressNamed('8" range')
+  const [, second] = plan.added!
+  const press = (name: string, at: number) =>
+    act(async () => [...document.querySelectorAll<HTMLElement>(`button[aria-label="${name}"]`)][at]!.click())
+  await press('Fewer models in Spore Mines', 1)
+  await press('More models in Spore Mines', 0)
+  expect(sizes()).toEqual([
+    ['Spore Mines', 4, undefined],
+    ['Spore Mines', 2, 8],
+  ])
+  expect(plan.added![1]!.models).toEqual(second!.models.slice(0, 2))
+  // Nothing of them is taken for a unit of the roster.
+  expect(plan.units).toEqual([])
+  await press('Take Spore Mines off the board', 0)
+  expect(sizes()).toEqual([['Spore Mines', 2, 8]])
+  await pressNamed('Undo: Spore Mines taken off')
+  expect(sizes()).toHaveLength(2)
 })
 
 it('warns of models out of coherency', async () => {

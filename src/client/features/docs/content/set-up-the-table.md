@@ -81,6 +81,10 @@ Pick a unit to shade what it can't see. The **Shade** switch turns this off. Sha
 
 Models with a dashed ring are out of coherency, on another model or on a wall. The warning by the unit's name says which.
 
+### Add a unit your list doesn't hold
+
+Some units join mid-game, such as the Spore Mines a Biovore sets up. Under your units, press **Add a unit not in your list**, then set how many models it has. It stays in this layout's plan, and your list and its points don't change.
+
 ### Come back to your plan
 
 Signed in, your plan for each layout is saved as you work, and is there when you come back. Units you change or delete leave it, and the rest stay where you put them.

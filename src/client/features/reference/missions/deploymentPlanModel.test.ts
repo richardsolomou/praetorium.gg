@@ -5,6 +5,7 @@ import type { BaseNeed } from '../../rosters/builder/baseNeeds'
 import {
   autoPlace,
   baseOfKey,
+  besideUnit,
   boardShift,
   clashes,
   outOfCoherency,
@@ -39,6 +40,18 @@ describe('plannedBases', () => {
     expect(plannedBases(null, 0)).toBeNull()
     expect(plannedBases([need(null, { diameter: 32 })], Number.NaN)).toBeNull()
   })
+})
+
+it('stands a model that joins a unit beside it, clear of every base and on the board', () => {
+  const base = baseOfKey('r25.4')
+  const board = { width: 60, height: 44 }
+  const unit = [{ at: { x: 59.5, y: 0.5 }, base }]
+  // Another unit takes the room to its left.
+  const other = { at: { x: 58.3, y: 0.5 }, base }
+  const at = besideUnit(unit, base, [...unit, other], board)
+  for (const { at: taken } of [...unit, other]) expect(Math.hypot(taken.x - at.x, taken.y - at.y)).toBeGreaterThanOrEqual(1)
+  expect(at.x <= board.width && at.y >= 0).toBe(true)
+  expect(outOfCoherency([...unit, { at, base }].map((model, index) => ({ ...model, key: String(index) })))).toEqual([])
 })
 
 describe('outOfCoherency', () => {

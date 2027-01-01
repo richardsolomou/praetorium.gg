@@ -37,6 +37,13 @@ it('keeps ranges and circles at 6 or 8 inches only', () => {
   expect(deploymentPlacementsSchema.safeParse({ units: [], circles: [{ x: 20, y: 30, range: 9 }] }).success).toBe(false)
 })
 
+it('keeps a unit outside the roster by its name, with at least one model', () => {
+  const placements = { units: [], added: [{ name: 'Spore Mines', models: [model], range: 8 }] }
+  expect(deploymentPlacementsSchema.parse(placements)).toEqual(placements)
+  expect(deploymentPlacementsSchema.safeParse({ units: [], added: [{ name: 'Spore Mines', models: [] }] }).success).toBe(false)
+  expect(deploymentPlacementsSchema.safeParse({ units: [], added: [{ name: 'Spore\u0000', models: [model] }] }).success).toBe(false)
+})
+
 // Postgres refuses a NUL in text, and the failed write's error would carry the plan into the logs.
 it('refuses a NUL in a lineup or a base', () => {
   expect(deploymentPlacementsSchema.safeParse({ units: [], lineup: ['squad\u0000'] }).success).toBe(false)
