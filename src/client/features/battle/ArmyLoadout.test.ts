@@ -10,6 +10,8 @@ import { ArmyLoadout, fallenPicks, loadoutPicksBattle, standingLoadoutPicks, sta
 import { armyPickSources, fieldedPlacement } from './armyPickSources'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { normalisePicks } from '../rosters/rosterPicks'
+import { standingMark } from '../rosters/builder/LoadoutControls'
+import { profilesCarry, profileWargearIds, weaponTotals } from '../rosters/builder/loadoutModel'
 import { type BattleChoicePicks, unitPicksOf, withUnitPicks } from '../../../core/battleChoicePicks'
 
 const unit = {
@@ -158,6 +160,57 @@ describe('wargear in a battle with casualties', () => {
 })
 
 describe('a unit card in a battle with casualties', () => {
+  it('keeps a combined weapon row standing when one of its records still has a bearer', () => {
+    const record = { id: 'adeptus-mechanicus.skitarii-vanguard.radium-carbine', count: 1 }
+    const alternate = { id: 'alternate-carbine', count: 1 }
+    const vanguard = {
+      ...unit,
+      models: 2,
+      wargear: [{ name: 'Radium carbine', count: 2, records: [record, alternate] }],
+      modelLines: [
+        { name: 'Fallen Vanguard', models: 1, wargear: [{ name: 'Radium carbine', count: 1, records: [alternate] }] },
+        { name: 'Skitarii Vanguard', models: 1, wargear: [{ name: 'Renamed', count: 1, records: [record] }] },
+      ],
+      lines: [
+        { alive: 0, damage: 0 },
+        { alive: 1, damage: 0 },
+      ],
+    } as UnitState
+    expect(standingWargearCounts(vanguard).map(({ name, count }) => ({ name, count }))).toEqual([{ name: 'Radium carbine', count: 1 }])
+    const named = { name: 'Radium carbine', type: 'Ranged Weapons', values: [] }
+    const one = { ...named, id: 'alternate-profile', wargear: alternate.id }
+    const two = { ...named, id: 'carbine-profile', wargear: record.id }
+    const mark = standingMark(standingWargear(vanguard, 1)!)
+    const combined = weaponTotals([one, two])
+    const separate = weaponTotals([one, { ...two, values: [{ name: 'Damage', value: '2' }] }])
+    expect(combined).toHaveLength(1)
+    expect(separate).toHaveLength(2)
+    expect([mark(combined), mark(separate)]).toEqual([
+      { fallen: false, sought: true, left: 1 },
+      { fallen: false, sought: true, left: 1 },
+    ])
+  })
+
+  it('hides the weapon record held only by the other half, including when both weapons have the same name', () => {
+    const one = { id: 'rifle-a', count: 5 }
+    const two = { id: 'rifle-b', count: 5 }
+    const original = [{ name: 'Rifle', count: 10, records: [one, two] }]
+    const half = {
+      ...unit,
+      models: 5,
+      splitFrom: { key: unit.key },
+      wargear: [{ name: 'Rifle', count: 5, records: [one] }],
+    } as UnitState
+    const standing = standingWargear(half, undefined, [], original)!
+    const rifle = { name: 'Rifle', type: 'Ranged Weapons', values: [] }
+    const held = { ...rifle, id: 'profile-a', wargear: one.id }
+    const lost = { ...rifle, id: 'profile-b', wargear: two.id }
+    const absent = (weapon: typeof held) => standing.half?.absent((piece) => profilesCarry([weapon], piece), profileWargearIds(weapon))
+    expect([absent(held), absent(lost), standingMark(standing)([held]).left]).toEqual([false, true, 5])
+    const combined = weaponTotals([held, lost])[0]!
+    expect(standing.half?.absent((piece) => profilesCarry([combined], piece), profileWargearIds(combined))).toBe(false)
+  })
+
   it('leaves out wargear no model still standing carries', () => {
     const vanguard = {
       ...unit,

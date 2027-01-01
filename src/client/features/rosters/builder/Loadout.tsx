@@ -36,6 +36,7 @@ import {
   type WeaponProfileData,
   lineChoosesMelee,
   profilesCarry,
+  profileWargearIds,
   viewedWeapons,
   orderedChoices,
   improvedOnCard,
@@ -598,7 +599,7 @@ function useRenderTiming(
  */
 function viewedHalf(read: ReturnType<typeof viewedWeapons>, half: NonNullable<StandingWargear['half']>) {
   const held = <Weapon extends WeaponProfileData>(profiles: readonly Weapon[]) =>
-    profiles.filter((weapon) => !half.absent((piece) => profilesCarry([weapon], piece)))
+    profiles.filter((weapon) => !half.absent((piece) => profilesCarry([weapon], piece), profileWargearIds(weapon)))
   const melee = held(weaponTotals(read.melee.flatMap((group) => group.weapons)))
   return {
     ...read,

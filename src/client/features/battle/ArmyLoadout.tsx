@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
-import { fieldedPlace, isSecondHalf, splitOriginKey, transportLabel, type UnitState } from '../../../core/battle'
+import { fieldedPlace, isSecondHalf, splitOriginKey, transportLabel, type HeldWargear, type UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
@@ -57,10 +57,8 @@ export function ArmyLoadout({
   // Priced as fielded, so each battle unit keeps the priced unit it was frozen from.
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[fieldedPlace(army.units, unit)]
-  const lost = lostToOtherHalf(
-    unit,
-    army.splitOriginals?.find((original) => original.key === splitOriginKey(unit)),
-  )
+  const original = army.splitOriginals?.find((entry) => entry.key === splitOriginKey(unit))
+  const lost = lostToOtherHalf(unit, original)
   const matches = selected?.entryId === unit.entryId
   const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
   const unpriced = Boolean(error) || (!isPending && (!priced || !matches))
@@ -140,7 +138,7 @@ export function ArmyLoadout({
             fielded={fielded}
             {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
             battleChoices={choiceScope}
-            standing={standingWargear(unit, seek?.line, lost)}
+            standing={standingWargear(unit, seek?.line, lost, original?.wargear)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} />}
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
@@ -373,10 +371,17 @@ export function loadoutPicksBattle(
   return { ...battle, fielded, ...(place === undefined ? {} : { kept: { place, standing } }) }
 }
 
+/** A display row can combine several records with the same name. Keep their counts apart. */
+function recordedPieces({ name, count, records }: HeldWargear): { name: string; count: number; record?: string }[] {
+  return records?.length ? records.map(({ id, count: recordCount }) => ({ name, count: recordCount, record: id })) : [{ name, count }]
+}
+
 export function standingWargearCounts(unit: UnitState): { name: string; count: number }[] {
   const standing = standingWargear(unit)
   return (unit.wargear ?? []).flatMap((piece) => {
-    const left = standing?.left((held) => sameWargear(held, piece.name))
+    const left = standing?.left((name, record) =>
+      record && piece.records?.length ? piece.records.some(({ id }) => id === record) : sameWargear(name, piece.name),
+    )
     return left === undefined ? [piece] : left ? [{ ...piece, count: left }] : []
   })
 }
@@ -386,35 +391,65 @@ export function standingWargearCounts(unit: UnitState): { name: string; count: n
  * own, anything that line holds; `lost` names what a split unit's half has none of (`lostToOtherHalf`),
  * which is left out rather than struck.
  */
-export function standingWargear(unit: UnitState, sought?: number, lost: readonly string[] = []): StandingWargear | undefined {
+export function standingWargear(
+  unit: UnitState,
+  sought?: number,
+  lost: readonly string[] = [],
+  originalWargear?: readonly HeldWargear[],
+): StandingWargear | undefined {
   const lines = unit.modelLines
   const standing = unit.lines
-  const half = unit.splitFrom && { models: unit.models, lines, absent: (carries: (piece: string) => boolean) => lost.some(carries) }
+  const half = unit.splitFrom ? halfStandingWargear(unit, lost, originalWargear) : undefined
   if (!lines || !standing) {
     if (!half) return undefined
     // The datasheet is the whole unit's, so a half's counts are its own even where the list tells no models apart.
-    const left = (carries: (piece: string) => boolean) => {
-      const held = (unit.wargear ?? []).filter((piece) => carries(piece.name))
+    const left: StandingWargear['left'] = (carries) => {
+      const held = (unit.wargear ?? []).flatMap(recordedPieces).filter(({ name, record }) => carries(name, record))
       return held.length ? held.reduce((total, piece) => total + piece.count, 0) : undefined
     }
     return { half, fallen: () => false, sought: () => false, left }
   }
-  const holders = (piece: string) => lines.flatMap((line, at) => (line.wargear.some((held) => sameWargear(held.name, piece)) ? [at] : []))
-  const pressed = sought === undefined ? [] : (lines[sought]?.wargear ?? []).map((piece) => piece.name)
+  const kit = lines.map((line) => line.wargear.flatMap(recordedPieces))
+  // Model lines saved without records still identify their pieces by name.
+  const holders = (piece: ReturnType<typeof recordedPieces>[number]) =>
+    kit.flatMap((pieces, at) =>
+      pieces.some((held) => (held.record && piece.record ? held.record === piece.record : sameWargear(held.name, piece.name))) ? [at] : [],
+    )
+  const pressed = sought === undefined ? [] : (kit[sought] ?? [])
   const own = pressed.filter((piece) => holders(piece).length === 1)
   const marks = own.length ? own : pressed
   return {
     ...(half ? { half } : {}),
-    fallen: (carries) =>
-      lines.some((line) =>
-        line.wargear.some((piece) => carries(piece.name) && holders(piece.name).every((at) => standing[at]!.alive === 0)),
-      ),
-    sought: (carries) => marks.some(carries),
+    fallen: (carries, combined) => {
+      const matching = kit.flatMap((pieces) => pieces.filter(({ name, record }) => carries(name, record)))
+      const fell = (piece: ReturnType<typeof recordedPieces>[number]) => holders(piece).every((at) => standing[at]!.alive === 0)
+      return combined ? matching.length > 0 && matching.every(fell) : matching.some(fell)
+    },
+    sought: (carries) => marks.some(({ name, record }) => carries(name, record)),
     left: (carries) => {
-      const held = lines.flatMap((line, at) =>
-        line.wargear.filter((piece) => carries(piece.name)).map((piece) => (piece.count / line.models) * standing[at]!.alive),
+      const held = kit.flatMap((pieces, at) =>
+        pieces.filter(({ name, record }) => carries(name, record)).map((piece) => (piece.count / lines[at]!.models) * standing[at]!.alive),
       )
       return held.length ? Math.round(held.reduce((total, count) => total + count, 0)) : undefined
+    },
+  }
+}
+
+function halfStandingWargear(
+  unit: UnitState,
+  lost: readonly string[],
+  originalWargear: readonly HeldWargear[] | undefined,
+): NonNullable<StandingWargear['half']> {
+  const original = new Set(originalWargear?.flatMap(({ records }) => records?.map(({ id }) => id) ?? []))
+  const held = unit.wargear ?? []
+  const kept = new Set(held.flatMap(({ records }) => records?.map(({ id }) => id) ?? []))
+  return {
+    models: unit.models,
+    lines: unit.modelLines,
+    absent: (carries, ids = []) => {
+      const unlinked = held.some(({ name, records }) => !records?.length && carries(name))
+      if (!unlinked && ids.length && ids.every((id) => original.has(id))) return ids.every((id) => !kept.has(id))
+      return lost.some(carries)
     },
   }
 }
