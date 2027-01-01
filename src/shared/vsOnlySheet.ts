@@ -253,12 +253,18 @@ function vsUnitSheet(
   const firingDeck = transport?.firingDeck
   const capacityId = transport?.capacityAbility
   const capacityFacts = capacityId ? vsRecordFactsOf(loaded, `ability:${capacityId}`) : undefined
-  const { references: _capacityReferences, noCombat: _capacityNoCombat, combat: capacityCombat, ...capacityEffects } = capacityFacts ?? {}
+  // Splitting a unit is settled while declaring formations, where the battle setup offers it.
+  const {
+    references: _capacityReferences,
+    noCombat: _capacityNoCombat,
+    splitsUnit: _capacitySplit,
+    combat: capacityCombat,
+    ...capacityEffects
+  } = capacityFacts ?? {}
   const capacityAbility = capacityId
     ? {
         id: capacityId,
-        only:
-          capacityId !== transport?.splitAbility && !capacityCombat && Object.values(capacityEffects).every((value) => value === undefined),
+        only: !capacityCombat && Object.values(capacityEffects).every((value) => value === undefined),
       }
     : undefined
   const held = [
