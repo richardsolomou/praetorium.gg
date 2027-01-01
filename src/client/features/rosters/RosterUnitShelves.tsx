@@ -1,7 +1,7 @@
-import { type ComponentProps, Fragment, memo, type ReactNode } from 'react'
+import { type ComponentProps, Fragment, memo, type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { AttachmentRow } from '../../../core/attachmentRows'
-import { remember } from '../../../core/collections'
+import { remember, withMember } from '../../../core/collections'
 import { currentEntryId } from '../../../core/retiredCatalogueIds'
 import { hasWarlordToggle } from '../../../core/unitChoices'
 import { joinedUnits } from '../../../core/unitLoadouts'
@@ -23,6 +23,7 @@ import { RosterReadiness } from './RosterReadiness'
 import { type CarrierCheck, cardCheck } from './carrierCheck'
 import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, rosterUnitMenu, type useCardRelationships } from './RosterUnitCard'
 import { type KeyedPick, unitsByPick } from './rosterPicks'
+import type { RosterFound } from './useRosterFind'
 import type { useRosterPrice } from './useRosterPrice'
 import { MarkedRow, MarkedUnit, RemovedUnit } from './UnitMarks'
 import type { RosterMarks } from './variantCompare'
@@ -198,6 +199,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onReselect,
   canReselect,
   marks = null,
+  found = null,
 }: {
   cards: RosterCard[]
   arrangement: ShelfArrangement
@@ -241,13 +243,18 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   canReselect?: (entryId: string) => boolean
   /** While comparing variants or viewing a version: each unit's mark against that list, and the units only it has. */
   marks?: RosterMarks | null
+  /** While finding a unit: only these show, an attached unit whole when any of its units is one. */
+  found?: RosterFound | null
 }) {
+  const [folded, setFolded] = useState<readonly string[]>([])
   const shelves = rosterShelves<RosterCard>(cards, arrangement)
   // A unit only the compared list has sits on its own shelf, which may otherwise be empty, after the units still there.
   const markedShelves = GROUPS.flatMap(({ id, plural }) => {
     const shelf = shelves.find((candidate) => candidate.id === id)
-    const removed = marks?.removed.filter((unit) => unit.group === id) ?? []
-    return shelf || removed.length ? [{ id, plural, count: shelf?.count ?? 0, entries: shelf?.entries ?? [], removed }] : []
+    const entries = shelf?.entries.filter((members) => !found || members.some((member) => found.matches.has(member.index))) ?? []
+    // The units only the other list has are not in this one to be found.
+    const removed = found ? [] : (marks?.removed.filter((unit) => unit.group === id) ?? [])
+    return entries.length || removed.length ? [{ id, plural, count: entries.length, entries, removed }] : []
   })
   const startOf = (index: number) => (frozen ? frozenStarts?.get(index) : relationships.get(picks[index]?.key ?? -1)?.start)
   const markOf = (card: RosterCard) => (frozen ? undefined : marks?.byKey.get(picks[card.index]?.key ?? -1))
@@ -297,6 +304,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
               custom: frozen ? Boolean(frozen.units[index]?.custom) : shownCustom(picks[index]),
               specials: [...unit.enhancements, ...unit.upgrades, ...customAbilityNames(picks[index]?.custom)],
               check: checks[index]?.item,
+              match: found?.matches.get(index),
               refused,
               actions: {
                 ...rosterUnitMenu(index, menuFor(card)),
@@ -326,6 +334,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           unit={card.kept ? unit : { ...unit, points: undefined }}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
+          match={found?.matches.get(index)}
           custom={shownCustom(picks[index])}
           selected={false}
           onRemove={() => onRemove(index)}
@@ -356,6 +365,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           warlord={warlord}
           nickname={frozen.units[index]?.nickname}
           note={frozen.units[index]?.note}
+          match={found?.matches.get(index)}
           custom={Boolean(frozen.units[index]?.custom)}
           customAbilities={customAbilityNames(picks[index]?.custom)}
           joined={arrangement === 'attached' ? unitRoleRows(joined) : joined}
@@ -378,6 +388,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           note={picks[index]?.note}
           custom={picks[index]?.custom}
           check={check && cardCheck(check)}
+          match={found?.matches.get(index)}
           status={
             card.refused ? <span className="text-xs text-discarded">Cannot be taken by this army. Choose another unit.</span> : undefined
           }
@@ -417,7 +428,9 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
         <>
           {markedShelves.map(({ id, plural, count, entries, removed }) => (
             <Section
-              key={id}
+              // A search opens every shelf it finds a unit on, and ending it leaves each as the reader had it.
+              key={found ? `found-${id}` : id}
+              {...(found ? {} : { open: !folded.includes(id), onOpenChange: () => setFolded((current) => withMember(current, id)) })}
               title={plural}
               count={count}
               points={entries.flat().reduce((total, card) => total + card.unit.points, 0)}
@@ -472,6 +485,11 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
               ))}
             </Section>
           ))}
+          {found && !markedShelves.length ? (
+            <output className="block py-6 text-sm text-faint">
+              {found.loading ? 'Searching…' : `No unit in this roster matches “${found.query}”.`}
+            </output>
+          ) : null}
         </>
       ) : null}
       {cards.length ? null : picks.length && priceFailed ? (
@@ -501,7 +519,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       ) : (
         <p className="py-6 text-sm text-faint">This roster has no units.</p>
       )}
-      {showReadiness && units.length ? (
+      {showReadiness && units.length && !found ? (
         <RosterReadiness
           list={layout === 'list'}
           units={units.map((unit) => ({

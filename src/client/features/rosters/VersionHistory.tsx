@@ -72,7 +72,7 @@ export function HistoryButton({ history, shown, onShow }: { history: VersionHist
       }}
     >
       <History aria-hidden />
-      <span>History</span>
+      <span className="@max-[18rem]:sr-only">History</span>
     </Button>
   )
 }
