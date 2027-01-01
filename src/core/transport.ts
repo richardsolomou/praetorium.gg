@@ -20,6 +20,10 @@ type Pool = {
   byWounds?: { capacity: number; carries: string }[]
 }
 
+type EquipmentRecord = { kind: 'model' | 'wargear'; id: string }
+type ConditionedPool = Pool & { wargear: string; equipment?: EquipmentRecord }
+type FieldedEquipment = { name: string; count: number; model?: string; records?: readonly { id: string; count: number }[] }
+
 /**
  * Each load is one way to fill the transport, every passenger riding in one of its allowances; keyword lists stay as
  * printed for `matchesKeywordSelector`.
@@ -58,7 +62,7 @@ export type PrintedTransport = {
   instead: Pool | null
   /** The allowances riding beside `instead` in that other load, as an Orion carries a DREADNOUGHT and 6 infantry. */
   insteadWith?: Pool[]
-  conditions: (Pool & { wargear: string })[]
+  conditions: ConditionedPool[]
   pools: Pool[]
   alternatives: string[]
   excluded: TransportRule['excluded']
@@ -81,7 +85,11 @@ export const printedTransportSchema = z.object({
   main: poolSchema,
   instead: poolSchema.nullable(),
   insteadWith: z.array(poolSchema).max(20).optional(),
-  conditions: z.array(poolSchema.extend({ wargear: printedText })).max(20),
+  conditions: z
+    .array(
+      poolSchema.extend({ wargear: printedText, equipment: z.object({ kind: z.enum(['model', 'wargear']), id: printedText }).optional() }),
+    )
+    .max(20),
   pools: z.array(poolSchema).max(20),
   alternatives: z.array(printedText).max(20),
   excluded: z
@@ -135,7 +143,11 @@ export function vsTransport(
     main: pool(main),
     instead: instead ? pool(instead) : null,
     ...(insteadWith.length ? { insteadWith: insteadWith.map(pool) } : {}),
-    conditions: conditions.map(({ condition, wargear }) => ({ ...pool(condition.pool), wargear: wargear! })),
+    conditions: conditions.map(({ condition, wargear }) => ({
+      ...pool(condition.pool),
+      wargear: wargear!,
+      equipment: condition.model !== undefined ? { kind: 'model', id: condition.model } : { kind: 'wargear', id: condition.wargear },
+    })),
     pools: pools.map(pool),
     alternatives: [],
     excluded: (capacity.excluded ?? []).map(({ selectors, moreWoundsThan, except }) => ({
@@ -152,22 +164,28 @@ export function vsTransport(
   }
 }
 
-/** The checks match these against the wargear a transport fields. */
-export function loadWargear(condition: { wargear: string }) {
-  return condition.wargear.replaceAll('*', '').toLowerCase().trim()
+/** Stored conditions from before the freeze carried equipment records. */
+function matchesLegacyEquipment(condition: { wargear: string }, piece: FieldedEquipment) {
+  return piece.name.toLowerCase() === condition.wargear.replaceAll('*', '').toLowerCase().trim()
 }
 
-/** For the wargear a model carries, from what its rule was read into. */
-export function transportRule(
-  read: PrintedTransport | null | undefined,
-  wargear?: readonly { name: string; count: number }[],
-): TransportRule | null {
+function matchesEquipment(condition: ConditionedPool, piece: FieldedEquipment) {
+  if (piece.count <= 0) return false
+  const { equipment } = condition
+  if (!equipment) return matchesLegacyEquipment(condition, piece)
+  return equipment.kind === 'model'
+    ? piece.model === equipment.id
+    : piece.records?.some(({ id, count }) => id === equipment.id && count > 0) === true
+}
+
+/** For its standing models and fielded wargear, from what its rule was read into. */
+export function transportRule(read: PrintedTransport | null | undefined, equipment?: readonly FieldedEquipment[]): TransportRule | null {
   if (!read) return null
   const { main, instead, conditions, pools, alternatives, excluded, space, modelSpace } = read
-  if (conditions.length && !wargear) return null
-  const selected = conditions.filter((condition) =>
-    wargear?.some((piece) => piece.count > 0 && piece.name.toLowerCase() === loadWargear(condition)),
-  )
+  if (conditions.length && !equipment) return null
+  const selected = conditions
+    .filter((condition) => equipment?.some((piece) => matchesEquipment(condition, piece)))
+    .map(({ equipment: _record, ...pool }) => pool)
   if (selected.length > 1) return null
   const first = selected[0] ?? main
   const loads = [
