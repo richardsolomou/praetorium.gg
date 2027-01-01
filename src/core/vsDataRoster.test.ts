@@ -531,8 +531,15 @@ describe('vsUnitAllowance', () => {
 
   it('reads an ally limit at the list’s battle size, naming no unit to add where its own limit holds it there too', () => {
     // Two Characters at the large size, one at the small; the Boss's own limit is two as well, so a Crew would not help.
-    const large = { ...roster([], 'court', []), battleSize: 'large' }
-    expect(vsUnitAllowance(definitions, large, 'band.boss')).toEqual({ limit: 2, unlockedBy: null })
+    // A Retinue, a Character by its master, takes one of the large size's two.
+    const large = (units: VsRoster['units']) => ({ ...roster(units, 'court', []), battleSize: 'large' })
+    expect([
+      vsUnitAllowance(definitions, large([]), 'band.boss'),
+      vsUnitAllowance(definitions, large([{ unit: 'band.retinue' }]), 'band.boss'),
+    ]).toEqual([
+      { limit: 2, unlockedBy: null },
+      { limit: 1, unlockedBy: 'Crew' },
+    ])
   })
 })
 
