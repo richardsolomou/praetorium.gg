@@ -355,6 +355,7 @@ export function SimulatorBody({
       units={{
         active: !comparingRosters,
         onActiveChange: (active) => compareRosters(!active),
+        opened: otherRosters,
         fielding: {
           catalogue: units.data ?? [],
           loadRoster,

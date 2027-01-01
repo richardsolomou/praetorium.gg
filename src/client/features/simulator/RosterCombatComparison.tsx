@@ -74,6 +74,8 @@ export function RosterCombatComparison({
     matchup: ReactNode
     active: boolean
     onActiveChange: (active: boolean) => void
+    /** Rosters a link opened, such as another player's, which no list here holds. */
+    opened: readonly { id: string; catalogueId: string }[]
     fielding: UnitSources & {
       sides: readonly [string, string]
       field: (attacker: string, defender: string) => void
@@ -212,7 +214,8 @@ export function RosterCombatComparison({
     ids.flatMap((id) => {
       const unit = parseUnitChoice(id)
       if (unit?.kind === 'datasheet') return unit.catalogueId
-      return options.find((source) => source.id === (unit ? unit.key : id))?.catalogueId ?? []
+      const key = unit ? unit.key : id
+      return [...options, ...units.opened].find((source) => source.id === key)?.catalogueId ?? []
     })[0]
   const armies = units.active ? null : [armyOfSide(attackerIds), armyOfSide(defenderIds)].filter(Boolean).join(' ')
   useEffect(() => onArmies?.(armies), [armies, onArmies])
