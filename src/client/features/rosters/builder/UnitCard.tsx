@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react'
 import { type ComponentProps, createContext, type ReactElement, type ReactNode, useContext, useId } from 'react'
+import { DatasheetMatchReasons } from '../../../components/DatasheetMatchReasons'
+import type { UnitMatch } from '../rosterFind'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Attachment } from '../../../../core/attach'
@@ -68,6 +70,8 @@ type Props = {
   note?: string
   /** What the owner should check on the unit, such as which model carries an item. */
   check?: string
+  /** Why a search of the roster found the unit. */
+  match?: UnitMatch
   alliedFaction?: FactionPresentation
   selected: boolean
   /** Omit when the card has no detail pane to open, such as a frozen battle snapshot. */
@@ -127,6 +131,7 @@ export function UnitCard({
   nickname,
   note,
   check,
+  match,
   alliedFaction,
   selected,
   onSelect,
@@ -220,6 +225,7 @@ export function UnitCard({
             {alertCount ? <UnitAlertMarker count={alertCount} unitName={unit.name} /> : null}
           </span>
           {nickname ? <span className="mt-0.5 block text-xs text-dim">{unit.name}</span> : null}
+          {match ? <DatasheetMatchReasons {...match} /> : null}
           {alliedFaction ? (
             <span className="eyebrow mt-1 flex items-center gap-1 text-info">
               Allied unit · <FactionLabel faction={alliedFaction} />

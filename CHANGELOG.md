@@ -1,5 +1,17 @@
 # praetorium
 
+## 1.9.1 (2027-01-01)
+
+### Patch Changes
+
+- f44def3: [battles] New battle opens ready for a game, with group games listed below and extra settings folded away.
+
+## 1.9.0 (2027-01-01)
+
+### Minor Changes
+
+- 8ec83c7: [app] Page headers show the armies you use most, and Friends, Collection, Leaderboard and the simulator now have them too.
+
 ## 1.8.17 (2027-01-01)
 
 ### Patch Changes

@@ -16,6 +16,8 @@ Search by name, keyword or ability, then narrow the list:
 
 The heart and the box need an account. If a filter is greyed out, tap it to see why.
 
+To find a unit you already added, press **Find** above the roster.
+
 ## Legends and Crucible
 
 Turn on **Legends** or **Crucible** to see those units. Check that your event allows them. A list can hold three Crucible units.

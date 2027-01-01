@@ -16,7 +16,7 @@ import { SealedListLine, useRevealedFaction } from '../sealedEvents/SealedEventR
 import { UnsealRoster } from '../sealedEvents/SealedEventUnseal'
 import { useSealList } from '../sealedEvents/SealList'
 import { SealedEventRuleRows } from '../sealedEvents/SealedEventRuleFields'
-import { useSealedEventRefresh } from '../sealedEvents/sealedEvent'
+import { sealedEventAllowances, useSealedEventRefresh } from '../sealedEvents/sealedEvent'
 import { SealedEventRosterSharing } from '../sealedEvents/SealedEventRosterSharing'
 import { memberNameOf, useGroupRefresh, type Group } from './group'
 import { SealingPlayer } from './SealingPlayer'
@@ -26,6 +26,12 @@ type LeagueGame = NonNullable<League['game']>
 type LeagueRule = Parameters<typeof SealedEventRuleRows>[0]['value']
 
 export const leaguePoints = (game: LeagueGame) => pointsLabel(game.pointsBudget ?? game.rosterLimit ?? SEALED_EVENT_DEFAULT_ROSTER_LIMIT)
+
+const VARIETY_SUMMARY: Record<ListVariety, string> = {
+  detachments: 'different Detachments',
+  factions: 'different factions',
+  any: 'any lists',
+}
 
 /** A new league's settings and how to start it, which New battle frames. */
 export function useStartLeague({
@@ -75,6 +81,16 @@ export function useStartLeague({
   return {
     start,
     valid: !sealed || !pointsBudgetError(rule.rosterLimit, rule.pointsBudget),
+    /** How it is set, in a line. */
+    summary: [
+      elimination
+        ? `${listsEach} lists each, ${VARIETY_SUMMARY[variety]}`
+        : sealed
+          ? 'Lists sealed before it starts'
+          : 'Lists picked each game',
+      ...(sealed ? [pointsLabel(rule.pointsBudget ?? rule.rosterLimit), sealedEventAllowances(rule)] : []),
+    ].join(' · '),
+    problem: start.error ? <Problem error={start.error} /> : null,
     fields: (
       <>
         {elimination ? (
@@ -120,7 +136,6 @@ export function useStartLeague({
             <SealedEventRuleRows value={rule} shapeDisabled={start.isPending} disabled={start.isPending} onChange={setRule} />
           ) : null}
         </FieldRows>
-        {start.error ? <Problem error={start.error} /> : null}
       </>
     ),
   }

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import {
   effectiveSealedEventAllowances,
   isTeamFormat,
+  sealedEventFormat,
   sealedEventTableShape,
   SEALED_EVENT_DEFAULT_ROSTER_LIMIT,
 } from '../../../core/sealedEvent'
@@ -20,10 +21,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/Dialog'
+import { clockLimitLabel } from '../../components/ClockLimitChoice'
+import { useMoment } from '../../dates'
 import { createHiddenListGame, updateSealedEvent } from '../../functions'
 import { sealedEventQuery, sealedEventReadsKey, sealedEventsQuery } from '../../queries'
 import { sealedEventFormValid, SealedEventFormFields, type SealedEventFormValue } from './SealedEventForm'
-import { eventLink, type SealedEvent } from './sealedEvent'
+import { eventLink, sealedEventAllowances, type SealedEvent } from './sealedEvent'
 import { Problem } from '../../components/Problem'
 
 type SealedEventSettingsMode = { kind: 'create'; groupToken: string } | { kind: 'edit'; token: string }
@@ -73,6 +76,7 @@ export function useSealedEventSettings({
 }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const moment = useMoment()
   const current = sealedEvent ? sealedEventTableShape(sealedEvent.format) : '1v1'
   const [value, setValue] = useState<SealedEventFormValue>(() => ({
     format: current,
@@ -152,6 +156,16 @@ export function useSealedEventSettings({
   return {
     save,
     valid: sealedEventFormValid(value),
+    /** How it is set, in a line. */
+    summary: [
+      sealedEventFormat(value),
+      sealedEventAllowances(value),
+      value.playsAt && `Played ${moment(value.playsAt)}`,
+      value.sealBy && `Lists due ${moment(value.sealBy)}`,
+      value.clockLimitMinutes && clockLimitLabel(value.clockLimitMinutes),
+    ]
+      .filter(Boolean)
+      .join(' · '),
     fields: (
       <>
         <SealedEventFormFields
@@ -163,6 +177,11 @@ export function useSealedEventSettings({
           onChange={setValue}
         />
         {clearsAssignments ? <p className="text-xs text-parchment">Changing the format clears every seat players have taken.</p> : null}
+      </>
+    ),
+    /** A save under way or refused, which shows even while the fields are folded. */
+    status: (
+      <>
         {save.isPending ? <output className="sr-only">{mode.kind === 'create' ? 'Starting…' : 'Saving…'}</output> : null}
         {save.error ? <Problem error={save.error} /> : null}
       </>
@@ -171,7 +190,7 @@ export function useSealedEventSettings({
 }
 
 function SettingsForm({ token, sealedEvent, onClose }: { token: string; sealedEvent: SealedEvent; onClose: () => void }) {
-  const { save, valid, fields } = useSealedEventSettings({ mode: { kind: 'edit', token }, sealedEvent, onClose })
+  const { save, valid, fields, status } = useSealedEventSettings({ mode: { kind: 'edit', token }, sealedEvent, onClose })
   return (
     <DialogContent showCloseButton={!save.isPending} aria-busy={save.isPending} size="md">
       <DialogHeader>
@@ -185,7 +204,10 @@ function SettingsForm({ token, sealedEvent, onClose }: { token: string; sealedEv
           save.mutate()
         }}
       >
-        <DialogBody>{fields}</DialogBody>
+        <DialogBody>
+          {fields}
+          {status}
+        </DialogBody>
         <DialogFooter>
           <DialogClose disabled={save.isPending} render={<Button variant="outline" />}>
             Cancel
