@@ -380,3 +380,30 @@ it('keeps the units a transport splits in two, as its Transport ability states t
     oneHalfKeeps: ['Cherub'],
   })
 })
+
+it('keeps a transport split when the ability linked by its profile is renamed', () => {
+  const splitAbility = 'host.rhino.transport'
+  const splitting = shelfOf(
+    bookOf({ selectionEntries }),
+    { [`ability:${splitAbility}`]: textFactsOfVsData({ roster: { splitsUnit: { selectors: ['TROOPERS'] } } }) },
+    { [splitAbility]: 'Split the Squad' },
+  )
+  const construction = vsRoster.construction
+  const linked = {
+    ...splitting,
+    vsRoster: {
+      ...splitting.vsRoster!,
+      construction: {
+        ...construction,
+        definitions: {
+          ...construction.definitions,
+          'transport-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: rhinoCapacity, splitAbility }) },
+        },
+      },
+    },
+  }
+  expect(unitBattleDetailsIn(linked, 'cat', ['vs:host.rhino'])[0]).toMatchObject({
+    transportAbility: splitAbility,
+    splitsUnit: { selectors: ['TROOPERS'] },
+  })
+})
