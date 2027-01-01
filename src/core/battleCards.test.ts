@@ -29,6 +29,30 @@ const alice = (state: BattleState) => state.players.find((player) => player.id =
 const aliceSide = (state: BattleState) => battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]!
 
 describe('stratagems', () => {
+  it.each([{ limit: 'phase' }, { perTarget: 'phase' }] as const)('counts a rule use by its fielded unit with %j', (terms) => {
+    const key = 'core.fire-overwatch'
+    const record = 'ability:test.sentinel-protocols'
+    const army = builtRoster('Defenders', ['First turret', 'Second turret'])
+    for (const unit of army.roster.built.units) {
+      unit.stratagemRules = [{ key, record, ability: 'Sentinel Protocols', cp: { set: 0 }, otherUses: 'uncounted', ...terms }]
+    }
+    const base = [
+      ...started(commandSchema.parse(army)),
+      cardPrep({ stratagems: [{ key, name: 'Fire Overwatch', cp: 1, limit: 'phase' }] }),
+    ] satisfies Entry[]
+    const use = (unitKey: string) => ({ kind: 'use-stratagem' as const, key, ruleUse: { unitKey, record } })
+    const spent = [...base, [ALICE, use('u0')]] satisfies Entry[]
+    const state = fold(...spent)
+    expect(alice(state)?.uses.at(-1)?.fromRule?.unitKey).toBe('u0')
+    expect(validate(state, ALICE, use('u0'))).toBe('Sentinel Protocols has been used this phase')
+    expect(validate(state, ALICE, use('u1'))).toBeNull()
+    const missed = { round: state.round, turn: ALICE, phase: state.phase }
+    const later = fold(...spent, ...turns(1, ALICE))
+    expect(validate(later, ALICE, { ...use('u0'), missed })).toBe('Sentinel Protocols has been used that phase')
+    expect(validate(later, ALICE, use('u0'))).toBeNull()
+    expect(validate(fold(...spent, [ALICE, { kind: 'undo', target: spent.length }]), ALICE, use('u0'))).toBeNull()
+  })
+
   it.each([true, false])('spends one shared discount across both core Stratagems with army scope %s', (armyLimit) => {
     const keys = ['core.fire-overwatch', 'core.heroic-intervention'] as const
     const record = 'ability:test.laurels'

@@ -1002,7 +1002,14 @@ type StratagemUse = {
   round: number
   phase: Phase
   turn: PlayerId | null
-  fromRule?: { armyId: PlayerId; record: string; otherUses?: FrozenStratagemRule['otherUses']; sharedLimit?: true; unitKey?: string }
+  fromRule?: {
+    armyId: PlayerId
+    record: string
+    otherUses?: FrozenStratagemRule['otherUses']
+    sharedLimit?: true
+    unitKey?: string
+    friendly?: true
+  }
 }
 
 export const BATTLE_STATUSES = ['setup', 'playing', 'finished'] as const

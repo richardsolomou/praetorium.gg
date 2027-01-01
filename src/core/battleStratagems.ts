@@ -44,6 +44,7 @@ export type StratagemRuleTerms = {
   key: (typeof MODIFIED_CORE_STRATAGEMS)[number]
   cp?: { set: number } | { add: number }
   limit?: Exclude<StratagemLimit, 'unlimited'>
+  perTarget?: Exclude<StratagemLimit, 'unlimited'>
   armyLimit?: true
   sharedLimit?: true
   otherUses?: 'ignored' | 'uncounted'
@@ -153,19 +154,12 @@ export function stratagemRefusal(
   if (missed && fewestCpSince(state, player, missed) < cost)
     return refuse('not-enough-cp', 'that would leave too few command points at a later moment')
   const rule = using?.rule
-  if (using && rule?.limit && (rule.armyLimit || rule.sharedLimit || rule.friendly)) {
-    const uses = player.uses.filter(
-      ({ fromRule, key }) =>
-        fromRule?.record === rule.record &&
-        fromRule.armyId === using.armyId &&
-        fromRule.sharedLimit === rule.sharedLimit &&
-        (rule.armyLimit || fromRule.unitKey === using.unitKey) &&
-        (rule.sharedLimit || !rule.friendly || key === rule.key),
-    )
-    if (limitReached(state, uses, rule.limit, moment))
+  if (using) {
+    const spent = spentRuleLimit(state, player, using, moment)
+    if (spent)
       return refuse(
         'stratagem-limit',
-        `${rule.ability} has been used ${rule.limit === 'battle' ? 'this' : when} ${rule.limit.replace('-', ' ')}`,
+        `${using.rule.ability} has been used ${spent === 'battle' ? 'this' : when} ${spent.replace('-', ' ')}`,
       )
   }
   // Both exceptions can follow a use in this phase or turn. Only an uncounted use leaves the ordinary allowance available afterwards.
@@ -180,6 +174,40 @@ export function stratagemRefusal(
       `${stratagem.name} has been used ${stratagem.limit === 'battle' ? 'this' : when} ${stratagem.limit.replace('-', ' ')}`,
     )
   return null
+}
+
+function spentRuleLimit(state: BattleState, player: PlayerState, { armyId, unitKey, rule }: FieldedStratagemRule, moment: BattleMoment) {
+  const uses = player.uses.filter(({ fromRule }) => fromRule?.armyId === armyId)
+  // The holder keeps its allowance when it joins a unit. Each half from a setup split has its own battle key.
+  if (
+    rule.limit &&
+    limitReached(
+      state,
+      uses.filter(
+        ({ fromRule, key }) =>
+          fromRule?.record === rule.record &&
+          fromRule.sharedLimit === rule.sharedLimit &&
+          (rule.armyLimit || fromRule.unitKey === unitKey) &&
+          (rule.sharedLimit || !rule.friendly || key === rule.key),
+      ),
+      rule.limit,
+      moment,
+    )
+  )
+    return rule.limit
+  // A rule that targets another unit records the holder alone, so only self-targeted uses identify a target here.
+  if (
+    rule.perTarget &&
+    !rule.friendly &&
+    limitReached(
+      state,
+      uses.filter(({ fromRule, key }) => !fromRule?.friendly && fromRule?.unitKey === unitKey && key === rule.key),
+      rule.perTarget,
+      moment,
+    )
+  )
+    return rule.perTarget
+  return undefined
 }
 
 export function applyStratagemUse(
@@ -208,9 +236,10 @@ export function applyStratagemUse(
       fromRule: {
         armyId: using.armyId,
         record: using.rule.record,
+        unitKey: using.unitKey,
         ...(using.rule.otherUses && { otherUses: using.rule.otherUses }),
         ...(using.rule.sharedLimit && { sharedLimit: true as const }),
-        ...((using.rule.sharedLimit || using.rule.friendly) && { unitKey: using.unitKey }),
+        ...(using.rule.friendly && { friendly: true as const }),
       },
     }),
   })
