@@ -75,7 +75,7 @@ export function WinningListRoster({ id }: { id: string }) {
         >
           <ArrowLeft /> <span className="min-w-0 truncate">{backLabel}</span>
         </Link>
-        <span className="flex min-w-0 items-center gap-x-3 max-sm:order-last max-sm:col-span-2 max-sm:gap-x-2 max-sm:px-2.5 max-sm:pb-0.5">
+        <span className="flex min-w-0 items-center gap-x-3 max-sm:order-last max-sm:col-span-2 max-sm:gap-x-2 max-sm:px-2.5 max-sm:pb-0.5 sm:contents">
           <span className="chip shrink-0">{recordLabel(list.record)}</span>
           {list.event.url ? (
             <a href={list.event.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 underline">
