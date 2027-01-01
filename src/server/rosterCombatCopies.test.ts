@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CombatFacts } from '../core/combatReading'
+import { combatRuleChoices } from '../core/combatRules'
 import type { RosterPick } from '../core/roster'
 import { frozenCombatants, frozenCombatIn } from '../shared/frozenCombat'
 import type { LoadedRules } from '../shared/rules'
@@ -25,6 +26,7 @@ const creed = `${army}.creed`
 const voice = `${army}.voice`
 const oath = `${army}.oath`
 const banner = `${gravisCaptain.unit}.banner`
+const screen = `${gravisCaptain.unit}.screen`
 const own = (name: string) => `${intercessorSquad.unit}.${name}`
 // A shooting bonus read in every placement a unit's own copy, the army's copy or a neighbour's copy takes.
 const placements = ['unit', 'detachment', 'nearby'].flatMap((scope) => ['1:1', '1:0', '0:1', '0:0'].map((key) => [`${scope}:${key}`, [0]]))
@@ -52,7 +54,7 @@ const released = vsOnlyLoaded(
     definitions: {
       faction: { [army]: { name: 'Adeptus Astartes', data: { formatVersion: 2, armyRules: [creed, voice, oath] } } },
       unit: {
-        [gravisCaptain.unit]: { ...captain, data: { ...captain.data, armyRules: [creed, voice], abilities: [banner] } },
+        [gravisCaptain.unit]: { ...captain, data: { ...captain.data, armyRules: [creed, voice], abilities: [banner, screen] } },
         [intercessorSquad.unit]: squadRecordWith({
           coreAbilities: [{ ability: 'feel-no-pain', threshold: 6 }],
           abilities: [own('bulwark'), own('drilled'), own('ward'), own('stance'), own('veil')],
@@ -71,6 +73,24 @@ const loaded = vsOnlyProfiled({
       [`ability:${voice}`]: shooting({ orders: { target: null } }),
       [`ability:${oath}`]: shooting({}),
       [`ability:${banner}`]: shooting({ recipient: true }),
+      [`ability:${screen}`]: textFactsOfVsData({
+        grants: {
+          abilities: [{ ability: 'Stealth', core: { ability: 'stealth' }, to: 'models', models: 'INFANTRY', whileAttached: true }],
+        },
+      }),
+      'ability:core.stealth': textFactsOfVsData({
+        combat: {
+          readings: [
+            {
+              choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged'], rolls: { hitModifier: -1 } }] }],
+              default: 1,
+              roles: ['defender'],
+            },
+          ],
+          trees: [[{ reading: 0 }]],
+          contexts: { 'own.one.known': 0, 'own.many.known': 0 },
+        },
+      }),
       [`ability:${own('bulwark')}`]: feelNoPain({ ability: 'Feel No Pain 5+', to: 'leader' }),
       [`ability:${own('drilled')}`]: feelNoPain({ ability: 'Feel No Pain 5+', to: 'models', models: 'INTERCESSOR SERGEANT' }),
       [`ability:${own('ward')}`]: feelNoPain({ ability: 'Feel No Pain 4+', to: 'leader', against: ['mortal-wounds'] }),
@@ -84,6 +104,7 @@ const loaded = vsOnlyProfiled({
         [voice]: 'Voice',
         [oath]: 'Oath',
         [banner]: 'Banner',
+        [screen]: 'Screen',
         [own('bulwark')]: 'Bulwark',
         [own('drilled')]: 'Drilled',
         [own('ward')]: 'Ward',
@@ -153,6 +174,24 @@ describe("another unit's abilities a unit fields as support", () => {
         .filter((rule) => rule.id.startsWith('roster:'))
         .map(({ name, source, scope }) => [name, source, scope]),
     ).toEqual([['Banner', 'Captain in Gravis Armour', 'nearby']]))
+})
+
+it('reads the attached leader’s Stealth grant for the squad’s Infantry, including when the squad is a companion', () => {
+  const projection = (picks: RosterPick[], pickIndex: number) => rosterCombatant(loaded, rules, { ...list, picks, pickIndex })!
+  const fromSquad = projection([squad, led], 0)
+  const fromLeader = projection([squad, led], 1)
+  expect(fromSquad.attachmentErrors).toEqual([])
+  expect(fromLeader.attachmentErrors).toEqual([])
+  const penalty = (held: ReturnType<typeof fought>) =>
+    held
+      .filter((rule) => rule.coreAbility === 'stealth')
+      .flatMap(combatRuleChoices)
+      .flatMap((choice) => choice.effects)
+      .map((effect) => effect.options?.hitModifier)
+  const squadBesideLeader = fromLeader.companions.find(({ pickIndex }) => pickIndex === 0)!
+  expect(penalty(fromSquad.rules)).toEqual([-1])
+  expect(penalty(squadBesideLeader.rules)).toEqual([-1])
+  expect(penalty(projection([squad, leader], 0).rules)).toEqual([])
 })
 
 describe("a unit's own Feel No Pain", () => {

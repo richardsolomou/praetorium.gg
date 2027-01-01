@@ -65,12 +65,15 @@ function listsArmyRule(loaded: LoadedCatalogue, catalogueId: string, name: strin
   )
 }
 
-/**
- * As Disciples of Be'lakor grants Dark Pacts: VS Data links no record to such a grant, so a
- * roster's copy reads this one's summary.
- */
-export const grantedArmyRuleOf = (loaded: LoadedCatalogue, catalogueId: string, ability: { id: string; name: string }) =>
-  ability.id.startsWith('granted:') ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
+/** Reads the granting record's army-rule link. Earlier releases can name the linked ability alone. */
+export function grantedArmyRuleOf(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  ability: Pick<Datasheet['abilities'][number], 'id' | 'name' | 'factionAbility' | 'grantRecord'>,
+) {
+  if (ability.grantRecord) return ability.factionAbility ? ability.grantRecord : undefined
+  return ability.id.startsWith('granted:') ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
+}
 
 /** A datasheet shows wargear named after a detachment upgrade as that upgrade. */
 export const describedAbilityKind = <Kind extends string>(ability: { kind: Kind; name: string }, upgradeNames: ReadonlySet<string>) =>
@@ -170,14 +173,11 @@ const weaponKeywords = (profiles: Datasheet['profiles']) =>
  * Its own record, else a faction ability's army rule of its name, else the keyword its name is, as
  * `Feel No Pain 5+`.
  */
-function wordlessAbilityFacts(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  sheet: string,
-  ability: { id: string; name: string; kind: string; vsDataId?: string },
-) {
-  const own = abilityRecordFacts(loaded, ability, sheet)
+function wordlessAbilityFacts(loaded: LoadedCatalogue, catalogueId: string, sheet: string, ability: Datasheet['abilities'][number]) {
+  const own = abilityRecordFacts(loaded, ability, sheet) ?? grantedRecordFacts(loaded, ability.grantRecord)
   if (own) return own
+  const core = typedCoreRuleKey(ability)
+  if (core) return vsRecordFactsOf(loaded, core)
   const armyRule = ability.kind === 'faction' ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
   if (armyRule) return vsRecordFactsOf(loaded, `ability:${armyRule}`)
   const key = keywordRecordKey(ability.name, (candidate) => Boolean(vsRecordFactsOf(loaded, candidate as VsRuleKey)))
@@ -197,8 +197,13 @@ function statedFacts(loaded: LoadedCatalogue, ability: { grantStatedIn?: string 
 }
 
 /** As `Deadly Demise D6` is `core-ability:deadly-demise`. */
-function coreRuleFacts(loaded: LoadedCatalogue, ability: { kind: string; name: string }) {
+const typedCoreRuleKey = ({ core, id }: Datasheet['abilities'][number]): VsRuleKey | undefined =>
+  core ? `core-ability:${core.ability}` : id.startsWith('core-ability:') ? `core-ability:${id.slice('core-ability:'.length)}` : undefined
+
+function coreRuleFacts(loaded: LoadedCatalogue, ability: Datasheet['abilities'][number]) {
   if (ability.kind !== 'core') return undefined
+  const core = typedCoreRuleKey(ability)
+  if (core) return vsRecordFactsOf(loaded, core)
   const has = (key: string) => key.startsWith('core-ability:') && Boolean(vsRecordFactsOf(loaded, key as VsRuleKey))
   const key = keywordRecordKey(ability.name, has)
   return key ? vsRecordFactsOf(loaded, key as VsRuleKey) : undefined

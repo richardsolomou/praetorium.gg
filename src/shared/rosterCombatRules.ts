@@ -1006,11 +1006,18 @@ function rosterCombatRules(
    * A chip starred beside its condition stands for no record: its granting rule applies it while
    * the condition holds, where a record read by the chip's name would apply it always.
    */
-  const namedRecordOf = (ability: (typeof sheet.abilities)[number]): VsRuleKey | undefined => {
+  const legacyNamedRecordOf = (ability: (typeof sheet.abilities)[number]): VsRuleKey | undefined => {
     if (ability.condition && ability.name.endsWith('*')) return undefined
     const armyRule = grantedArmyRuleOf(loaded, selectedPick.catalogueId ?? data.catalogueId, ability)
     if (armyRule) return `ability:${armyRule}`
     return ability.kind === 'core' ? `ability:core.${routeSlug(ability.name.replace(/\*$/, ''))}` : undefined
+  }
+  const namedRecordOf = (ability: (typeof sheet.abilities)[number]): VsRuleKey | undefined => {
+    if (ability.grantRecord)
+      return !ability.condition && (ability.factionAbility || ability.grantRecord.startsWith('core.'))
+        ? `ability:${ability.grantRecord}`
+        : undefined
+    return legacyNamedRecordOf(ability)
   }
   const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'name' | 'vsDataId' | 'kind'>, pick: RosterPick) => {
     const own = summaryRecordOf(ability, pick)

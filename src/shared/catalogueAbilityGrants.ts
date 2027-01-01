@@ -24,7 +24,8 @@ type AbilityGrant = {
  * Feel No Pain and Deadly Demise hold for just the models that bear them, where any other core
  * ability, as Stealth, holds for a unit only where every model has it.
  */
-export const heldPerModel = (name: string) => /^(?:feel no pain|deadly demise)\b/iu.test(name.trim())
+export const heldPerModel = (name: string, core?: CoreAbility) =>
+  core ? core.ability === 'feel-no-pain' || core.ability === 'deadly-demise' : /^(?:feel no pain|deadly demise)\b/iu.test(name.trim())
 
 export const onBearers = ({ bearers, models }: { bearers: number; models: number }) => `on ${bearers} of ${models} models`
 
@@ -45,6 +46,9 @@ export function parseAbilityGrants(
     explicitDeployment = false,
     limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'statedIn' | 'keyword' | 'core'> = {},
   ): AbilityGrant[] => {
+    // A linked grant or typed core grant describes one ability.
+    if (limits.record || limits.core)
+      return [{ name: explicitDeployment ? printedAbility(written) : titleCaseAbility(written), recipient, ...limits }]
     // An invulnerable save is a characteristic the save collectors read, never a named ability.
     if (/\binvulnerable save\b/iu.test(written)) return []
     const matched = linkedAbilities.filter((name) => ruleReferenceMatches(written, name) || ruleReferenceMatches(name, written))
@@ -83,6 +87,7 @@ export function parseAbilityGrants(
         const { attached: _attached, target: _target, ...models } = written
         // A list of deployment abilities splits and reads as the core abilities, as a unit's does;
         // any other name stays as printed.
+        if (models.record || models.core) return [models]
         const deploying = deploymentAbilities(models.name)
         return deploying.length ? deploying.map((name) => ({ ...models, name: titleCaseAbility(name) })) : [models]
       }
