@@ -82,26 +82,35 @@ function withoutServiceFreeze(command: Command, other: Command) {
     exemptCpGains: _exempt,
     ...built
   } = roster.built
-  const units = built.units.map(({ splitsUnit: _splits, cpGains: _gains, stratagemRules: _stratagemRules, wounds: _wounds, ...unit }) => ({
-    ...unit,
-    ...(unit.wargear ? { wargear: unit.wargear.map(withoutGearRecords) } : {}),
-    ...(unit.transportCapacity?.conditions.length
-      ? {
-          transportCapacity: {
-            ...unit.transportCapacity,
-            conditions: unit.transportCapacity.conditions.map(({ equipment: _equipment, ...condition }) => condition),
-          },
-        }
-      : {}),
-    ...(unit.modelLines
-      ? {
-          modelLines: unit.modelLines.map(({ model: _model, loadout: _loadout, wounds: _lineWounds, ...line }) => ({
-            ...line,
-            wargear: line.wargear.map(withoutGearRecords),
-          })),
-        }
-      : {}),
-  }))
+  const units = built.units.map(
+    ({
+      splitsUnit: _splits,
+      cpGains: _gains,
+      stratagemRules: _stratagemRules,
+      startingReservesExcluded: _excluded,
+      wounds: _wounds,
+      ...unit
+    }) => ({
+      ...unit,
+      ...(unit.wargear ? { wargear: unit.wargear.map(withoutGearRecords) } : {}),
+      ...(unit.transportCapacity?.conditions.length
+        ? {
+            transportCapacity: {
+              ...unit.transportCapacity,
+              conditions: unit.transportCapacity.conditions.map(({ equipment: _equipment, ...condition }) => condition),
+            },
+          }
+        : {}),
+      ...(unit.modelLines
+        ? {
+            modelLines: unit.modelLines.map(({ model: _model, loadout: _loadout, wounds: _lineWounds, ...line }) => ({
+              ...line,
+              wargear: line.wargear.map(withoutGearRecords),
+            })),
+          }
+        : {}),
+    }),
+  )
   const otherDetachments = other.kind === 'attach-roster' ? other.roster.built?.detachments : undefined
   // A retry can cross a release that strips the purchased IDs. Compare IDs where both copies supply them.
   const detachments = built.detachments?.map(({ id, ...detail }, at) => ({

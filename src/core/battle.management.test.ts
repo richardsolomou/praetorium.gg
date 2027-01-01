@@ -32,6 +32,7 @@ import {
 } from './battle.fixtures'
 import { guestSeatId } from './newBattle'
 import { commandSchema } from './commands'
+import { sameLoggedCommand } from './offlineBattle'
 
 type SetFormation = Extract<Command, { kind: 'set-unit-formation' }>
 
@@ -594,6 +595,10 @@ describe('battle management', () => {
     })
     expect(importedCommandRefusal(setup, ALICE, reserve)).toBeNull()
     expect(fold(attach, [ALICE, reserve]).players[0]?.units[0]?.formation).toBe('strategic-reserves')
+    const oldAttach = structuredClone(army)
+    delete oldAttach.roster.built.units[0]!.startingReservesExcluded
+    expect(sameLoggedCommand(oldAttach, attach[1])).toBe(true)
+    expect(sameLoggedCommand(attach[1], oldAttach)).toBe(true)
     const rolled = fold(attach, [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }])
     expect(validate(rolled, ALICE, reserve)).toBeNull()
     expect(validate(fold(...started(attach[1])), ALICE, reserve)).toBeNull()
