@@ -48,7 +48,12 @@ function priceKillTeam(veterans: number, gravisVeterans: number, { limitedSave =
               format: 'vs-data-facts',
               version: '1',
               fields: {
-                embarking: { with: 'own-unit', models: ['GRAVIS VETERAN'], space: 2, ...(linkedRider ? { modelIds: [gravis] } : {}) },
+                embarking: {
+                  with: 'own-unit',
+                  models: linkedRider ? ['GRAVIS VETERAN'] : ['GRAVIS'],
+                  space: 2,
+                  ...(linkedRider ? { modelIds: [gravis] } : {}),
+                },
               },
             },
           },
