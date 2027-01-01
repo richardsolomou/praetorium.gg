@@ -8,6 +8,7 @@ import {
   besideUnit,
   boardShift,
   clashes,
+  measure,
   outOfCoherency,
   plannedBases,
   type PlannedBase,
@@ -80,6 +81,91 @@ describe('outOfCoherency', () => {
 
   it('never marks a model on its own', () => {
     expect(outOfCoherency(line('r32', 0))).toEqual([])
+  })
+})
+
+describe('measure', () => {
+  const inch = baseOfKey('r25.4')
+  const bases = [
+    { at: { x: 10, y: 10 }, base: inch },
+    { at: { x: 20, y: 10 }, base: baseOfKey('o101.6x50.8') },
+  ]
+
+  it('goes from edge to edge between two bases, wherever on them it is held', () => {
+    const { from, to, length } = measure({ x: 9.8, y: 10.3 }, { x: 21, y: 9.5 }, bases, 0.3)
+    // Half an inch of the first and two of the second lie within the ten between their middles.
+    expect(length).toBeCloseTo(7.5, 3)
+    expect([from.x, to.x]).toEqual([expect.closeTo(10.5, 3), expect.closeTo(18, 3)])
+  })
+
+  it('holds the base that was pressed, though the middle of one beside it is nearer', () => {
+    const beside = [...bases, { at: { x: 22.7, y: 10 }, base: inch }]
+    expect(measure({ x: 21.95, y: 10 }, { x: 20, y: 30 }, beside, 0.8).from).toEqual({
+      x: expect.closeTo(20, 1),
+      y: expect.closeTo(11, 2),
+    })
+    // Between the two, the nearer edge.
+    expect(measure({ x: 22.15, y: 10 }, { x: 40, y: 10 }, beside, 0.8).from.x).toBeCloseTo(23.2, 2)
+  })
+
+  it('reads round bases exactly at every angle, touching ones included', () => {
+    for (const [one, two] of [
+      ['r25.4', 'r25.4'],
+      ['r100', 'r25'],
+      ['r160', 'r25'],
+    ] as const)
+      for (const gap of [0, 0.1, 6])
+        for (let turn = 0; turn < 360; turn += 7) {
+          const [near, far] = [baseOfKey(one), baseOfKey(two)]
+          const away = near.width / 2 + far.width / 2 + gap
+          const to = { x: away * Math.cos((turn / 180) * Math.PI), y: away * Math.sin((turn / 180) * Math.PI) }
+          const pair = [
+            { at: { x: 0, y: 0 }, base: near },
+            { at: to, base: far },
+          ]
+          expect(measure({ x: 0, y: 0 }, to, pair, 0).length).toBeCloseTo(gap, 9)
+        }
+  })
+
+  it('ends on the edge of each oval, no farther apart than it says', () => {
+    const oval = baseOfKey('o101.6x50.8')
+    for (let turn = 0; turn < 360; turn += 15) {
+      const to = { x: 5 * Math.cos((turn / 180) * Math.PI), y: 5 * Math.sin((turn / 180) * Math.PI) }
+      const line = measure(
+        { x: 0, y: 0 },
+        to,
+        [
+          { at: { x: 0, y: 0 }, base: oval },
+          { at: to, base: oval },
+        ],
+        0,
+      )
+      expect(Math.hypot(line.to.x - line.from.x, line.to.y - line.from.y)).toBeCloseTo(line.length, 6)
+      expect((line.from.x / 2) ** 2 + line.from.y ** 2).toBeCloseTo(1, 9)
+      expect(((line.to.x - to.x) / 2) ** 2 + (line.to.y - to.y) ** 2).toBeCloseTo(1, 9)
+    }
+  })
+
+  it('reads nothing between two bases that overlap', () => {
+    const over = [bases[0]!, { at: { x: 10.7, y: 10 }, base: inch }]
+    expect(measure({ x: 9.8, y: 10 }, { x: 11, y: 10 }, over, 0.3).length).toBeCloseTo(0, 4)
+    const within = [
+      { at: { x: 10, y: 10 }, base: baseOfKey('r101.6') },
+      { at: { x: 10.5, y: 10 }, base: inch },
+    ]
+    expect(measure({ x: 8.5, y: 10 }, { x: 10.5, y: 10 }, within, 0.3).length).toBe(0)
+    // Where both lie under the press, the one whose middle is nearer.
+    expect(measure({ x: 10.3, y: 10 }, { x: 10, y: 20 }, over, 0.3).from.y).toBeCloseTo(10.5, 2)
+  })
+
+  it('goes from the edge of a base to a point just off it', () => {
+    expect(measure({ x: 10, y: 10 }, { x: 10, y: 10.7 }, bases, 0.3).length).toBeCloseTo(0.2, 3)
+  })
+
+  it('goes from the point itself away from any base, and within a single one', () => {
+    expect(measure({ x: 10, y: 20 }, { x: 10, y: 10 }, bases, 0.3).length).toBeCloseTo(9.5, 3)
+    expect(measure({ x: 0, y: 0 }, { x: 3, y: 4 }, bases, 0.3)).toEqual({ from: { x: 0, y: 0 }, to: { x: 3, y: 4 }, length: 5 })
+    expect(measure({ x: 19, y: 10 }, { x: 21, y: 10 }, bases, 0.3).length).toBe(2)
   })
 })
 

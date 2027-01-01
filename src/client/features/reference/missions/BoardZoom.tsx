@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react'
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Point } from '../../../../contracts/terrain'
 
@@ -18,7 +18,15 @@ export type BoardTouch = {
   tap: (at: Press, base: PressedBase | null) => void
 }
 /** How far a finger may slip, in pixels, and still tap. */
-const TAP_SLIP = 6
+export const TAP_SLIP = 6
+export type Box = { left: number; right: number; top: number; bottom: number }
+/** Room left round what a board zooms out to show, as a share of its frame. */
+const SHOWN_WITHIN = 0.9
+/**
+ * Moves a zoomed board so what stands in `box` on the screen shows, zoomed out where it is larger than the frame, or than the `height` of it
+ * that shows through a scroller, and says where it then stands; what is already in sight moves nothing.
+ */
+export type BoardView = { bring: (box: Box, height?: number) => Box }
 
 function pressedBase(target: EventTarget): PressedBase | null {
   const [pick, model] = (target as Element).closest<SVGElement>('[data-base]')?.dataset.base?.split('-').map(Number) ?? []
@@ -29,19 +37,25 @@ function pressedBase(target: EventTarget): PressedBase | null {
  * A board to pinch, or to zoom with a trackpad. With a `bar` of controls over it, a mouse or keyboard gets
  * buttons there too. At full size one finger still scrolls the dialog the board is in, so it never traps the page.
  * With `touch`, for a board that has the screen to itself, it never scrolls: every press is that board's. `--board-foot` is the
- * height of what else lies over its foot, and `zoomButtons` puts a mouse's or keyboard's buttons there.
+ * height of what else lies over its foot, and `zoomButtons` puts a mouse's or keyboard's buttons there. `inPage` gives every press to
+ * `touch` on a board that keeps its place among what is around it.
  */
 export function BoardZoom({
   bar,
   touch,
+  inPage = false,
+  handle,
   zoomButtons = false,
   children,
 }: {
   bar?: ReactNode
   touch?: BoardTouch
+  inPage?: boolean
+  handle?: Ref<BoardView>
   zoomButtons?: boolean
   children: ReactNode
 }) {
+  const fills = Boolean(touch) && !inPage
   const frame = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
   const pointers = useRef(new Map<number, Point>())
@@ -61,6 +75,26 @@ export function BoardZoom({
     const applied = scale / from.scale
     return fit({ scale, x: anchor.x - (anchor.x - from.x) * applied + shift.x, y: anchor.y - (anchor.y - from.y) * applied + shift.y })
   }
+  useImperativeHandle(handle, () => ({
+    bring: (box, height = Number.POSITIVE_INFINITY) => {
+      const seen = frame.current?.getBoundingClientRect()
+      if (!seen) return box
+      const room = Math.min(seen.width / (box.right - box.left), Math.min(seen.height, height) / (box.bottom - box.top))
+      const inFrame = box.left >= seen.left && box.right <= seen.right && box.top >= seen.top && box.bottom <= seen.bottom
+      if (inFrame && !(room < 1)) return box
+      const scale = Math.max(1, view.scale * Math.min(1, room * (room < 1 ? SHOWN_WITHIN : 1)))
+      const onBoard = (x: number, y: number) => ({ x: (x - seen.left - view.x) / view.scale, y: (y - seen.top - view.y) / view.scale })
+      const middle = onBoard((box.left + box.right) / 2, (box.top + box.bottom) / 2)
+      const next = fit({ scale, x: seen.width / 2 - middle.x * scale, y: seen.height / 2 - middle.y * scale })
+      setView(next)
+      const moved = (x: number, y: number) => {
+        const point = onBoard(x, y)
+        return { x: seen.left + next.x + point.x * next.scale, y: seen.top + next.y + point.y * next.scale }
+      }
+      const [start, end] = [moved(box.left, box.top), moved(box.right, box.bottom)]
+      return { left: start.x, right: end.x, top: start.y, bottom: end.y }
+    },
+  }))
   const whole = () => setView({ scale: 1, x: 0, y: 0 })
   /** Zooms on the middle of what shows of the board, which can be taller than the window. */
   const step = (ratio: number) => {
@@ -133,7 +167,7 @@ export function BoardZoom({
       ref={frame}
       // Dragging a unit down the board must not swipe the sheet it is in away.
       data-base-ui-swipe-ignore
-      className={touch ? 'relative min-h-0 flex-1 overflow-hidden bg-sunken' : 'relative overflow-hidden rounded-lg'}
+      className={fills ? 'relative min-h-0 flex-1 overflow-hidden bg-sunken' : 'relative overflow-hidden rounded-lg'}
       style={{ touchAction: draggable ? 'none' : 'pan-x pan-y' }}
       onPointerDown={(event) => {
         if (!touch && event.pointerType === 'mouse' && view.scale === 1) return
@@ -187,12 +221,12 @@ export function BoardZoom({
       }}
     >
       <div
-        className={touch && 'size-full'}
+        className={fills ? 'size-full' : undefined}
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}
       >
         {children}
       </div>
-      {touch && (zoomButtons || view.scale > 1) ? (
+      {fills && (zoomButtons || view.scale > 1) ? (
         <div
           className="absolute right-2 bottom-[calc(var(--board-foot,0px)+--spacing(2))] flex items-center gap-2"
           onPointerDown={(event) => event.stopPropagation()}

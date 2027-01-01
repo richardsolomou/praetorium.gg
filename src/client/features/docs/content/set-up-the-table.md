@@ -78,6 +78,7 @@ Pick a unit to shade what it can't see. The **Shade** switch turns this off. Sha
 
 - Pick a unit and press **6"** or **8"** on the map to see how far it reaches from every model's base. Press again to turn it off.
 - With nothing picked, the same buttons add a circle you can drag anywhere.
+- Press the ruler, then drag between two points to read the inches. From or to a model, it measures from the edge of its base.
 
 Models with a dashed ring are out of coherency, on another model or on a wall. The warning by the unit's name says which.
 

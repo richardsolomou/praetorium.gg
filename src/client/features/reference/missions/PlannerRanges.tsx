@@ -130,6 +130,7 @@ export function CircleHandle({
   return (
     <g
       ref={element}
+      data-hold
       className="cursor-grab"
       style={{ touchAction: 'none' }}
       onPointerDown={(event) => {
