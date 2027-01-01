@@ -21,6 +21,7 @@ import { abilityKey } from '../shared/vsDataAbilities'
 import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
 import { STATE_NO_EFFECT } from '../shared/vsDataEffects'
+import { combatMetadataSchema } from '../shared/vsDataOptionIdentity'
 import {
   ATTACK_ROLL,
   ATTACK_SKILL,
@@ -402,8 +403,8 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * unversioned format has no typed blocks.
  */
 const COMPANION_FIELDS = ['optionIdentity', 'combatMetadata', 'weaponUpgradeTargets'] as const
-const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', ...COMPANION_FIELDS])
-const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival'])
+const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', 'combatDurationDefaults', ...COMPANION_FIELDS])
+const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival', 'effectDurationDefault'])
 const keywordSchema = z.string().min(1)
 /**
  * A weapon ability's critical hits on an unmodified roll beyond a distance, as each Conversion variant states them in its
@@ -566,49 +567,99 @@ const damagedDetailSchema = z.object({
   }),
 })
 
+const effectRecordSchema = refSchema.extend({
+  rulesVersion: z.object({ update: z.string() }),
+  data: z.object({ facts: z.unknown().optional(), ruleType: z.unknown().optional() }),
+})
+const effectDurationDefaultSchema = z.strictObject({ preferTriggerPeriod: z.literal(true), otherwise: z.literal('phase') })
+const combatDurationDefaultsSchema = z.strictObject({
+  rule: z.strictObject({ kind: z.literal('core-rule'), id: refSchema.shape.id }),
+  effects: z
+    .array(
+      z.strictObject({
+        reading: z.int().nonnegative(),
+        branch: z.enum(['shown', 'fallback']).optional(),
+        choice: z.int().nonnegative(),
+        index: z.int().nonnegative(),
+      }),
+    )
+    .min(1),
+})
+
+/** Use the linked rule's phase fallback only at the addresses VS Data marks as lacking an endpoint. */
+function withDurationDefault(fields: Record<string, unknown>, source: Entry | undefined, phaseDefaults: ReadonlyMap<string, 'phase'>) {
+  const defaults = combatDurationDefaultsSchema.safeParse(fields.combatDurationDefaults).data
+  if (!defaults || !source?.references?.some((ref) => vsDataKey(ref) === vsDataKey(defaults.rule))) return fields.combatMetadata
+  const phase = phaseDefaults.get(vsDataKey(defaults.rule))
+  if (!phase) return fields.combatMetadata
+  const metadata = combatMetadataSchema.safeParse(fields.combatMetadata).data
+  if (!metadata) return fields.combatMetadata
+  for (const { reading, branch, choice, index } of defaults.effects) {
+    const row = metadata.find((entry) => entry.reading === reading && entry.branch === branch && entry.choice === choice)
+    const effect = row?.effects?.find((entry) => entry.index === index)
+    if (effect && typeof effect.lasts === 'object') effect.lasts = phase
+  }
+  return metadata
+}
+
 function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[], release: string) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
+  const identityByRecord = new Map(identity.map((entry) => [vsDataKey(entry), entry]))
+  const typedRecords = released.flatMap((record) => {
+    const parsed = effectRecordSchema.safeParse(record).data
+    if (parsed?.rulesVersion.update !== update) return []
+    const facts = effectFactsSchema.safeParse(parsed.data.facts).data
+    return facts ? [{ key: vsDataKey(parsed), kind: parsed.kind, ruleType: parsed.data.ruleType, fields: facts.fields }] : []
+  })
+  const phaseDefaults = new Map(
+    typedRecords.flatMap(({ key, kind, fields }) => {
+      const entry = identityByRecord.get(key)
+      if (kind !== 'core-rule' || !entry || entry.absent || entry.retired || fields.effectDurationDefault === undefined) return []
+      const read = effectDurationDefaultSchema.safeParse(fields.effectDurationDefault).data
+      return read ? [[key, read.otherwise] as const] : []
+    }),
+  )
   const effects: VsDataEffectsFile['effects'] = {}
-  for (const record of released) {
-    const parsed = refSchema
-      .extend({ rulesVersion: z.object({ update: z.string() }), data: z.object({ facts: z.unknown().optional() }) })
-      .safeParse(record)
-    const facts = parsed.success && parsed.data.rulesVersion.update === update ? effectFactsSchema.safeParse(parsed.data.data.facts) : null
-    if (!facts?.success) continue
+  for (const { key, kind, ruleType, fields } of typedRecords) {
     const blocks: Record<string, unknown> = Object.fromEntries(
-      EFFECT_BLOCKS.flatMap((block) => (block in facts.data.fields ? [[block, facts.data.fields[block]]] : [])),
+      EFFECT_BLOCKS.flatMap((block) => (block in fields ? [[block, fields[block]]] : [])),
     )
     // An unknown field is kept as a marker, so a rule that also states, say, a reserves block is not read as acting
     // only outside a fight (`actsOutsideCombat`); the skipped fields type the record itself, never an effect.
-    const unread = Object.keys(facts.data.fields).filter(
+    const unread = Object.keys(fields).filter(
       (field) =>
         !RECORD_FIELDS.has(field) &&
-        !(parsed.data?.kind === 'core-rule' && CORE_RULE_FIELDS.has(field)) &&
+        !(kind === 'core-rule' && CORE_RULE_FIELDS.has(field)) &&
         !(EFFECT_BLOCKS as readonly string[]).includes(field),
     )
     if (unread.length) blocks.unread = unread
-    Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
+    Object.assign(blocks, detailConditionsOf(fields.detail))
     if (blocks.reserves && typeof blocks.reserves === 'object' && 'enters' in blocks.reserves)
-      blocks.reserveDepartureFromRound =
-        reserveDepartureRoundSchema.safeParse(facts.data.fields.detail).data?.trigger.earliestBattleRound ?? null
+      blocks.reserveDepartureFromRound = reserveDepartureRoundSchema.safeParse(fields.detail).data?.trigger.earliestBattleRound ?? null
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
     // Reserve prompts need the card's target even when it also carries a combat block.
-    const target = targetedSchema.safeParse(facts.data.fields.stratagem).data?.target
-    if (acts && blocks.reserves && facts.data.fields.stratagem !== undefined)
+    const target = targetedSchema.safeParse(fields.stratagem).data?.target
+    if (acts && blocks.reserves && fields.stratagem !== undefined)
       blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
     else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (blocks.combat || blocks.stratagemTarget) {
-      const timing = combatTimingOf(target, facts.data.fields.detail, facts.data.fields.combatMetadata !== undefined)
+      const timing = combatTimingOf(target, fields.detail, fields.combatMetadata !== undefined)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
-    const key = vsDataKey(parsed.data!)
     if (key === 'core-ability:damaged' && vsDataReleaseAtLeast(release, 17)) {
-      const damaged = damagedDetailSchema.safeParse(facts.data.fields.detail).data
+      const damaged = damagedDetailSchema.safeParse(fields.detail).data
       if (damaged) blocks.damagedHitModifier = -damaged.modifier.value
     }
     const references = z.array(refSchema).optional().parse(blocks.references)
-    Object.assign(blocks, compactSnapShooting(key, facts.data.fields, references))
-    for (const field of COMPANION_FIELDS) if (field in facts.data.fields) blocks[field] = facts.data.fields[field]
+    Object.assign(blocks, compactSnapShooting(key, fields, references))
+    for (const field of COMPANION_FIELDS) if (field in fields) blocks[field] = fields[field]
+    if (
+      kind === 'ability' &&
+      (ruleType === 'stratagem' || ruleType === 'core-stratagem') &&
+      blocks.combatMetadata !== undefined &&
+      fields.combatDurationDefaults !== undefined
+    )
+      blocks.combatMetadata = withDurationDefault(fields, identityByRecord.get(key), phaseDefaults)
     if (!Object.keys(blocks).length) continue
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
     // Older readers validate options strictly. Keep the names there and put the matching
@@ -649,7 +700,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     if (blocks.combat) blocks.combat = withWargearNames(blocks.combat, (id) => names.get(vsDataKey({ kind: 'wargear', id })))
     // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types; a test for the unit
     // the When names needs the event, its `after`, that names it.
-    const when = typedWhenSchema.safeParse(facts.data.fields.stratagem)
+    const when = typedWhenSchema.safeParse(fields.stratagem)
     const battleShockBlock = !when.success
       ? triggeredBattleShockBlock
       : when.data.when.after === undefined
@@ -663,7 +714,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       if (read.success) continue
       if (block === 'attachment' && typeof blocks[block] === 'object' && blocks[block] !== null && 'role' in blocks[block])
         throw new Error(
-          `${vsDataKey(parsed.data!)}: its attachment block gives a role Praetorium cannot place (${read.error.issues.map((issue) => issue.message).join('; ')})`,
+          `${key}: its attachment block gives a role Praetorium cannot place (${read.error.issues.map((issue) => issue.message).join('; ')})`,
         )
       if (block === 'options') delete blocks.optionRuleRecords
       blocks[block] = { unresolved: `Praetorium cannot read this ${block} block` }

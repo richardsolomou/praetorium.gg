@@ -1212,6 +1212,68 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+describe('compacting a Stratagem with a linked duration default', () => {
+  const rule = { kind: 'core-rule', id: 'units-and-models.persisting-rules-effects' }
+  const unresolved = { unresolved: 'The card gives no endpoint.' }
+  const card = {
+    ...record,
+    references: [rule],
+    data: {
+      ruleType: 'stratagem',
+      ...stating({
+        combatMetadata: [
+          {
+            reading: 0,
+            choice: 0,
+            effects: [
+              { index: 0, lasts: unresolved },
+              { index: 1, lasts: unresolved },
+              { index: 2, lasts: 'attacks' },
+            ],
+          },
+        ],
+        combatDurationDefaults: {
+          rule,
+          effects: [
+            { reading: 0, choice: 0, index: 0 },
+            { reading: 0, choice: 0, index: 2 },
+          ],
+        },
+      }),
+    },
+  }
+  const metadataOf = (records: Parameters<typeof vsDataReleaseFiles>[0]) => compacted(records).effects[`ability:${card.id}`].combatMetadata
+
+  it('uses the phase for a listed unresolved endpoint and keeps unlisted and explicit durations', () => {
+    const core = { ...record, ...rule, data: stating({ effectDurationDefault: { preferTriggerPeriod: true, otherwise: 'phase' } }) }
+    expect(metadataOf([card, core])).toEqual([
+      {
+        reading: 0,
+        choice: 0,
+        effects: [
+          { index: 0, lasts: 'phase' },
+          { index: 1, lasts: null },
+          { index: 2, lasts: 'attacks' },
+        ],
+      },
+    ])
+  })
+
+  it('leaves the endpoint unresolved without the core rule', () => {
+    expect(metadataOf([card])).toEqual([
+      {
+        reading: 0,
+        choice: 0,
+        effects: [
+          { index: 0, lasts: null },
+          { index: 1, lasts: null },
+          { index: 2, lasts: 'attacks' },
+        ],
+      },
+    ])
+  })
+})
+
 // An older reader held back the whole options block on `picks` (vs-data#471); one it still can't read is held back so.
 it('keeps a pick of another rule’s options under its rule’s name, and holds back one it cannot read', () => {
   const optionsOf = (to: string) => {
