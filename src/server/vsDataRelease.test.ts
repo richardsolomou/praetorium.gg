@@ -90,6 +90,52 @@ it('keeps Snap Shooting by reference with the range and roll of its core rule', 
   expect(textFactsOfVsData(read([{ ...snap, kind: 'core-ability' }])['ability:core.fire-overwatch']).snapShootingRule).toBeNull()
 })
 
+it('keeps reserve card round limits, departure triggers and target coverage through compaction', () => {
+  const reserveCard = (id: string, detail: object, target?: object) => ({
+    ...record,
+    id,
+    name: id,
+    data: {
+      ruleType: 'core-stratagem',
+      cp: 1,
+      stratagem: { phases: ['movement'], turn: 'own' },
+      ...stating({
+        stratagem: { limit: 'phase', ...(target ? { target } : {}) },
+        reserves: { enters: { to: 'unit' } },
+        detail,
+      }),
+    },
+  })
+  const excludes = 'core.reserve-round-exclusion'
+  const minimum = 'core.reserve-minimum-round'
+  const compact = compacted([
+    reserveCard(
+      excludes,
+      { restrictions: { notInBattleRound: [1] }, trigger: { earliestBattleRound: 2 } },
+      {
+        count: 1,
+        side: 'friendly',
+        excludedKeywords: ['AIRCRAFT'],
+      },
+    ),
+    reserveCard(minimum, { restrictions: [{ fromBattleRound: 3 }] }),
+  ])
+  expect(
+    Object.fromEntries(compact.stratagems.map(({ id, excludedRounds }: { id: string; excludedRounds: number[] }) => [id, excludedRounds])),
+  ).toEqual({
+    [excludes]: [1],
+    [minimum]: [1, 2],
+  })
+  expect(textFactsOfVsData(compact.effects[`ability:${excludes}`])).toMatchObject({
+    departure: { fromRound: 2 },
+    reserveTargets: [{ allowed: [[]], excluded: ['aircraft'] }],
+  })
+  expect(textFactsOfVsData(compact.effects[`ability:${minimum}`])).toMatchObject({
+    departure: { fromRound: null },
+    reserveTargets: [],
+  })
+})
+
 it('keeps transport keyword permissions and typed ability removals in a compact release', () => {
   const embarking = { as: ['INFANTRY'], within: ['ASTRA MILITARUM'], space: 7 }
   const abilities = [
@@ -298,7 +344,7 @@ it('keeps where each rule of the rules documents reads and how a page addresses 
   ])
 })
 
-it('keeps what each Detachment’s build prints, by the Detachment’s name', () => {
+it('keeps what each Detachment’s build prints, with the Detachment’s ID', () => {
   const detachment = {
     kind: 'detachment',
     id: 'space-marines.ironstorm-spearhead',
@@ -315,6 +361,7 @@ it('keeps what each Detachment’s build prints, by the Detachment’s name', ()
   const compact = compacted([record, detachment], 'MFM 1.4')
   expect(compact.detachments).toEqual([
     {
+      id: detachment.id,
       name: 'Ironstorm Spearhead',
       stratagems: ['space-marines.medusas-wrath.ancient-fury'],
       stratagemsUnlisted: ['Mercy Is Weakness'],
@@ -417,7 +464,15 @@ it('keeps a Detachment the identity marks absent from the build as absent', () =
   const absent = { kind: 'detachment', id: 'space-marines.tactical-brethren', name: 'Tactical Brethren', absent: true as const }
   const compact = compacted([record], 'MFM 1.4', [absent])
   expect(compact.detachments).toEqual([
-    { name: 'Tactical Brethren', absent: true, stratagems: [], stratagemsUnlisted: [], enhancements: [], enhancementsUnlisted: [] },
+    {
+      id: absent.id,
+      name: 'Tactical Brethren',
+      absent: true,
+      stratagems: [],
+      stratagemsUnlisted: [],
+      enhancements: [],
+      enhancementsUnlisted: [],
+    },
   ])
 })
 

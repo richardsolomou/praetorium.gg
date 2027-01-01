@@ -41,6 +41,7 @@ const stratagemPhaseSchema = z.enum([...phaseSchema.options, 'end-of-turn'])
  * name is null for a core Stratagem.
  */
 export const vsDataDetachmentSchema = z.object({
+  id: z.string().min(1).optional(),
   name: z.string().min(1),
   /**
    * Set where the rules version's build has no such Detachment, though another source prints it.

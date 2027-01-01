@@ -356,13 +356,13 @@ function detachmentsOf(release: OpenRelease, identity: readonly Entry[]): VsData
   const names = new Map(identity.flatMap((entry) => (entry.kind === 'detachment' && entry.name ? [[entry.id, entry.name] as const] : [])))
   const absent = identity.flatMap((entry) =>
     entry.kind === 'detachment' && entry.absent && entry.name
-      ? [{ name: entry.name, ...detachmentDataSchema.parse({ absent: true }) }]
+      ? [{ id: entry.id, name: entry.name, ...detachmentDataSchema.parse({ absent: true }) }]
       : [],
   )
   const listed = release.records(['rosters'], 'detachment').flatMap((record) => {
     const name = names.get(record.id)
     const lists = detachmentDataSchema.safeParse(record.data)
-    return name && lists.success ? [{ name, ...lists.data }] : []
+    return name && lists.success ? [{ id: record.id, name, ...lists.data }] : []
   })
   return [...listed, ...absent]
 }

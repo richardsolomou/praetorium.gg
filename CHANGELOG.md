@@ -1,5 +1,19 @@
 # praetorium
 
+## 1.8.14 (2027-01-01)
+
+### Patch Changes
+
+- d9079ed: [battles] Keep a battle's Stratagem cards tied to the Detachment it bought when another Detachment shares its name.
+
+## 1.8.13 (2027-01-01)
+
+### Patch Changes
+
+- 8265543: [battles] The tracker asks about reserve departures in your Movement phase, including Da Jump.
+- 8265543: [battles] Reserve Stratagem prompts show eligible units, and Rapid Ingress is unavailable in the first round.
+- 8265543: [battles] Boss Snikrot can be brought in through a prompt after your opponent’s Movement phase.
+
 ## 1.8.12 (2027-01-01)
 
 ### Patch Changes

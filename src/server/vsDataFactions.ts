@@ -14,6 +14,7 @@ import type { DetachmentReference, DetachmentRulesDetail, LoadedFactions } from 
 export type DetachmentCards = (
   detachment: string,
   factions: readonly string[],
+  id: string,
 ) => {
   absent?: true
   stratagems: VsStratagemCard[]
@@ -51,6 +52,7 @@ export function factionsFromVsData({
   if (!definitions) return factions
   const records = definitions.all('faction').filter((faction) => !FACTION_ALIASES.has(faction.id))
   const slugOf = new Map(records.map((faction) => [faction.id, routeSlug(faction.name)]))
+  factions.factionKeysByRecord = slugOf
   const parents = new Map<string, string>()
   const parentOf = (faction: Definition<'faction'>) => (faction.data.parent ? definitions.get('faction', faction.data.parent) : undefined)
   for (const faction of records) {
@@ -67,7 +69,7 @@ export function factionsFromVsData({
     const owner = slugOf.get(detachment.data.faction)
     if (!faction || !owner) continue
     const parent = parentOf(faction)
-    const listed = detachmentCards(detachment.name, [owner, ...(parent ? [routeSlug(parent.name)] : [])])
+    const listed = detachmentCards(detachment.name, [owner, ...(parent ? [routeSlug(parent.name)] : [])], detachment.id)
     if (listed.absent) continue
     const id = routeSlug(detachment.name)
     const { reference, detail } = detachmentOf(definitions, detachment, listed)

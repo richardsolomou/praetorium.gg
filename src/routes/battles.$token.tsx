@@ -42,9 +42,14 @@ export const Route = createFileRoute('/battles/$token')({
       ),
       // A battle keeps a retired rules version's army itself, so it never asks the catalogue for one.
       ...screen.view.players.flatMap((player) => {
-        const { catalogueId, detachmentNames, detachmentIds } = armyRulesRequest(player.roster)
+        const { catalogueId, detachmentNames, detachmentIds, purchasedIds } = armyRulesRequest(player.roster)
         return catalogueId && detachmentNames.length && !player.roster?.frozenRules
-          ? [context.queryClient.query({ ...detachmentRulesQuery(catalogueId, detachmentNames, detachmentIds), staleTime: 'static' })]
+          ? [
+              context.queryClient.query({
+                ...detachmentRulesQuery(catalogueId, detachmentNames, detachmentIds, purchasedIds),
+                staleTime: 'static',
+              }),
+            ]
           : []
       }),
       ...[

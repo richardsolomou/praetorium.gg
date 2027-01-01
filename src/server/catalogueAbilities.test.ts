@@ -320,7 +320,10 @@ describe('the abilities a Detachment VS Data defines grants', () => {
               faction: { host: record('Host', {}) },
               unit: {
                 'host.stalkers': unit('Stalkers', ['SKITARII', 'INFANTRY'], 5),
-                'host.adepts': unit('Adepts', ['SKITARII'], 1),
+                'host.adepts': record('Adepts', {
+                  ...unit('Adepts', ['SKITARII'], 1).data,
+                  conditionalKeywords: [{ keywords: ['COVERT'], when: { wargear: 'host.adepts.cloak' } }],
+                }),
                 // The Squad datasheet's unit, its own so the Adepts stay a unit only VS Data defines.
                 'host.acolytes': unit('Acolytes', ['SKITARII'], 1),
                 // One whose Alpha alone is a TECH-PRIEST.
@@ -328,7 +331,13 @@ describe('the abilities a Detachment VS Data defines grants', () => {
               },
               model: {
                 'host.stalkers.stalker': record('Stalker', { unit: 'host.stalkers', min: 5, max: 5, wargear: {} }),
-                'host.adepts.adept': record('Adept', { unit: 'host.adepts', min: 1, max: 1, wargear: {}, keywords: ['TECH-PRIEST'] }),
+                'host.adepts.adept': record('Adept', {
+                  unit: 'host.adepts',
+                  min: 1,
+                  max: 1,
+                  wargear: { 'host.adepts.cloak': 1 },
+                  keywords: ['TECH-PRIEST'],
+                }),
                 'host.acolytes.acolyte': record('Acolyte', {
                   unit: 'host.acolytes',
                   min: 1,
@@ -339,6 +348,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
                 'host.maniples.alpha': record('Alpha', { unit: 'host.maniples', min: 1, max: 1, wargear: {}, keywords: ['TECH-PRIEST'] }),
                 'host.maniples.trooper': record('Trooper', { unit: 'host.maniples', min: 4, max: 4, wargear: {} }),
               },
+              wargear: { 'host.adepts.cloak': record('Cloak', {}) },
               detachment: { 'host.cohort': record('Hunter Cohort', { faction: 'host', rules: ['host.cohort.rule'] }) },
             },
           },
@@ -393,6 +403,43 @@ describe('the abilities a Detachment VS Data defines grants', () => {
         { entryId: 'squad', vs: { models: { 'host.acolytes.acolyte': 1 }, options: {} } },
       ]),
     ).toEqual([[], [], ['deep-strike'], ['deep-strike']]))
+
+  it('keeps a model-scoped Stealth rule when its selector is supplied by the fielded loadout', () => {
+    const shelf = shelfGranting({ ability: 'Stealth', core: { ability: 'stealth' }, models: 'COVERT', to: 'models' })
+    shelf.vsProfiles = {
+      units: {},
+      lines: {
+        'host.adepts': {
+          models: [],
+          unit: [{ id: 'host.adepts.adept', name: 'Adept', values: { toughness: '4', save: '3+', wounds: '2' }, saves: [] }],
+          weapons: [],
+        },
+      },
+    }
+    shelf.vsRoster!.facts = {
+      ...shelf.vsRoster!.facts,
+      'ability:core.stealth': textFactsOfVsData({
+        combat: {
+          readings: [
+            {
+              choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged'], rolls: { hitModifier: -1 } }] }],
+              default: 1,
+              roles: ['defender'],
+            },
+          ],
+          trees: [[{ reading: 0 }]],
+          contexts: { 'own.one.known': 0, 'own.many.known': 0 },
+        },
+      }),
+    }
+    const combatant = rosterCombatant(shelf, null, {
+      catalogueId: 'cat',
+      detachmentIds: ['cohort'],
+      picks: [{ entryId: 'vs:host.adepts', vs: { models: { 'host.adepts.adept': 1 }, options: {} } }],
+      pickIndex: 0,
+    })
+    expect(combatant?.rules).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Stealth', coreAbility: 'stealth' })]))
+  })
 
   it('counts for deployment the grant a unit only VS Data defines holds by its keywords', () =>
     expect(

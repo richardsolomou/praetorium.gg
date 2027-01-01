@@ -30,3 +30,15 @@ it.each([
 ])('reads a granted army rule’s record as %s', (_case, faction, expected) =>
   expect(grantedArmyRuleOf(loadedWith(faction), 'daemons', grant)).toBe(expected),
 )
+
+it('uses a linked army rule even if the granted chip has a different name', () => {
+  const factions = { 'chaos-daemons': daemons, 'chaos-space-marines': marines }
+  expect(
+    grantedArmyRuleOf(loadedWith(factions), 'daemons', {
+      ...grant,
+      name: 'Renamed Pacts',
+      factionAbility: true,
+      grantRecord: 'chaos-space-marines.dark-pacts',
+    }),
+  ).toBe('chaos-space-marines.dark-pacts')
+})

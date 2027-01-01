@@ -19,7 +19,7 @@ import { FIXED_SECONDARIES } from '../core/battlePrep'
 import type { BattleView } from '../core/battleView'
 import { scoringDueFromTheirTurn } from '../core/battleSecondaries'
 import { commandSchema, idSchema, rosterLimitSchema, ruleIdSchema } from '../core/commands'
-import { currentBattleDetachmentIds } from '../core/retiredCatalogueIds'
+import { currentBattleDetachmentIds, purchasedBattleDetachmentIds } from '../core/retiredCatalogueIds'
 import { sideStratagems } from '../core/sideStratagems'
 import { battlefieldMatchupIds } from '../contracts/terrainReference'
 import { createBattleSchema, submitSchema, tokenSchema } from '../contracts/schemas'
@@ -325,8 +325,10 @@ export async function sidePool(view: BattleView, side: number) {
         if (roster!.frozenRules) return { detachments, rules: frozenDetachmentRules(roster!.frozenRules) }
         // Under current IDs, so a saved retired book or Detachment ID plays the same pool as in the browser.
         const { catalogueId, detachmentIds } = currentBattleDetachmentIds(built)
+        const bought = purchasedBattleDetachmentIds(built)
+        const purchasedIds = bought && currentBattleDetachmentIds({ ...built, detachmentIds: bought }).detachmentIds
         const data = await app().battleDetachmentDataFor(catalogueId)
-        return { detachments, rules: data && selectedBattleDetachmentData(data, detachments, detachmentIds) }
+        return { detachments, rules: data && selectedBattleDetachmentData(data, detachments, detachmentIds, purchasedIds) }
       }),
   )
   const core = armies.find((army) => army.rules)?.rules?.core ?? []

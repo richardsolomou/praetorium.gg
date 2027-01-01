@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
+import { purchasedBattleDetachmentIds } from '../../../core/retiredCatalogueIds'
 import type { RosterView } from '../../../core/battleView'
 import { builtDetachments } from '../../../core/battle'
 import { frozenDetachmentRules, frozenFaction } from '../../../shared/frozenArmyRules'
@@ -11,20 +12,22 @@ import type { StratagemText } from './MissionCards'
 const NO_KEYS: ReadonlySet<string> = new Set()
 
 /**
- * The one place this is derived, as another naming of the same detachments is a second cache key; the
- * names decide what the army bought, since a list can store a selection it doesn't buy, and an older log
- * stores none.
+ * Both the route loader and the battle UI build the same cache key. Older logs only identify
+ * which Detachments were bought by name.
  */
 export function armyRulesRequest(roster: RosterView | null | undefined): {
   catalogueId: string
   detachmentNames: string[]
   detachmentIds: string[]
+  purchasedIds?: string[]
 } {
   const built = roster?.built
+  const purchasedIds = built && purchasedBattleDetachmentIds(built)
   return {
     catalogueId: built?.catalogueId ?? '',
     detachmentNames: builtDetachments(built).map((detachment) => detachment.name),
     detachmentIds: [...(built?.detachmentIds ?? [])],
+    ...(purchasedIds ? { purchasedIds } : {}),
   }
 }
 
@@ -32,8 +35,8 @@ export function armyRulesRequest(roster: RosterView | null | undefined): {
 export function useArmyRules(rosters: readonly (RosterView | null | undefined)[]) {
   const requests = rosters.map(armyRulesRequest)
   return useQueries({
-    queries: requests.map(({ catalogueId, detachmentNames, detachmentIds }, at) => {
-      const query = detachmentRulesQuery(catalogueId, detachmentNames, detachmentIds)
+    queries: requests.map(({ catalogueId, detachmentNames, detachmentIds, purchasedIds }, at) => {
+      const query = detachmentRulesQuery(catalogueId, detachmentNames, detachmentIds, purchasedIds)
       return { ...query, enabled: query.enabled && !rosters[at]?.frozenRules }
     }),
     combine: (results) =>

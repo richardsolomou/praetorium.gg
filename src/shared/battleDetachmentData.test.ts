@@ -70,8 +70,14 @@ it('reads a bought name by the book’s option of that name, never by a stored s
   expect(offered(['Bloodthirst Legion'], ['blood'])).toEqual([])
 })
 
-it('keeps a card the book’s rules pool under the name that the record doesn’t list, and reads one with no record by name', () => {
+it('keeps the name-based pool when a stored roster predates purchased option IDs', () => {
   expect(offered(['Gladius Task Force', 'Anvil Siege Force'], ['gladius', 'anvil'])).toEqual([oath, recovered, anvil])
+})
+
+it('plays only the purchased record even if the display name names another option', () => {
+  expect(selectedBattleDetachmentData(data, ['Gladius Task Force'], ['gladius', 'blood'], ['blood']).stratagems).toEqual([shroud, rage])
+  expect(selectedBattleDetachmentData(data, ['Gladius Task Force'], ['anvil'], ['anvil']).stratagems).toEqual([anvil])
+  expect(selectedBattleDetachmentData(data, ['Gladius Task Force'], ['gladius'], ['__proto__']).stratagems).toEqual([])
 })
 
 it('reads a stored selection that names an object’s own property as no record', () => {

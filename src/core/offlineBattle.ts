@@ -38,7 +38,7 @@ export function visibleBattleLog(players: Players, log: readonly LoggedCommand[]
  * still differs.
  */
 export function sameLoggedCommand(logged: Command, replayed: Command) {
-  return canonicalJson(withoutServiceFreeze(logged)) === canonicalJson(withoutServiceFreeze(asLogged(logged, replayed)))
+  return canonicalJson(withoutServiceFreeze(logged, replayed)) === canonicalJson(withoutServiceFreeze(asLogged(logged, replayed), logged))
 }
 
 /**
@@ -60,7 +60,7 @@ function asLogged(logged: Command, replayed: Command): Command {
   return replayed
 }
 
-function withoutServiceFreeze(command: Command) {
+function withoutServiceFreeze(command: Command, other: Command) {
   if (command.kind !== 'attach-roster') return command
   const {
     frozenCombat: _combat,
@@ -98,7 +98,13 @@ function withoutServiceFreeze(command: Command) {
         }
       : {}),
   }))
-  return { ...command, roster: { ...roster, built: { ...built, units } } }
+  const otherDetachments = other.kind === 'attach-roster' ? other.roster.built?.detachments : undefined
+  // A retry can cross a release that strips the purchased IDs. Compare IDs where both copies supply them.
+  const detachments = built.detachments?.map(({ id, ...detail }, at) => ({
+    ...detail,
+    ...(id !== undefined && otherDetachments?.[at]?.id !== undefined ? { id } : {}),
+  }))
+  return { ...command, roster: { ...roster, built: { ...built, units, ...(detachments ? { detachments } : {}) } } }
 }
 
 const withoutGearRecords = ({ records: _records, ...piece }: HeldWargear) => piece

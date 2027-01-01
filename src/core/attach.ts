@@ -1,6 +1,6 @@
 import { remember, uniqueBy } from './collections'
 import { normalizedName, withoutFactionPrefix } from './name'
-import type { EvaluationError, Selection } from './roster'
+import type { EvaluationError } from './roster'
 import { sameText } from './text'
 import { matchesKeywordSelector } from './keywords'
 
@@ -114,21 +114,15 @@ export type OwnSelections = {
 /** `kind` is the role its rule's title gives, and `enhancement` marks the unit's selected Enhancement. */
 export type UpgradeClaim = { kind?: Attachment['kind']; claim: AttachmentClaim; enhancement?: true }
 
-const isOwn = (selection: Selection | OwnSelections): selection is OwnSelections => !('id' in selection)
-
-/**
- * Undefined where no one knows the wargear, which refuses nothing; a catalogue selection names none without its tree, so it carries none.
- */
-export function carriedNamesOf(selection: Selection | OwnSelections | undefined): string[] | undefined {
-  if (!selection) return undefined
-  if (!isOwn(selection)) return []
-  return selection.carries ? [...selection.carries()] : undefined
+/** Undefined where no one knows the wargear, which refuses nothing. */
+export function carriedNamesOf(selection: OwnSelections | undefined): string[] | undefined {
+  return selection?.carries ? [...selection.carries()] : undefined
 }
 
 /** A unit with no VS Data record joins only the hosts its held rules claim. */
-export function attachmentOf(entryId: string, index: AttachmentIndex, selection?: Selection | OwnSelections): Attachment | null {
+export function attachmentOf(entryId: string, index: AttachmentIndex, selection?: OwnSelections): Attachment | null {
   const read = vsReading(index.attachments?.[entryId])
-  if (!selection || !isOwn(selection)) return read
+  if (!selection) return read
   const claims = selection.claims?.() ?? []
   const upgrades = claims.filter(({ claim }) => claim.replaces || claim.bearerKeywords)
   // A claim that only adds hosts gives them where it names their role or is the selected Enhancement's (Kaptin's Hat); any other rule's
@@ -282,10 +276,10 @@ export type AttachmentRefusal<T> =
   | { rule: 'category'; name: string; maximum: number }
   | { rule: 'exclusive'; holder: T }
 
-export function attachmentPartyOf(entryId: string, index: AttachmentIndex, selection?: Selection | OwnSelections) {
+export function attachmentPartyOf(entryId: string, index: AttachmentIndex, selection?: OwnSelections) {
   const attachment = attachmentOf(entryId, index, selection)
   const limits = bodyguardLimitsOf(index.attachments?.[entryId]?.capacity)
-  const models = selection && limits.growths && isOwn(selection) ? selection.models() : 0
+  const models = selection && limits.growths ? selection.models() : 0
   const grown = (kind: Attachment['kind']) =>
     limits[kind] +
     (limits.growths ?? []).reduce((more, growth) => more + (growth.kind === kind && models >= growth.models ? growth.more : 0), 0)
@@ -411,7 +405,7 @@ export function attachmentErrors(...args: Parameters<typeof listAttachmentErrors
 export function listAttachmentErrors(
   units: readonly { entryId: string; attachedTo?: number }[],
   index: AttachmentIndex,
-  selections: readonly (Selection | OwnSelections | undefined)[] = [],
+  selections: readonly (OwnSelections | undefined)[] = [],
   keywords: readonly (readonly string[] | undefined)[] = [],
   detachmentIds: readonly string[] = [],
   unitNames: readonly (string | undefined)[] = [],
@@ -482,7 +476,7 @@ function linkErrors(
 export function attachmentRoleInArmy(
   entryId: string,
   index: AttachmentIndex,
-  selection: Selection | OwnSelections | undefined,
+  selection: OwnSelections | undefined,
   army: ReadonlySet<string>,
   host: Pick<AttachmentParty, 'name' | 'keywords' | 'vsUnit'>,
   keywords?: readonly string[],
