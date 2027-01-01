@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { buttonClass } from '../../components/buttonClass'
 import { FullPageState, PageLoading } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
@@ -59,11 +60,12 @@ export function WinningListRoster({ id }: { id: string }) {
   const { list } = found
   return (
     <main className="flex h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge px-3 py-2 text-xs text-dim">
+      {/* On a phone the way back and the actions share a line, and the event takes the next. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge px-3 py-2 text-xs text-dim max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-y-1 max-sm:py-1.5">
         <Link
           to="/rosters"
           search={discovery}
-          className={buttonClass({ variant: 'ghost', size: 'sm' })}
+          className={cn(buttonClass({ variant: 'ghost', size: 'sm' }), 'max-sm:max-w-full max-sm:justify-self-start')}
           onClick={(event) => {
             // Opened from the list, going back returns to it exactly as it was left: its filters, search and place.
             if (!fromList) return
@@ -71,18 +73,20 @@ export function WinningListRoster({ id }: { id: string }) {
             router.history.back()
           }}
         >
-          <ArrowLeft /> {backLabel}
+          <ArrowLeft /> <span className="min-w-0 truncate">{backLabel}</span>
         </Link>
-        <span className="chip shrink-0">{recordLabel(list.record)}</span>
-        {list.event.url ? (
-          <a href={list.event.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 underline">
-            <span className="truncate">{list.event.name}</span>
-            <ExternalLink className="size-3 shrink-0" aria-hidden />
-          </a>
-        ) : (
-          <span className="min-w-0 truncate">{list.event.name}</span>
-        )}
-        {list.event.players ? <span className="shrink-0">{countLabel(list.event.players, 'player')}</span> : null}
+        <span className="flex min-w-0 items-center gap-x-3 max-sm:order-last max-sm:col-span-2 max-sm:gap-x-2 max-sm:px-2.5 max-sm:pb-0.5 sm:contents">
+          <span className="chip shrink-0">{recordLabel(list.record)}</span>
+          {list.event.url ? (
+            <a href={list.event.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 underline">
+              <span className="truncate">{list.event.name}</span>
+              <ExternalLink className="size-3 shrink-0" aria-hidden />
+            </a>
+          ) : (
+            <span className="min-w-0 truncate">{list.event.name}</span>
+          )}
+          {list.event.players ? <span className="shrink-0">{countLabel(list.event.players, 'player')}</span> : null}
+        </span>
         <span className="ml-auto flex items-center gap-1">
           <SaveListToggle list={{ source: 'tournament', id: list.id }} name={list.name} />
           <Button

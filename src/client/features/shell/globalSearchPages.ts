@@ -9,7 +9,7 @@ const pages: GlobalSearchResult[] = [
   {
     id: 'page:friends',
     group: 'Pages',
-    label: 'Friends',
+    label: 'Friends & groups',
     detail: 'Who you play with, and your score together',
     href: '/friends',
   },

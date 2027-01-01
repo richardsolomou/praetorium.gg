@@ -186,7 +186,7 @@ function Friends() {
         <>
           <GroupsAndFriends played={played} unplayed={unplayed} limit={FRIENDS_SHOWN} />
           <ShelfLink to="/friends" className="mt-3">
-            All friends
+            All friends and groups
           </ShelfLink>
         </>
       ) : (

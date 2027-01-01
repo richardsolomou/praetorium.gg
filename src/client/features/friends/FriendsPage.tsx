@@ -21,13 +21,13 @@ export function FriendsPage() {
   const { played, unplayed } = usePlayedWith()
   const feed = useInfiniteQuery({ ...battlesQuery(), enabled: Boolean(me) })
   const alone = !played.length && !unplayed.length
-  if (!me) return <SignInRequired title="Friends" explanation="Sign in to connect with the people you play against." />
+  if (!me) return <SignInRequired title="Friends & groups" explanation="Sign in to connect with the people you play against." />
   return (
     <main className="w-full">
       <PageHeader
         icon={Users}
         listed={fieldedIn(battlesFrom(feed.data), (id) => id !== me?.id)}
-        title="Friends"
+        title="Friends & groups"
         description="Open a friend or group to start a battle and see your score together."
         actions={
           <>
