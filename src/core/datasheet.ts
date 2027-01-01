@@ -4,7 +4,7 @@ import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
 import type { EnemyEffect } from './enemyEffects'
 import type { CoreAbility } from './vsDataConstruction'
-import type { ConversionFacts } from './textFacts'
+import type { AbilityGrantAgainst, ConversionFacts } from './textFacts'
 import { splitWeaponKeywords } from './ruleReference'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
 
@@ -100,6 +100,10 @@ export type Datasheet = {
     grantStatedIn?: string
     /** An inline ability identified by the granting rule and a local ID. */
     grantLocalId?: string
+    /** The grant's identity for combat. It has no standing roll on the datasheet. */
+    conditionalFeelNoPain?: { threshold: number; against?: AbilityGrantAgainst[] }
+    /** The granting record and, for a unit ability, the pick holding it. */
+    grantSources?: { record: string; pickIndex?: number }[]
     /**
      * A granted chip shown among the faction abilities, as Strategic Commander; its kind stays core, as readers of granted
      * chips expect.

@@ -149,6 +149,8 @@ export type DatasheetContext = {
   unitKeywords?: readonly string[]
   /** Each VS pick's VS Data unit by its place in `selections`. */
   vsAtSelection?: Readonly<Record<number, VsRosterUnit>>
+  /** The roster pick behind a selection, whose index can include Detachments. */
+  pickAtSelection?: (selectionIndex: number) => number | undefined
   vsRoster?: VsRoster
   /**
    * The list's own book, where the sheet is read with another, as an allied pick's is: the list's
@@ -285,6 +287,10 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
  * its keywords (`splitGrantedKeywords`).
  */
 type GrantedChip = Datasheet['abilities'][number] & { keyword?: true }
+type GrantSources = NonNullable<GrantedChip['grantSources']>
+
+const conditionalFeelNoPainOf = (core: CoreAbility | undefined, against: NonNullable<GrantedChip['conditionalFeelNoPain']>['against']) =>
+  core?.ability === 'feel-no-pain' ? { threshold: core.threshold, ...(against ? { against } : {}) } : undefined
 
 /**
  * A keyword granted under a condition or to some models stays a chip, as the keyword line names
@@ -478,6 +484,7 @@ function abilitiesFromDetachments(
       records: Set<string | undefined>
       stated: Set<string | undefined>
       cores: Set<string | undefined>
+      against?: NonNullable<GrantedChip['conditionalFeelNoPain']>['against']
     }
   >()
   for (const rule of granting) {
@@ -518,6 +525,7 @@ function abilitiesFromDetachments(
         records: new Set(),
         stated: new Set(),
         cores: new Set(),
+        against: grant.against,
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
@@ -528,7 +536,7 @@ function abilitiesFromDetachments(
     }
   }
   return [...found.values()].map(
-    ({ name, models, condition, conditional, option, local, sources, ids, records, stated: statedIn, cores }) => {
+    ({ name, models, condition, conditional, option, local, sources, ids, records, stated: statedIn, cores, against }) => {
       const rules = [...sources].toSorted()
       // VS Data types no words for a further condition, so the chip names the rules whose summaries
       // give it.
@@ -543,7 +551,9 @@ function abilitiesFromDetachments(
       // The rule whose summary states an ability with no record of its own, for the chip's text
       // alone, as that record's other facts are the granting rule's.
       const statedBy = !record && statedIn.size === 1 ? [...statedIn][0] : undefined
-      const core = stated ? undefined : typedCore(cores)
+      const identity = typedCore(cores)
+      const core = stated ? undefined : identity
+      const conditionalFeelNoPain = stated ? conditionalFeelNoPainOf(identity, against) : undefined
       return {
         id: local ? `${local}:${scope}` : ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
         name: stated && !name.endsWith('*') ? `${name}*` : name,
@@ -551,6 +561,7 @@ function abilitiesFromDetachments(
         description: null,
         kind: 'core' as const,
         ...(core ? { core } : {}),
+        ...(conditionalFeelNoPain ? { conditionalFeelNoPain, grantSources: [...ids].map((id) => ({ record: id })) } : {}),
         ...(local ? { grantLocalId: local } : {}),
         ...(record ? { grantRecord: record } : {}),
         ...(statedBy ? { grantStatedIn: statedBy } : {}),
@@ -853,6 +864,7 @@ const leaderGrantsAt = (loaded: LoadedCatalogue, context: DatasheetContext, at: 
         () => vsKeywordNamesAt(loaded, context, at),
         (place) => vsReferencesAt(loaded, context, place),
         removed,
+        context.forCombat ? context.pickAtSelection : undefined,
       )
     : []
 
@@ -918,6 +930,7 @@ function grantedAbilitiesInAttachedUnit(
   selectedKeywordNames: () => readonly string[] | undefined,
   vsReferencesOf: (at: number) => { names: readonly string[]; unit: string } | null,
   removed: readonly AbilityRemoval[],
+  pickAtSelection?: DatasheetContext['pickAtSelection'],
 ): GrantedChip[] {
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
@@ -935,6 +948,8 @@ function grantedAbilitiesInAttachedUnit(
       ids: Set<string>
       texts: Set<string | undefined>
       cores: Set<string | undefined>
+      against?: NonNullable<GrantedChip['conditionalFeelNoPain']>['against']
+      grantSources: GrantSources
     }
   >()
   const selectedKeywords = new Set(selectedKeywordNames() ?? [])
@@ -944,7 +959,7 @@ function grantedAbilitiesInAttachedUnit(
   const take = (
     grants: ReturnType<typeof parsedAbilityGrants>,
     origin: 'self' | 'companion',
-    rule: { id: string; name: string },
+    rule: { record: string; name: string; pickIndex?: number },
     // None where the unit has the rule however many models bear its wargear.
     share = (): BearerShare | undefined => undefined,
   ) => {
@@ -963,7 +978,8 @@ function grantedAbilitiesInAttachedUnit(
       const name = (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name
       // Keyed by the name the chip shows, so a profile's "feel no pain 4+*" and VS Data's "Feel No
       // Pain 4+" for one rule make one chip.
-      const local = grantLocalKey(rule.id, grant)
+      const id = vsAbilityId(rule.record)
+      const local = grantLocalKey(id, grant)
       const key = `${local ?? name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}:${bearers ?? ''}`
       const granted = found.get(key) ?? {
         name,
@@ -977,11 +993,14 @@ function grantedAbilitiesInAttachedUnit(
         ids: new Set(),
         texts: new Set(),
         cores: new Set(),
+        against: grant.against,
+        grantSources: [],
       }
       // The sheet lists these among its keywords where they hold outright.
       if (grant.keyword && origin === 'self' && (grant.recipient === 'unit' || grant.recipient === 'bearer')) granted.keyword = true
       granted.sources.add(rule.name)
-      granted.ids.add(rule.id)
+      granted.ids.add(id)
+      if (rule.pickIndex !== undefined) granted.grantSources.push({ record: rule.record, pickIndex: rule.pickIndex })
       granted.texts.add(grant.record ?? grant.statedIn)
       granted.cores.add(grant.core && JSON.stringify(grant.core))
       found.set(key, granted)
@@ -1010,7 +1029,9 @@ function grantedAbilitiesInAttachedUnit(
           references,
           unitIds,
         )
-        take(grants, origin, { id: vsAbilityId(ability), name }, () => (holding.carried.has(ability) ? holding.share(ability) : undefined))
+        take(grants, origin, { record: ability, name, pickIndex: pickAtSelection?.(at) }, () =>
+          holding.carried.has(ability) ? holding.share(ability) : undefined,
+        )
       }
     }
   }
@@ -1019,14 +1040,15 @@ function grantedAbilitiesInAttachedUnit(
   const baseId = (ids: Set<string>) => `granted:${[...ids].toSorted().join(':')}`
   const sharing = countBy(found.values(), ({ ids, local }) => local ?? baseId(ids))
   return [...found.values()].map(
-    ({ name, keyword, models, condition, conditional, option, local, bearers, sources, ids, texts, cores }) => {
+    ({ name, keyword, models, condition, conditional, option, local, bearers, sources, ids, texts, cores, against, grantSources }) => {
       const rules = [...sources].toSorted()
       // For the ability's text alone, so what a rule grants gains no CP or combat fact.
       const text = texts.size === 1 ? [...texts][0] : undefined
       // VS Data types no words for a further condition, so the chip names the rules whose summaries
-      // give it; its typed ability is left off where the simulator applies the limit through that
-      // rule's own effects or option.
-      const core = condition || option ? undefined : typedCore(cores)
+      // give it. Keep a conditioned Feel No Pain off the standing roll the sheet applies.
+      const identity = typedCore(cores)
+      const core = condition || option ? undefined : identity
+      const conditionalFeelNoPain = condition || option ? conditionalFeelNoPainOf(identity, against) : undefined
       const stated = [bearers, condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
         .filter(Boolean)
         .join(' ')
@@ -1043,6 +1065,8 @@ function grantedAbilitiesInAttachedUnit(
         description: null,
         kind: 'core' as const,
         ...(core ? { core } : {}),
+        ...(conditionalFeelNoPain ? { conditionalFeelNoPain } : {}),
+        ...(conditionalFeelNoPain && grantSources.length ? { grantSources } : {}),
         ...(local ? { grantLocalId: local } : {}),
         ...(text ? { grantStatedIn: text } : {}),
         ...(models ? { models } : {}),
