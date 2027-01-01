@@ -11,7 +11,7 @@ import { armyPickSources, fieldedPlacement } from './armyPickSources'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { normalisePicks } from '../rosters/rosterPicks'
 import { standingMark } from '../rosters/builder/LoadoutControls'
-import { weaponTotals } from '../rosters/builder/loadoutModel'
+import { profilesCarry, profileWargearIds, weaponTotals } from '../rosters/builder/loadoutModel'
 import { type BattleChoicePicks, unitPicksOf, withUnitPicks } from '../../../core/battleChoicePicks'
 
 const unit = {
@@ -189,6 +189,26 @@ describe('a unit card in a battle with casualties', () => {
       { fallen: false, sought: true, left: 1 },
       { fallen: false, sought: true, left: 1 },
     ])
+  })
+
+  it('hides the weapon record held only by the other half, including when both weapons have the same name', () => {
+    const one = { id: 'rifle-a', count: 5 }
+    const two = { id: 'rifle-b', count: 5 }
+    const original = [{ name: 'Rifle', count: 10, records: [one, two] }]
+    const half = {
+      ...unit,
+      models: 5,
+      splitFrom: { key: unit.key },
+      wargear: [{ name: 'Rifle', count: 5, records: [one] }],
+    } as UnitState
+    const standing = standingWargear(half, undefined, [], original)!
+    const rifle = { name: 'Rifle', type: 'Ranged Weapons', values: [] }
+    const held = { ...rifle, id: 'profile-a', wargear: one.id }
+    const lost = { ...rifle, id: 'profile-b', wargear: two.id }
+    const absent = (weapon: typeof held) => standing.half?.absent((piece) => profilesCarry([weapon], piece), profileWargearIds(weapon))
+    expect([absent(held), absent(lost), standingMark(standing)([held]).left]).toEqual([false, true, 5])
+    const combined = weaponTotals([held, lost])[0]!
+    expect(standing.half?.absent((piece) => profilesCarry([combined], piece), profileWargearIds(combined))).toBe(false)
   })
 
   it('leaves out wargear no model still standing carries', () => {

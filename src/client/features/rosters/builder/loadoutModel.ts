@@ -328,7 +328,7 @@ export const weaponPieceMatches = (pieceName: string, profileName: string) =>
 const sameProfile = (profile: WeaponProfileData) =>
   JSON.stringify({ name: profile.name.trim().toLocaleLowerCase(), type: profile.type, values: profile.values })
 
-const profileWargearIds = (profile: WeaponProfileData) => profile.wargearIds ?? (profile.wargear ? [profile.wargear] : [])
+export const profileWargearIds = (profile: WeaponProfileData) => profile.wargearIds ?? (profile.wargear ? [profile.wargear] : [])
 
 function combinedWeaponProfile(same: readonly WeaponProfileData[]): WeaponProfileData {
   const first = same[0]!

@@ -57,10 +57,8 @@ export function ArmyLoadout({
   // Priced as fielded, so each battle unit keeps the priced unit it was frozen from.
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[fieldedPlace(army.units, unit)]
-  const lost = lostToOtherHalf(
-    unit,
-    army.splitOriginals?.find((original) => original.key === splitOriginKey(unit)),
-  )
+  const original = army.splitOriginals?.find((entry) => entry.key === splitOriginKey(unit))
+  const lost = lostToOtherHalf(unit, original)
   const matches = selected?.entryId === unit.entryId
   const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
   const unpriced = Boolean(error) || (!isPending && (!priced || !matches))
@@ -140,7 +138,7 @@ export function ArmyLoadout({
             fielded={fielded}
             {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
             battleChoices={choiceScope}
-            standing={standingWargear(unit, seek?.line, lost)}
+            standing={standingWargear(unit, seek?.line, lost, original?.wargear)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} />}
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
@@ -393,10 +391,15 @@ export function standingWargearCounts(unit: UnitState): { name: string; count: n
  * own, anything that line holds; `lost` names what a split unit's half has none of (`lostToOtherHalf`),
  * which is left out rather than struck.
  */
-export function standingWargear(unit: UnitState, sought?: number, lost: readonly string[] = []): StandingWargear | undefined {
+export function standingWargear(
+  unit: UnitState,
+  sought?: number,
+  lost: readonly string[] = [],
+  originalWargear?: readonly HeldWargear[],
+): StandingWargear | undefined {
   const lines = unit.modelLines
   const standing = unit.lines
-  const half = unit.splitFrom && { models: unit.models, lines, absent: (carries: (piece: string) => boolean) => lost.some(carries) }
+  const half = unit.splitFrom ? halfStandingWargear(unit, lost, originalWargear) : undefined
   if (!lines || !standing) {
     if (!half) return undefined
     // The datasheet is the whole unit's, so a half's counts are its own even where the list tells no models apart.
@@ -428,6 +431,25 @@ export function standingWargear(unit: UnitState, sought?: number, lost: readonly
         pieces.filter(({ name, record }) => carries(name, record)).map((piece) => (piece.count / lines[at]!.models) * standing[at]!.alive),
       )
       return held.length ? Math.round(held.reduce((total, count) => total + count, 0)) : undefined
+    },
+  }
+}
+
+function halfStandingWargear(
+  unit: UnitState,
+  lost: readonly string[],
+  originalWargear: readonly HeldWargear[] | undefined,
+): NonNullable<StandingWargear['half']> {
+  const original = new Set(originalWargear?.flatMap(({ records }) => records?.map(({ id }) => id) ?? []))
+  const held = unit.wargear ?? []
+  const kept = new Set(held.flatMap(({ records }) => records?.map(({ id }) => id) ?? []))
+  return {
+    models: unit.models,
+    lines: unit.modelLines,
+    absent: (carries, ids = []) => {
+      const unlinked = held.some(({ name, records }) => !records?.length && carries(name))
+      if (!unlinked && ids.length && ids.every((id) => original.has(id))) return ids.every((id) => !kept.has(id))
+      return lost.some(carries)
     },
   }
 }

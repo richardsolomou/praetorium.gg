@@ -20,6 +20,7 @@ import {
   type SpreadUpdate,
   spreadHandlers,
   profilesCarry,
+  profileWargearIds,
   rowCarries,
   weaponProfilesFor,
   weaponProfileNames,
@@ -308,7 +309,7 @@ export type StandingWargear = {
   half?: {
     models: number
     lines?: readonly Pick<ModelLine, 'models' | 'wargear'>[] | undefined
-    absent: (carries: (piece: string) => boolean) => boolean
+    absent: (carries: (piece: string) => boolean, records?: readonly string[]) => boolean
   }
   /** Whether a piece the row carries has fallen. A combined weapon row falls when all of its records have fallen. */
   fallen: (carries: CarriesWargear, combined?: boolean) => boolean
@@ -322,7 +323,7 @@ export const standingMark =
   (standing: StandingWargear): WeaponMark =>
   (profiles) => {
     const carries: CarriesWargear = (piece, record) => profilesCarry(profiles, piece, record)
-    const ids = new Set(profiles.flatMap(({ wargearIds, wargear }: WeaponProfileData) => wargearIds ?? (wargear ? [wargear] : [])))
+    const ids = new Set(profiles.flatMap(profileWargearIds))
     const combined = ids.size > 1
     return { fallen: standing.fallen(carries, combined), sought: standing.sought(carries), left: standing.left(carries) }
   }
