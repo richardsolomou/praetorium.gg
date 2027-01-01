@@ -178,12 +178,17 @@ describe('a unit card in a battle with casualties', () => {
     } as UnitState
     expect(standingWargearCounts(vanguard).map(({ name, count }) => ({ name, count }))).toEqual([{ name: 'Radium carbine', count: 1 }])
     const named = { name: 'Radium carbine', type: 'Ranged Weapons', values: [] }
-    const profiles = weaponTotals([
-      { ...named, id: 'alternate-profile', wargear: alternate.id },
-      { ...named, id: 'carbine-profile', wargear: record.id },
+    const one = { ...named, id: 'alternate-profile', wargear: alternate.id }
+    const two = { ...named, id: 'carbine-profile', wargear: record.id }
+    const mark = standingMark(standingWargear(vanguard, 1)!)
+    const combined = weaponTotals([one, two])
+    const separate = weaponTotals([one, { ...two, values: [{ name: 'Damage', value: '2' }] }])
+    expect(combined).toHaveLength(1)
+    expect(separate).toHaveLength(2)
+    expect([mark(combined), mark(separate)]).toEqual([
+      { fallen: false, sought: true, left: 1 },
+      { fallen: false, sought: true, left: 1 },
     ])
-    expect(profiles).toHaveLength(1)
-    expect(standingMark(standingWargear(vanguard, 1)!)(profiles)).toEqual({ fallen: false, sought: true, left: 1 })
   })
 
   it('leaves out wargear no model still standing carries', () => {

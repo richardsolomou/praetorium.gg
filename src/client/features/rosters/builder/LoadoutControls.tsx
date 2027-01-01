@@ -322,7 +322,8 @@ export const standingMark =
   (standing: StandingWargear): WeaponMark =>
   (profiles) => {
     const carries: CarriesWargear = (piece, record) => profilesCarry(profiles, piece, record)
-    const combined = profiles.some((profile) => (profile.wargearIds?.length ?? 0) > 1)
+    const ids = new Set(profiles.flatMap(({ wargearIds, wargear }: WeaponProfileData) => wargearIds ?? (wargear ? [wargear] : [])))
+    const combined = ids.size > 1
     return { fallen: standing.fallen(carries, combined), sought: standing.sought(carries), left: standing.left(carries) }
   }
 
