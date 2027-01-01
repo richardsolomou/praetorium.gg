@@ -299,7 +299,7 @@ it('scrolls the map to a unit picked in the list, but not to one picked on the m
 })
 
 it('never reads a length as within a distance it passes', () => {
-  expect([6, 6.0005, 6.1, 0.1 + 0.2, 8.95].map(inchesText)).toEqual(['6.0"', '6.1"', '6.1"', '0.3"', '9.0"'])
+  expect([0, 1e-7, 6, 6.0005, 6.1, 0.1 + 0.2, 8.95].map(inchesText)).toEqual(['0.0"', '0.0"', '6.0"', '6.1"', '6.1"', '0.3"', '9.0"'])
 })
 
 it('unpicks a unit on a click on empty board, but not on one that ends a drag', async () => {
