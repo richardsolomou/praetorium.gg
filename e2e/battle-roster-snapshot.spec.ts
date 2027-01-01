@@ -9,8 +9,8 @@ test('a fielded roster opens as the frozen read-only roster view', async ({ page
   const rosterId = lastPathSegment(page.url())
 
   const battleUrl = await practiceBattle(page, rosterName)
-  // Every army in brings the missions that wait on them.
-  await expect(setupRow(page, 'missions')).toBeVisible()
+  // The missions open once every army is in.
+  await expect(setupRow(page, 'missions').getByRole('button').first()).toBeVisible()
   const token = lastPathSegment(battleUrl)
   await page.goto(`/rosters/${rosterId}?battle=${token}`)
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')

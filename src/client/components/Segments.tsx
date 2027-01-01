@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 export const SEGMENT =
   'rounded-none font-semibold text-dim hover:bg-transparent hover:text-bone aria-pressed:bg-raised aria-pressed:text-bone aria-pressed:shadow-[inset_0_-2px_0_var(--color-parchment)]'
 
-type Segment<T extends string> = { value: T; name: string; count?: string; icon?: LucideIcon; detail?: string }
+type Segment<T extends string> = { value: T; name: string; count?: string; icon?: LucideIcon; detail?: string; disabled?: boolean }
 
 /** A choice whose options fit one row, which explains only the one chosen. */
 export function Segments<T extends string>({
@@ -41,10 +41,11 @@ export function Segments<T extends string>({
         className="w-full items-stretch overflow-hidden shadow-[inset_0_0_0_1px_var(--color-edge)]"
         onValueChange={([next]) => next && onChange(next as T)}
       >
-        {options.map(({ value: option, name, count, icon: Icon }) => (
+        {options.map(({ value: option, name, count, icon: Icon, disabled: closed }) => (
           <ToggleGroupItem
             key={option}
             value={option}
+            disabled={closed}
             className={cn(
               SEGMENT,
               'h-auto min-h-11 min-w-0 shrink flex-col gap-0.5 px-1! py-2 whitespace-normal',

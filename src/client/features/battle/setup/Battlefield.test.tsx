@@ -54,7 +54,10 @@ it.each([{ optional: true }, { optional: false }])(
           </QueryClientProvider>,
         )
       })
-    const select = () => [...container.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Select')
+    const select = () =>
+      [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.getAttribute('aria-label') === 'Select Colosseum',
+      )
     try {
       await render(view)
       if (!optional) {

@@ -138,6 +138,8 @@ it('still asks which half keeps the ability when the unit’s datasheet can’t 
   expect(sent).toMatchObject([{ split: { models: [5], keeps: 1 } }])
 })
 
+/** The squad's row, or its first half's once split. */
+const squadRow = () => host.querySelector(`[data-reserve-unit="${SQUAD}"], [data-reserve-unit="${SQUAD}, half 1"]`)!
 const focused = () => document.activeElement?.getAttribute('aria-label')
 
 it('puts the focus back on the button that opened the panel, however it closes', async () => {
@@ -162,7 +164,7 @@ it('puts the focus back on the button that opened the panel, however it closes',
   expect(focused()).toBe(`Split ${SQUAD}`)
 })
 
-it('keeps the focus on the row where the half it leaves can Deep Strike and moves to that list', async () => {
+it('keeps the focus on the half that moves under its transport', async () => {
   const start = army()
   const built = start.roster.built!
   const [squad, ...transports] = built.units
@@ -174,12 +176,12 @@ it('keeps the focus on the row where the half it leaves can Deep Strike and move
   ]
   built.picks = [...built.picks!, { entryId: 'captain', attachedTo: 0 }]
   await mount(<Setup start={start} />)
-  const list = () => host.querySelector(`[data-reserve-unit^="${SQUAD}"]`)!.closest('section')!.querySelector('p')!.textContent
-  expect(list()).toBe('Strategic reserves')
+  const list = () => squadRow().closest('fieldset, section')!.getAttribute('aria-label')
+  expect(list()).toBe('Battlefield')
   await press(`Split ${SQUAD}`)
   await press('Other half', choice('Captain')!)
   await press('Split unit')
-  expect([list(), focused()]).toEqual(['Deep strike', `Change models in ${SQUAD}, half 1`])
+  expect([list(), focused()]).toEqual(['Embarked in Immolator #1', `Change models in ${SQUAD}, half 1`])
 })
 
 describe('a split the service doesn’t take', () => {
@@ -191,7 +193,7 @@ describe('a split the service doesn’t take', () => {
     playerId: ALICE,
   })
   const screen = (commands: Command[]) => ({ kind: 'battle' as const, view: viewOf(commands) })
-  const row = () => host.querySelector(`[data-reserve-unit^="${SQUAD}"]`)!
+  const row = squadRow
 
   /** The step as the battle page draws it, its presses sent to the service. */
   function Table() {
@@ -306,7 +308,7 @@ it('offers a starting plan to its own player alone, places it with one press, an
   expect(host.textContent).toContain(`${SQUAD} starts on the battlefield: your plan puts it in Immolator #1, but`)
 
   // Moved since by its player, who needs no word of it.
-  await press(`Start ${SQUAD} in Strategic reserves`)
+  await press(`Hold back: ${SQUAD}`)
   expect(host.textContent).not.toContain('your plan puts it')
 })
 

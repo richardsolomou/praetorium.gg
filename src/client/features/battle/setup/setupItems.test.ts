@@ -34,24 +34,39 @@ function items(players: string[], commands: [string, Command][], options: Parame
 const summary = (list: ReturnType<typeof items>) => list.map((item) => `${item.kind}${item.done ? '' : ' missing'}`)
 
 describe('what a battle still has to set up', () => {
-  it('asks a new duel for its armies, opponent, battlefield and attacker, starting with your army', () => {
+  it('asks a new duel for its armies, opponent, missions, battlefield and attacker, starting with your army', () => {
     const list = items([ALICE], [[ALICE, configure()]])
-    expect(summary(list)).toEqual(['army missing', 'place missing', 'army missing', 'battlefield missing', 'attacker missing'])
-    expect(leftToSetUp(list)).toBe(5)
+    expect(summary(list)).toEqual([
+      'army missing',
+      'place missing',
+      'army missing',
+      'missions missing',
+      'battlefield missing',
+      'attacker missing',
+    ])
+    expect(leftToSetUp(list)).toBe(6)
     expect(nextItem(list)?.id).toBe(`army-${ALICE}`)
   })
 
-  it('asks for reserves and deployment once an army with units is in, of a player who can tick them off', () => {
+  it('lists reserves and deployment from the start, waiting on an army, for a player who can tick them off', () => {
     const none: [string, Command][] = [[ALICE, configure()]]
     const one: [string, Command][] = [...none, [ALICE, army]]
     const steps = (list: ReturnType<typeof items>) =>
       list.map((item) => item.id).filter((id) => ['reserves', 'deploy', 'moves'].includes(id))
     const ticked = (step: string) => step === 'reserves'
-    expect(steps(items([ALICE, BOB], none, { ticked }))).toEqual([])
-    // No unit of this army moves before the battle, so there is nothing to tick off for that.
-    expect(steps(items([ALICE, BOB], one, { ticked }))).toEqual(['reserves', 'deploy'])
+    const ahead = items([ALICE, BOB], none, { ticked })
+    expect(steps(ahead)).toEqual(['reserves', 'deploy', 'moves'])
+    expect(ahead.find((item) => item.id === 'reserves')).toMatchObject({ done: false, waits: 'Once the armies are in' })
+    // The army to come may have units that move before the battle; once neither has, there is nothing to tick off for that.
+    expect(steps(items([ALICE, BOB], one, { ticked }))).toEqual(['reserves', 'deploy', 'moves'])
+    expect(steps(items([ALICE, BOB], [...one, [BOB, army]], { ticked }))).toEqual(['reserves', 'deploy'])
     expect(items([ALICE, BOB], one, { ticked }).find((item) => item.id === 'reserves')?.done).toBe(true)
     expect(steps(items([ALICE, BOB], one))).toEqual([])
+  })
+
+  it('leaves the missions in their place until both armies are in', () => {
+    const list = items([ALICE, BOB], [[ALICE, configure()]])
+    expect(list.find((item) => item.kind === 'missions')).toMatchObject({ done: false, waits: 'Once both armies are in' })
   })
 
   it('leaves the battlefield until both armies are in, so it is never what comes next', () => {

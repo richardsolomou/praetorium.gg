@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ChevronDown, Clock, MapPin, TriangleAlert } from 'lucide-react'
+import { ChevronDown, Clock, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -27,6 +27,7 @@ import {
   type StartRow,
   startRows,
 } from './builder/startModel'
+import { LoadLine, StartHeading } from './builder/StartParts'
 import { BoardAction, CarryAction, ModelCount } from './builder/UnitCard'
 
 export type ReservesPlanProps = {
@@ -45,12 +46,6 @@ export type ReservesPlanProps = {
 }
 
 type Choice = StartRow['choices'][number]
-
-const ICONS: Record<StartGroup['formation'], typeof Clock> = {
-  'deep-strike': ArrowDownToLine,
-  'strategic-reserves': Clock,
-  battlefield: MapPin,
-}
 
 export const RESERVES_PLAN = { title: 'Plan reserves', description: 'Pick what starts in reserves or a transport.' }
 
@@ -181,16 +176,9 @@ const ACTION = 'w-18'
 
 function StartSection({ group, ...moves }: { group: StartGroup } & Moves) {
   const { formation, label, points, count, entries } = group
-  const Icon = ICONS[formation]
   return (
     <section aria-label={label} data-start-group={formation}>
-      <SectionHeading
-        icon={<Icon className="size-4 shrink-0 text-dim" aria-hidden />}
-        title={label}
-        count={count}
-        className="phone-bleed mb-0 gap-y-0 border-b border-parchment/60 bleed-px-0 pb-1 wrap-anywhere"
-        action={formation === 'battlefield' ? undefined : <span className="readout text-sm text-dim">{points} pts</span>}
-      />
+      <StartHeading formation={formation} label={label} points={points} count={count} />
       <ul className="phone-bleed divide-y divide-edge border-b border-edge">
         {entries.map((entry) => (
           <StartItem key={entry.row.unitKey} entry={entry} {...moves} />
@@ -232,12 +220,7 @@ function StartItem({ entry: { row, load, aboard }, offers, busy, onMove, onEmbar
               </li>
             ))}
           </ul>
-          {load ? (
-            <span className="readout flex items-center justify-end gap-2 pb-1 text-sm text-dim">
-              {load.label}
-              <FillBar value={load.used} of={load.capacity} className="h-1 w-16 shrink-0 rounded-full" />
-            </span>
-          ) : null}
+          {load ? <LoadLine load={load} /> : null}
         </fieldset>
       ) : null}
       <div className="flex flex-wrap empty:hidden">

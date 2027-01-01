@@ -1,12 +1,12 @@
-Do as much or as little of this as you like. The list shows what is left, and you can press **Start battle** at any point.
+Do as much or as little of this as you like. The list runs in order and opens the next step for you, and you can press **Start battle** at any point. Press a finished step to change it. **Battle settings** has the format, mission pack, size and clock.
 
 ![Start battle over a bar of what is set up, reading 2 left to set up and You can start without them.](screenshot:track-a-battle-start 'The count is what is left, not what you must do')
 
 - **Armies:** choose a list for each side.
-- **Missions:** check each side's primary and choose **Tactical** or **Fixed** secondaries.
-- **Battlefield:** pick a layout.
+- **Missions:** check each side's primary, choose **Tactical** or **Fixed** secondaries, then press **Done**.
+- **Battlefield:** press a layout to pick it, or the button in its corner to enlarge it.
 - **Attacker and defender:** roll off, then record who defends.
-- **Reserves and deployment:** tick them off as you go.
+- **Reserves and deployment:** press **Done** in each when you're finished, or tick its box.
 
 Editing your roster later doesn't change this battle.
 
@@ -20,9 +20,9 @@ Press an army to open it.
 
 ## Deploy the armies
 
-- **Reserves:** put units in strategic reserves, deep strike or a transport. Everything else starts on the table.
-- **Deployment:** tick units as you place them.
-- **Pre-battle moves:** lists units with Scouts.
+- **Reserves:** press **Hold back** or **Deep strike**, or **Embark in** a transport. Everything else starts on the table. Units with Infiltrators or Scouts say so under their name.
+- **Deployment:** tick units as you place them, or press **Mark all placed** on an army. It says which side places next once you've picked a defender, and **View map** opens your layout.
+- **Pre-battle moves:** record who goes first, then make your Scouts moves. Skipped if neither army has any.
 
 If you [planned your reserves](/docs/set-up-a-unit#plan-reserves-and-embarked-units), press **Use starting plan** under **Reserves** to place them all at once. Only you see the button. Your opponent sees where the units start once you press it.
 

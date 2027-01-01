@@ -3,6 +3,7 @@ import { Check, Shuffle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import type { ReactNode } from 'react'
+import { FillBar } from '../../../components/FillBar'
 import { gameReferencesQuery } from '../../../queries'
 import { type Army, sideName, type Side } from '../../../sides'
 import { tint } from '../battleTints'
@@ -35,18 +36,52 @@ export function SetupNote({ children, className = '' }: { children: ReactNode; c
 export function SetupSidePanel({
   side,
   named = false,
+  label,
   children,
   className = '',
 }: {
   side: Side
   named?: boolean
+  /** Names the side from `md`, where a dialog lists both; a phone's switch names it there. */
+  label?: ReactNode
   children: ReactNode
   className?: string
 }) {
   return (
     <div className={cn('phone-bleed min-w-0 space-y-2 border-t-[3px] bleed-px-0 pt-3', tint(side.index).edge, className)}>
-      {named ? <SidePlayers side={side} linked={false} /> : <h3 className="sr-only">{sideName(side)}</h3>}
+      {named ? (
+        <SidePlayers side={side} linked={false} />
+      ) : (
+        <h3 className={label ? 'flex items-center gap-2 text-sm font-semibold text-bone max-md:sr-only' : 'sr-only'}>
+          {label ?? sideName(side)}
+        </h3>
+      )}
       {children}
+    </div>
+  )
+}
+
+/** How far an army is through a step, over a bar that fills towards all of it. */
+export function SetupProgress({
+  value,
+  of,
+  left,
+  over = false,
+  children,
+}: {
+  value: number
+  of: number
+  left?: string
+  over?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className="space-y-1">
+      <p className={`readout flex flex-wrap justify-between gap-x-3 text-xs ${over ? 'text-discarded' : 'text-dim'}`}>
+        <span>{children}</span>
+        {left ? <span>{left}</span> : null}
+      </p>
+      <FillBar value={value} of={of} tone={over ? 'bg-discarded' : undefined} className="h-1 rounded-full" />
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { FIXED_SECONDARIES } from '../../../../core/battlePrep'
 import { sameMissionId } from '../../../../core/legacyIds'
@@ -5,9 +6,11 @@ import { asSentence } from '../../../text'
 import type { MissionDetails } from '../MissionCards'
 import { useArmyRules } from '../sideRules'
 import { WarlordToggles } from './ArmySetup'
-import { SetupSidePanel, useDispositionNames } from './chrome'
+import { cn } from '@/lib/utils'
+import { offPhone, SetupSidePanel, useDispositionNames } from './chrome'
 import { PickPrimary, SecondariesChoice } from './Prep'
 import { SideDispositionChoice } from './SideDispositionChoice'
+import { SideSwitch } from './SideSwitch'
 import { TwistChoice } from './TwistChoice'
 import { RULES_FAILED } from './setupItems'
 import type { BattleSetup } from './useBattleSetup'
@@ -29,6 +32,8 @@ export function Missions({ setup, onRead }: { setup: BattleSetup; onRead: (detai
       ? patrol.primaries.find((card) => sameMissionId(card.key, missionId))
       : ((pack ?? { missions: references?.packs.flatMap((entry) => entry.missions) ?? [] }).missions.find((entry) => entry.id === missionId)
           ?.card ?? undefined)
+  const [chosen, setChosen] = useState<number | null>(null)
+  const shown = table.length > 1 ? (chosen ?? table.find((side) => side.isViewer)?.index ?? table[0]!.index) : undefined
   const undecided = standing.sides.filter((side) => side.disposition === 'missing' && side.maySetDisposition)
   return (
     <>
@@ -44,12 +49,20 @@ export function Missions({ setup, onRead }: { setup: BattleSetup; onRead: (detai
       ) : standing.problem ? (
         <p className="text-sm text-discarded">{asSentence(standing.problem.message)}</p>
       ) : null}
+      {shown === undefined ? null : (
+        <SideSwitch
+          sides={table}
+          shown={shown}
+          note={(side) => (undecided.some((candidate) => candidate.side === side.index) ? 'To choose' : null)}
+          onShow={setChosen}
+        />
+      )}
       <div className="grid items-start gap-6 md:grid-cols-2">
         {table.map((side) => {
           const state = standing.sides[side.index]!
           const mission = state.mission ?? side.mission
           return (
-            <SetupSidePanel key={side.index} side={side} named className="space-y-3">
+            <SetupSidePanel key={side.index} side={side} named className={cn('space-y-3', offPhone(side, shown))}>
               {mission ? (
                 <PrimaryName mission={mission} card={cardFor(mission.id)} onRead={onRead} />
               ) : (

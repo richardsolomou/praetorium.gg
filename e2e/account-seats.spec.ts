@@ -29,13 +29,11 @@ test('New battle seats only accounts', async ({ page }) => {
   for (const viewport of [{ width: 1440, height: 900 }, PHONE]) {
     await page.setViewportSize(viewport)
     await newBattle(page)
-    // The other side comes in by a link to an account, or is played from this device: on its card, or behind its row on a phone.
-    if (viewport === PHONE) {
-      const dialog = page.getByRole('dialog', { name: 'Add your opponent', exact: true })
-      await retryUntilVisible(dialog, () => setupRow(page, 'place-1').getByRole('button').click())
-      await expect(dialog.getByRole('listitem').getByRole('button')).toHaveText([/^Share a link/, /^Friends/, /^Track on this device/])
-      await closeSetup(dialog)
-    } else await expect(sideCard(page, 1).getByRole('button')).toHaveText([/Share a link/, /Friends/, /Track here/])
+    // The other side comes in by a link to an account, or is played from this device.
+    const dialog = page.getByRole('dialog', { name: 'Add your opponent', exact: true })
+    await retryUntilVisible(dialog, () => setupRow(page, 'place-1').getByRole('button').click())
+    await expect(dialog.getByRole('listitem').getByRole('button')).toHaveText([/^Share a link/, /^Friends/, /^Track on this device/])
+    await closeSetup(dialog)
     await expect(page.locator('main')).not.toContainText('Guest')
     await screenshot(page, `new-battle-${viewport.width}.png`)
   }

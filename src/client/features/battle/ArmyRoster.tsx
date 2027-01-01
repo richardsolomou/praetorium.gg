@@ -1,8 +1,9 @@
 import { Calculator, ChevronLeft, Minus, Plus, Scroll, Shield } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
+import { armyAction } from './armyAction'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { useRef, useState } from 'react'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { casualtyOutcome, type Command, onTheTable, transportLabel, type UnitState } from '../../../core/battle'
@@ -39,6 +40,8 @@ type Props = {
   token: string
   /** The round a running battle is in, which an army-wide pick on a datasheet records this round's use for; 0 records none. */
   choiceRound?: number
+  /** Draws what opens from the army as full rows, where the army has a dialog to itself. */
+  rows?: boolean
   battle?: Parameters<typeof unitPickClock>[0]
 }
 
@@ -90,6 +93,7 @@ export function ArmyRoster({
   onSimulate,
   token,
   choiceRound = 0,
+  rows = false,
   battle,
 }: Props) {
   const [open, setOpen] = useState(false)
@@ -178,42 +182,47 @@ export function ArmyRoster({
     </pre>
   )
 
+  const action = armyAction(rows)
+  const counts = army.units.length ? (
+    <>
+      <span data-army-units>
+        {standing}/{army.unitCount}
+      </span>{' '}
+      units ·{' '}
+      <span data-army-models>
+        {models.standing}/{models.total}
+      </span>{' '}
+      models
+    </>
+  ) : null
+
   return (
     <>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Button variant="secondary" size="xs" onClick={() => setOpen(true)} aria-label={`Units: ${roster.name}`}>
-          <Shield aria-hidden /> Units
-        </Button>
+      <div
+        className={rows ? 'phone-bleed divide-y divide-edge border-b border-edge' : 'mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1'}
+      >
+        <button type="button" className={action.className} onClick={() => setOpen(true)} aria-label={`Units: ${roster.name}`}>
+          {action.face(Shield, 'Units', counts)}
+        </button>
         {stored ? (
           <Link
             to="/rosters/$id"
             params={{ id: army.playerId }}
             search={{ battle: stored }}
-            className={buttonVariants({ variant: 'secondary', size: 'xs' })}
+            className={action.className}
             aria-label={`Roster: ${roster.name}`}
           >
-            <Scroll aria-hidden /> Roster
+            {action.face(Scroll, 'Roster', 'The list as it was brought')}
           </Link>
         ) : null}
-        {actionable && !finished && !side.isViewer ? <ArmyThreats army={army} side={side} token={stored} /> : null}
+        {actionable && !finished && !side.isViewer ? <ArmyThreats army={army} side={side} token={stored} asRow={rows} /> : null}
         {units.some(canSimulate) ? (
-          <Button variant="secondary" size="xs" onClick={() => simulate()} aria-label={`Simulate ${army.playerName}'s combat`}>
-            <Calculator aria-hidden /> Simulate
-          </Button>
+          <button type="button" className={action.className} onClick={() => simulate()} aria-label={`Simulate ${army.playerName}'s combat`}>
+            {action.face(Calculator, 'Simulate', 'Try its units in combat')}
+          </button>
         ) : null}
       </div>
-      {army.units.length ? (
-        <p className="readout mt-1 text-2xs text-dim">
-          <span data-army-units>
-            {standing}/{army.unitCount}
-          </span>{' '}
-          units ·{' '}
-          <span data-army-models>
-            {models.standing}/{models.total}
-          </span>{' '}
-          models
-        </p>
-      ) : null}
+      {counts && !rows ? <p className="readout mt-1 text-2xs text-dim">{counts}</p> : null}
 
       <BattlePromptDialog
         sheet="tall"
