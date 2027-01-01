@@ -1,6 +1,7 @@
 import type { Stratagem } from './battleStratagems'
 import { PHASES, type Phase, TURN_SCOPES, type TurnScope } from './battlePhases'
 import { groupBy, uniqueBy } from './collections'
+import { combatChoiceRule, sameChoiceRule } from './choiceRule'
 import {
   isPrintedState,
   phaseAbilityKey,
@@ -47,6 +48,8 @@ const limitOf = ({ phase, round, firstRoundOnly }: Slot) =>
 /** A model's losses as it is damaged and its printed saves are figures the battle screen brings up when they count. */
 const worthReading = ({ line }: Placed) => !isPrintedState(line.ability.name) && !line.woundsRemaining
 
+const samePhaseRule = (left: SheetRule, right: SheetRule) => sameChoiceRule(combatChoiceRule(left), combatChoiceRule(right), routeSlug)
+
 type Held = Omit<SheetEntry, 'key' | 'holders'> & { holder: string; unitKey: string | null }
 
 /** `ruleKey` tells apart rules that share a name. */
@@ -80,12 +83,11 @@ export function phaseSheet({
   /** Equal for two rules that say the same, as one piece of wargear's on two datasheets. */
   ruleKey: (rule: SheetRule) => string
 }): PhaseSheet {
-  const detachmentOf = new Map(detachmentRules.map((rule) => [routeSlug(rule.name), rule.detachment]))
   const holderOf = (unit: PhaseUnit, ability: SheetRule) =>
-    unit.key === null ? (detachmentOf.get(routeSlug(ability.name)) ?? 'Army rule') : unit.name
-  const known = new Set(units.flatMap(({ placed }) => placed.map(({ line }) => routeSlug(line.ability.name))))
+    unit.key === null ? (detachmentRules.find((rule) => samePhaseRule(rule, ability))?.detachment ?? 'Army rule') : unit.name
+  const known = units.flatMap(({ placed }) => placed.map(({ line }) => line.ability))
   // The units' sheets hold a Detachment's rule only where it changes a roll, so its reference gives the rest.
-  const missing = detachmentRules.filter((rule) => !known.has(routeSlug(rule.name)))
+  const missing = detachmentRules.filter((rule) => !known.some((ability) => samePhaseRule(rule, ability)))
   const named = (rule: SheetRule, holder: string, limit: string | null, unitKey: string | null = null): Held => ({
     name: rule.name,
     rule,
