@@ -41,7 +41,8 @@ export function listMeasurer({
   revision: () => string | undefined
   kept: (id: string, revision: string) => Promise<{ figures: ListFigures | null; current: boolean } | undefined>
   measure: (id: string, revision: string) => Promise<ListFigures | null>
-  pause: (took: number) => Promise<void>
+  /** `isAwaited` while a reader has no figures for a list still to be measured. */
+  pause: (took: number, isAwaited: boolean) => Promise<void>
   onError: (error: unknown) => void
 }) {
   let known: { revision: string; lists: Map<string, ListFigures | null> } | null = null
@@ -70,7 +71,7 @@ export function listMeasurer({
       awaited.delete(id)
       later.delete(id)
       under.lists.set(id, figures)
-      await pause(performance.now() - started)
+      await pause(performance.now() - started, awaited.size > 0)
     }
     awaited.clear()
     later.clear()

@@ -44,6 +44,8 @@ const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
  */
 const PAUSE_PER_IMPORT = 4
 const MEASURE_PAUSE_MAX_MS = 1000
+/** Nobody waits for lists measured ahead, so each leaves requests the server for long enough that they hardly notice. */
+const MEASURE_AHEAD_PAUSE_MS = 1000
 /** A few milliseconds' work between turns of the event loop. */
 const NAMED_PER_STEP = 20
 /** A first fill downloads a few hundred lists, so they are spaced out rather than requested back to back. */
@@ -650,7 +652,7 @@ export function winningListsStore(
       return figures
     },
     // Capped, so a list that ran into a one-off load doesn't hold the rest back for as long again.
-    pause: (took) => sleep(Math.min(PAUSE_PER_IMPORT * took, MEASURE_PAUSE_MAX_MS)),
+    pause: (took, isAwaited) => sleep(isAwaited ? Math.min(PAUSE_PER_IMPORT * took, MEASURE_PAUSE_MAX_MS) : MEASURE_AHEAD_PAUSE_MS),
     onError,
   })
   return {
