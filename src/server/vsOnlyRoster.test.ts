@@ -6,6 +6,8 @@ import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminde
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { rosterCombatant } from '../shared/rosterCombatRules'
+import { combatRuleChoices } from '../core/combatRules'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import {
   characterRecord,
@@ -709,6 +711,63 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     expect([damaged(sheets.selected), damaged(sheets.available)]).toEqual([
       ['datasheet: Damaged: 1-3 Wounds Remaining'],
       ['datasheet: Damaged: 1-3 Wounds Remaining'],
+    ])
+  })
+
+  it('reads the Damaged slot by its own or shared record', () => {
+    const construction = read.vsRoster!.construction
+    const original = construction.definitions.unit![priest.unit]!
+    const id = 'test.record.for-bracket'
+    const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    const linked: LoadedCatalogue = {
+      ...read,
+      vsRoster: {
+        ...read.vsRoster!,
+        construction: {
+          ...construction,
+          release: '1.17.0',
+          definitions: {
+            ...construction.definitions,
+            unit: {
+              ...construction.definitions.unit,
+              [priest.unit]: record(original.name, {
+                ...original.data,
+                abilities: [id, `${priest.unit}.damaged`],
+                coreAbilities: [{ ability: 'damaged', wounds: 3, record: { kind: 'ability', id } }],
+              }),
+            },
+          },
+        },
+        abilities: { ...links, names: { ...links.names, [id]: 'Wounded', [`${priest.unit}.damaged`]: 'Unrelated' } },
+      },
+    }
+    const picks = [swapped, picked(priest.entryId, sororitas.catalogueId)]
+    const sheets = loadout(picks, 1, linked)
+    expect(sheets.selected?.abilities.filter(({ name }) => name.startsWith('Damaged'))).toMatchObject([
+      { vsDataId: id, name: 'Damaged: 1-3 Wounds Remaining' },
+    ])
+    const shared = structuredClone(linked.vsRoster!.construction)
+    shared.definitions.unit![priest.unit]!.data = {
+      ...original.data,
+      abilities: [],
+      coreAbilities: [{ ability: 'damaged', wounds: 3, record: { kind: 'core-ability', id: 'damaged' } }],
+    }
+    shared.definitions['unit-profile']![`${priest.unit}.line`] = record('Ministorum Priest', { unit: priest.unit, ...stats })
+    const combatant = rosterCombatant(
+      vsOnlyProfiled({
+        ...linked,
+        vsRoster: {
+          ...linked.vsRoster!,
+          construction: shared,
+          facts: { 'core-ability:damaged': textFactsOfVsData({ damagedHitModifier: -1 }) },
+        },
+      }),
+      null,
+      { catalogueId: sororitas.catalogueId, detachmentIds: [], picks: [picks[1]!], pickIndex: 0 },
+    )
+    const bracket = combatant?.rules.find(({ choiceRuleRecord }) => choiceRuleRecord === 'core-ability:damaged')
+    expect(bracket && combatRuleChoices(bracket)).toMatchObject([
+      { woundsRemaining: { min: 1, max: 3, only: true }, effects: [{ options: { hitModifier: -1 } }] },
     ])
   })
 

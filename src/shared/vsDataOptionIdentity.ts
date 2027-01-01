@@ -7,6 +7,7 @@ const idSchema = z.string().regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/)
 const ref = z.strictObject({ kind: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), id: idSchema })
 const key = { id: idSchema.optional(), record: ref.optional() }
 const oneKey = ({ id, record }: { id?: string; record?: { kind: string; id: string } }) => (id === undefined) !== (record === undefined)
+const optionRef = z.strictObject({ rule: ref, ...key }).refine(oneKey)
 const linkSchema = z.strictObject({ label: text, ...key }).refine(oneKey)
 const choiceSchema = z.strictObject({ label: text, ...key, aliases: z.array(text).min(1).optional() }).refine(oneKey)
 export const optionIdentitySchema = z
@@ -25,10 +26,7 @@ export const optionIdentitySchema = z
       )
       .min(1)
       .optional(),
-    alert: z
-      .strictObject({ rule: ref, ...key })
-      .refine(oneKey)
-      .optional(),
+    alert: optionRef.optional(),
   })
   .refine(({ choices, links, alert }) => choices !== undefined || links !== undefined || alert !== undefined)
 
@@ -49,17 +47,58 @@ export const compactOptionIdentitySchema = z.object({
 })
 export type CompactOptionIdentity = z.infer<typeof compactOptionIdentitySchema>
 
+const duration = z.enum(['phase', 'turn', 'attacks', 'next-command-phase', 'next-own-command-phase', 'next-own-turn', 'battle', 'attack'])
+const address = { reading: z.int().nonnegative(), branch: z.enum(['shown', 'fallback']).optional(), choice: z.int().nonnegative() }
+const index = z.int().nonnegative()
+export const combatMetadataSchema = z
+  .array(
+    z.strictObject({
+      ...address,
+      optionRef: optionRef.optional(),
+      effects: z
+        .array(
+          z.strictObject({
+            index,
+            activatesOptions: z.array(optionRef).min(1).optional(),
+            lasts: z.union([duration, z.strictObject({ unresolved: text })]).optional(),
+          }),
+        )
+        .min(1)
+        .optional(),
+    }),
+  )
+  .min(1)
+
+const resolvedOption = menuOption.extend({ aliases: z.array(text).optional() })
+export const compactCombatMetadataSchema = z.array(
+  z.strictObject({
+    ...address,
+    option: resolvedOption.optional(),
+    effects: z
+      .array(
+        z.strictObject({
+          index,
+          activatesOptions: z.array(resolvedOption).min(1).optional(),
+          lasts: duration.nullable().optional(),
+        }),
+      )
+      .optional(),
+  }),
+)
+export type CompactCombatMetadata = z.infer<typeof compactCombatMetadataSchema>
+
 export function combatOptionIdentities(combat: CombatFacts, identity: CompactOptionIdentity | undefined): CombatFacts {
   if (!identity?.choices && !identity?.links?.some(({ activates }) => activates)) return combat
   const choices = identity.choices ?? []
   const links = identity.links?.flatMap(({ activates }) => activates ?? []) ?? []
   const identify = <T extends { option?: string; effects: CombatFacts['leaves'][number]['legacy'][number]['effects'] }>(choice: T): T => {
-    const option = choice.option ? choices.find((entry) => legacyOptionLabelMatches(entry, choice.option!)) : undefined
+    const option =
+      choice.option && !('optionId' in choice) ? choices.find((entry) => legacyOptionLabelMatches(entry, choice.option!)) : undefined
     return {
       ...choice,
       ...(option ? { optionId: option.optionId, ...(option.aliases ? { optionAliases: option.aliases } : {}) } : {}),
       effects: choice.effects.map((effect) => {
-        if (!effect.activates) return effect
+        if (!effect.activates || effect.activatesOptions) return effect
         const options = links.filter(({ label }) => effect.activates!.includes(label))
         if (!options.length) return effect
         // A tab or downloaded battle from an earlier build still reads activates.

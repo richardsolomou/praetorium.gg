@@ -43,20 +43,33 @@ export function getRouter() {
     for (const route of routes)
       route.options.shouldReload ??= ({ location }) => (location.href === router.state.resolvedLocation?.href ? false : undefined)
     // A blocker sees the destination's history state before the router commits it, which a reload in place then keeps.
-    // Once reloading, a second tap must not push another entry onto the back stack.
+    // Once reloading, a second tap on the same page must not push another entry onto the back stack, while a tap on
+    // another page moves the reload there: the page stays up until the server answers, which can take a minute.
     let reloading = false
+    let catchUp: ReturnType<typeof setTimeout> | undefined
+    // Moving the reload drops requests still in flight, and some saves end only once the page they open has drawn.
+    const reloadHereOnceSaved = (release: string) => {
+      catchUp = setTimeout(() => {
+        if (writesPending(queryClient)) reloadHereOnceSaved(release)
+        else reloadStaleBuild(release, 'navigation', { entry: { state: window.history.state, push: false } })
+      }, 200)
+    }
     router.history.block({
       enableBeforeUnload: false,
       blockerFn: ({ currentLocation, nextLocation, action }) => {
-        const release = !reloading && nextLocation.pathname !== currentLocation.pathname && staleBuildRelease(queryClient)
-        reloading ||= Boolean(
-          release &&
-          reloadStaleBuild(release, 'navigation', {
-            href: new URL(nextLocation.href, window.location.origin).href,
-            saving: writesPending(queryClient),
-            entry: { state: nextLocation.state, push: action === 'PUSH' },
-          }),
-        )
+        const release = nextLocation.pathname !== currentLocation.pathname && staleBuildRelease(queryClient)
+        if (release) {
+          clearTimeout(catchUp)
+          if (writesPending(queryClient)) {
+            if (reloading) reloadHereOnceSaved(release)
+            return false
+          }
+          reloading =
+            reloadStaleBuild(release, 'navigation', {
+              href: new URL(nextLocation.href, window.location.origin).href,
+              entry: { state: nextLocation.state, push: action === 'PUSH' },
+            }) || reloading
+        }
         // Back and forward have already reached their entry; blocking them would make the router step the browser back.
         return reloading && (action === 'PUSH' || action === 'REPLACE')
       },

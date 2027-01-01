@@ -124,17 +124,20 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     combatChoiceRule,
   ).flatMap((rule) => {
     const options = new Map<string, BattleChoice['options'][number]>()
+    const target = combatChoiceRule(rule)
+    const optionKey = (choice: ReturnType<typeof shownRuleChoices>[number]) =>
+      choice.optionId
+        ? JSON.stringify([choice.optionRuleRecord ?? target.ruleRecord, choice.optionId])
+        : choice.option && optionLabel(choice.option)
     let armyWide = false
     let selected: string | undefined
     for (const choice of shown.get(rule)!) {
       armyWide ||= Boolean(choice.armyWide)
       selected ??= choice.selected
       const label = choice.option && optionLabel(choice.option)
-      const key = choice.optionId ?? label
+      const key = optionKey(choice)
       if (!label || !key || options.has(key)) continue
-      const named = shown
-        .get(rule)!
-        .filter((other) => other.option && (choice.optionId ? other.optionId === choice.optionId : optionLabel(other.option) === label))
+      const named = shown.get(rule)!.filter((other) => other.option && optionKey(other) === key)
       const { option, effects } = standingReading(rule, named) ?? choice
       const summary = rule.reading?.optionSummaries?.[option!]
       options.set(key, { ...combatChoiceOption(choice), label, effects: unshoutedKeywords(effects), ...(summary ? { summary } : {}) })
@@ -147,7 +150,6 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     // Options worded as conditions are the player's to check rather than to pick.
     if (chosen.some(({ label }) => /^If /i.test(label))) return []
     // One option kept always active is fixed as several are; offered only when a condition is met, it is already offered on its own.
-    const target = combatChoiceRule(rule)
     const together = activators.flatMap((activator) => {
       const active = activatedMenuOptions(activator.effects, activator.targets, target)
       const labels = chosen
@@ -193,8 +195,8 @@ const rerolled = (reroll: CombatOptions['hitReroll'] | undefined, roll: string) 
 
 /** Undefined where a chip's few words can't hold it. */
 export function effectName({ role, keyword, characteristic, options, invulnerable, toughness, ...effect }: Effect): string | undefined {
-  // Which phases, weapons and models it reaches is the card's to say.
-  const reached = new Set(['phases', 'weapon', 'requiresWeaponKeyword', 'bearerOnly'])
+  // The card supplies the effect's scope and duration.
+  const reached = new Set(['phases', 'weapon', 'requiresWeaponKeyword', 'bearerOnly', 'lasts'])
   const { hitModifier, woundModifier, hitReroll, woundReroll, ...otherOptions } = options ?? {}
   const against = role === 'defender'
   const rerolls = [rerolled(hitReroll, 'Hit'), rerolled(woundReroll, 'Wound')]

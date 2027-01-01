@@ -136,7 +136,7 @@ function statWords(stat: CombatRuleEffect['unitStat']) {
 }
 
 /** Undefined where a few words can't hold all of it. `ruleLines` already names Stealth where `coverFrom` does. */
-function effectWords({ options, coverFrom: _coverFrom, ...effect }: CombatRuleEffect) {
+function effectWords({ options, coverFrom: _coverFrom, lasts: _lasts, ...effect }: CombatRuleEffect) {
   const { weapon, requiresWeaponKeyword, targetKeywords, feelNoPain, psychicFeelNoPain, mortalFeelNoPain, ...rest } = effect
   const { damageReduction, criticalHit, criticalWound, ability, excludedTargetKeywords, condition, unitStat, ...named } = rest
   // "+1 AP" on a defending unit is the attacker's AP made worse, which so few words would say the wrong way round.

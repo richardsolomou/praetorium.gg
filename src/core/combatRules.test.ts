@@ -397,9 +397,26 @@ describe('combat rule effects', () => {
     const feelNoPain = { ...bothDefences, feelNoPain: 5 }
     const rule = ruleFixture('', {
       appliedDefences: ['toughness'],
-      reading: recorded([{ label: 'Active', effects: [{ ...bothDefences, toughness: 1 }, feelNoPain] }]),
+      reading: recorded([{ label: 'Active', effects: [{ ...bothDefences, toughness: 1, lasts: 'phase' }, feelNoPain] }]),
     })
     expect(combatRuleChoices(rule)[0]?.effects).toEqual([feelNoPain])
+  })
+  it('keeps the standing copy of a defence outside its chosen phase', () => {
+    const ward = { ...bothDefences, feelNoPain: 5 } as const
+    const rule = ruleFixture('', {
+      reading: recorded([
+        { label: 'Standing', effects: [ward] },
+        {
+          label: 'Activated',
+          effects: [
+            { ...ward, lasts: 'phase' },
+            { ...bothDefences, damageReduction: 1 },
+          ],
+          lasts: 'phase',
+        },
+      ]),
+    })
+    expect(combatRuleChoices(rule)[1]?.usedIn).toEqual({ phase: 'melee', otherwise: [ward] })
   })
   it('keeps random Sustained Hits when a weaker fixed grant is added', () => {
     const sheet = weapons()

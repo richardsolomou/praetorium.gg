@@ -1,5 +1,10 @@
 import { choiceTextKey } from '../core/choiceRule'
-import { optionIdentitySchema, type CompactOptionIdentity } from '../shared/vsDataOptionIdentity'
+import {
+  combatMetadataSchema,
+  optionIdentitySchema,
+  type CompactCombatMetadata,
+  type CompactOptionIdentity,
+} from '../shared/vsDataOptionIdentity'
 import type { VsDataEffectsFile } from '../shared/vsDataEffectBlocks'
 import type { z } from 'zod'
 
@@ -19,16 +24,39 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects']) {
     if (identity.success) identities.set(record, identity.data)
   }
 
-  for (const [source, identity] of identities) {
+  for (const [source, blocks] of Object.entries(effects)) {
+    const identity = identities.get(source)
     const optionOf = (rule: RecordRef, ref: Key) => {
       const ruleRecord = recordKey(rule)
       const optionId = optionKey(ref)
       const choice = identities.get(ruleRecord)?.choices?.find((entry) => optionKey(entry) === optionId)
       if (!choice) throw new Error(`${source}: optionIdentity refers to missing option ${optionId} in ${ruleRecord}`)
-      return { ruleRecord, optionId, label: choice.label }
+      return { ruleRecord, optionId, label: choice.label, ...(choice.aliases ? { aliases: choice.aliases } : {}) }
     }
+    if (blocks.combatMetadata !== undefined) {
+      const metadata = combatMetadataSchema.safeParse(blocks.combatMetadata).data
+      blocks.combatMetadata = metadata
+        ? (metadata.map(({ optionRef, effects: effectMetadata, ...address }) => ({
+            ...address,
+            ...(optionRef ? { option: optionOf(optionRef.rule, optionRef) } : {}),
+            ...(effectMetadata
+              ? {
+                  effects: effectMetadata.map(({ index, activatesOptions, lasts }) => ({
+                    index,
+                    ...(activatesOptions ? { activatesOptions: activatesOptions.map((option) => optionOf(option.rule, option)) } : {}),
+                    ...(lasts === undefined ? {} : { lasts: typeof lasts === 'string' ? lasts : null }),
+                  })),
+                }
+              : {}),
+          })) satisfies CompactCombatMetadata)
+        : { unresolved: 'Praetorium cannot read this combat metadata' }
+    }
+    if (!identity) continue
     const labelLinks = (rule: RecordRef, links: NonNullable<NonNullable<Identity['links']>[number]['options']>) =>
-      links.map(({ label, ...key }) => ({ label, target: optionOf(rule, key) }))
+      links.map(({ label, ...key }) => {
+        const { aliases: _aliases, ...target } = optionOf(rule, key)
+        return { label, target }
+      })
     const choices = identity.choices?.map(({ label, aliases, ...key }) => ({
       label,
       optionId: optionKey(key),

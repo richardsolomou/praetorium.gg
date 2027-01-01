@@ -1,7 +1,15 @@
 import type { CombatInput, CombatPhase, CombatResult } from './combat'
 import { combineAttackAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { focusFireSteps, type CombatantSnapshot, type CombatRequest, type FocusFireAttack } from './combatMatchup'
-import { combatRuleChoices, combatRuleKey, combatRuleOptions, damageStateOf, ruleInSequence, type CombatRule } from './combatRules'
+import {
+  combatRuleChoices,
+  combatRuleKey,
+  combatRuleOptions,
+  damageStateOf,
+  ruleInSequence,
+  type CombatRule,
+  type CombatRuleEffect,
+} from './combatRules'
 import { combatUnitKeywords } from './combatUnit'
 
 /** In turn order. */
@@ -98,6 +106,20 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[], defend
 
 const covers = (limit: StratagemUse['limit'], samePhase: boolean) => limit !== 'unlimited' && (limit !== 'phase' || samePhase)
 
+function lastsThroughPhase(lasts: CombatRuleEffect['lasts']): boolean {
+  switch (lasts) {
+    case 'phase':
+    case 'turn':
+    case 'next-command-phase':
+    case 'next-own-command-phase':
+    case 'next-own-turn':
+    case 'battle':
+      return true
+    default:
+      return false
+  }
+}
+
 /**
  * By the attacker it stops: rules that follow the defender's wounds, or a single re-roll or a change of an attack's Damage to 0 it can
  * spend once in a phase, can't be carried between several attackers.
@@ -122,18 +144,39 @@ function carryProblems(
   const stratagems = chosenStratagems(defender).flatMap((rule) => {
     const chosen = combatRuleChoices(rule)[defender.choices[combatRuleKey(rule)]! - 1]
     if (!chosen) return []
-    // A lasting effect on the defending unit is already applied to each relevant step by focusFireSteps.
-    // With no duration, retain the refusal for an effect that could be against just one attacker.
-    if (rule.stratagem?.target !== 'enemy' && (rule.stratagem?.duration || chosen.lasts || chosen.usedIn)) return []
-    return [ruleInSequence({ name: rule.name, effects: chosen.effects, usedIn: chosen.usedIn })]
+    const active = ruleInSequence({ name: rule.name, effects: chosen.effects, usedIn: chosen.usedIn })
+    const legacyDuration = rule.stratagem?.duration || chosen.lasts || chosen.usedIn
+    const enemy = rule.stratagem?.target === 'enemy'
+    const knownFriendly = rule.stratagem?.target === 'friendly' && !rule.stratagem.targetIncomplete
+    const effects = active.effects
+      .filter((effect) => effect.role === 'defender')
+      .map(({ phases, lasts }) => ({
+        phases,
+        withinPhase: lasts === undefined ? !enemy && Boolean(legacyDuration) : knownFriendly && lastsThroughPhase(lasts),
+        checkPhaseChange: lasts !== undefined && (!knownFriendly || lasts === 'phase' || !lastsThroughPhase(lasts)),
+      }))
+    return [{ name: rule.name, effects }]
   })
   for (const [phase, name] of PHASES) {
     const steps = stepsIn(attacks, phase)
-    for (const stratagem of stratagems)
-      if (steps.length > 1 && stratagem.effects.some((effect) => effect.role === 'defender' && effect.phases.includes(phase)))
-        problems[steps[1]!]!.push(
-          `${stratagem.name} is used against one attacking unit, and the simulator cannot tell which ${name} attacker it is used against.`,
+    if (steps.length)
+      for (const stratagem of stratagems) {
+        const applicable = stratagem.effects.filter((effect) => effect.phases.includes(phase))
+        if (!applicable.length) continue
+        const first = steps[0]!
+        const crossesPhases = applicable.some(
+          (effect) =>
+            effect.checkPhaseChange &&
+            attacks.slice(0, first).some((attack) => attack.phase !== phase && effect.phases.includes(attack.phase)),
         )
+        const refused = crossesPhases ? first : applicable.some((effect) => !effect.withinPhase) ? steps[1] : undefined
+        if (refused !== undefined)
+          problems[refused]!.push(
+            crossesPhases
+              ? `The simulator cannot carry ${stratagem.name} into the ${name} phase without knowing when it was used.`
+              : `${stratagem.name} is used against one attacking unit, and the simulator cannot tell which ${name} attacker it is used against.`,
+          )
+      }
     const rerolls = steps.some(
       (at) => combatRuleOptions(defenceRules, 'defender', phase, combatUnitKeywords(attacks[at]!.side.snapshot)).singleRerolls?.length,
     )

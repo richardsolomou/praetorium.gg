@@ -106,6 +106,8 @@ const SIZES = {
   sm: 'sm:max-w-lg',
   md: 'sm:max-w-3xl',
   lg: 'sm:max-w-[min(64rem,calc(100%-2rem))]',
+  /** The whole window, as a compact screen has it from `src/styles.css`. */
+  full: 'inset-0 h-dvh w-full max-w-none translate-none rounded-none pt-(--dialog-inset-top) pb-[env(safe-area-inset-bottom)] sm:max-h-none sm:max-w-none',
 }
 
 /** Room the header leaves for zero, one or two header buttons. */

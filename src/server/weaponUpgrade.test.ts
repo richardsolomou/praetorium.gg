@@ -39,6 +39,7 @@ const loaded = vsOnlyProfiled(
             version: '1',
             fields: {
               weaponUpgrade: { weapon: 'Boltstorm rifle', add: { strength: 2 } },
+              weaponUpgradeTargets: [{ kind: 'wargear', id: rifle }],
               combat: {
                 readings: [{ roles: ['attacker'] }],
                 trees: [[{ reading: 0 }]],
@@ -106,14 +107,14 @@ const loaded = vsOnlyProfiled(
 )
 
 /** The Captain with the Enhancement, as the list's sheet and the simulator read it. */
-const read = (custom?: CustomUnit) => {
+const read = (custom?: CustomUnit, bought = true) => {
   const pick = {
     entryId: captainEntry,
     size: 2,
     choices: {},
     spreads: {},
     toggles: {},
-    vs: { models: { [aide]: 1, [bearer]: 1 }, options: {}, enhancement: improved },
+    vs: { models: { [aide]: 1, [bearer]: 1 }, options: {}, ...(bought ? { enhancement: improved } : {}) },
     ...(custom ? { custom } : {}),
   }
   const { catalogueId, detachmentIds } = gladiusList
@@ -142,6 +143,9 @@ it('upgrades the eligible model’s rifle on the list and simulator, even when a
     ).toEqual([bearer])
   }
   expect(fought?.rules.map((rule) => rule.name)).not.toContain('Master-crafted')
+  const without = read(undefined, false)
+  expect([lines(without.card), lines(without.fought?.selected)]).toEqual([[[2, 'Boltstorm rifle', '4']], [[2, 'Boltstorm rifle', '4']]])
+  expect(without.card?.abilities.some(({ vsDataId }) => vsDataId === improved)).toBe(false)
 })
 
 it('improves a custom unit’s changed weapon on top of its custom value', () => {

@@ -1,4 +1,4 @@
-import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import { vsDataReleaseAtLeast, type VsDataDefinitions } from '../core/vsDataConstruction'
 import { beforeEnhancement, enhancementModelAdmits, keywordsOf, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import type { CombatCarrier } from '../core/combatLoadout'
 import { adjustedCharacteristic } from '../core/combatRules'
@@ -45,10 +45,13 @@ export function withWeaponUpgrade<Carrier extends CombatCarrier>(
 ): { sheet: Datasheet; carriers: Carrier[] } {
   const upgrade = enhancement ? vsRecordFactsOf(loaded, `ability:${enhancement}`)?.weaponUpgrade : undefined
   if (!enhancement || !upgrade) return armed
-  const names = (weapon: Carrier['weapons'][number]) =>
-    Boolean(weapon.count && weapon.profileIds?.length) && vsWeaponKey(weapon.name) === vsWeaponKey(upgrade.weapon)
-  const bearer = weaponEnhancementBearer(enhancement, armed.carriers, context, (carrier) => carrier.weapons.some(names))
-  const held = armed.carriers[bearer]?.weapons.find(names)
+  const { wargear } = upgrade
+  const legacy = !vsDataReleaseAtLeast(loaded.vsRoster?.construction.release, 17)
+  const matches = (weapon: Carrier['weapons'][number]) =>
+    Boolean(weapon.count && weapon.profileIds?.length) &&
+    (wargear ? weapon.wargear?.some((id) => wargear.includes(id)) : legacy && legacyWeaponUpgradeMatch(weapon.name, upgrade.weapon))
+  const bearer = weaponEnhancementBearer(enhancement, armed.carriers, context, (carrier) => carrier.weapons.some(matches))
+  const held = armed.carriers[bearer]?.weapons.find(matches)
   if (!held) return armed
   const source = loaded.vsRoster?.abilities?.names[enhancement] ?? enhancement
   const fired = new Set(held.profileIds)
@@ -80,3 +83,5 @@ export function withWeaponUpgrade<Carrier extends CombatCarrier>(
   })
   return { sheet: { ...armed.sheet, profiles }, carriers }
 }
+
+const legacyWeaponUpgradeMatch = (name: string, target: string) => vsWeaponKey(name) === vsWeaponKey(target)

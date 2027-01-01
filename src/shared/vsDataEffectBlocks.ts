@@ -835,29 +835,36 @@ const restoresSchema = z.strictObject({
  * (`coreStratagemChanges`): the simulator reads only the Hit rolls Fire Overwatch is given
  * (`overwatchHits`).
  */
-export const coreStratagemsSchema = z
-  .array(
-    z.strictObject({
-      stratagem: z.enum(['fire-overwatch', 'heroic-intervention']),
-      target: z.enum(['unit', 'selected-enemy', 'enemy']),
-      denied: flag,
-      lasts: z.literal('turn').optional(),
-      withinInches: inches.optional(),
-      recipientKeywords: selectors.optional(),
-      excludedKeywords: selectors.optional(),
-      cp: z.union([z.strictObject({ set: z.int().min(0) }), z.strictObject({ add: z.int() })]).optional(),
-      otherUses: z.enum(['ignored', 'uncounted']).optional(),
-      hitsOn: z.int().min(2).max(5).optional(),
-      hitsOnInstead: z.strictObject({ hitsOn: z.int().min(2).max(5), conditions: conditionsSchema }).optional(),
-      limit: period.optional(),
-      armyLimit: flag,
-      perTarget: period.optional(),
-      conditions: conditionsSchema.optional(),
-      optional: flag,
-      more: flag,
-    }),
+export const coreStratagemSchema = z
+  .strictObject({
+    stratagem: z.enum(['fire-overwatch', 'heroic-intervention']),
+    target: z.enum(['unit', 'friendly', 'selected-enemy', 'enemy']),
+    denied: flag,
+    lasts: z.literal('turn').optional(),
+    withinInches: inches.optional(),
+    recipientKeywords: selectors.optional(),
+    excludedKeywords: selectors.optional(),
+    cp: z.union([z.strictObject({ set: z.int().min(0) }), z.strictObject({ add: z.int() })]).optional(),
+    otherUses: z.enum(['ignored', 'uncounted']).optional(),
+    hitsOn: z.int().min(2).max(5).optional(),
+    hitsOnInstead: z.strictObject({ hitsOn: z.int().min(2).max(5), conditions: conditionsSchema }).optional(),
+    limit: period.optional(),
+    armyLimit: flag,
+    sharedLimit: flag,
+    perTarget: period.optional(),
+    conditions: conditionsSchema.optional(),
+    optional: flag,
+    more: flag,
+  })
+  .refine(
+    ({ target, withinInches, sharedLimit, limit }) =>
+      (target !== 'friendly' || withinInches !== undefined) && (!sharedLimit || limit !== undefined),
   )
-  .min(1)
+export const coreStratagemsSchema = z.array(coreStratagemSchema).min(1)
+
+/** One unknown entry must not hide another Stratagem's change from the same rule. */
+export const readCoreStratagems = (value: unknown) =>
+  Array.isArray(value) ? value.flatMap((entry) => coreStratagemSchema.safeParse(entry).data ?? []) : []
 
 const usesSchema = z.strictObject({
   count: z.int().min(1),
