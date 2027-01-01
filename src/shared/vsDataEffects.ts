@@ -543,7 +543,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const combatMetadata = compactCombatMetadataSchema.safeParse(blocks.combatMetadata).data
   const damagedHitModifier = z.int().negative().safeParse(blocks.damagedHitModifier).data
   const restores = blockOf(blocks, 'restores')
-  const coreStratagems = [...readCoreStratagems(blocks.coreStratagems), ...readCoreStratagems(blocks.extendedCoreStratagems)]
+  const printedCoreStratagems = [blocks.coreStratagems, blocks.extendedCoreStratagems].filter(Array.isArray).flat()
+  const coreStratagems = readCoreStratagems(printedCoreStratagems)
   const enemyChanges = blockOf(blocks, 'enemyChanges')
   const movement = blockOf(blocks, 'movement') ?? []
   const enemyEffects: EnemyEffect[] = [
@@ -624,6 +625,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   // A held-back block or an unknown field (`unread`) may do anything.
   const unreadEffects =
     Array.isArray(blocks.unread) ||
+    coreStratagems.length < printedCoreStratagems.length ||
     EFFECT_BLOCKS.some((block) => block !== 'combat' && block !== 'partOf' && isUnresolvedBlock(blocks[block]))
   const references = blockOf(blocks, 'references')
   const partOf = blockOf(blocks, 'partOf')
@@ -768,7 +770,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
       weaponUpgrade && combat && !combat.readings.some((reading) => reading.choices?.length)
         ? null
         : combat
-          ? combatOptionIdentities(combatOf(combat, combatMetadata), optionIdentity)
+          ? isUnresolvedBlock(blocks.combatMetadata)
+            ? UNREAD_COMBAT
+            : combatOptionIdentities(combatOf(combat, combatMetadata), optionIdentity)
           : unreadCombat
             ? UNREAD_COMBAT
             : statedCombat,

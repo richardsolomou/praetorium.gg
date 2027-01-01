@@ -6,6 +6,8 @@ import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminde
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { rosterCombatant } from '../shared/rosterCombatRules'
+import { combatRuleChoices } from '../core/combatRules'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import {
   characterRecord,
@@ -712,7 +714,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
   })
 
-  it('uses the Damaged slot’s linked ability even when its record and name do not say Damaged', () => {
+  it('reads the Damaged slot by its own or shared record', () => {
     const construction = read.vsRoster!.construction
     const original = construction.definitions.unit![priest.unit]!
     const id = 'test.record.for-bracket'
@@ -739,9 +741,32 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         abilities: { ...links, names: { ...links.names, [id]: 'Wounded', [`${priest.unit}.damaged`]: 'Unrelated' } },
       },
     }
-    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1, linked)
+    const picks = [swapped, picked(priest.entryId, sororitas.catalogueId)]
+    const sheets = loadout(picks, 1, linked)
     expect(sheets.selected?.abilities.filter(({ name }) => name.startsWith('Damaged'))).toMatchObject([
       { vsDataId: id, name: 'Damaged: 1-3 Wounds Remaining' },
+    ])
+    const shared = structuredClone(linked.vsRoster!.construction)
+    shared.definitions.unit![priest.unit]!.data = {
+      ...original.data,
+      abilities: [],
+      coreAbilities: [{ ability: 'damaged', wounds: 3, record: { kind: 'core-ability', id: 'damaged' } }],
+    }
+    const combatant = rosterCombatant(
+      {
+        ...linked,
+        vsRoster: {
+          ...linked.vsRoster!,
+          construction: shared,
+          facts: { 'core-ability:damaged': textFactsOfVsData({ damagedHitModifier: -1 }) },
+        },
+      },
+      null,
+      { ...list, picks, pickIndex: 1, entryId: priest.entryId },
+    )
+    const bracket = combatant?.rules.find(({ choiceRuleRecord }) => choiceRuleRecord === 'core-ability:damaged')
+    expect(bracket && combatRuleChoices(bracket)).toMatchObject([
+      { woundsRemaining: { min: 1, max: 3, only: true }, effects: [{ options: { hitModifier: -1 } }] },
     ])
   })
 

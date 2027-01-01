@@ -34,20 +34,22 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects']) {
       return { ruleRecord, optionId, label: choice.label, ...(choice.aliases ? { aliases: choice.aliases } : {}) }
     }
     if (blocks.combatMetadata !== undefined) {
-      const metadata = combatMetadataSchema.parse(blocks.combatMetadata)
-      blocks.combatMetadata = metadata.map(({ optionRef, effects: effectMetadata, ...address }) => ({
-        ...address,
-        ...(optionRef ? { option: optionOf(optionRef.rule, optionRef) } : {}),
-        ...(effectMetadata
-          ? {
-              effects: effectMetadata.map(({ index, activatesOptions, lasts }) => ({
-                index,
-                ...(activatesOptions ? { activatesOptions: activatesOptions.map((option) => optionOf(option.rule, option)) } : {}),
-                ...(lasts === undefined ? {} : { lasts: typeof lasts === 'string' ? lasts : null }),
-              })),
-            }
-          : {}),
-      })) satisfies CompactCombatMetadata
+      const metadata = combatMetadataSchema.safeParse(blocks.combatMetadata).data
+      blocks.combatMetadata = metadata
+        ? (metadata.map(({ optionRef, effects: effectMetadata, ...address }) => ({
+            ...address,
+            ...(optionRef ? { option: optionOf(optionRef.rule, optionRef) } : {}),
+            ...(effectMetadata
+              ? {
+                  effects: effectMetadata.map(({ index, activatesOptions, lasts }) => ({
+                    index,
+                    ...(activatesOptions ? { activatesOptions: activatesOptions.map((option) => optionOf(option.rule, option)) } : {}),
+                    ...(lasts === undefined ? {} : { lasts: typeof lasts === 'string' ? lasts : null }),
+                  })),
+                }
+              : {}),
+          })) satisfies CompactCombatMetadata)
+        : { unresolved: 'Praetorium cannot read this combat metadata' }
     }
     if (!identity) continue
     const labelLinks = (rule: RecordRef, links: NonNullable<NonNullable<Identity['links']>[number]['options']>) =>

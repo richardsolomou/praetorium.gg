@@ -1638,6 +1638,30 @@ it('reads a coreStratagems block as one that acts outside a fight', () => {
     { hitsOn: 4, when: 'On an objective marker you control' },
     { hitsOn: 3, led: true, keywords: ['GUARDIANS'] },
   ])
+  const friendly = {
+    target: 'friendly',
+    withinInches: 12,
+    recipientKeywords: ['BATTLELINE'],
+    excludedKeywords: ['VEHICLE'],
+    cp: { add: -1 },
+    limit: 'battle-round',
+    armyLimit: true,
+    sharedLimit: true,
+  }
+  const shared = ['fire-overwatch', 'heroic-intervention'].map((stratagem) => ({ stratagem, ...friendly }))
+  const mixed = effectsOf({ coreStratagems: [...coreStratagems, { stratagem: 'future-stratagem' }, ...shared] })
+  expect(mixed).toEqual({ coreStratagems, extendedCoreStratagems: shared, unread: ['coreStratagems'] })
+  const facts = textFactsOfVsData(mixed)
+  expect(facts.unreadEffects).toBe(true)
+  expect(facts.coreStratagemUses?.filter(({ sharedLimit }) => sharedLimit)).toMatchObject(
+    shared.map(({ stratagem }) => ({
+      key: `core.${stratagem}`,
+      cp: { add: -1 },
+      armyLimit: true,
+      sharedLimit: true,
+      friendly: { withinInches: 12, recipientKeywords: ['BATTLELINE'], excludedKeywords: ['VEHICLE'] },
+    })),
+  )
 })
 
 // Destroyed models a rule brings back (vs-data#268) return after the phase's attacks or in another phase, so compaction

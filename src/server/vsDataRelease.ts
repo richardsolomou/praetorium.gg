@@ -634,6 +634,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     }
     const coreStratagems = readCoreStratagems(blocks.coreStratagems)
     if (coreStratagems.length && Array.isArray(blocks.coreStratagems)) {
+      if (coreStratagems.length < blocks.coreStratagems.length) blocks.unread = [...unread, 'coreStratagems']
       // Older clients parse this whole array strictly. A new entry must not hide an old one.
       const extended = coreStratagems.filter((entry) => entry.target === 'friendly' || entry.sharedLimit)
       const original = coreStratagems.filter((entry) => !extended.includes(entry))
