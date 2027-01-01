@@ -108,6 +108,7 @@ function treelessSlugsOf(loaded: LoadedCatalogue, catalogueId: string): Datashee
         frozenDatasheetName(rulesVersionOf(loaded), entryId) ?? (pages.has(entryId) ? plainDashes(vsUnitName(unit)) : entryId),
       ),
       page: pages.has(entryId),
+      name: vsUnitName(unit),
     })),
   )
 }

@@ -1,7 +1,9 @@
 import { countBy } from './collections'
 import { currentEntryId } from './retiredCatalogueIds'
+import { plainSlug } from './slug'
 
-export type DatasheetPage = { id: string; slug: string }
+/** `name`, where a caller holds it, lets the plain spelling of an accented name find the page. */
+export type DatasheetPage = { id: string; slug: string; name?: string }
 
 const idSuffix = (id: string) => `-${id.slice(0, 8)}`
 
@@ -11,7 +13,7 @@ export const datasheetSlugFor = (base: string, id: string, shared: boolean) => (
  * `base` is the slug of its own name, `shares` of the name it is told apart by (its own where omitted), and `page` whether
  * the book prints its page.
  */
-export type BookDatasheet = { id: string; base: string; shares?: string; page: boolean }
+export type BookDatasheet = { id: string; base: string; shares?: string; page: boolean; name?: string }
 
 /** A page counts only the book's other pages, so a copy the book imports cannot move its address. */
 export function bookDatasheetSlugs(datasheets: readonly BookDatasheet[]): { byEntry: Map<string, string>; pages: DatasheetPage[] } {
@@ -27,7 +29,7 @@ export function bookDatasheetSlugs(datasheets: readonly BookDatasheet[]): { byEn
     const shared = ((datasheet.page ? pageCounts : counts).get(shares(datasheet)) ?? 0) > 1
     const slug = datasheetSlugFor(datasheet.base, datasheet.id, shared)
     byEntry.set(datasheet.id, slug)
-    if (datasheet.page) pages.push({ id: datasheet.id, slug })
+    if (datasheet.page) pages.push({ id: datasheet.id, slug, ...(datasheet.name === undefined ? {} : { name: datasheet.name }) })
   }
   return { byEntry, pages }
 }
@@ -40,7 +42,8 @@ const baseOf = (page: DatasheetPage) => (page.slug.endsWith(idSuffix(page.id)) ?
 
 /**
  * Suffixes come and go between catalogue updates, so either form keeps resolving: a retired id names its replacement, an
- * unknown suffix falls back to the name, and a name several pages share names none.
+ * unknown suffix falls back to the name, and a name several pages share names none. Last, the plain spelling of a
+ * page's name finds it, where one page alone has that spelling.
  */
 export function datasheetPageBySlug<T extends DatasheetPage>(pages: readonly T[], slug: string): T | null {
   const current = currentEntryId(slug)
@@ -50,5 +53,8 @@ export function datasheetPageBySlug<T extends DatasheetPage>(pages: readonly T[]
   if (suffixed) return suffixed
   const name = slug.replace(ENTRY_ID_SUFFIX, '')
   const named = pages.filter((page) => baseOf(page) === name)
-  return new Set(named.map((page) => page.id)).size === 1 ? named[0]! : null
+  if (named.length) return onlyPage(named)
+  return onlyPage(pages.filter((page) => page.name !== undefined && plainSlug(page.name) === slug))
 }
+
+const onlyPage = <T extends DatasheetPage>(pages: readonly T[]) => (new Set(pages.map((page) => page.id)).size === 1 ? pages[0]! : null)
