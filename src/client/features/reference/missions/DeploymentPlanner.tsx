@@ -192,7 +192,7 @@ export function DeploymentPlanner({
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
   const added = plan.added
   const units = useMemo(
-    () => [
+    (): PlannerUnit[] => [
       ...(roster ?? NO_UNITS),
       ...(added ?? []).map(({ name, models }, at) => ({
         pick: ADDED_PICK + at,
