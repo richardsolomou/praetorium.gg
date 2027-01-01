@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.11.11 (2027-01-01)
+
+### Patch Changes
+
+- c82384b: [battles] Record a unit’s Ka’tah from its datasheet so its Fight reminder reflects the pick.
+
 ## 1.11.10 (2027-01-01)
 
 ### Patch Changes
