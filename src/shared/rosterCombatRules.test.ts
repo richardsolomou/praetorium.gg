@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { record, releaseOf } from '../core/vsRecord.fixtures'
+import { vsDefinitionsOf } from './vsDataBuild'
 import { withEnhancementWeapons } from './rosterCombatRules'
 
 describe('the weapon an Enhancement gives a VS pick', () => {
@@ -54,7 +55,9 @@ describe('the weapon an Enhancement gives a VS pick', () => {
         { name: 'Ravenwing Champion', model: champion, models: 1, weapons: [] },
       ],
     }
-    const { carriers } = withEnhancementWeapons(catalogue, pick, armed, { unit, models: { [ancient]: 1, [champion]: 1 } })
+    const picked = { unit, models: { [ancient]: 1, [champion]: 1 } }
+    const roster = { faction: 'space-marines', detachments: [], units: [picked] }
+    const { carriers } = withEnhancementWeapons(catalogue, pick, armed, { definitions: vsDefinitionsOf(catalogue), roster, unit: picked })
     expect(carriers.map((carrier) => carrier.weapons.map(({ profileIds }) => profileIds))).toEqual([[], [[`given:${enhancement}`]]])
   })
 

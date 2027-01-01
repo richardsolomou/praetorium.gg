@@ -1,37 +1,36 @@
-import { enhancementModelAdmits, type VsRosterUnit } from '../core/vsDataRoster'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import { beforeEnhancement, enhancementModelAdmits, keywordsOf, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import type { CombatCarrier } from '../core/combatLoadout'
 import { adjustedCharacteristic } from '../core/combatRules'
 import type { Datasheet } from '../core/datasheet'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { upgradedWeaponId, upgradedWeaponName } from '../core/upgradedWeapon'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { vsDefinitionsOf } from './vsDataBuild'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsWeaponKey } from './wargearSpellings'
 
-/**
- * A weapon belongs to an eligible model, as Imperium's Sword does to the Ravenwing Champion.
- * Older projections without model IDs use their first matching carrier.
- */
+export type WeaponBearerContext = { definitions: VsDataDefinitions | null; roster: VsRoster; unit: VsRosterUnit }
+
+/** Evaluate each carrier with the same unit keywords the roster uses to admit the Enhancement. */
 export function weaponEnhancementBearer(
-  loaded: Pick<LoadedCatalogue, 'vsRoster'>,
   enhancement: string,
   carriers: readonly CombatCarrier[],
-  picked: VsRosterUnit | undefined,
+  context: WeaponBearerContext | undefined,
   carries: (carrier: CombatCarrier) => boolean = () => true,
 ): number {
   const candidates = carriers.flatMap((carrier, index) =>
     !carrier.unitWide && carrier.models > 0 && carries(carrier) ? [{ carrier, index }] : [],
   )
-  if (!picked || !candidates.length) return candidates[0]?.index ?? -1
-  const definitions = vsDefinitionsOf(loaded)
+  // Older projections, or a stale purchase with no identifiable bearer, keep the first matching carrier.
+  const legacyBearer = candidates[0]?.index ?? -1
+  const definitions = context?.definitions
   const rule = definitions?.get('enhancement', enhancement)
-  const unit = definitions?.get('unit', picked.unit)
-  if (!definitions || !rule || !unit) return candidates[0]!.index
-  const keywords = [...(unit.data.keywords ?? []), ...(unit.data.factionKeywords ?? [])]
+  if (!context || !definitions || !rule || !candidates.length) return legacyBearer
+  const { unit, roster } = context
   const models = candidates.map(({ carrier }) => (carrier.model ? definitions.get('model', carrier.model) : undefined))
-  if (models.some((model) => !model)) return candidates[0]!.index
-  return candidates.find((_, at) => enhancementModelAdmits(definitions, rule, picked, keywords, models[at]))?.index ?? -1
+  if (models.some((model) => !model || model.data.unit !== unit.unit)) return legacyBearer
+  const keywords = keywordsOf(definitions, roster, beforeEnhancement(unit))
+  return candidates.find((_, at) => enhancementModelAdmits(definitions, rule, unit, keywords, models[at]))?.index ?? legacyBearer
 }
 
 /**
@@ -42,13 +41,13 @@ export function withWeaponUpgrade<Carrier extends CombatCarrier>(
   loaded: Pick<LoadedCatalogue, 'vsRoster'>,
   enhancement: string | undefined,
   armed: { sheet: Datasheet; carriers: Carrier[] },
-  picked?: VsRosterUnit,
+  context?: WeaponBearerContext,
 ): { sheet: Datasheet; carriers: Carrier[] } {
   const upgrade = enhancement ? vsRecordFactsOf(loaded, `ability:${enhancement}`)?.weaponUpgrade : undefined
   if (!enhancement || !upgrade) return armed
   const names = (weapon: Carrier['weapons'][number]) =>
     Boolean(weapon.count && weapon.profileIds?.length) && vsWeaponKey(weapon.name) === vsWeaponKey(upgrade.weapon)
-  const bearer = weaponEnhancementBearer(loaded, enhancement, armed.carriers, picked, (carrier) => carrier.weapons.some(names))
+  const bearer = weaponEnhancementBearer(enhancement, armed.carriers, context, (carrier) => carrier.weapons.some(names))
   const held = armed.carriers[bearer]?.weapons.find(names)
   if (!held) return armed
   const source = loaded.vsRoster?.abilities?.names[enhancement] ?? enhancement

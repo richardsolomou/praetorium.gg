@@ -3,7 +3,13 @@ import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { type LoadedCatalogue, ownReferenceRoute } from './catalogueIndex'
 import type { LoadedRules } from './rules'
-import { attachmentOfUntreedPick, placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import {
+  attachmentOfUntreedPick,
+  placedUnits,
+  rosterDatasheetContext,
+  rosterDatasheetSelections,
+  vsRosterOf,
+} from './rosterDatasheetContext'
 import { withDetachmentGrants, withVsListGrants, withVsShownCharacteristics } from './catalogue'
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -203,7 +209,13 @@ function vsOwnViews(
       sheet: granted(read.selected),
       carriers: read.carriers,
     },
-    vs.unit,
+    vs.unit.enhancement
+      ? {
+          definitions: context.vsDefinitions ?? null,
+          roster: placedContext?.vsRoster ?? vsRosterOf(loaded, list.catalogueId, data.detachmentIds, roster.vsUnits),
+          unit: vs.unit,
+        }
+      : undefined,
   )
   return {
     // Placed on its lines before the shown sheet split them, as for a Shas'ui with one Shield Drone
