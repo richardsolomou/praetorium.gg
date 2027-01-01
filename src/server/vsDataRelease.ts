@@ -461,7 +461,14 @@ const timedStratagemEffectSchema = z.object({
   kind: z.enum(['core-stratagem', 'stratagem']),
   effect: z.object({ duration: z.enum(['end-of-phase', 'end-of-turn']) }),
 })
-const stratagemDetailEffectsSchema = z.object({ effect: z.unknown().optional(), effects: z.unknown().optional() })
+const stratagemDetailEffectsSchema = z.object({
+  effect: z.unknown().optional(),
+  effects: z.unknown().optional(),
+  target: z
+    .object({ side: z.literal('friendly') })
+    .optional()
+    .catch(undefined),
+})
 const stratagemEffectListSchema = z
   .array(z.object({ kind: z.string().optional(), duration: z.unknown().optional(), effect: z.unknown().optional() }))
   .min(1)
@@ -507,12 +514,14 @@ function compactSnapShooting(
   }
 }
 
-function stratagemCombatDuration(detail: unknown, hasStratagemTarget: boolean) {
+function stratagemCombatDuration(detail: unknown, hasStratagemTarget: boolean, knowsTargetSide: boolean) {
   const stated = hasStratagemTarget ? stratagemDetailEffectsSchema.safeParse(detail).data : undefined
   if (stated?.effects === undefined) {
     const single = timedStratagemEffectSchema.safeParse(detail).data?.effect.duration
     return effectDurationSchema.safeParse(single).data
   }
+  // Focus fire treats a lasting effect with no target side as a defence of the selected unit.
+  if (!knowsTargetSide && !stated.target) return undefined
   const effects = stratagemEffectListSchema.safeParse(stated.effects).data
   if (!effects) return undefined
   const durations = effects.map((effect) => {
@@ -536,7 +545,7 @@ function combatTimingOf(target: Record<string, unknown> | undefined, detail: unk
   const sides = parsed?.map(({ side }) => side) ?? []
   // A choice that may select an enemy cannot be assumed to cover attacks from every enemy.
   const side = sides.includes('enemy') ? 'enemy' : sides.length && sides.every((value) => value === 'friendly') ? 'friendly' : undefined
-  const duration = stratagemCombatDuration(detail, target !== undefined)
+  const duration = stratagemCombatDuration(detail, target !== undefined, side !== undefined)
   return {
     ...(side ? { target: side } : {}),
     ...(duration ? { duration } : {}),
