@@ -395,16 +395,19 @@ describe('reading a split', () => {
   })
 
   it('acknowledges a retried attach in either direction across carrier data versions', () => {
-    const legacy = army()
-    const typed = army(([squad]) => {
-      squad!.wargear![0]!.records = [{ id: 'blaster', count: 1 }]
-      const bearer = squad!.modelLines![1]!
-      bearer.model = 'kabalite'
-      bearer.loadout = 'kabalite-blaster'
-      bearer.wounds = 1
-      bearer.wargear[0]!.records = [{ id: 'blaster', count: 1 }]
-      delete squad!.wounds
+    const legacy = army(([, , transport]) => {
+      transport!.transportCapacity!.conditions = [{ capacity: 5, carries: 'INFANTRY', wargear: 'Extra armour' }]
     })
+    const typed = structuredClone(legacy)
+    const [squad, , transport] = typed.roster.built!.units
+    squad!.wargear![0]!.records = [{ id: 'blaster', count: 1 }]
+    const bearer = squad!.modelLines![1]!
+    bearer.model = 'kabalite'
+    bearer.loadout = 'kabalite-blaster'
+    bearer.wounds = 1
+    bearer.wargear[0]!.records = [{ id: 'blaster', count: 1 }]
+    delete squad!.wounds
+    transport!.transportCapacity!.conditions[0]!.equipment = { kind: 'wargear', id: 'extra-armour' }
     expect(sameLoggedCommand(legacy, typed)).toBe(true)
     expect(sameLoggedCommand(typed, legacy)).toBe(true)
     const changed = structuredClone(typed)

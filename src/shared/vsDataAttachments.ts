@@ -151,8 +151,8 @@ export function vsTransportsIndex(
 
 const sizedModels = new WeakMap<VsDataDefinitions, ReadonlySet<string>>()
 /**
- * A battle's model line can be named for the wargear it carries, so only the ID finds it in a
- * transport's capacity (`modelSpace`).
+ * A battle's model line can be named for the wargear it carries. Keep IDs for passengers that take
+ * a fixed number of seats and for the transport's own models that change its capacity.
  */
 export const transportSizedModels = (definitions: VsDataDefinitions) =>
   remember(
@@ -160,7 +160,12 @@ export const transportSizedModels = (definitions: VsDataDefinitions) =>
     definitions,
     () =>
       new Set(
-        definitions.all('transport-profile').flatMap(({ data }) => (data.capacity?.modelSpace ?? []).flatMap(({ models }) => models)),
+        definitions
+          .all('transport-profile')
+          .flatMap(({ data }) => [
+            ...(data.capacity?.modelSpace ?? []).flatMap(({ models }) => models),
+            ...(data.capacity?.whenEquipped ?? []).flatMap(({ model }) => (model ? [model] : [])),
+          ]),
       ),
   )
 

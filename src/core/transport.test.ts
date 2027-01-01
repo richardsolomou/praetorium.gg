@@ -365,8 +365,8 @@ describe("VS Data's typed transport capacity", () => {
           toggles: [],
           size: { models: 2, resizable: false },
           modelLines: [
-            { name: 'Tidewall Defence Platform', models: 1, wargear: [] },
-            { name: 'Tidewall Shieldline', models: 1, wargear: [] },
+            { name: 'Defence Platform', model: 'platform', models: 1, wargear: [] },
+            { name: 'Tidewall Shieldline', model: 'shieldline', models: 1, wargear: [] },
           ],
           attachment: null,
           wargear: [],
@@ -377,7 +377,7 @@ describe("VS Data's typed transport capacity", () => {
           transport: true,
         },
       ],
-      [{ entryId: 'shieldline', transportCapacity: capacity }],
+      [{ entryId: 'shieldline', transportCapacity: printedTransportSchema.parse(capacity) }],
     )
     const strikeTeams = [1, 2].map((at) => ({ name: `Strike Team ${at}`, alive: 10, keywords: ["Faction: T'au Empire", 'Infantry'] }))
 
@@ -392,6 +392,41 @@ describe("VS Data's typed transport capacity", () => {
       ]
       expect(transportLoadOf({ ...shieldline!, lines }, strikeTeams)).toMatchObject({ code: 'transport-full' })
     })
+
+    it('matches an older freeze by its model line name', () => {
+      const { equipment: _equipment, ...condition } = capacity.conditions[0]!
+      const legacy = {
+        ...shieldline!,
+        transportCapacity: { ...capacity, conditions: [condition] },
+        modelLines: shieldline!.modelLines!.map(({ model, ...line }) =>
+          model === 'platform' ? { ...line, name: 'Tidewall Defence Platform' } : line,
+        ),
+      }
+      expect(transportLoadOf(legacy, strikeTeams)).toMatchObject([{ used: 20 }])
+    })
+  })
+
+  it('uses the exact wargear record in a row of namesakes', () => {
+    const capacity = vsTransport(
+      {
+        loads: [[{ limit: 10, count: 'models', selectors: ['INFANTRY'] }]],
+        whenEquipped: [{ wargear: 'kannon', pool: { limit: 6, count: 'models', selectors: ['INFANTRY'] } }],
+      },
+      () => 'Kannon',
+    )!
+    const equipped = [
+      {
+        name: 'Renamed Kannon',
+        count: 2,
+        records: [
+          { id: 'kannon', count: 1 },
+          { id: 'other', count: 1 },
+        ],
+      },
+    ]
+    const namesake = [{ name: 'Kannon', count: 1, records: [{ id: 'other', count: 1 }] }]
+    expect(transportRule(capacity, equipped)?.loads[0]?.[0]?.capacity).toBe(6)
+    expect(transportRule(capacity, namesake)?.loads[0]?.[0]?.capacity).toBe(10)
   })
 
   it('caps a kind of model within an allowance, as a Sokar-pattern Stormbird carries one Rhino in its places', () => {

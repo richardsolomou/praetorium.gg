@@ -111,7 +111,7 @@ it('freezes a VS-only transport whose record links no Transport ability with its
     wounds: 18,
     carries: [
       { capacity: 10, carries: 'ORKS INFANTRY' },
-      { capacity: 6, carries: 'ORKS INFANTRY', wargear: 'Kannon' },
+      { capacity: 6, carries: 'ORKS INFANTRY', wargear: 'Kannon', equipment: { kind: 'wargear', id: 'orks.squiggoth.kannon' } },
     ],
   }
   // A catalogue without the current rules version's read model (`vs`) still finds the unit and its profiles by the roster

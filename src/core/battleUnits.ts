@@ -67,7 +67,11 @@ type Carrier = Pick<UnitState, 'transportRule' | 'transportCapacity' | 'wargear'
 /** Its wargear and standing models, as a Tidewall Shieldline's load grows while its Tidewall Defence Platform stands. */
 function equipmentOf(transport: Carrier) {
   if (!transport.wargear && !transport.modelLines) return undefined
-  const models = (transport.modelLines ?? []).map((line, at) => ({ name: line.name, count: transport.lines?.[at]?.alive ?? line.models }))
+  const models = (transport.modelLines ?? []).map((line, at) => ({
+    name: line.name,
+    count: transport.lines?.[at]?.alive ?? line.models,
+    model: line.model,
+  }))
   return [...(transport.wargear ?? []), ...models]
 }
 
