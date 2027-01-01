@@ -483,6 +483,29 @@ it('uses a stated reminder event even when an effect suggested another boundary'
   ])
 })
 
+it('infers reminders from current effects only for the two records waiting on typed reminders', () => {
+  const record = 'ability:other-army.terminatus-assault'
+  const deathwatch = 'ability:deathwatch.deathwatch-terminator-squad.terminatus-assault'
+  const kaptaris = 'ability:adeptus-custodes.shadowkeepers.favoured-katah-kaptaris'
+  const charge = { battleShock: { tests: [{ to: 'engaged', after: 'charge-move' }] } }
+  const fight = { battleShock: { tests: [{ to: 'engaged', when: { phase: 'fight', turn: 'any' }, conditional: true }] } }
+  const read = (blocks: Record<string, unknown>, release: string, id = record) =>
+    textFactsOfVsData(blocks, { release, record: id }).reminder?.timings
+  const chargeEnd = [{ moment: 'phase-end', phase: 'charge', turn: 'your-turn' }]
+  const fightStart = [{ moment: 'phase-start', phase: 'fight', turn: 'either' }]
+
+  expect(read(charge, '1.13.0')).toEqual(chargeEnd)
+  expect(read(charge, '1.14.0')).toBeUndefined()
+  expect(read(charge, 'rules-mfm-1-7-v2.0.0')).toBeUndefined()
+  expect(read(charge, '1.14.0', deathwatch)).toEqual(chargeEnd)
+  expect(read(fight, '1.14.0', kaptaris)).toEqual(fightStart)
+  expect(read({ ...charge, reminder: { events: [{ at: 'after-charge-move' }] } }, '1.15.0', deathwatch)).toEqual(chargeEnd)
+  expect(read({ ...fight, reminder: { timings: [{ at: 'phase-start', phase: 'fight', turn: 'any' }] } }, '1.15.0', kaptaris)).toEqual(
+    fightStart,
+  )
+  expect(read({ ...fight, reminder: { timings: [] } }, '1.15.0', kaptaris)).toEqual([])
+})
+
 it('keeps one Fight alert for both fight moves and places after-shooting in the owner’s turn by default', () => {
   const facts = textFactsOfVsData({ reminder: { events: [{ at: 'pile-in' }, { at: 'consolidation' }, { at: 'after-shooting' }] } })
   expect(facts.reminder?.timings).toEqual([
