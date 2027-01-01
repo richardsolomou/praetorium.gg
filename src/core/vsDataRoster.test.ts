@@ -24,7 +24,11 @@ const construction: VsDataConstruction = {
       other: record('Other', {}),
       chapter: record('Chapter', { parent: 'host', excludedDetachments: ['host.guard'] }),
       titan: record('Titan', { withoutDetachments: { warlords: ['titan.engine.engine'] } }),
-      band: record('Band', { unitLimits: [{ keywords: ['CHARACTER'], max: 1 }] }),
+      // Three in one Detachment and no limit in another, as Death Jesters take in Ghosts of the Webway and The Yncarne in Devoted
+      // of Ynnead.
+      band: record('Band', {
+        unitLimits: [{ keywords: ['CHARACTER'], max: 1, detachments: [{ detachment: 'band.revel', max: 3 }, { detachment: 'band.wild' }] }],
+      }),
       keep: record('Keep', {
         allies: [
           {
@@ -45,16 +49,24 @@ const construction: VsDataConstruction = {
         allies: [
           {
             units: ['band.boss', 'band.retinue'],
-            limits: [{ keywords: ['CHARACTER'], battleSize: 'small', max: 1, free: [{ keywords: ['CHARACTER'], per: ['CREW'] }] }],
+            limits: [
+              { keywords: ['CHARACTER'], battleSize: 'small', max: 1, free: [{ keywords: ['CHARACTER'], per: ['CREW'] }] },
+              { keywords: ['CHARACTER'], battleSize: 'large', max: 2, free: [{ keywords: ['CHARACTER'], per: ['CREW'] }] },
+            ],
           },
         ],
       }),
     },
-    'battle-size': { small: record('Small', { points: 500, enhancements: 1 }) },
+    'battle-size': {
+      small: record('Small', { points: 500, enhancements: 1 }),
+      large: record('Large', { points: 1000, enhancements: 2 }),
+    },
     detachment: {
       'host.guard': record('Guard', { faction: 'host' }),
       'host.sworn': record('Sworn', { faction: 'host', warlords: ['host.oracle.oracle'] }),
       'host.watch': record('Watch', { faction: 'host', exclusiveEnhancements: { keywords: ['CHARACTER', 'INFANTRY'] } }),
+      'band.revel': record('Revel', { faction: 'band' }),
+      'band.wild': record('Wild', { faction: 'band' }),
     },
     unit: {
       'host.walker': record('Walker', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
@@ -93,7 +105,12 @@ const construction: VsDataConstruction = {
         ],
       }),
       'titan.engine': record('Engine', { faction: 'titan', keywords: ['TITANIC'], sizes: [1] }),
-      'band.boss': record('Boss', { faction: 'band', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
+      'band.boss': record('Boss', {
+        faction: 'band',
+        keywords: ['CHARACTER', 'INFANTRY'],
+        sizes: [1],
+        limits: [{ battleSize: 'large', perRoster: 2 }],
+      }),
       'band.retinue': record('Retinue', { faction: 'band', keywords: ['INFANTRY'], sizes: [2] }),
       'court.crew': record('Crew', { faction: 'court', keywords: ['INFANTRY'], sizes: [1] }),
       'cadre.commander': record('Commander', { faction: 'cadre', keywords: ['CHARACTER', 'COMMANDER'], sizes: [1] }),
@@ -504,6 +521,25 @@ describe('vsUnitAllowance', () => {
   it('takes no unit of one alternative of an exclusive limit beside a unit of the other', () => {
     expect(vsUnitAllowance(definitions, roster([{ unit: 'cadre.ethereal' }], 'cadre', []), 'cadre.commander').limit).toBe(0)
     expect(vsUnitAllowance(definitions, roster([{ unit: 'cadre.commander' }], 'cadre', []), 'cadre.commander').limit).toBeNull()
+  })
+
+  it('raises or lifts a shared keyword limit in the Detachments that change it', () => {
+    const boss = (detachment: string) =>
+      vsUnitAllowance(definitions, roster([{ unit: 'band.retinue' }], 'band', [detachment]), 'band.boss').limit
+    expect([boss('band.revel'), boss('band.wild')]).toEqual([2, null])
+  })
+
+  it('reads an ally limit at the list’s battle size, naming no unit to add where its own limit holds it there too', () => {
+    // Two Characters at the large size, one at the small; the Boss's own limit is two as well, so a Crew would not help.
+    // A Retinue, a Character by its master, takes one of the large size's two.
+    const large = (units: VsRoster['units']) => ({ ...roster(units, 'court', []), battleSize: 'large' })
+    expect([
+      vsUnitAllowance(definitions, large([]), 'band.boss'),
+      vsUnitAllowance(definitions, large([{ unit: 'band.retinue' }]), 'band.boss'),
+    ]).toEqual([
+      { limit: 2, unlockedBy: null },
+      { limit: 1, unlockedBy: 'Crew' },
+    ])
   })
 })
 

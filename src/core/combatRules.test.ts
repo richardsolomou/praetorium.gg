@@ -541,6 +541,43 @@ describe('combat rule effects', () => {
     Object.assign(characteristic(sheet, 'AP'), { value: '-2', baseValue: '-1', modifiers: ['Buff'] })
     expect(attackWith('ranged', [active], sheet, [active])?.ap).toBe(-1)
   })
+  it('counts shared copies of one recorded ability once on a recipient', () => {
+    const effect = { ...rangedAttack, characteristic: { kind: 'strength', add: 1 } } as const
+    const copy = (ownerPick: number) =>
+      ruleFixture('', {
+        id: `copy-${ownerPick}`,
+        name: 'Shared aura',
+        source: 'Squad',
+        ownerPick,
+        choiceRuleRecord: 'ability:squad.shared-aura',
+        reading: recorded([], { compiled: { defaultChoice: 1, choices: [{ label: 'Active', effects: [effect] }] } }),
+      })
+    expect(attackWith('ranged', activeCombatRules([copy(0), copy(1)], {}))?.strength).toBe(5)
+  })
+
+  it('only spends the credit for the rule already printed, even when two rules share a name', () => {
+    const sheet = weapons()
+    Object.assign(characteristic(sheet, 'S'), {
+      value: '5',
+      baseValue: '4',
+      modifiers: ['Relic'],
+      modifierRecords: ['ability:first.relic'],
+    })
+    const effect = { ...rangedAttack, characteristic: { kind: 'strength', add: 1 } } as const
+    const relic = (record: string) =>
+      ruleFixture('', {
+        id: record,
+        name: 'Relic',
+        choiceRuleRecord: record,
+        reading: recorded([], { compiled: { defaultChoice: 1, choices: [{ label: 'Active', effects: [effect] }] } }),
+      })
+    const rules = activeCombatRules([relic('ability:first.relic'), relic('ability:second.relic')], {})
+    expect(attackWith('ranged', rules, sheet)?.strength).toBe(6)
+
+    delete characteristic(sheet, 'S').modifierRecords
+    expect(attackWith('ranged', rules, sheet)?.strength).toBe(5)
+  })
+
   it.each<[string, string, Partial<ActiveCombatRule>]>([
     ['to an enhancement', 'Murdermind', { name: 'Cold Fervour', appliedAs: ['Cursed Legion', 'Murdermind'] }],
     ['under another case', 'Relic shield', { name: 'Relic Shield' }],
@@ -822,6 +859,22 @@ describe('typed mortal wound effects', () => {
     expect(read('melee', ['Vehicle'])).toEqual([])
     expect(read('ranged', ['Infantry'])).toEqual([])
     expect(read('ranged', ['Vehicle'], [{ profile: { name: 'Other cannon' } }])).toEqual([])
+  })
+
+  it('shares a mortal pool with copies of the same owned rule and keeps namesakes separate', () => {
+    const effect = { ...rangedAttack, mortalWounds: tracked }
+    const own = (record: string, ownerPick: number, name = 'Barrage'): ActiveCombatRule => ({
+      name,
+      choiceRuleRecord: record,
+      ownerPick,
+      effects: [effect],
+    })
+    const records = [own('ability:squad.barrage', 0), own('ability:leader.barrage', 1)]
+    const pools = (rules: ActiveCombatRule[]) => combatRuleMortalSources(rules, 'ranged', [], [], 3).map(({ pool }) => pool)
+    const resolved = pools(records)
+    expect(new Set(resolved).size).toBe(2)
+    expect(pools([own('ability:leader.barrage', 2)])[0]).not.toBe(resolved[1])
+    expect(pools([own('ability:leader.barrage', 1, 'Renamed Barrage')])).toEqual([resolved[1]])
   })
 
   it('counts rolls by surviving models or by Toughness and preserves the cap', () => {

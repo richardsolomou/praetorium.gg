@@ -36,6 +36,7 @@ import { rosterRevisionNameSchema, rosterSessionSchema } from '../core/rosterRev
 import {
   commandSchema,
   detachmentIdSchema,
+  entryIdSchema,
   idSchema as id,
   nameSchema,
   rosterLimitSchema as rosterLimit,
@@ -447,7 +448,7 @@ export const unitsSchema = z.object({
 })
 
 /** A player's own roster books are few, so the bound is every faction rather than a page. */
-export const datasheetOfferedBySchema = z.object({ entryId: id, catalogueIds: z.array(catalogueId).min(1).max(64) })
+export const datasheetOfferedBySchema = z.object({ entryId: entryIdSchema, catalogueIds: z.array(catalogueId).min(1).max(64) })
 
 export const globalSearchSchema = z.object({ query: z.string().trim().min(2).max(80) })
 
@@ -460,7 +461,7 @@ export const datasheetSchema = z
      * is.
      */
     listCatalogueId: id.optional(),
-    entryId: id,
+    entryId: entryIdSchema,
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
     picks: picksSchema.default([]),
     pickIndex: z.number().int().min(0).max(99).nullable().default(null),
@@ -508,7 +509,7 @@ export const datasheetSlugSchema = z.object({ catalogueId, slug })
 
 /** Asked about together because a list is attached in one go. */
 export const unitWoundsSchema = z
-  .object({ catalogueId, entryIds: z.array(id).max(200) })
+  .object({ catalogueId, entryIds: z.array(entryIdSchema).max(200) })
   .overwrite((data) => ({ ...data, entryIds: data.entryIds.map((entryId) => currentEntryId(entryId, data.catalogueId)) }))
 
 const prepSchema = z.object({
@@ -715,20 +716,20 @@ export const saveUnitLoadoutSchema = unitLoadoutSchema.extend({ id: z.uuid() }).
 export const unitLoadoutIdSchema = z.object({ id: z.uuid() })
 export const renameUnitLoadoutSchema = unitLoadoutIdSchema.extend({ name: unitLoadoutNameSchema })
 
-export const ownedSchema = z.object({ entryId: id, owned: z.boolean() })
-export const collectionModelsSchema = z.object({ entryId: id, models: collectionModels })
+export const ownedSchema = z.object({ entryId: entryIdSchema, owned: z.boolean() })
+export const collectionModelsSchema = z.object({ entryId: entryIdSchema, models: collectionModels })
 export const collectionProgressSchema = z
-  .object({ entryId: id, built: collectionCount, painted: collectionCount })
+  .object({ entryId: entryIdSchema, built: collectionCount, painted: collectionCount })
   .refine((input) => input.painted <= input.built, 'Painted models must be built')
-export const collectionWantedSchema = z.object({ entryId: id, wanted: collectionCount })
-export const collectionWishMoveSchema = z.object({ entryId: id, models: collectionModels })
-const countsAs = z.array(id).max(MAX_COUNTS_AS)
-export const collectionCountsAsSchema = z.object({ entryId: id, countsAs })
+export const collectionWantedSchema = z.object({ entryId: entryIdSchema, wanted: collectionCount })
+export const collectionWishMoveSchema = z.object({ entryId: entryIdSchema, models: collectionModels })
+const countsAs = z.array(entryIdSchema).max(MAX_COUNTS_AS)
+export const collectionCountsAsSchema = z.object({ entryId: entryIdSchema, countsAs })
 export const collectionImportSchema = z.object({
   rows: z
     .array(
       z.object({
-        entryId: id,
+        entryId: entryIdSchema,
         models: collectionCount,
         built: collectionCount,
         painted: collectionCount,
@@ -741,7 +742,7 @@ export const collectionImportSchema = z.object({
   replace: z.boolean(),
 })
 export const favouriteFactionSchema = z.object({ catalogueId: id, favourite: z.boolean() })
-export const favouriteDatasheetSchema = z.object({ entryId: id, favourite: z.boolean() })
+export const favouriteDatasheetSchema = z.object({ entryId: entryIdSchema, favourite: z.boolean() })
 export const rememberMatchupSchema = recentMatchupSchema.refine((entry) => simulatorPairing(entry.shared) !== null, 'choose both units')
 export const forgetMatchupSchema = recentMatchupSchema.pick({ shared: true })
 export const setAbilityReminderSchema = abilityReminderSchema

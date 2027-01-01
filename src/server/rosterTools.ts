@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { RosterPick, VsPick } from '../core/roster'
-import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
+import { isLegacyUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
 import { vsPickStrays } from '../core/vsPickUpgrade'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { pickBookOf } from '../shared/vsDataPoints'
@@ -452,7 +452,7 @@ function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T,
     models: { count: unit.size.models, min: unit.size.min, max: unit.size.max, ...(unit.size.options ? { sizes: unit.size.options } : {}) },
     toggles: unit.toggles.map((toggle) => ({ name: toggle.name, key: toggle.key, ...(toggle.required ? { required: true } : {}) })),
     choices: unit.choices.map((choice) => {
-      const kind = 'kind' in choice && choice.kind ? choice.kind : isUnitCompositionChoice(choice) ? 'composition' : 'wargear'
+      const kind = 'kind' in choice && choice.kind ? choice.kind : isLegacyUnitCompositionChoice(choice) ? 'composition' : 'wargear'
       return {
         name: choice.name,
         key: choice.key,

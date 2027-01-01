@@ -45,6 +45,14 @@ describe('roster pick schema', () => {
 })
 
 describe('command schema', () => {
+  it('fields and deploys a unit whose VS Data ID is longer than a catalogue ID', () => {
+    const entryId = 'vs:adeptus-custodes.custodian-guard-sodality-with-pyrithite-spears'
+    const unitKey = `12-${entryId}`
+    const unit = { key: unitKey, entryId, name: 'Custodian Guard Sodality', points: 215, models: 3 }
+    expect(commandSchema.parse(attached({ units: [unit] }))).toMatchObject({ roster: { built: { units: [{ key: unitKey, entryId }] } } })
+    expect(commandSchema.safeParse({ kind: 'deploy-unit', unitKey, deployed: true }).success).toBe(true)
+  })
+
   it('reads an army waiving a rule only a later version knows, without that waiver', () => {
     expect(commandSchema.parse(attached({ waivedRules: ['later-rule', 'warlord'] }))).toMatchObject({
       roster: { built: { waivedRules: ['warlord'] } },

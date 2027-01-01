@@ -233,6 +233,30 @@ export const enhancementBearer = ({ nonCharacters, epicHeroes, anyOf }: Enhancem
 
 export const enhancementTakenBy = (bearer: string) => `Taken by ${bearer}.`
 
+/** The part of an Enhancement's eligibility that a single model's keywords can answer. */
+export function enhancementModelAdmits(
+  definitions: VsDataDefinitions,
+  enhancement: Definition<'enhancement'>,
+  picked: VsRosterUnit,
+  keywords: readonly string[],
+  model?: Definition<'model'>,
+): boolean {
+  const { eligibility } = enhancement.data
+  const bearer = enhancementBearer(eligibility)
+  const held = upper(
+    model ? withKeywordChanges(definitions, beforeEnhancement(picked), [...keywords, ...(model.data.keywords ?? [])]) : keywords,
+  )
+  if (bearer.character && !held.includes('CHARACTER')) return false
+  if (!bearer.epicHero && held.includes('EPIC HERO')) return false
+  if ((eligibility.excludedKeywords ?? []).some((keyword) => held.includes(keyword.toUpperCase()))) return false
+  return eligibility.anyOf.some(
+    (entry) =>
+      (!entry.unit || entry.unit.id === picked.unit) &&
+      holdsAll(held, upper(entry.keywords ?? [])) &&
+      holdsAll(held, upper(entry.factionKeywords ?? [])),
+  )
+}
+
 /**
  * Before the roster's Warlord is considered; `keywords` are read on `beforeEnhancement`, so no keyword an Enhancement it
  * holds grants admits it.
@@ -246,26 +270,12 @@ export function enhancementAdmits(
   const unit = definitions.get('unit', picked.unit)
   if (!unit || unit.data.enhancements === false) return false
   const { eligibility } = enhancement.data
-  const bearer = enhancementBearer(eligibility)
-  const bears = (keywordsHeld: readonly string[]) => {
-    const held = upper(keywordsHeld)
-    if (bearer.character && !held.includes('CHARACTER')) return false
-    if (!bearer.epicHero && held.includes('EPIC HERO')) return false
-    if ((eligibility.excludedKeywords ?? []).some((keyword) => held.includes(keyword.toUpperCase()))) return false
-    return eligibility.anyOf.some(
-      (entry) =>
-        (!entry.unit || entry.unit.id === picked.unit) &&
-        holdsAll(held, upper(entry.keywords ?? [])) &&
-        holdsAll(held, upper(entry.factionKeywords ?? [])),
-    )
-  }
   // A model bears it with its unit's keywords and its own: one fielded, or any for a unit read by its size alone.
   const sizeOnly = picked.size !== undefined && !picked.models
   const counts = modelCounts(definitions, picked)
   const bearers = definitions.modelsOf(picked.unit).filter((model) => sizeOnly || (counts.get(model.id) ?? 0) > 0)
-  const withModel = (model: Definition<'model'>) =>
-    withKeywordChanges(definitions, beforeEnhancement(picked), [...keywords, ...(model.data.keywords ?? [])])
-  if (!(bearers.length ? bearers.map(withModel) : [keywords]).some(bears)) return false
+  if (!(bearers.length ? bearers : [undefined]).some((model) => enhancementModelAdmits(definitions, enhancement, picked, keywords, model)))
+    return false
   // A unit read by its size alone has no wargear read, so what it carries is the catalogue's to check.
   if (sizeOnly) return true
   const carrying = carried(definitions, picked)

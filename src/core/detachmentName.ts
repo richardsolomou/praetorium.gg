@@ -1,4 +1,4 @@
-import { routeSlug } from './slug'
+import { plainSlug, routeSlug } from './slug'
 
 /** Names one source gives a detachment that another spells differently, each with the name the rest use. */
 const ALIASES: readonly (readonly [alias: string, canonical: string])[] = [
@@ -30,15 +30,24 @@ export function detachmentNameVariants(name: string) {
 export const answersToDetachmentSlug = (slug: string, requested: string) =>
   slug === requested || routeSlug(canonicalDetachmentName(slug)) === routeSlug(canonicalDetachmentName(requested))
 
-type ListedDetachment = { slug: string; referenceRoute?: { catalogueId: string; slug: string } | null }
+/**
+ * The Detachment an address names: by its slug, an alias's, or else the plain spelling of its name, as `delve-assault-shift`
+ * for `d-lve-assault-shift`, where only one has it.
+ */
+export function detachmentBySlug<T extends { slug: string; name?: string }>(detachments: readonly T[], slug: string) {
+  const found = detachments.find((one) => one.slug === slug) ?? detachments.find((one) => answersToDetachmentSlug(one.slug, slug))
+  if (found) return found
+  const plain = detachments.filter((one) => one.name !== undefined && plainSlug(one.name) === slug)
+  return new Set(plain.map((one) => one.slug)).size === 1 ? plain[0] : undefined
+}
+
+type ListedDetachment = { slug: string; name?: string; referenceRoute?: { catalogueId: string; slug: string } | null }
 
 /**
  * The page a faction's address of a Detachment opens, as the faction lists it, or another faction's that publishes it,
  * as a successor chapter's of its codex's; undefined when the faction lists none by that slug.
  */
 export function listedDetachmentPage(faction: { slug: string; detachments: readonly ListedDetachment[] }, slug: string) {
-  const listed =
-    faction.detachments.find((detachment) => detachment.slug === slug) ??
-    faction.detachments.find((detachment) => answersToDetachmentSlug(detachment.slug, slug))
+  const listed = detachmentBySlug(faction.detachments, slug)
   return listed && (listed.referenceRoute ?? { catalogueId: faction.slug, slug: listed.slug })
 }

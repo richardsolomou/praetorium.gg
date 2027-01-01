@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import {
+  collectionCountsAsSchema,
   createGroupSchema,
+  datasheetSchema,
+  favouriteDatasheetSchema,
   heldListBookSchema,
   pushDeviceForgetSchema,
   saveRosterSchema,
@@ -87,4 +90,11 @@ it('refuses a group left open by a page from before every group became private, 
     expect(accepts({ visibility: 'private', admission: 'approval' })).toBe(false)
     expect(accepts({ visibility: 'public', admission: 'automatic' })).toBe(false)
   }
+})
+
+it('reads, collects and favourites a unit whose VS Data ID is longer than a catalogue ID', () => {
+  const entryId = 'vs:adeptus-custodes.custodian-guard-sodality-with-pyrithite-spears'
+  expect(datasheetSchema.safeParse({ catalogueId: 'custodes', entryId }).success).toBe(true)
+  expect(collectionCountsAsSchema.safeParse({ entryId, countsAs: [entryId] }).success).toBe(true)
+  expect(favouriteDatasheetSchema.safeParse({ entryId, favourite: true }).success).toBe(true)
 })

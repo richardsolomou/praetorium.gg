@@ -235,7 +235,6 @@ export const questionSchema = z.union([
   z.strictObject({ unitHas: keyword }),
   z.strictObject({ everyModelHas: keyword }),
   z.strictObject({ keyword }),
-  z.strictObject({ psychic: z.literal(true) }),
 ])
 export const treeNodeSchema = z.union([
   z.strictObject({ reading: z.int().min(0) }),

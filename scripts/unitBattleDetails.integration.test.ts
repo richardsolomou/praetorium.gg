@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { loadWargear } from '../src/core/transport'
 import type { TransportCapacity } from '../src/core/vsDataConstruction'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -159,10 +158,8 @@ it.skipIf(!read)(
     const capacity = profile.data.capacity as TransportCapacity
     const own = unitBattleDetailsIn(unlinked(read!), fielding.catalogueId, [entryId])[0]!.transportCapacity!
     // A load the other book's record alone gives, for wargear neither book's capacity loads.
-    const covered = new Set([...own.conditions, ...other.details.transportCapacity!.conditions].map(loadWargear))
-    const [wargear, { name: wargearName }] = Object.entries(definitions.wargear!).find(
-      ([, { name: piece }]) => !covered.has(loadWargear({ wargear: piece })),
-    )!
+    const covered = new Set([...own.conditions, ...other.details.transportCapacity!.conditions].map(({ equipment }) => equipment?.id))
+    const wargear = Object.keys(definitions.wargear!).find((id) => !covered.has(id))!
     const changed = unlinked(read!, {
       ...read!.vsRoster!.construction,
       definitions: {
@@ -176,8 +173,9 @@ it.skipIf(!read)(
         },
       },
     })
-    const added = loadWargear({ wargear: wargearName })
-    expect(unitBattleDetailsIn(changed, other.catalogueId, [entryId])[0]?.transportCapacity?.conditions.map(loadWargear)).toContain(added)
+    expect(unitBattleDetailsIn(changed, other.catalogueId, [entryId])[0]?.transportCapacity?.conditions).toContainEqual(
+      expect.objectContaining({ equipment: { kind: 'wargear', id: wargear } }),
+    )
     expect(unitBattleDetailsIn(changed, fielding.catalogueId, [entryId])[0]?.transportCapacity).toEqual(own)
   },
   120_000,

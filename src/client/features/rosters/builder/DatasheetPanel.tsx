@@ -177,6 +177,7 @@ export function DatasheetPanel({
           ...carriedScouts(scoutsFor),
         ]}
         removed={sheet.removedAbilities?.map(({ ability }) => ability)}
+        vsUnitId={sheet.vsUnitId}
         rules={sheet.keywordRules}
         catalogueId={catalogueId}
         reminders={abilityReminders}
@@ -296,6 +297,7 @@ const NO_ABILITIES: Datasheet['abilities'] = []
 export function AbilitySummary({
   abilities,
   removed = NO_ABILITIES,
+  vsUnitId,
   rules,
   catalogueId,
   reminders,
@@ -306,6 +308,7 @@ export function AbilitySummary({
   abilities: Datasheet['abilities']
   /** Those of `abilities` the player took away. */
   removed?: Datasheet['abilities']
+  vsUnitId?: string
   rules: Datasheet['keywordRules']
   /** The list's catalogue, whose rules version a VS pick's ability summary (`vsDataId`) is read in. */
   catalogueId?: string
@@ -315,7 +318,7 @@ export function AbilitySummary({
   written?: WrittenAbilities
 }) {
   const written = useWrittenAbilities(writtenAbilities)
-  const removal = abilityRemoval(writtenAbilities, abilities, removed)
+  const removal = abilityRemoval(writtenAbilities, abilities, removed, vsUnitId)
   const ownerOf = (rule: DetachmentRule | undefined) => {
     const detachmentId = rule?.detachmentId ?? rule?.id?.split('/')[0]
     return detachmentId ? detachmentRuleOwners?.[detachmentId] : undefined

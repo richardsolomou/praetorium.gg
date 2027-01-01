@@ -5,8 +5,7 @@ import { carriesAll, carriesNeeded } from './combatLoadout'
 
 /**
  * What VS Data's effect blocks say a rule decides, so the server and a device read the same. Each placement (its scope, a lone model,
- * known keywords, a Stratagem's phases) keeps a tree of questions about the unit's keywords and the rule's name, with a reading at every
- * leaf.
+ * known keywords, a Stratagem's phases) keeps a tree of questions about the unit's keywords, with a reading at every leaf.
  */
 export type CombatFacts = {
   judging: CombatJudging
@@ -94,7 +93,17 @@ function forUnit(reading: CombatReading, { keywords, carried }: Pick<CombatRule,
 
 function withSource(reading: CombatReading, source: string): CombatReading {
   const named = (choices: CombatReading['legacy']) =>
-    choices.map((choice) => (choice.label.includes(SOURCE) ? { ...choice, label: choice.label.replaceAll(SOURCE, source) } : choice))
+    choices.map((choice) =>
+      choice.label.includes(SOURCE)
+        ? {
+            ...choice,
+            label: choice.label.replaceAll(SOURCE, source),
+            ...(choice.conditionParts
+              ? { conditionParts: choice.conditionParts.map((part) => ({ ...part, label: part.label?.replaceAll(SOURCE, source) })) }
+              : {}),
+          }
+        : choice,
+    )
   return {
     ...reading,
     compiled: reading.compiled && { ...reading.compiled, choices: named(reading.compiled.choices) },

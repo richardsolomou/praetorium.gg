@@ -714,6 +714,7 @@ export function withVsShownCharacteristics(
     ...shownCharacteristics(
       vsShownChanges(loaded, context, catalogueId, keywords, sheet.modelKeywords),
       units.map((profile) => profile.name),
+      context.forCombat,
     ),
   ]
   // The simulator applies these saves from the rules' combat readings, which a player may turn off,
@@ -1243,6 +1244,7 @@ function characteristicsInSelectedUnit(
         bearerIds: groups.filter((group) => group.bearers === group.models).map((group) => group.modelId),
         groups,
         ability,
+        ...(context.forCombat ? { record: `ability:${ability}` } : {}),
         piece: holding.pieces(ability)[0] ?? name,
         ...(copies > 1 ? { copies } : {}),
       }
@@ -1492,6 +1494,7 @@ function withShownWeaponChanges(
 
 export type GrantedCharacteristics = {
   source: string
+  record?: string
   changes: readonly CharacteristicChange[]
   bearers: readonly string[]
   someBearers: readonly string[]
@@ -1578,33 +1581,43 @@ export function withGrantedCharacteristics(
     const printedApart = line?.values[kind] !== undefined && line.values[kind] !== printed.value
     // A value already changed for the same piece stays as printed.
     const applied = granted
-      .filter(({ source }) => !printed.modifiers?.some((credited) => samePiece(credited, source)))
+      .filter(({ source, record }) =>
+        record && printed.modifierRecords
+          ? !printed.modifierRecords.includes(record)
+          : !printed.modifiers?.some((credited) => samePiece(credited, source)),
+      )
       .flatMap((grant) =>
         grant.changes
           .filter(
             (change) =>
               change.kind === kind && (!change.bearerOnly || bears(grant) || ((named(grant) || standsForBearers(grant)) && !printedApart)),
           )
-          .map((change) => ({ source: grant.source, change })),
+          .map((change) => ({ source: grant.source, record: grant.record, change })),
       )
       // A set goes before an add, as VS Data defines.
       .toSorted((one, other) => Number(one.change.set === undefined) - Number(other.change.set === undefined))
     let current = printed.value
     const sources: string[] = []
-    for (const { source, change } of applied) {
+    const records: string[] = []
+    for (const { source, record, change } of applied) {
       const number = /^(\d+)(.*)$/.exec(current)
       if (!number) continue
       const changed = `${change.set ?? Number(number[1]) + (change.add ?? 0)}${number[2]}`
       if (changed === current) continue
       current = changed
       sources.push(source)
+      if (record) records.push(record)
     }
     if (!sources.length) return printed
+    // Older input can already count a change with only a display credit.
+    const allRecorded = records.length === sources.length && (printed.modifierRecords || !printed.modifiers?.length)
+    const { modifierRecords: _before, ...value } = printed
     return {
-      ...printed,
+      ...value,
       value: current,
       baseValue: printed.baseValue ?? printed.value,
       modifiers: [...(printed.modifiers ?? []), ...new Set(sources)],
+      ...(allRecorded ? { modifierRecords: [...new Set([...(printed.modifierRecords ?? []), ...records])] } : {}),
     }
   })
 }
@@ -1724,7 +1737,7 @@ const bearerLineOf = (lineId: string, lineName: string, grant: GrantedCharacteri
   name: `${lineName} (${grant.copies ? `${grant.copies}× ` : ''}${piece})`,
 })
 
-function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly string[]): GrantedCharacteristics[] {
+function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly string[], forCombat?: boolean): GrantedCharacteristics[] {
   return shown.flatMap(({ source, ability, stats, bearers, bearerIds, someBearers, piece, answers }) => {
     // The changes a rule makes on the same models are one grant, so a bearers' line prints all of
     // them.
@@ -1755,6 +1768,7 @@ function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly st
           ...(ids.length ? { bearerIds: ids } : {}),
           someBearers: some,
           ability,
+          ...(forCombat ? { record: `ability:${ability}` } : {}),
           piece,
         })
     }

@@ -56,6 +56,35 @@ describe('roster support rules', () => {
     expect(rosterCombatant(book, null, { ...input, pickIndex: 3 })).toBeNull())
 })
 
+it('treats a weapon label as an ability requirement only in catalogue releases before v1.15.0', () => {
+  const rifle = `${intercessorSquad.unit}.bolt-rifle`
+  const mode = `${rifle}-rapid`
+  const released = vsOnlyLoaded(
+    joinedRecords(squadProfileRecords, {
+      definitions: {
+        wargear: { [intercessorSquad.grenadeLauncher]: record('Grenade Launcher', { rules: ['precision-drill'] }) },
+        'weapon-profile': {
+          [mode]: record('Bolt Rifle (Precision Drill)', squadProfileRecords.definitions!['weapon-profile']![rifle]!.data),
+        },
+      },
+    }),
+  )
+  const vsRoster = released.vsRoster!
+  const { entryId } = intercessorSquad
+  const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
+  const modesIn = (release: string) => {
+    const catalogue = vsOnlyProfiled({ ...released, vsRoster: { ...vsRoster, construction: { ...vsRoster.construction, release } } })
+    const vs = vsFirstPickOf(catalogue, list, entryId)!
+    const combatant = rosterCombatant(catalogue, null, { ...list, pickIndex: 0, picks: [{ entryId, vs }] })!
+    return combatant.selected.profiles.map(({ id }) => id)
+  }
+  expect(modesIn('0.1.19')).not.toContain(mode)
+  expect(modesIn('1.14.9')).not.toContain(mode)
+  expect(modesIn('1.15.0')).toContain(mode)
+  expect(modesIn('1.100.0')).toContain(mode)
+  expect(modesIn('2.0.0')).toContain(mode)
+})
+
 it('keeps the existing simulator rule key for Super-heavy Walker linked by a datasheet', () => {
   const walker = 'shared.super-heavy-walker'
   const released = vsOnlyLoaded(

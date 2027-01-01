@@ -38,7 +38,9 @@ export function removedAbilityIds(
   if (!custom?.removed?.length) return []
   const chosen = new Set(custom.removed.map(({ id }) => id))
   const nameOf = (id: string) => links?.names[id] ?? id
-  const own = vsOwnAbilities(definitions, picked.unit).filter((id) => id !== picked.enhancement && !staysPrinted(nameOf(id)))
+  const own = vsOwnAbilities(definitions, picked.unit).filter(
+    (id) => id !== picked.enhancement && !staysPrinted({ id, vsDataId: id }, picked.unit),
+  )
   const offered = new Set(own.flatMap((id) => (chosen.has(id) ? (links?.offers?.[id] ?? []) : [])))
   const removed = own.filter((id) => chosen.has(id) || offered.has(id))
   const typed = (definitions.get('unit', picked.unit)?.data.coreAbilities ?? []).filter((core) => !core.models)
@@ -48,8 +50,8 @@ export function removedAbilityIds(
   })
   const core = [...typed, ...shared].flatMap((each) => {
     const id = `core-ability:${each.ability}`
+    if (staysPrinted({ id, core: each })) return []
     const name = coreAbilityName(each)
-    if (name && staysPrinted(name)) return []
     // The sheet prints a core ability by the unit's own record of it where it has one, so that
     // record decides.
     const record = name && own.find((held) => nameOf(held).toLowerCase() === name.toLowerCase())

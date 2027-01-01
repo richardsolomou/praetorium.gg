@@ -133,6 +133,7 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     slug,
     referenceRoute: { catalogueId, slug },
   })
+  const named = (catalogueId: string, id: string, slug: string, name: string) => ({ ...sheet(catalogueId, slug), id, name })
   const host = {
     catalogueId: 'codex~child',
     faction: 'Chapter',
@@ -151,8 +152,11 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
   } satisfies CanonicalDetachment
   // The chapter lists its own Detachment by its rules version's ID, and the successor the same one by the chapter's address.
   // VS Data's id needn't spell the faction's address, as `imperial-agents.imperialis-fleet` doesn't Agents of the Imperium's.
+  // An accented letter's slug holds a dash in its place, and two names can share a plain spelling, as Vôid and Voíd do.
+  const accented = ['Dêlve Host', 'Vôid Host', 'Voíd Host'].map((name) => ({ ...host, id: routeSlug(name), slug: routeSlug(name), name }))
   const listed = (catalogueId: string) => [
     { id: 'host', vsDataId: 'first-chapter.host', slug: 'host', name: 'Host', referenceRoute: { catalogueId, slug: 'host' } },
+    ...accented.map(({ id, slug, name }) => ({ id, slug, name, referenceRoute: { catalogueId, slug } })),
   ]
   const faction = (id: string, displayName: string, detachments = listed('chapter')) => ({
     id,
@@ -201,8 +205,15 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     reads.canonicalCatalogue.mockReturnValue({
       ...advertised,
       // The chapter's page, and one two allies print alike, which no address can choose between.
-      datasheets: [sheet('codex~child', 'squad'), sheet('agents', 'relic'), sheet('allies', 'relic')],
-      detachments: [host],
+      datasheets: [
+        sheet('codex~child', 'squad'),
+        sheet('agents', 'relic'),
+        sheet('allies', 'relic'),
+        named('codex~child', 'kharn-id', 'kh-rn', 'Khârn'),
+        named('codex~child', 'kahl-one', 'k-hl-kahl-one', 'Kâhl'),
+        named('codex~child', 'kahl-two', 'k-hl-kahl-two', 'Kåhl'),
+      ],
+      detachments: [host, ...accented],
       ruleDocuments: [coreRules],
     })
   })
@@ -228,6 +239,10 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     ['detachment:first-chapter.host', 'detachment:codex~child:host', '/factions/chapter/detachments/host'],
     // A clarification's number, which its rule's page holds as a section.
     ['rule:core-rules:01.02.03', 'rule:core-rules:01.02', '/rules/core-rules/units-and-models#01.02'],
+    // The plain spelling of an accented name, whose address holds a dash for the letter.
+    ['datasheet:chapter:kharn', 'datasheet:codex~child:kh-rn', '/factions/chapter/datasheets/kh-rn'],
+    ['datasheet:codex~child:kharn', 'datasheet:codex~child:kh-rn', '/factions/chapter/datasheets/kh-rn'],
+    ['detachment:chapter:delve-host', 'detachment:codex~child:d-lve-host', '/factions/chapter/detachments/d-lve-host'],
   ])('reads %s as the record of the page its address opens', async (asked, id, url) => {
     expect(await read(asked)).toEqual([
       { id, url },
@@ -244,6 +259,9 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     'nowhere.host',
     'first-chapter.host.oath',
     'rule:core-rules:01.02.04',
+    'datasheet:chapter:kahl',
+    'detachment:chapter:void-host',
+    'datasheet:chapter:chapter-rhino',
   ])('still refuses %s, which no one page answers', async (asked) => {
     expect(await read(asked)).toEqual([null, null])
   })
@@ -252,6 +270,8 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     [referenceDatasheetResponse, 'chapter', 'squad', '/factions/chapter/datasheets/squad'],
     [referenceDetachmentResponse, 'chapter', 'host', '/factions/chapter/detachments/host'],
     [referenceDatasheetResponse, 'successors', 'squad', '/factions/chapter/datasheets/squad'],
+    [referenceDatasheetResponse, 'chapter', 'kharn', '/factions/chapter/datasheets/kh-rn'],
+    [referenceDetachmentResponse, 'chapter', 'delve-host', '/factions/chapter/detachments/d-lve-host'],
   ])('answers the HTTP reference at a faction’s address too', async (respond, catalogueId, slug, url) => {
     const response = await respond(request(), catalogueId, slug)
     expect([response.status, (await response.json()).canonicalUrl]).toEqual([200, url])
