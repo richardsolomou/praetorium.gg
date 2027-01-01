@@ -207,15 +207,15 @@ it('explains an excluded saved reserve plan once and offers the unit for redeplo
     startingReservesExcluded: true,
     plannedStart: { formation: 'strategic-reserves' },
   })
-  const { open, page, adds } = await renderBattle([armies[0]!, [ALICE, army], armies[2]!])
+  const { page, adds, settles } = await renderBattle([armies[0]!, [ALICE, army], armies[2]!])
   const hold = (name: string) => document.querySelector<HTMLButtonElement>(`[aria-label="Hold back: ${name}"]`)
-  await open('reserves')
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-setup-row="reserves"] button:not([aria-pressed])')!.click())
+  await settles(() => expect(hold('Infantry')?.disabled).toBe(false))
   expect(hold('Aegis Defence Line')).toBeNull()
-  expect(hold('Infantry')?.disabled).toBe(false)
   expect(page().match(/this unit cannot start in Strategic Reserves/g)).toHaveLength(1)
 
   await adds([ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }])
-  expect(hold('Aegis Defence Line')?.disabled).toBe(false)
+  await settles(() => expect(hold('Aegis Defence Line')?.disabled).toBe(false))
   expect(page()).not.toContain('this unit cannot start in Strategic Reserves')
 })
 
