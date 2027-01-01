@@ -948,7 +948,7 @@ function rosterCombatRules(
         (kind) =>
           modelProfiles.length &&
           modelProfiles.every((profile) =>
-            profile.values.some((value) => datasheetCharacteristicKind(value.name) === kind && combatRuleProjected(rule, value.modifiers)),
+            profile.values.some((value) => datasheetCharacteristicKind(value.name) === kind && combatRuleProjected(rule, value)),
           ),
       ),
       models,
@@ -1029,6 +1029,7 @@ function rosterCombatRules(
     add(
       {
         id: `unit:${ability.id}`,
+        ownerPick: data.pickIndex!,
         name: ability.name,
         source: sheet.name,
         description: ability.description ?? '',
@@ -1076,14 +1077,21 @@ function rosterCombatRules(
     return `${entryId}#${before.filter((index) => data.picks[index]!.entryId === entryId).length}`
   }
   for (const rule of customAbilityRules(selectedPick.custom, sheet.name, ownerOf(data.pickIndex!)))
-    candidates.push({ ...rule, keywords: sheet.keywords, models })
+    candidates.push({ ...rule, ownerPick: data.pickIndex!, keywords: sheet.keywords, models })
   for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push({ keywords: source.keywords, ...(sourcePicks ? { pick: unit.pickIndex } : {}) })
     const leads = attached.includes(unit.pickIndex)
     // Bearer-only effects stay with the custom member (`withBearerEffects`).
     if (leads && source)
       for (const rule of customAbilityRules(data.picks[unit.pickIndex]!.custom, source.name, ownerOf(unit.pickIndex), true))
-        candidates.push({ ...rule, keywords: sheet.keywords, models, ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}) })
+        candidates.push({
+          ...rule,
+          ownerPick: unit.pickIndex,
+          sharedByMember: true,
+          keywords: sheet.keywords,
+          models,
+          ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),
+        })
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
       if (ability.kind === 'core' || ability.kind === 'faction') continue
       const record = recordOf(ability)
@@ -1093,6 +1101,8 @@ function rosterCombatRules(
       add(
         {
           id: `roster:${ability.id}`,
+          ownerPick: unit.pickIndex,
+          ...(leads ? { sharedByMember: true } : {}),
           name: ability.name,
           source: source!.name,
           description: ability.description ?? '',
