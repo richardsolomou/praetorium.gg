@@ -45,7 +45,7 @@ import {
   exemptAbilityCpGains,
   type ExemptCpGain,
 } from './battleCp'
-import { NEW_ORDERS, newOrdersRefusal, type ReservesMove, type StratagemLimit } from './battleStratagems'
+import { NEW_ORDERS, newOrdersRefusal, type ReservesMove, type Stratagem, type StratagemLimit } from './battleStratagems'
 import { battleUnitCounts } from './attachedUnits'
 import { battleSetupStanding, type BattleSetupStanding, type SetupMission } from './battleSetup'
 import { isPracticeSeat, playedSeatName } from './newBattle'
@@ -194,6 +194,8 @@ export type BattleView = {
       detachment?: string
       sharedWith?: string[]
       reserves?: ReservesMove
+      reserveTargets?: Stratagem['reserveTargets']
+      excludedRounds?: Stratagem['excludedRounds']
       uses: number
       /** Of one that moves units, the seq of its latest use in this turn or the one before, whose moves may still be asked about. */
       lastUse?: number

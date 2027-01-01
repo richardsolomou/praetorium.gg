@@ -3,6 +3,8 @@ import { nicknamedUnit } from './unitNotes'
 import { attachedUnitList, attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sidePlayers } from './battlePrimitives'
 import { matchesKeywordSelector } from './keywords'
+import { combatTargetAdmits } from './combatRules'
+import type { Stratagem } from './battleStratagems'
 import { withoutFactionPrefix } from './name'
 import type { RosterReminder } from './reminders'
 import type { PlannedStart } from './startingPlan'
@@ -522,3 +524,26 @@ export const unitsArriving = <T extends UnitState>(units: readonly T[], round: n
       attachedUnits(units, host.key).some((unit) => unit.arrivesEarly && !unit.destroyed),
   )
 export const unitsOnTable = <T extends UnitState>(units: readonly T[]) => standingHosts(units, onTheTable)
+
+/** A reserve arrival follows the standing holder of its rule into the unit it has joined. */
+export function unitsFromReserves<T extends UnitState>(units: readonly T[], reminder: Pick<RosterReminder, 'unit' | 'fromReserves'>): T[] {
+  if (!reminder.fromReserves) return []
+  const places = reminder.fromReserves.units ?? (reminder.unit && [reminder.unit.index])
+  return unitsInReserves(units).filter(
+    (host) => !places || attachedUnits(units, host.key).some((unit) => !unit.destroyed && places.includes(fieldedPlace(units, unit))),
+  )
+}
+
+/** The standing members of an attached unit share its keywords for a Stratagem that targets a unit. */
+export function unitsMovedByStratagem<T extends UnitState>(
+  units: readonly T[],
+  { reserves, reserveTargets }: Pick<Stratagem, 'reserves' | 'reserveTargets'>,
+): T[] {
+  if (!reserves) return []
+  const hosts = reserves === 'to-reserves' ? unitsOnTable(units) : unitsInReserves(units)
+  if (reserveTargets === undefined) return hosts // Frozen pools before target filters asked about all standing hosts.
+  return hosts.filter((host) => {
+    const keywords = attachedUnits(units, host.key).flatMap((unit) => (unit.destroyed ? [] : (unit.keywords ?? [])))
+    return reserveTargets.some((target) => combatTargetAdmits(target, keywords))
+  })
+}

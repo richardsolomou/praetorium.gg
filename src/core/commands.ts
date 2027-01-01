@@ -345,6 +345,8 @@ export const stratagemSchema = z.object({
     .max(PHASES.length * TURN_SCOPES.length)
     .optional(),
   reserves: z.enum(['to-reserves', 'from-reserves']).optional(),
+  reserveTargets: z.array(z.object({ allowed: z.array(z.array(z.string())), excluded: z.array(z.string()) })).optional(),
+  excludedRounds: z.array(z.number().int().min(1).max(BATTLE_ROUNDS)).max(BATTLE_ROUNDS).optional(),
 })
 const detachmentLabel = z.string().min(1).max(STRATAGEM_SOURCE_MAX_LENGTH)
 const stratagem = stratagemSchema.extend({

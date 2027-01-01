@@ -146,6 +146,9 @@ const stratagemTargetSchema = z.union([
   z.strictObject({ oneOf: z.array(targetUnitsSchema).min(1) }),
   targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
 ])
+const targetsOf = (blocks: Readonly<Record<string, unknown>>) => stratagemTargetSchema.safeParse(blocks.stratagemTarget).data?.oneOf
+const targetKeywordOptions = ({ keywords = [], anyOf = [{ keywords: [] }] }: z.infer<typeof targetUnitsSchema>) =>
+  anyOf.map((alternative) => [...keywords, ...alternative.keywords].map(lower))
 const stratagemCombatSchema = z.object({
   target: z.enum(['friendly', 'enemy']).optional(),
   duration: z.enum(['phase', 'turn']).optional(),
@@ -155,12 +158,9 @@ const stratagemCombatSchema = z.object({
  * (`oneOf`): none means any unit, undefined that VS Data types no target.
  */
 function stratagemTargetOf(blocks: Readonly<Record<string, unknown>>): CombatTarget | undefined {
-  const target = stratagemTargetSchema.safeParse(blocks.stratagemTarget)
-  if (!target.success) return undefined
-  const { oneOf } = target.data
-  const allowed = oneOf.flatMap(({ keywords = [], anyOf = [{ keywords: [] }] }) =>
-    anyOf.map((alternative) => [...keywords, ...alternative.keywords].map(lower)),
-  )
+  const oneOf = targetsOf(blocks)
+  if (!oneOf) return undefined
+  const allowed = oneOf.flatMap(targetKeywordOptions)
   // A unit one of two targets leaves out can still be the other.
   const [first, ...others] = oneOf.map(({ excludedKeywords = [] }) => excludedKeywords.map(lower))
   const excluded = first!.filter((left) => others.every((other) => other.includes(left)))
@@ -558,6 +558,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : [],
   )
   const { weaponChanges, statChanges } = combat ? shownChangesOf(combat) : { weaponChanges: [], statChanges: [] }
+  const departureFromRound = z.int().min(1).max(5).safeParse(blocks.reserveDepartureFromRound).data
   return {
     ...(grants?.abilities || grants?.keywords || shown.length
       ? { abilityGrants: statementOf([...(grants?.abilities ?? []), ...shown], grants?.keywords) }
@@ -578,7 +579,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? {
           departure: {
             ...reachOf(reserves.enters),
-            timings: (reserves.enters.when ?? []).map(reserveMomentOf),
+            timings: (reserves.enters.when ?? []).map((when) =>
+              departureFromRound === undefined ? reserveMomentOf(when) : { ...reserveMomentOf(when), fromRound: departureFromRound },
+            ),
             ...(reserves.enters.returns === 'same-phase' ? { samePhase: true as const } : {}),
           },
         }
@@ -589,7 +592,16 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
             ...reachOf(reserves.arrives),
             ...(reserves.arrives.fromRound ? { fromRound: reserves.arrives.fromRound } : {}),
             ...(reserves.arrives.when ? { timings: reserves.arrives.when.map(reserveMomentOf) } : {}),
+            ...(reserves.arrives.conditional ? { conditional: true as const } : {}),
           },
+        }
+      : {}),
+    ...(reserves && blocks.stratagemTarget
+      ? {
+          reserveTargets: (targetsOf(blocks) ?? []).map((target) => ({
+            allowed: targetKeywordOptions(target),
+            excluded: (target.excludedKeywords ?? []).map(lower),
+          })),
         }
       : {}),
     ...(blocks.reserves !== undefined && !reserves ? { reserveUnread: true } : {}),
@@ -710,6 +722,7 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'splitsUnit',
   'statesElsewhere',
   'stratagemTarget',
+  'reserveTargets',
   'stratagemCombat',
   'snapShootingRule',
   'snapShootingProfile',

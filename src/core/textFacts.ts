@@ -101,7 +101,8 @@ export type TextFacts = {
   /** Units the rule puts into reserves during the battle, and when; a Stratagem does as it is used. */
   departure?: UnitReach & { timings: ReminderTiming[]; samePhase?: true }
   /** Units the rule lets arrive from reserves, from a battle round or, with `timings`, outside their player's own Movement phase. */
-  arrival?: UnitReach & { fromRound?: number; timings?: ReminderTiming[] }
+  arrival?: UnitReach & { fromRound?: number; timings?: ReminderTiming[]; conditional?: true }
+  reserveTargets?: CombatTarget[]
   /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */
   reserveUnread?: true
   references?: string[]

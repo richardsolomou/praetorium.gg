@@ -61,6 +61,7 @@ export const vsDataStratagemSchema = z.object({
   phases: z.array(stratagemPhaseSchema).min(1),
   turn: turnSchema,
   windows: z.array(z.object({ phase: stratagemPhaseSchema, turn: turnSchema })).optional(),
+  excludedRounds: z.array(z.int().min(1).max(5)).max(5).optional().catch(undefined),
   type: z.enum(['battle-tactic', 'strategic-ploy', 'epic-deed', 'wargear']).nullable(),
   limit: z.enum(['phase', 'turn', 'battle-round', 'battle']).nullable(),
 })
