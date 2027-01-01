@@ -448,10 +448,9 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
 /** The player's choice by rule id, or its default. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {
   const all = uniqueBy(rules, combatRuleKey)
-  const ids = new Set(rules.map(({ id }) => id))
   const choices = Object.fromEntries(
     all.map((rule) => {
-      const selected = selections[rule.id] ?? legacySharedBearerChoice(rule, selections, ids)
+      const selected = selections[rule.id]
       return [
         combatRuleKey(rule),
         selected === undefined ? combatRuleDefault(rule) : combatRuleChoiceUnavailable(rule, selected) ? 0 : selected,
@@ -464,13 +463,6 @@ export function combatRuleSelections(rules: readonly CombatRule[], selections: R
     active: (subset: readonly CombatRule[]) => activeCombatRules(subset, choices),
     appliedDefenceSources: (subset: readonly CombatRule[]) => subset.filter(combatRuleHasAppliedSharedDefence).map((rule) => rule.source),
   }
-}
-
-/** A saved matchup may have used the attached recipient's copy as the switch for the bearer. */
-function legacySharedBearerChoice(rule: CombatRule, selections: Readonly<Record<string, number>>, ids: ReadonlySet<string>) {
-  if (!rule.ownBearer || !rule.id.startsWith('unit:')) return undefined
-  const shared = `roster:${rule.id.slice('unit:'.length)}`
-  return ids.has(shared) ? undefined : selections[shared]
 }
 
 type Bracketed = Pick<CombatRuleChoice, 'label' | 'woundsRemaining'>
