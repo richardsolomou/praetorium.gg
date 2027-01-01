@@ -62,13 +62,13 @@ import { routeSlug } from '../core/slug'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
-import { vsLinkedAbilities } from '../core/vsDataRoster'
-import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
+import { vsLinkedAbilities, type VsRoster } from '../core/vsDataRoster'
+import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet, vsReleaseOf } from './vsOnlySheet'
 import { withCustomLines } from './customLines'
 import { customAbilityRules } from '../core/customAbilityRules'
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
-import { withWeaponUpgrade } from './weaponUpgrade'
+import { weaponEnhancementBearer, withWeaponUpgrade, type WeaponBearerContext } from './weaponUpgrade'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
@@ -226,26 +226,27 @@ function battleChoicePicksFor(combatant: { selected: Datasheet }, loaded: Pick<L
 }
 
 /**
- * VS Data's Enhancement records carry no wargear, so the unit's first model is armed with
- * `givenWeapon` unless a carrier already holds a weapon of that name.
+ * Fields the weapon a bought Enhancement gives to its bearer, unless the model already carries it.
  */
 export function withEnhancementWeapons(
   loaded: Pick<LoadedCatalogue, 'vsRoster' | 'keywords'>,
   pick: RosterPick,
   armed: { sheet: Datasheet; carriers: CombatCarrier[] },
+  context?: WeaponBearerContext,
 ): { sheet: Datasheet; carriers: CombatCarrier[] } {
   const enhancement = pick.vs?.enhancement
   if (!enhancement) return armed
-  const first = armed.carriers.findIndex((carrier) => !carrier.unitWide)
   const typed = vsRecordFactsOf(loaded, `ability:${enhancement}`)?.givenWeapon
-  if (!typed || first < 0) return armed
+  if (!typed) return armed
+  const bearer = weaponEnhancementBearer(enhancement, armed.carriers, context)
+  if (bearer < 0) return armed
   // VS Data may spell a weapon it arms the bearer with otherwise, as Thief of Secrets for BSData's
   // The Thief of Secrets.
-  const held = new Set(armed.carriers[first]?.weapons.map((weapon) => vsWeaponKey(weapon.name)))
+  const held = new Set(armed.carriers[bearer]?.weapons.map((weapon) => vsWeaponKey(weapon.name)))
   if (held.has(vsSpelledKey(typed.weapon, held))) return armed
   const profile = vsGivenWeaponProfile(`given:${enhancement}`, typed, loaded.keywords ?? [])
   const weapon = { name: typed.weapon, count: 1, profileIds: [profile.id] }
-  const carriers = armed.carriers.map((carrier, at) => (at === first ? { ...carrier, weapons: [...carrier.weapons, weapon] } : carrier))
+  const carriers = armed.carriers.map((carrier, at) => (at === bearer ? { ...carrier, weapons: [...carrier.weapons, weapon] } : carrier))
   return { sheet: loadoutSheet(armed.sheet, [...armed.sheet.profiles.filter(isWeaponProfile), profile], carriers), carriers }
 }
 
@@ -391,6 +392,7 @@ function vsFielding(
   built: VsBuiltUnit | undefined,
   sheet: Datasheet | null,
   carriers: CombatCarrier[],
+  roster: VsRoster,
 ) {
   const { entryId, custom } = pick
   const lines = built && vsOnlyLines(loaded, catalogueId, entryId, built.unit.unit, custom)
@@ -401,10 +403,16 @@ function vsFielding(
   // Crucible datasheet's entry keeps to the printed datasheet (`battleFromDatasheet`).
   const linesEntry = `${VS_ONLY_ENTRY}${built.unit.unit}`
   const fired = vsDataFiring(index, catalogueId, linesEntry, carriers, loaded.vsRoster?.facts)
-  const armed = withEnhancementWeapons(loaded, pick, {
-    sheet: loadoutSheet(sheet, fired.weapons, fired.carriers),
-    carriers: vsCarriersOnBearerLines(fired.carriers, sheet.profiles),
-  })
+  const bearer = pick.vs?.enhancement ? { definitions: vsDefinitionsOf(vsReleaseOf(loaded, built)), roster, unit: built.unit } : undefined
+  const armed = withEnhancementWeapons(
+    loaded,
+    pick,
+    {
+      sheet: loadoutSheet(sheet, fired.weapons, fired.carriers),
+      carriers: vsCarriersOnBearerLines(fired.carriers, sheet.profiles),
+    },
+    bearer,
+  )
   const onLines = onVsLines(index, catalogueId, linesEntry, armed, vsCharacteristicGrants(loaded))
   const { sheet: own } = onLines
   const legacyAvailable = legacyPrintedModeAvailable(decidedBy(loaded, built.unit.unit), own.abilities)
@@ -415,7 +423,7 @@ function vsFielding(
     legacyAvailable,
   )
   const printed = inPrintedOrder({ sheet: own, carriers: armedCarriers }, vsPrintedOrder(loaded, built.unit.unit))
-  const lined = withWeaponUpgrade(loaded, pick.vs?.enhancement, printed)
+  const lined = withWeaponUpgrade(loaded, pick.vs?.enhancement, printed, bearer)
   // Each model stands on its own line (`vsOnlyCarriers`).
   return { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers, lined.sheet.profiles) }
 }
@@ -559,6 +567,7 @@ export function foughtCombatant(
     selectedUnit?.vs,
     combatSheetIn(loaded, data.catalogueId, selectedPick, selectedUnit!.vs, { ...context, forCombat: true }),
     selectedUnit!.carriers,
+    context.vsRoster,
   )
   const described = describeDatasheetAbilities(loaded, selectedPick.catalogueId ?? data.catalogueId, fielded.sheet, rules)
   if (!described) return null
@@ -601,6 +610,7 @@ export function foughtCombatant(
         unit.vs,
         combatSheetIn(loaded, data.catalogueId, pick, unit.vs, { ...memberContext, forCombat: true }),
         unit.carriers,
+        context.vsRoster,
       )
       const read = describeDatasheetAbilities(loaded, pick.catalogueId ?? data.catalogueId, member.sheet, rules)
       if (!read) return unavailable()
