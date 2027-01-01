@@ -22,21 +22,26 @@ import { cn } from '@/lib/utils'
 import {
   type DeploymentPlacements,
   nothingPlaced,
+  PLAN_ADDED_MAX,
+  PLAN_ADDED_MODELS_MAX,
   PLAN_CIRCLES_MAX,
   PLAN_RANGES,
   type PlanRange,
 } from '../../../../contracts/deploymentPlans'
+import { ROSTER_PICKS_MAX } from '../../../../core/roster'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
 import { useScrollEdges } from '../../../scrollEdges'
 import { FillBar } from '../../../components/FillBar'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
+import { Stepper } from '../../../components/Stepper'
 import { usePressTooltip } from '../../../components/HoverTooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/Select'
 import {
   autoPlace,
   baseOfKey,
+  besideUnit,
   boardShift,
   clashes,
   layoutWalls,
@@ -74,6 +79,20 @@ const STRIKE_FORCE_BOARD = { width: 60, height: 44 }
 const NO_FOOTPRINTS: Point[][] = []
 const NO_WALLS: Wall[] = []
 const NO_UNITS: readonly PlannerUnit[] = []
+/** Where the picks of units outside the roster start, past any the roster can hold: each by its place in the plan's `added`. */
+const ADDED_PICK = ROSTER_PICKS_MAX
+/** The plan's own units after the roster's, so the planner handles them all alike. */
+const everyUnit = ({ units, added = [] }: DeploymentPlacements): Placed[] => [
+  ...units,
+  ...added.map(({ models, range }, at) => ({ pick: ADDED_PICK + at, models, ...(range && { range }) })),
+]
+const withUnits = <T extends DeploymentPlacements>(plan: T, units: readonly Placed[]): T => {
+  const added = plan.added?.flatMap(({ name }, at) => {
+    const unit = units.find((each) => each.pick === ADDED_PICK + at)
+    return unit ? [{ name, models: unit.models, ...(unit.range && { range: unit.range }) }] : []
+  })
+  return { ...plan, units: units.filter((unit) => unit.pick < ADDED_PICK), ...(added && { added }) }
+}
 const NO_CIRCLES: readonly PlannedCircle[] = []
 
 export type PlannerHeader = (parts?: { detail: { short: string; full: string } }) => ReactNode
@@ -94,6 +113,7 @@ export function DeploymentPlanner({
   failed,
   plan,
   onPlan,
+  addUnit,
   onReserves,
   shade,
   onShade,
@@ -125,6 +145,8 @@ export function DeploymentPlanner({
   plan: DeploymentPlan
   /** `tidied` where the planner itself drops what no longer belongs on the board. */
   onPlan: (next: SetStateAction<DeploymentPlan>, tidied?: boolean) => void
+  /** Finds a unit outside the roster and gives it to `onAdd`. */
+  addUnit?: (onAdd: (unit: { name: string; bases: PlannedBase[] }) => void) => ReactNode
   /** Opens the plan of what starts off the board, for a player who can change it. */
   onReserves?: () => void
   /** Whether what the picked unit can't see is shaded, where the exact terrain is known. */
@@ -160,15 +182,26 @@ export function DeploymentPlanner({
   })
   const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
   const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
-  const stored = plan.units
+  const stored = everyUnit(plan)
   const setPlaced = (next: (current: Placed[]) => Placed[], tidied = false) =>
-    onPlan((current) => ({ ...current, units: next(current.units) }), tidied)
+    onPlan((current) => withUnits(current, next(everyUnit(current))), tidied)
   const circles: readonly PlannedCircle[] = plan.circles ?? NO_CIRCLES
   const circle = circleAt === null ? undefined : circles[circleAt]
   const setCircles = (next: (current: readonly PlannedCircle[]) => readonly PlannedCircle[]) =>
     onPlan((current) => ({ ...current, circles: [...next(current.circles ?? NO_CIRCLES)] }))
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
-  const units = roster ?? NO_UNITS
+  const added = plan.added
+  const units = useMemo(
+    (): PlannerUnit[] => [
+      ...(roster ?? NO_UNITS),
+      ...(added ?? []).map(({ name, models }, at) => ({
+        pick: ADDED_PICK + at,
+        name,
+        bases: models.map((model) => baseOfKey(model.base)),
+      })),
+    ],
+    [roster, added],
+  )
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
   // An attached unit deploys and moves with the unit it joins, so the planner handles them as one.
   const allGroups = useMemo(() => plannerGroups(units), [units])
@@ -208,7 +241,12 @@ export function DeploymentPlanner({
   useEffect(() => () => void toast.dismiss(undoId), [undoId])
   /** For what throws away places the player chose one by one. */
   const undoable = (message: string) => {
-    if (!nothingPlaced(plan)) undoToast(undoId, message, `Undo: ${message}`, () => onPlan(plan))
+    if (nothingPlaced(plan)) return
+    undoToast(undoId, message, `Undo: ${message}`, () => {
+      onPlan(plan)
+      // A pick names its unit by its place in this plan.
+      select(selected)
+    })
   }
   const clear = () => {
     undoable('Board cleared')
@@ -254,6 +292,36 @@ export function DeploymentPlanner({
     undoable(`${group.name} taken off`)
     setPlaced((current) => withoutGroup(current, group))
     if (selected && groupOf(selected.pick) === group) select(null)
+    // The added units after it each move up one.
+    else if (selected && group.pick >= ADDED_PICK && selected.pick > group.pick) setSelected({ ...selected, pick: selected.pick - 1 })
+  }
+  const basesOf = (current: readonly Placed[]) =>
+    current.flatMap((unit) => unit.models.map((model) => ({ at: model, base: baseOfKey(model.base) })))
+  const addToPlan = ({ name, bases }: { name: string; bases: PlannedBase[] }) => {
+    const fielded = bases.slice(0, PLAN_ADDED_MODELS_MAX)
+    onPlan((current) => {
+      const spots = autoPlace(fielded, zone.points, basesOf(everyUnit(current)), footprints)
+      const models = fielded.map((base, index) => ({ ...spots[index]!, base: base.key }))
+      return { ...current, added: [...(current.added ?? []), { name, models }] }
+    })
+    select({ pick: ADDED_PICK + (added?.length ?? 0), model: 0 })
+  }
+  /** The models already down stay where they are, and one that joins takes the base of the last. */
+  const resize = (pick: number, count: number) => {
+    setPlaced((current) =>
+      current.map((unit) => {
+        if (unit.pick !== pick) return unit
+        const models = unit.models.slice(0, count)
+        while (models.length < count) {
+          const own = basesOf([{ ...unit, models }])
+          const { key } = own.at(-1)!.base
+          const others = basesOf(current.filter((other) => other.pick !== pick))
+          models.push({ ...besideUnit(own, baseOfKey(key), [...others, ...own], boardSize), base: key })
+        }
+        return { ...unit, models }
+      }),
+    )
+    if (selected?.pick === pick && selected.model >= count) select({ pick, model: count - 1 })
   }
   const placeAll = () =>
     setPlaced((current) =>
@@ -597,6 +665,8 @@ export function DeploymentPlanner({
             <UnitRow
               key={unit.pick}
               unit={unit}
+              touch={Boolean(header)}
+              onResize={unit.pick >= ADDED_PICK ? (count) => resize(unit.pick, count) : undefined}
               number={numberOf(unit)}
               placed={groupComplete(unit)}
               current={selectedGroup === unit}
@@ -640,6 +710,7 @@ export function DeploymentPlanner({
           {/* Once every unit is down, an empty To place group only pushes the list down. */}
           {toPlace.length || !onBoard.length ? unitGroup('To place', toPlace, 'No unit starts on the battlefield.') : null}
           {unitGroup('On the board', onBoard, 'Nothing placed yet.')}
+          {(added?.length ?? 0) < PLAN_ADDED_MAX ? addUnit?.(addToPlan) : null}
           {/* With no tabs over the board, this is also the way to the reserves. */}
           {undeployed.length || (header && onReserves) ? (
             <section className="ph-no-capture space-y-1">
@@ -967,6 +1038,8 @@ function UnitRow({
   reveal,
   onPress,
   onToggle,
+  onResize,
+  touch,
 }: {
   unit: PlannerUnit
   /** As the board numbers it. */
@@ -978,7 +1051,11 @@ function UnitRow({
   /** Picks it on the board, or places it; absent where it can do neither. */
   onPress: (() => void) | undefined
   onToggle: () => void
+  /** Given for a unit the roster doesn't hold, whose models the plan counts. */
+  onResize: ((count: number) => void) | undefined
+  touch: boolean
 }) {
+  const count = unit.bases?.length ?? 0
   const standIn = unit.bases?.some((base) => base.standIn)
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -997,10 +1074,21 @@ function UnitRow({
           {unit.name}
         </span>
         <span className="block text-xs text-faint">
+          {onResize ? <span className="block text-info">Not in your list</span> : null}
           {unit.bases?.length ? basesText(unit.bases) : unplaceable(unit)}
           {standIn ? <span className="text-discarded"> · base size not known, drawn on a stand-in</span> : null}
         </span>
       </button>
+      {onResize ? (
+        <Stepper
+          label={`models in ${unit.name}`}
+          countLabel={`${unit.name} models`}
+          count={count}
+          touch={touch}
+          onRemove={count > 1 ? () => onResize(count - 1) : undefined}
+          onAdd={count < PLAN_ADDED_MODELS_MAX ? () => onResize(count + 1) : undefined}
+        />
+      ) : null}
       <Button
         variant="ghost"
         size="icon-sm"

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Hourglass, MapPinned } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
@@ -20,6 +20,7 @@ import { MeasureToggles, TerrainKey, TerrainKeyLine, useMeasurements } from '../
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { followUnits, plannedPlacements, unitIdentities } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
+import { AddPlanUnit } from './AddPlanUnit'
 import { RESERVES_PLAN, ReservesPlan, type ReservesPlanProps } from './PlanReservesDialog'
 import { nothingPlaced, type PlannedLayout, plannedLayoutKey, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import { type DeploymentPlans, type KeptBoard, useBoardPlan, useDrawnBattlefield, useSavedPlan } from './useDeploymentPlans'
@@ -387,16 +388,17 @@ function PlanBoard(props: PlanBoardProps) {
       </>
     )
   const placed = saved.plan ? plannedPlacements(saved.plan, drawn) : undefined
+  const { battlefield = null, ...placements } = placed ?? {}
   const initial = kept ?? {
     plan:
       saved.plan && placed
         ? {
+            ...placements,
             side: saved.plan.side,
-            ...(placed.circles && { circles: placed.circles }),
             units: followUnits({ ...saved.plan.placements, units: placed.units }, unitIdentities(roster.picks)),
           }
         : undefined,
-    battlefield: placed?.battlefield ?? null,
+    battlefield,
     apart,
   }
   return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} drawn={drawn} saved={saved.plan} />
@@ -462,7 +464,7 @@ function PlannedBoard({
   useEffect(() => {
     if (!rosterId || !saves || !edit || hidden || !drawn) return
     const placed = plan.units.filter((unit) => unit.pick < lineup.length)
-    const placements = { units: placed, circles: plan.circles ?? [], lineup }
+    const placements = { units: placed, circles: plan.circles ?? [], added: plan.added ?? [], lineup }
     autosave.save({ rosterId, layoutId, layoutFingerprint: drawn, side: plan.side, placements }, edit)
   }, [autosave, rosterId, saves, edit, hidden, drawn, lineup, layoutId, plan])
   useEffect(() => autosave.flush, [autosave])
@@ -487,6 +489,7 @@ function PlannedBoard({
       bare={fit}
     />
   )
+  const addUnit: ComponentProps<typeof DeploymentPlanner>['addUnit'] = (onAdd) => <AddPlanUnit roster={roster} onAdd={onAdd} />
   if (!zones.length)
     return (
       <>
@@ -531,6 +534,7 @@ function PlannedBoard({
       failed={priceFailed}
       plan={plan}
       onPlan={setPlan}
+      addUnit={addUnit}
       planStatus={
         saves && (worked || saved) ? (
           <span className={cn('text-xs', failure ? 'text-discarded' : 'text-dim')}>

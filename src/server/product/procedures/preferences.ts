@@ -207,8 +207,8 @@ export const saveDeploymentPlan = procedure(
     const roster = await ctx.db.rosters.id.find(plan.rosterId)
     if (!roster) return 'refused'
     const current = await planOn(ctx.sql, input.userId, plan.rosterId, plan.layoutId)
-    // A tab from before a plan held circles never names them, so they stay as stored; any later one sends even an empty list. Those
-    // of another battlefield stand nowhere on this one.
+    // A tab from before a plan held circles or added units never names them, so they stay as stored; any later one sends even an
+    // empty list. Those of another battlefield stand nowhere on this one.
     const stored =
       current && layoutFingerprintOf(current) === plan.layoutFingerprint ? (JSON.parse(current.placements) as DeploymentPlacements) : null
     const now = ctx.now
@@ -223,7 +223,7 @@ export const saveDeploymentPlan = procedure(
       side: plan.side,
       // Plans once had names; the column stays for those.
       name: current?.name ?? '',
-      placements: JSON.stringify({ circles: stored?.circles, ...plan.placements }),
+      placements: JSON.stringify({ circles: stored?.circles, added: stored?.added, ...plan.placements }),
       savedAt: now,
     }
     if (current) await ctx.db.deploymentPlans.id.update({ ...row, createdAt: current.createdAt })

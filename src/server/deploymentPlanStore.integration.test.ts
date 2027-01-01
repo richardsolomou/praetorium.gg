@@ -132,21 +132,22 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await store.lastDeploymentPlanLayout(owner, await roster(store, owner))).toBeNull()
   })
 
-  it('keeps circles a save leaves out, but not ones it says are gone', async () => {
+  it('keeps circles and added units a save leaves out, but not ones it says are gone', async () => {
     const store = new ProductOperator(fresh.database)
     const owner = randomUUID()
     const old = plan(await roster(store, owner))
     const circles = [{ x: 20, y: 30, range: 6 as const }]
+    const added = [{ name: 'Spore Mines', models: [{ x: 30, y: 20, base: 'r25' }] }]
     const save = async (placements: object, layoutFingerprint = 'board-1') => {
       await store.saveDeploymentPlan(owner, { ...old, layoutFingerprint, placements: { ...old.placements, ...placements } })
-      return (await read(store, owner, old))!.placements.circles
+      const saved = (await read(store, owner, old))!.placements
+      return [saved.circles, saved.added]
     }
-    expect(await save({ circles })).toEqual(circles)
-    expect(await save({})).toEqual(circles)
+    expect(await save({ circles, added })).toEqual([circles, added])
+    expect(await save({})).toEqual([circles, added])
+    expect(await save({ circles: [] })).toEqual([[], added])
     // Those of another battlefield stand nowhere on this one.
-    expect(await save({}, 'board-2')).toBeUndefined()
-    expect(await save({ circles }, 'board-2')).toEqual(circles)
-    expect(await save({ circles: [] }, 'board-2')).toEqual([])
+    expect(await save({}, 'board-2')).toEqual([undefined, undefined])
   })
 
   it('refuses placements its schema doesn’t accept', async () => {

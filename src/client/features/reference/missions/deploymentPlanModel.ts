@@ -296,6 +296,25 @@ export function autoPlace(
   return formation(bases, middle, upright, block)
 }
 
+/** Where a model joins a unit already down: the first clear spot against one of its models, or over the last where there is none. */
+export function besideUnit(
+  unit: readonly PlacedBase[],
+  base: PlannedBase,
+  placed: readonly PlacedBase[],
+  board: { width: number; height: number },
+): Point {
+  for (const near of unit.toReversed())
+    for (let step = 0; step < 12; step++) {
+      const angle = (step / 12) * Math.PI * 2
+      const away = reach(near.base) + reach(base) + GAP
+      const at = { x: near.at.x + Math.cos(angle) * away, y: near.at.y + Math.sin(angle) * away }
+      const clear = placed.every((other) => Math.hypot(other.at.x - at.x, other.at.y - at.y) >= reach(other.base) + reach(base))
+      if (clear && at.x >= 0 && at.x <= board.width && at.y >= 0 && at.y <= board.height) return at
+    }
+  const { x, y } = unit.at(-1)!.at
+  return { x, y }
+}
+
 /**
  * Hand-traced footprints are trimmed to within `SHARED_EDGE` so sight is quick enough on a phone, and grown by as much so the
  * seam inside an area never stops it; one whose outline would then touch a base standing off it falls back to its plain then
