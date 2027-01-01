@@ -35,7 +35,9 @@ describe('the weapon an Enhancement gives a VS pick', () => {
     const champion = `${unit}.ravenwing-champion`
     const enhancement = pick.vs.enhancement
     const construction = releaseOf({
-      unit: { [unit]: record('Ravenwing Command Squad', { keywords: ['MOUNTED'], factionKeywords: ['ADEPTUS ASTARTES'] }) },
+      unit: {
+        [unit]: record('Ravenwing Command Squad', { keywords: ['MOUNTED', 'ADEPTUS ASTARTES'], factionKeywords: ['ADEPTUS ASTARTES'] }),
+      },
       model: {
         [ancient]: record('Ravenwing Ancient', { unit, wargear: {} }),
         [champion]: record('Ravenwing Champion', { unit, wargear: {}, keywords: ['CHARACTER'] }),
