@@ -14,7 +14,7 @@ function brandIcon(online: string, offline: string) {
 
 export const COMMUNITY_PAGES = [{ to: '/leaderboard', label: 'Leaderboard', Icon: Medal }] as const
 
-export const FRIENDS_PAGE = { to: '/friends', label: 'Friends', Icon: Users } as const
+export const FRIENDS_PAGE = { to: '/friends', label: 'Friends & groups', Icon: Users } as const
 
 export const COMMUNITY_LINKS = [
   { href: DISCORD, Icon: brandIcon(discordIcon, discordOfflineIcon), label: 'Discord' },
