@@ -111,7 +111,11 @@ it('gives the simulator only this unit’s typed option for the phase being play
       ...doctrines.reading!,
       compiled: {
         ...named,
-        choices: named.choices.map(({ armyWide: _armyWide, ...choice }, index) => ({ ...choice, optionId: `stance-${index}` })),
+        choices: named.choices.map(({ armyWide: _armyWide, ...choice }, index) => ({
+          ...choice,
+          optionId: `stance-${index}`,
+          optionRuleRecord: ruleRecord,
+        })),
       },
     },
   }
@@ -124,7 +128,23 @@ it('gives the simulator only this unit’s typed option for the phase being play
     [],
     read,
   )
-  expect(picks).toEqual({ [CAPTAIN]: [{ rule: DOCTRINES, ruleRecord, options: [TACTICAL] }] })
+  expect(picks).toEqual({
+    [CAPTAIN]: [{ rule: DOCTRINES, ruleRecord, options: [TACTICAL], selections: [{ label: TACTICAL, optionId: 'stance-2', ruleRecord }] }],
+  })
+  const compiled = menu.reading!.compiled!
+  const renamed: CombatRule = {
+    ...menu,
+    reading: {
+      ...menu.reading!,
+      compiled: {
+        ...compiled,
+        choices: compiled.choices.map((choice) =>
+          choice.optionId === 'stance-2' ? { ...choice, label: 'Renamed Tactical Doctrine', option: 'Renamed Tactical Doctrine' } : choice,
+        ),
+      },
+    },
+  }
+  expect(withBattlePicks([renamed], picks[CAPTAIN])[0]?.battlePick?.effects).toEqual(compiled.choices[2]!.effects)
 })
 
 describe('the options each unit of a battle’s simulator fights under', () => {
