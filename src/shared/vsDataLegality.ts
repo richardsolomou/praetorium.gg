@@ -3,7 +3,7 @@ import { checkVsRoster, type VsProblem, type VsProblemCode, type VsRoster, type 
 import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
 import { bareBookId } from '../core/bareBookId'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
-import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
+import { isWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
 import { completeSteps, type Steps } from './steps'
 import { migratedDatasheetIds } from '../core/retiredCatalogueIds'
@@ -174,7 +174,7 @@ export type CheckedUnit = {
   entryId: string
   name: string
   size: { models: number; min: number; max: number }
-  toggles: readonly Pick<UnitToggle, 'key' | 'name' | 'selected'>[]
+  toggles: readonly Pick<UnitToggle, 'key' | 'kind' | 'name' | 'selected'>[]
   choices: readonly Pick<UnitChoice, 'name' | 'options'>[]
   /** VS Data checks a unit it fields whole, models and wargear included. */
   vs?: VsRosterUnit
@@ -308,9 +308,9 @@ export function vsDataCheck(
     const offersAllegiance = unit.choices.some((choice) => choice.options.some((option) => allegianceNamed(allegiances, option.name)))
     // A saved version's VS pick keys its Warlord toggle by the model holding it, which the SUPREME
     // COMMANDER rule reads; a catalogue toggle names no model, so its holder is the likeliest one.
-    if (hasWarlordToggle(unit.toggles)) {
-      const held = unit.toggles.find((toggle) => toggle.name === 'Warlord' && toggle.selected)?.key
-      const own = held !== undefined && definitions.modelsOf(id).some((model) => model.id === held)
+    const held = unit.toggles.find((toggle) => isWarlordToggle(toggle) && toggle.selected)?.key
+    if (held !== undefined) {
+      const own = definitions.modelsOf(id).some((model) => model.id === held)
       read.warlord = own ? held : catalogueWarlordModel(definitions, id)
     }
     return [{ unit, read, offersAllegiance }]

@@ -1,3 +1,4 @@
+import { isWarlordToggle } from '../../../core/unitChoices'
 import { hashKey, replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
@@ -120,7 +121,7 @@ export function useRosterPrice({
     if (warlord)
       setPicks((current) =>
         current.map((pick, at) => {
-          const toggle = placed[at]?.toggles.find((candidate) => candidate.name === 'Warlord')
+          const toggle = placed[at]?.toggles.find(isWarlordToggle)
           return toggle ? withWarlord(pick, placed[at], toggle.key, at === warlord.index) : pick
         }),
       )

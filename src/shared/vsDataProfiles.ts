@@ -175,12 +175,15 @@ function weaponKeys(wargear: string | undefined, mode: string, modes: number, me
   return [...new Set(keys.flatMap((key) => [key, `${key}${melee ? 'melee' : 'ranged'}`]))]
 }
 
-/**
- * A Legends datasheet reads only its own Legends unit's records, never a current unit VS Data names
- * alike, as Captain on Bike.
- */
-export const readsVsUnit = (datasheetName: string, unit: { data: { legends?: boolean } } | undefined) =>
-  nonMatchedPlayKind(datasheetName) !== 'legends' || Boolean(unit?.data.legends)
+/** Older releases need the saved datasheet's print classification. */
+function legacyProfileKind(release: string, name: string) {
+  const [major = 0, minor = 0] = release.split('.').map(Number)
+  return major > 1 || (major === 1 && minor >= 16) ? null : nonMatchedPlayKind(name)
+}
+
+// The bare saved Damned Legionnaires sheet is a Legends alias for a matched-play record. Its book
+// mappings still join their own Legends record, and the bare alias still serves old roster imports.
+const DAMNED_LEGIONNAIRES_LEGENDS_ALIAS = 'de04-7058-de9d-d8b8'
 
 /**
  * Holds every datasheet the frozen units map joins to a VS Data unit and every priced unit by its
@@ -251,16 +254,17 @@ export function vsProfilesIndex(
   for (const [entryId, unit] of idsIn(units, edition)) {
     const definition = definitions.get('unit', unit)
     const name = nameOf(datasheetOf(entryId))
-    const kind = name && nonMatchedPlayKind(name)
+    const legacy = name && legacyProfileKind(definitions.release, name)
+    const legendsAlias = legacy === 'legends' || entryId === DAMNED_LEGIONNAIRES_LEGENDS_ALIAS
     const found =
-      definition && name && readsVsUnit(name, definition) && !definitions.unavailable.has(unit) ? (lines[unit] ?? linesOf(unit)) : undefined
+      definition && name && (!legendsAlias || definition.data.legends) && !definitions.unavailable.has(unit)
+        ? (lines[unit] ?? linesOf(unit))
+        : undefined
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
-      // A Legends or Crucible datasheet's battles read the lines it prints, which keep the
-      // catalogue's for a profile no line stands for, as a Legends variant VS Data prints as one.
-      // A frozen alias has no classification of its own beyond its saved name.
-      if (definition?.data.legends || definition?.data.crucible || kind) battleFromDatasheet[entryId] = true
+      // Battles use the profiles the datasheet prints, since a record may also hold a specialism's profiles.
+      if (definition?.data.legends || definition?.data.crucible || legacy) battleFromDatasheet[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
   }
   // A datasheet no name of this rules version stands for reads as the unit its own version's key

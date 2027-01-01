@@ -9,6 +9,8 @@ import { withHeldVs, withoutTranslation } from '../../../../core/savedPicks'
 import { type UnavailableSelection, withoutUnavailableSelections } from '../../../../core/rosterSelections'
 import {
   isLegacyUnitCompositionChoice,
+  isWarlordToggle,
+  type UnitToggle,
   VS_ALLEGIANCE,
   VS_ENHANCEMENT,
   VS_MODELS,
@@ -60,7 +62,7 @@ const joining = <T extends RosterPick>(pick: T, host: number): T => ({ ...onBatt
 /** Only what an edit needs to read back off the priced list. */
 type SizedUnit = {
   size: { models: number; min: number; max: number; options?: number[] }
-  toggles: { key: string; name: string }[]
+  toggles: Pick<UnitToggle, 'key' | 'kind' | 'name'>[]
   choices: {
     key: string
     name?: string
@@ -459,11 +461,14 @@ export function usePicks(initial: readonly RosterPick[]) {
  */
 export function settledWarlord(
   picks: readonly KeyedPick[],
-  units: readonly ({ toggles: readonly { key: string; name: string; selected?: boolean; required?: boolean }[] } | undefined)[],
+  units: readonly (
+    | { toggles: readonly (Pick<UnitToggle, 'key' | 'kind' | 'name'> & { selected?: boolean; required?: boolean })[] }
+    | undefined
+  )[],
   fill: boolean,
 ) {
   const warlords = units.flatMap((unit, index) => {
-    const toggle = unit?.toggles.find((candidate) => candidate.name === 'Warlord')
+    const toggle = unit?.toggles.find(isWarlordToggle)
     const key = picks[index]?.key
     return toggle && key !== undefined ? [{ index, key, toggle }] : []
   })
@@ -578,7 +583,7 @@ export function pickEditor(
         const standing = warlord
           ? current.map((held, at) => {
               const unit = context.units[at]
-              const key = held.vs?.warlord ?? unit?.toggles.find((toggle) => toggle.name === 'Warlord')?.key
+              const key = held.vs?.warlord ?? unit?.toggles.find(isWarlordToggle)?.key
               return key === undefined ? held : withWarlord(held, unit, key, false)
             })
           : current
@@ -674,19 +679,17 @@ export function pickEditor(
       }),
 
     /** Claiming the Warlord gives up every other claim rather than leaving two on the list. */
-    toggle: (index: number, key: string, name: string, enabled: boolean) =>
+    warlord: (index: number, key: string, enabled: boolean) =>
       setPicks((current) =>
         current.map((held, at) => {
           const unit = context.units[at]
           return (at === index ? loadoutEdit(at) : editedPick)(held, unit, (pick) => {
             if (editsVs(pick, unit)) {
               if (at === index) return withWarlord(pick, unit, key, enabled)
-              return name === 'Warlord' && enabled && pick.vs.warlord ? withWarlord(pick, unit, pick.vs.warlord, false) : pick
+              return enabled && pick.vs.warlord ? withWarlord(pick, unit, pick.vs.warlord, false) : pick
             }
             const toggles = { ...pick.toggles }
-            if (name === 'Warlord' && enabled) {
-              for (const candidate of context.units[at]?.toggles ?? []) if (candidate.name === name) toggles[candidate.key] = 0
-            }
+            if (enabled) for (const candidate of unit?.toggles ?? []) if (isWarlordToggle(candidate)) toggles[candidate.key] = 0
             return at === index ? { ...pick, toggles: { ...toggles, [key]: enabled ? 1 : 0 } } : { ...pick, toggles }
           })
         }),

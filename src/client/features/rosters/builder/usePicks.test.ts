@@ -671,7 +671,7 @@ describe('where units start', () => {
     )
     const removed = removedUnit(picks(), 0)!
     edit.drop(0)
-    edit.toggle(1, 'warlord', 'Warlord', true)
+    edit.warlord(1, 'warlord', true)
     edit.restore(removed, true)
     expect(picks().map(({ key, attachedTo, toggles }) => ({ key, attachedTo, warlord: toggles?.warlord }))).toEqual([
       { key: 20, attachedTo: 21, warlord: 1 },
@@ -764,7 +764,8 @@ describe('the one Warlord', () => {
   })
 
   it('goes to a unit that must be Warlord, from the one already crowned', () => {
-    expect(settledWarlord(picks(0, 1), [character(true), character(true, true)], false)).toEqual({ index: 1, toggle: 'warlord' })
+    const required = { toggles: [{ key: 'captain', kind: 'warlord' as const, name: 'Commander', selected: false, required: true }] }
+    expect(settledWarlord(picks(0, 1), [character(true), required], false)).toEqual({ index: 1, toggle: 'captain' })
   })
 
   it('stays with a unit that must be Warlord when another claims it', () => {
@@ -917,7 +918,7 @@ describe('a VS Data pick', () => {
       ],
       { catalogueId: 'host', units: [unit, unit] },
     )
-    edit.toggle(1, 'host.squad.sergeant', 'Warlord', true)
+    edit.warlord(1, 'host.squad.sergeant', true)
     expect(picks().map((pick) => pick.vs?.warlord)).toEqual([undefined, 'host.squad.sergeant'])
   })
 })

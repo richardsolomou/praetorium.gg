@@ -1,3 +1,4 @@
+import { isWarlordToggle } from '../../../core/unitChoices'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CompactLoadout } from './builder/compactLoadout'
 import { useRouterState } from '@tanstack/react-router'
@@ -801,9 +802,7 @@ function PointsListBuilder({
   const selectedUnitLoading = selected !== null && !selectedUnit && !fieldedFallback && !selectedUnitUnpriced
   const waivers = waivedFormatRules(limit, waivedRules, pointsBudget)
   // A unit the data requires as Warlord holds the crown, so no other unit can claim it and it cannot be given up.
-  const requiredWarlord = units.find((unit) =>
-    unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && toggle.selected),
-  )
+  const requiredWarlord = units.find((unit) => unit.toggles.some((toggle) => isWarlordToggle(toggle) && toggle.required && toggle.selected))
   const inspectedEntryId = preview?.entryId ?? optimisticUnit?.entryId ?? null
   const previewFacts = preview && !frozen ? previewFactsOf(preview) : undefined
   const referenceRoute = reference?.entryId === inspectedEntryId ? reference.route : undefined
