@@ -28,8 +28,8 @@ export async function measureList({ catalogueId, detachmentIds, picks }: z.infer
 export type MeasuredLists = ReadonlyMap<string, ListFigures | null>
 
 /**
- * Measuring holds the event loop, so it runs in the background, one list at a time with `pause` between them; answers
- * last while the revision stands, and another release's figures stand in until the list is measured again.
+ * Measuring takes the server's time, so it runs in the background, one list at a time with `pause` between them; answers
+ * last while the revision stands, and figures no longer current stand in until the list is measured again.
  */
 export function listMeasurer({
   revision,
@@ -39,13 +39,16 @@ export function listMeasurer({
   onError,
 }: {
   revision: () => string | undefined
-  kept: (id: string, revision: string) => Promise<{ figures: ListFigures | null; current: boolean } | undefined>
+  kept: (id: string) => Promise<{ figures: ListFigures | null; current: boolean } | undefined>
   measure: (id: string, revision: string) => Promise<ListFigures | null>
-  pause: (took: number) => Promise<void>
+  /** `isAwaited` while a reader has no figures for a list still to be measured. */
+  pause: (took: number, isAwaited: boolean) => Promise<void>
   onError: (error: unknown) => void
 }) {
   let known: { revision: string; lists: Map<string, ListFigures | null> } | null = null
-  const waiting = new Set<string>()
+  /** Lists a reader has no figures for, measured before the rest. */
+  const awaited = new Set<string>()
+  const later = new Set<string>()
   let running = false
   const current = () => {
     const now = revision()
@@ -55,35 +58,59 @@ export function listMeasurer({
   }
   const work = async () => {
     running = true
-    for (const id of waiting) {
+    for (;;) {
+      const [id] = awaited.size ? awaited : later
       const under = current()
-      if (!under) break
+      if (id === undefined || !under) break
       const started = performance.now()
       // One that fails is left out rather than tried again on every read.
       const figures = await measure(id, under.revision).catch((error: unknown) => {
         onError(error)
         return null
       })
-      waiting.delete(id)
+      awaited.delete(id)
+      later.delete(id)
       under.lists.set(id, figures)
-      await pause(performance.now() - started)
+      await pause(performance.now() - started, awaited.size > 0)
     }
-    waiting.clear()
+    awaited.clear()
+    later.clear()
     running = false
   }
-  return async (ids: readonly string[]): Promise<MeasuredLists> => {
-    const under = current()
-    if (!under) return new Map()
-    await Promise.all(
-      ids.map(async (id) => {
-        if (under.lists.has(id) || waiting.has(id)) return
-        const held = await kept(id, under.revision)
-        if (under.lists.has(id)) return
-        if (held) under.lists.set(id, held.figures)
-        if (!held?.current) waiting.add(id)
-      }),
-    )
-    if (waiting.size && !running) void work()
-    return under.lists
+  const look = async (under: NonNullable<typeof known>, id: string, isAwaited: boolean) => {
+    if ((isAwaited && under.lists.has(id)) || awaited.has(id)) return
+    if (!later.has(id)) {
+      const held = await kept(id)
+      if (isAwaited && under.lists.has(id)) return
+      if (held) under.lists.set(id, held.figures)
+      if (held?.current) return
+      if (held || !isAwaited) later.add(id)
+    }
+    if (isAwaited && !under.lists.has(id)) {
+      later.delete(id)
+      awaited.add(id)
+    }
+  }
+  const start = () => {
+    if ((awaited.size || later.size) && !running) void work()
+  }
+  return {
+    read: async (ids: readonly string[]): Promise<MeasuredLists> => {
+      const under = current()
+      if (!under) return new Map()
+      await Promise.all(ids.map((id) => look(under, id, true)))
+      start()
+      return under.lists
+    },
+    /** Whether a list is still to be measured, for the first time or again. */
+    isDue: (id: string) => awaited.has(id) || later.has(id),
+    /** Measures lists before anybody asks for them, and again those whose figures are no longer current. */
+    ahead: async (ids: readonly string[]) => {
+      const under = current()
+      if (!under) return
+      // One file at a time, since this covers every faction's lists.
+      for (const id of ids) await look(under, id, false)
+      start()
+    },
   }
 }

@@ -118,7 +118,7 @@ function ComparisonNote({ data, isError, lists }: { data: Comparison | undefined
   if (isError) return <span>Tournament lists could not be loaded, so nothing is compared.</span>
   if (data === undefined) return <span>Reading tournament lists to compare with…</span>
   if (data === null) return <span>Tournament lists are still being checked, so nothing is compared yet.</span>
-  if (data.waiting)
+  if (data.waiting && !data.spreads)
     return (
       <span>
         Measuring {countLabel(data.lists, 'tournament list')} to compare with, {data.lists - data.waiting} done…
@@ -127,7 +127,8 @@ function ComparisonNote({ data, isError, lists }: { data: Comparison | undefined
   if (data.spreads)
     return (
       <span>
-        From {data.lists} published top finishes for {lists}, legal today. They show what was taken, not a target.
+        From {data.waiting ? `${data.lists - data.waiting} of ${data.lists}` : data.lists} published top finishes for {lists}
+        {data.waiting ? ' so far' : ''}, legal today. They show what was taken, not a target.
       </span>
     )
   return data.lists ? (
