@@ -86,7 +86,8 @@ export function usePlayedWith() {
     const going = together.filter((battle) => underWay(battle, since))
     const active = going.find((battle) => battle.status === 'playing') ?? going[0]
     const last = active ?? together[0]
-    return { active, last, at: last?.lastActivity ?? latest.get(id) ?? null }
+    // A game still under way is what the row shows, but one finished since was played later.
+    return { active, last, at: Math.max(0, ...together.map((battle) => battle.lastActivity)) || (latest.get(id) ?? null) }
   }
   const isUnread = (path: string) => unread.some((opened) => opened === path || opened.startsWith(`${path}/`))
 
