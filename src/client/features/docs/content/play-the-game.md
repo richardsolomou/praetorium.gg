@@ -44,7 +44,7 @@ Open **Units** under a player's name. Remove models and wounds as they fall, or 
 
 ## Units in reserves
 
-You're asked which units arrive from strategic reserves or deep strike as your Movement phase starts. In round 1, it includes units sent into reserves during play and units whose rules always allow early arrival.
+You're asked which units arrive from strategic reserves or deep strike as your Movement phase starts. In round 1, you're only asked about units sent into reserves during play or units whose rules always allow early arrival.
 
 Some abilities ask when a unit can arrive outside your Movement phase, such as Boss Snikrot’s after the opponent’s Movement phase.
 
