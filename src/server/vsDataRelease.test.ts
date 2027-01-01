@@ -272,7 +272,7 @@ it('keeps where each rule of the rules documents reads and how a page addresses 
   ])
 })
 
-it('keeps what each Detachment’s build prints, by the Detachment’s name', () => {
+it('keeps what each Detachment’s build prints, with the Detachment’s ID', () => {
   const detachment = {
     kind: 'detachment',
     id: 'space-marines.ironstorm-spearhead',
@@ -289,6 +289,7 @@ it('keeps what each Detachment’s build prints, by the Detachment’s name', ()
   const compact = compacted([record, detachment], 'MFM 1.4')
   expect(compact.detachments).toEqual([
     {
+      id: detachment.id,
       name: 'Ironstorm Spearhead',
       stratagems: ['space-marines.medusas-wrath.ancient-fury'],
       stratagemsUnlisted: ['Mercy Is Weakness'],
@@ -391,7 +392,15 @@ it('keeps a Detachment the identity marks absent from the build as absent', () =
   const absent = { kind: 'detachment', id: 'space-marines.tactical-brethren', name: 'Tactical Brethren', absent: true as const }
   const compact = compacted([record], 'MFM 1.4', [absent])
   expect(compact.detachments).toEqual([
-    { name: 'Tactical Brethren', absent: true, stratagems: [], stratagemsUnlisted: [], enhancements: [], enhancementsUnlisted: [] },
+    {
+      id: absent.id,
+      name: 'Tactical Brethren',
+      absent: true,
+      stratagems: [],
+      stratagemsUnlisted: [],
+      enhancements: [],
+      enhancementsUnlisted: [],
+    },
   ])
 })
 
