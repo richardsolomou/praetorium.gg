@@ -158,7 +158,7 @@ export function CombatBuffControls({
               className="phone-bleed space-y-2 border-t border-edge bleed-px-0 pt-3"
             >
               <Heading className="eyebrow text-faint">{title}</Heading>
-              {group.map(({ rule, picks, picked, selected, choices }) => {
+              {group.map(({ rule, unread, picks, picked, selected, choices }) => {
                 const holder = holderOf(rule)
                 const labelContent = (
                   <CombatRuleLabel
@@ -171,6 +171,7 @@ export function CombatBuffControls({
                 )
                 const note = [
                   rule.source,
+                  unread && (rule.included || rule.appliedDefences?.length) ? 'Frozen profile includes this rule’s stats' : '',
                   choices.length === 1 && choices[0]!.label !== 'Active'
                     ? choices[0]!.label
                     : rule.scope === 'nearby'

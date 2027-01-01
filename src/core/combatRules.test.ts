@@ -14,10 +14,12 @@ import {
   combatRuleOptionPicks,
   combatRuleAppliesTo,
   combatRuleDefences,
+  combatRuleMortalSources,
   combatRuleNotCalculated,
   combatRuleOptions,
   combatRuleProfiles,
   combatRuleWeapons,
+  withModelAttacks,
   type ActiveCombatRule,
   type CombatRule,
   type CombatRuleChoice,
@@ -753,6 +755,43 @@ describe('combat roles', () => {
   it.each(['attacker', 'defender'] as const)('limits already applied defences to the defender when checking %s', (role) =>
     expect(combatRuleAppliesTo(ruleFixture('', { appliedDefences: ['save'] }), role)).toBe(role === 'defender'),
   )
+})
+
+it('applies a typed roll changed to six only for the models the effect reaches', () => {
+  const projected = (keywords: string[]) =>
+    withModelAttacks({
+      sheet: { ...weapons(), keywords },
+      carriers: [],
+      rules: inPlay({ ...rangedAttack, unmodifiedSix: 'wound', excludedModelKeywords: ['Character'] }),
+    })
+  const roll = (keywords: string[]) => {
+    const { sheet, rules } = projected(keywords)
+    return combatRuleWeapons(sheet, carried(sheet, 'ranged'), rules, 'attacker', 'ranged', [])[0]?.unmodifiedSix
+  }
+  expect([roll(['Infantry']), roll(['Infantry', 'Character'])]).toEqual(['wound', undefined])
+})
+
+describe('typed mortal wound effects', () => {
+  const outcome = { min: 5, max: 6, damage: D3 }
+  const tracked: NonNullable<CombatRuleEffect['mortalWounds']> = { timing: 'after', rolls: 1, outcomes: [outcome] }
+  const cannon = inPlay({ ...rangedAttack, targetKeywords: ['Vehicle'], weapon: 'Arc cannon', mortalWounds: tracked })
+  const weaponsFiring = [{ profile: { name: 'Arc cannon' } }]
+  const read = (phase: CombatPhase, targets: string[], weaponsUsed = weaponsFiring) =>
+    combatRuleMortalSources(cannon, phase, targets, weaponsUsed, 3).map(({ ability: source }) => source)
+
+  it('only adds the effect in its phase, against its target and while its weapon is firing', () => {
+    expect(read('ranged', ['Vehicle'])).toEqual([tracked])
+    expect(read('melee', ['Vehicle'])).toEqual([])
+    expect(read('ranged', ['Infantry'])).toEqual([])
+    expect(read('ranged', ['Vehicle'], [{ profile: { name: 'Other cannon' } }])).toEqual([])
+  })
+
+  it('counts rolls by surviving models or by Toughness and preserves the cap', () => {
+    const from = (mortalWounds: NonNullable<CombatRuleEffect['mortalWounds']>) =>
+      combatRuleMortalSources(inPlay({ ...rangedAttack, mortalWounds }), 'ranged', [], [], 3, 10)[0]?.ability
+    expect(from({ ...tracked, perModel: true })?.rolls).toBe(3)
+    expect(from({ ...tracked, perToughness: true, limit: 6 })).toMatchObject({ rolls: 10, limit: 6 })
+  })
 })
 
 describe('a rule that makes two options of another active together', () => {

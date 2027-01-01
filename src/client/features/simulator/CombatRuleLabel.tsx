@@ -65,14 +65,18 @@ export function CombatRuleSummary({
   owners,
   rules,
   className,
+  savedText,
 }: {
   rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId' | 'summaryVsDataId'>
   owners: CombatRuleOwners
   rules?: KeywordRule[]
   className?: string
+  savedText?: string
 }) {
   const { owner, ...lookup } = combatRuleLookup(rule, owners)
-  const text = <RuleText text={rule.description} rules={rules} className={className} fallback={NO_DESCRIPTION} {...lookup} />
+  // Only an older frozen projection can supply this fallback. Prefer its VS Data summary when one is available.
+  const fallback = savedText ? <RuleText text={savedText} rules={rules} className={className} authored /> : NO_DESCRIPTION
+  const text = <RuleText text={savedText ? '' : rule.description} rules={rules} className={className} fallback={fallback} {...lookup} />
   const worded = owner ? <DatasheetUnit.Provider value={owner}>{text}</DatasheetUnit.Provider> : text
   // A record VS Data publishes no summary for still reads as the rule's words, or its owner's record of its
   // name.
@@ -104,11 +108,9 @@ export function CombatRuleLabel({
       title={rule.name}
       className="min-w-0 text-left text-sm text-bone"
       body={
-        savedText || (
-          <DatasheetUnit.Provider value={unit}>
-            <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
-          </DatasheetUnit.Provider>
-        )
+        <DatasheetUnit.Provider value={unit}>
+          <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" savedText={savedText} />
+        </DatasheetUnit.Provider>
       }
     >
       {rule.name}

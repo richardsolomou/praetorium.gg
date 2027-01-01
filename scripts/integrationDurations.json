@@ -71,6 +71,7 @@
   "scripts/titanDetachments.integration.test.ts": 0.1,
   "scripts/titanLists.integration.test.ts": 0,
   "scripts/translatedPickTree.integration.test.ts": 0,
+  "scripts/typedCombatReadings.integration.test.ts": 30,
   "scripts/unheldUnitLimits.integration.test.ts": 0,
   "scripts/unitBattleDetails.integration.test.ts": 2.2,
   "scripts/unitChoices.integration.test.ts": 3.5,

@@ -76,8 +76,8 @@ export function ruleSegments(text: string): RuleSegment[] {
 }
 
 /**
- * Never shows a source's own wording: a rule the text names by token shows its VS Data summary or nothing, `authored`
- * marks the app's own words, and `vsDataId` is read before the name.
+ * A rule the text names by token shows its VS Data summary. `authored` opts into displaying supplied words, including
+ * the simulator's display-only fallback for text already held in an older battle freeze. `vsDataId` is read before the name.
  */
 export function RuleText({
   vsDataId,

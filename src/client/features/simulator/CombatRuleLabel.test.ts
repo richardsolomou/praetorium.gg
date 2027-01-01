@@ -85,10 +85,11 @@ it('shows a description-free ability as the VS Data record its projection verifi
 })
 
 it.each([
-  ['its VS Data record', '', 'Ranged attacks ignore cover.'],
-  ['its saved text', 'This unit adds 1 to its Hit rolls.', 'This unit adds 1 to its Hit rolls.'],
-])('opens the rule tooltip with %s', async (_title, description, expected) => {
-  const client = summariesClient({ 'host.task-force.storm': 'Ranged attacks ignore cover.' })
+  ['its VS Data record', '', 'Ranged attacks ignore cover.', true],
+  ['its VS Data record before saved text', 'This unit adds 1 to its Hit rolls.', 'Ranged attacks ignore cover.', true],
+  ['its saved text when there is no summary', 'This unit adds 1 to its Hit rolls.', 'This unit adds 1 to its Hit rolls.', false],
+])('opens the rule tooltip with %s', async (_title, description, expected, hasSummary) => {
+  const client = summariesClient(hasSummary ? { 'host.task-force.storm': 'Ranged attacks ignore cover.' } : {})
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
