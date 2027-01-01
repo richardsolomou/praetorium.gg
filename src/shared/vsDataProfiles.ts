@@ -15,7 +15,7 @@ export type VsStatValues = Partial<Record<DatasheetCharacteristicKind, string>>
 type UnitLine = { id: string; name: string; models?: string[]; modelIds?: string[]; values: VsStatValues; saves: InvulnerableSave[] }
 /**
  * `id` is the VS Data weapon profile's record, `wargear` the piece it is a profile of, and
- * `onlyAgainst` the target keywords it is limited to, empty for an unrestricted profile in a current index.
+ * `onlyAgainst` the target keywords it is limited to.
  */
 export type WeaponLine = {
   /**
@@ -31,6 +31,8 @@ export type WeaponLine = {
   /** Its wargear's name, only where `name` does not say it, as Leader's cult weapons for Leader's bio-weapons. */
   equipmentName?: string
   onlyAgainst?: string[]
+  /** Current unrestricted profiles carry this so their display name never becomes a restriction. */
+  unrestrictedTargets?: true
   baseProfile?: string
   withAbilities?: string[]
   /** VS Data types a gap for its targets, as for the Indomitors' Hunter Melta Rifle, so a fight cannot read it. */
@@ -233,6 +235,7 @@ export function vsProfilesIndex(
       // and rules naming the weapon read.
       const printed = !wargear ? name : count > 1 ? weaponModeName(wargear, name) : (profiles.get(data.wargear!) ?? 1) > 1 ? wargear : name
       const namesWargear = !wargear || [false, true].some((unmarked) => wargearKey(printed, unmarked) === wargearKey(wargear))
+      const unknownTargets = data.gaps?.some((gap) => gap.field === 'onlyAgainst')
       return {
         keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
         melee: data.range === 'melee',
@@ -241,9 +244,13 @@ export function vsProfilesIndex(
         name: printed,
         ...(data.wargear ? { wargear: data.wargear } : {}),
         ...(namesWargear ? {} : { equipmentName: wargear }),
-        ...(typedTargets || data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst ?? [] } : {}),
+        ...(data.onlyAgainst?.length
+          ? { onlyAgainst: data.onlyAgainst }
+          : typedTargets && !unknownTargets
+            ? { unrestrictedTargets: true as const }
+            : {}),
         ...(data.baseProfile && data.withAbilities?.length ? { baseProfile: data.baseProfile, withAbilities: data.withAbilities } : {}),
-        ...(data.gaps?.some((gap) => gap.field === 'onlyAgainst') ? { unknownTargets: true as const } : {}),
+        ...(unknownTargets ? { unknownTargets: true as const } : {}),
         ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
       }
     })

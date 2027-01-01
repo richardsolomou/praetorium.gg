@@ -407,7 +407,7 @@ describe('automatic combat loadouts', () => {
   it('fires a typed unrestricted profile even if its name looks like a Hunter profile', () => {
     const profile = gun('Rifle HUNTER:Monster')
     const carriers = [{ ...armed('Rifle')[0]!, weapons: [{ name: 'Rifle', count: 1, profileIds: [profile.id] }] }]
-    expect(selected(plan([{ ...profile, onlyAgainst: [] }], carriers, { target: ['Infantry'] }))).toEqual([[profile.name, 1]])
+    expect(selected(plan([{ ...profile, unrestrictedTargets: true }], carriers, { target: ['Infantry'] }))).toEqual([[profile.name, 1]])
     expect(selected(plan([profile], carriers, { target: ['Infantry'] }))).toEqual([])
   })
   it('limits assault shooting to assault weapons', () => {

@@ -43,6 +43,7 @@ export const vsWeaponLineProfile = (line: WeaponLine, facts?: VsRecordFacts): Da
   }),
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
   ...(line.onlyAgainst ? { onlyAgainst: line.onlyAgainst } : {}),
+  ...(line.unrestrictedTargets ? { unrestrictedTargets: true as const } : {}),
   ...(line.baseProfile && line.withAbilities ? { baseProfile: line.baseProfile, withAbilities: line.withAbilities } : {}),
   ...conversionOf(line, facts),
 })
