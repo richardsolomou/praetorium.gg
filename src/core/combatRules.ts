@@ -17,8 +17,8 @@ import {
   type CombatPhase,
   type DiceExpression,
 } from './combat'
-import { ACTIVATED_CONDITION, combatTextKey } from './combatRuleCompiler'
-import { storedProse } from './storedCombatProse'
+import { ACTIVATED_CONDITION, combatTextKey } from './combatRuleText'
+import { publishedFacts } from './sourceText'
 import { datasheetCharacteristicKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from './combatLoadout'
 import { combatKeyword, combatKeywordApplies, combatKeywordKind, combatKeywordPhraseMatches } from './combatKeywords'
@@ -91,8 +91,7 @@ export type BattlePick = { options: string[]; effects: CombatRuleEffect[] }
 export const BATTLE_PICK = -1
 
 /**
- * What a rule's words decide for one placement: the compiled choices, or those a rule the compiler cannot read falls back on, and the
- * roles its words take.
+ * The choices and roles recorded for one placement. Stored readings can carry alternate choices in `legacy`.
  */
 export type CombatReading = {
   compiled: { choices: CombatRuleChoice[]; defaultChoice: number } | null
@@ -409,13 +408,18 @@ export const onlyFightsBack = (rule: CombatRule) => {
   return effects.length > 0 && effects.every(fightsBack)
 }
 
-/** The simulator recognises it, but nothing counts it in the profile and it offers no choice to apply. */
+/** Text retained by an old projection that has no recorded reading. */
+export const unreadStoredCombatText = (rule: Pick<CombatRule, 'reading' | 'description'>) =>
+  rule.reading ? '' : publishedFacts(rule.description)
+
+/** The simulator leaves an old text-only rule or an unsupported typed rule out of its calculations. */
 export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly CombatRuleEffect['role'][]) =>
-  !rule.included &&
-  !rule.appliedDefences?.length &&
-  !combatRuleChoices(rule).length &&
-  !actsBesideDamage(rule) &&
-  ruleRoles(rule).some((role) => roles.includes(role))
+  Boolean(unreadStoredCombatText(rule)) ||
+  (!rule.included &&
+    !rule.appliedDefences?.length &&
+    !combatRuleChoices(rule).length &&
+    !actsBesideDamage(rule) &&
+    ruleRoles(rule).some((role) => roles.includes(role)))
 
 /** The player's choice by rule id, or its default. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {
@@ -442,8 +446,7 @@ export function damageStateOf(choice: Bracketed): WoundsRemaining | null {
 }
 
 /**
- * Only a choice that holds no typed `woundsRemaining` gives its range by its label: one a battle froze before choices held it, or one
- * compiled from a frozen rule's words (`storedCombatProse`), which words it "1–6 wounds remaining".
+ * A choice frozen before `woundsRemaining` gave its range by its label, as "1–6 wounds remaining".
  */
 function labelledWoundsRemaining(label: string): WoundsRemaining | null {
   const parts = label.split(' · ')
@@ -489,9 +492,8 @@ export function combatTargetAdmits(target: CombatTarget | null, keywords: readon
   return !target.allowed.length || target.allowed.some((alternative) => alternative.every(matches))
 }
 
-const compiledRule = (rule: CombatRule) => (rule.reading ? rule.reading.compiled : storedProse.compiled(rule))
-/** As recorded for its placement where a token stands for its words. */
-const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? storedProse.roles(rule)
+const compiledRule = (rule: CombatRule) => rule.reading?.compiled
+const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? []
 
 // The simulator's choices, whose numbers saved links keep: combinations of options applied together follow the single ones, smaller first
 // and past VS Data's count since other rules allow more. A one-phase choice reaching both phases is used in the fight under its own
@@ -642,8 +644,7 @@ function reachingCarriers(choice: CombatRuleChoice): CombatRuleChoice {
 }
 
 /** With the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */
-export const shownRuleChoices = (rule: CombatRule) =>
-  ruleChoices(rule, rule.reading ? (rule.reading.shown ?? rule.reading.compiled) : storedProse.shown(rule))
+export const shownRuleChoices = (rule: CombatRule) => ruleChoices(rule, rule.reading?.shown ?? rule.reading?.compiled)
 
 function ruleChoices(rule: CombatRule, compiled: ReturnType<typeof compiledRule>): CombatRuleChoice[] {
   if (rule.included) return []
@@ -665,7 +666,7 @@ function ruleChoices(rule: CombatRule, compiled: ReturnType<typeof compiledRule>
           : []
       }),
     }))
-  return rule.reading ? rule.reading.legacy : storedProse.legacy(rule)
+  return rule.reading?.legacy ?? []
 }
 
 /**
@@ -683,8 +684,7 @@ export type CombatJudging = {
 }
 
 /**
- * What VS Data's record decides of a rule (`recordedCombatText`): never its words, so every rule judged here carries a reading and none
- * reaches `storedCombatProse`.
+ * What VS Data's record decides of a rule (`recordedCombatText`), including a reading for each placement.
  */
 export type CombatText = { judging: CombatJudging; readingFor: (rule: CombatRule) => CombatReading }
 
@@ -751,9 +751,7 @@ export function combatRuleDefault(rule: CombatRule) {
   if (rule.included) return 0
   const compiled = compiledRule(rule)
   if (compiled) return compiled.defaultChoice
-  if (rule.reading) return rule.reading.legacyDefault
-  const [first] = combatRuleChoices(rule)
-  return first ? storedProse.legacyDefault(rule, first) : 0
+  return rule.reading?.legacyDefault ?? 0
 }
 
 /** The held keywords with the granted one, or null where one of them already does as much. */

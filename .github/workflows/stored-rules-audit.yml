@@ -1,4 +1,4 @@
-name: Stored rules readers
+name: Stored transport reader
 
 # Use a backup taken after the typed writers are deployed. A verdict covers that backup alone.
 # Device-only battle logs, unsent commands and cached sealed lists can still carry legacy transport text.
@@ -48,10 +48,9 @@ jobs:
           dump: ${{ steps.backup.outputs.dump }}
           tables: |-
             commands
-            battle_combat_freezes
             sealed_event_entries
           nonempty-tables: commands
-      - name: Audit the stored rules readers
+      - name: Audit the stored transport reader
         env:
           CONTAINER: ${{ job.services.postgres.id }}
         run: |
@@ -66,6 +65,6 @@ jobs:
             echo "::error::The stored rules audit could not finish"
             exit 1
           fi
-          allowed='^(storedCombatProse: (needed|not needed))'$'\n''(storedTransportText: (needed|not needed))$'
+          allowed='^storedTransportText: (needed|not needed)$'
           [[ "$results" =~ $allowed ]] || { echo "::error::Unexpected stored rules audit result"; exit 1; }
           printf '%s\n' "$results"

@@ -2,7 +2,7 @@ import type { TurnScope } from './battle'
 import { effectName } from './battleChoices'
 import { PHASES, type Phase } from './battlePhases'
 import { groupBy, uniqueBy } from './collections'
-import { ACTIVATED_CONDITION, LEADING_CONDITION, UNSTATED_CONDITION } from './combatRuleCompiler'
+import { ACTIVATED_CONDITION, LEADING_CONDITION, UNSTATED_CONDITION } from './combatRuleText'
 import {
   type CombatRule,
   type CombatRuleChoice,

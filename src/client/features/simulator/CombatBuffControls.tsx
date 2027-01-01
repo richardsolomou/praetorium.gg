@@ -8,9 +8,10 @@ import {
   combatRuleChoices,
   combatRuleDefault,
   combatRuleOptionPicks,
+  unreadStoredCombatText,
 } from '../../../core/combatRules'
 import { battleChipLabels, battleChoices } from '../../../core/battleChoices'
-import { combatTextKey } from '../../../core/combatRuleCompiler'
+import { combatTextKey } from '../../../core/combatRuleText'
 import { combatReadingFor, NO_READING } from '../../../core/combatReading'
 import { carriedCount } from '../../../core/combatLoadout'
 import { combatWeapons } from '../../../core/combatProfiles'
@@ -82,8 +83,9 @@ export function CombatBuffControls({
     ),
   )
   const rules = combatant.allRules
-    .filter((rule) => combatRuleAppliesTo(rule, role, opposingKeywords))
+    .filter((rule) => unreadStoredCombatText(rule) || combatRuleAppliesTo(rule, role, opposingKeywords))
     .map((rule) => {
+      const unread = Boolean(unreadStoredCombatText(rule))
       const picks = combatRuleOptionPicks(rule)
       const options = combatRuleChoices(rule).map((choice, index) => ({ ...choice, value: index + 1 }))
       const selected = combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)
@@ -92,6 +94,7 @@ export function CombatBuffControls({
       const switchedOn = (value: number) => picks?.[value - 1]?.length === 1 && picked.includes(picks[value - 1]![0]!)
       return {
         rule,
+        unread,
         picks,
         picked,
         selected,
@@ -111,7 +114,8 @@ export function CombatBuffControls({
     ['Abilities', rules.filter(({ rule, choices }) => choices.length && !['detachment', 'stratagem'].includes(rule.scope))],
     ['Detachment', rules.filter(({ rule, choices }) => choices.length && rule.scope === 'detachment')],
     ['Stratagems', rules.filter(({ rule, choices }) => choices.length && rule.scope === 'stratagem')],
-    ['Stats applied', rules.filter(({ choices }) => !choices.length)],
+    ['Stats applied', rules.filter(({ choices, unread }) => !choices.length && !unread)],
+    ['Not calculated', rules.filter(({ unread }) => unread)],
   ] as const
   return (
     <section aria-label={`${side} buffs`} className="min-w-0">

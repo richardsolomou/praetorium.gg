@@ -26,7 +26,7 @@ import {
 } from './combatAdjustments'
 import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
-import { combatTextKey } from './combatRuleCompiler'
+import { combatTextKey } from './combatRuleText'
 import { combatRuleOptions, companionWeaponDefences, ruleInSequence, snapShootingOf, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'

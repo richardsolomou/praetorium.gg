@@ -1,6 +1,6 @@
 import { attachmentHost, standingAttachments } from '../core/attachedUnits'
 import { byId, groupBy } from '../core/collections'
-import { combatTextKey } from '../core/combatRuleCompiler'
+import { combatTextKey } from '../core/combatRuleText'
 import type { CombatRule } from '../core/combatRules'
 import type { FrozenCombat } from '../core/commands'
 import type { Datasheet } from '../core/datasheet'

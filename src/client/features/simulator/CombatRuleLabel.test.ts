@@ -84,7 +84,10 @@ it('shows a description-free ability as the VS Data record its projection verifi
   expect(markup).toContain('Enemy units nearby fall back.')
 })
 
-it('opens a Stratagem holding neither words nor a VS Data id as its record', async () => {
+it.each([
+  ['its VS Data record', '', 'Ranged attacks ignore cover.'],
+  ['its saved text', 'This unit adds 1 to its Hit rolls.', 'This unit adds 1 to its Hit rolls.'],
+])('opens the rule tooltip with %s', async (_title, description, expected) => {
   const client = summariesClient({ 'host.task-force.storm': 'Ranged attacks ignore cover.' })
   const container = document.createElement('div')
   document.body.append(container)
@@ -99,7 +102,7 @@ it('opens a Stratagem holding neither words nor a VS Data id as its record', asy
           null,
           createElement(CombatRuleLabel, {
             side: 'Attacker',
-            rule: { id: 'stratagem:host.task-force.storm', name: 'Storm', description: '' },
+            rule: { id: 'stratagem:host.task-force.storm', name: 'Storm', description },
             unit: null,
             owners: { abilities: [], catalogueId: 'host' },
           }),
@@ -109,7 +112,7 @@ it('opens a Stratagem holding neither words nor a VS Data id as its record', asy
   )
   const label = container.querySelector<HTMLButtonElement>('button[aria-label="Attacker Storm rules"]')!
   await act(async () => label.click())
-  expect(document.body.textContent).toContain('Ranged attacks ignore cover.')
+  expect(document.body.textContent).toContain(expected)
   expect(document.body.textContent).not.toContain('No description available.')
   act(() => root.unmount())
   container.remove()

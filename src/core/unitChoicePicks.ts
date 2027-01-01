@@ -14,7 +14,7 @@ import {
   type StratagemChoicePick,
 } from './battleChoices'
 import { PHASES } from './battlePhases'
-import { combatTextKey } from './combatRuleCompiler'
+import { combatTextKey } from './combatRuleText'
 import { matchesKeywordSelector } from './keywords'
 
 /**

@@ -946,7 +946,7 @@ function rosterCombatRules(
     const placement: CombatRuleJudge = { ...judge, keywords, unitKeywords, supportKeywords }
     const recorded = vsFacts?.combat
     // A rule no record states combat for does something unknown, which the simulator lists as not
-    // calculated; its words, if any, are never read (`storedCombatProse`).
+    // calculated. Only its explicit grants contribute effects.
     if (recorded === undefined) return { ...placed, keywords: sheet.keywords, unrecorded: true, reading: NO_READING }
     const judged = judgedCombatRule(
       recorded === UNRECORDED_COMBAT ? { ...placed, unrecorded: true } : placed,

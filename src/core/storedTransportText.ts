@@ -4,8 +4,8 @@ import type { PrintedTransport } from './transport'
  * The only reader of a transport rule's own words, kept for battles whose log froze a transport's rule as text (`transportRule`) with no
  * `transportCapacity`: every one fielded from 2026-09-28 to 2026-10-17, and later ones whose text the reader of the time could not read,
  * until rules text became a token on 2026-11-13, which this reader reads as nothing. Since 2026-11-30 a log freezes VS Data's capacity
- * (`unitBattleDetailsIn`, `vsTransport`), which `battleUnits` reads first, and no current details carry a transport's text. Once no stored battle holds a transport with text and
- * no capacity, this module can go.
+ * (`unitBattleDetailsIn`, `vsTransport`), which `battleUnits` reads first. The 2027-01-01 audit found stored battles still need this
+ * reader. Battles kept offline on a device can also hold text-only capacities.
  */
 
 type Pool = PrintedTransport['main']

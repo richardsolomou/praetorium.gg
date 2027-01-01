@@ -20,9 +20,55 @@ const rule = (description: string, extra: Partial<CombatRule> = {}): CombatRule 
   description,
   ...extra,
 })
-const stances = rule(
-  'At the start of the battle round, you can select one of the Battle Stances below. Until the end of the battle round, that Battle Stance is active for your army, and all units from your army that have the Battle Stances ability gain the relevant abilities shown below.\n\n### HOLD STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[HEAVY]** ability.\n■ Each time a melee attack targets this unit, if this unit has the **BATTLELINE** keyword, subtract 1 from the Hit roll.\n\n### ADVANCE STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[ASSAULT]** ability.\n■ Add 1 to the Toughness characteristic of models in this unit.',
+const ranged = { role: 'attacker', phases: ['ranged'] } satisfies CombatRuleEffect
+const defender = { role: 'defender', phases: ['ranged', 'melee'] } satisfies CombatRuleEffect
+const readingOf = (choices: CombatRuleChoice[], defaultChoice = 0): NonNullable<CombatRule['reading']> => ({
+  compiled: { choices, defaultChoice },
+  legacy: [],
+  legacyDefault: 0,
+  roles: ['attacker', 'defender'],
+})
+const namedOption = (label: string, effects: CombatRuleEffect[], extra: Partial<CombatRuleChoice> = {}): CombatRuleChoice => ({
+  label,
+  option: label,
+  effects,
+  ...extra,
+})
+const hold = namedOption('HOLD STANCE', [{ ...ranged, keyword: 'Heavy' }], { armyWide: true })
+const advance = namedOption(
+  'ADVANCE STANCE',
+  [
+    { ...ranged, keyword: 'Assault' },
+    { ...defender, toughness: 1 },
+  ],
+  { armyWide: true },
 )
+const stances = rule('', {
+  reading: readingOf([
+    hold,
+    {
+      ...hold,
+      label: 'HOLD STANCE · For BATTLELINE',
+      effects: [...hold.effects, { role: 'defender', phases: ['melee'], options: { hitModifier: -1 } }],
+    },
+    advance,
+  ]),
+})
+const routine = namedOption('Strike Routine', [{ ...ranged, characteristic: { kind: 'attacks', add: 2 } }])
+const steadiness = (label: string, defaultChoice: number) =>
+  rule('', {
+    id: 'ability:steadfast',
+    name: 'Steadfast',
+    reading: readingOf(
+      [
+        {
+          label,
+          effects: [{ ...ranged, activates: ['Hold Stance', 'Advance Stance'] }],
+        },
+      ],
+      defaultChoice,
+    ),
+  })
 const sheet = datasheetFixture({
   profiles: [
     {
@@ -82,63 +128,50 @@ describe('rules a player chooses between during the battle', () => {
   it('keeps one pick for the army when a rule makes its option active for the army', () =>
     expect(battleChoices([stances])[0]!.armyWide).toBe(true))
 
-  it('names the keyword a unit needs before the army pick reaches it', () =>
-    expect(
-      battleChoices([
-        rule(
-          'In your Command phase, select one or more **ARMY** units from your army. Until the start of your next Command phase, those units gain the **CHOSEN FEW** keyword. Then, select one of the Gift abilities below. Until the start of your next Command phase, units from your army with the **CHOSEN FEW** keyword have the selected Gift ability:\n\n### Iron Skin\n\nAdd 1 to the Toughness characteristic of models in this unit.\n\n### Veil\n\nModels in this unit have the Stealth ability.',
-        ),
-      ])[0]!.selected,
-    ).toBe('Chosen Few'))
+  it('names the keyword a unit needs before the army pick reaches it', () => {
+    const gift = rule('', {
+      reading: readingOf([namedOption('Iron Skin', [{ ...defender, toughness: 1 }], { armyWide: true, selected: 'Chosen Few' })]),
+    })
+    expect(battleChoices([gift])[0]!.selected).toBe('Chosen Few')
+  })
 
-  it('keeps a pick for each unit when each unit is in its own option', () =>
-    expect(
-      battleChoices([
-        rule(
-          'In your Command phase, if this unit is on the battlefield, you can select one routine from those listed below for that unit to enter. Once a unit enters a routine, it remains in that routine until it enters a different one.\n- Strike Routine: Add 2 to the Attacks characteristic of ranged weapons equipped by models in this unit.\n- Guard Routine: Add 1 to the Toughness characteristic of models in this unit.',
-        ),
-      ])[0]!.armyWide,
-    ).toBe(false))
+  it('keeps a pick for each unit when each unit is in its own option', () => {
+    const routines = rule('', { reading: readingOf([routine, namedOption('Guard Routine', [{ ...defender, toughness: 1 }])]) })
+    expect(battleChoices([routines])[0]!.armyWide).toBe(false)
+  })
 
-  it('leaves out a rule whose choices are only its conditions', () =>
-    expect(
-      battleChoices([
-        rule('Each time a model in this unit makes an attack, if this unit is within range of an objective marker, add 1 to the Hit roll.'),
+  it('leaves out a rule whose choices only change a roll under a condition', () => {
+    const drill = rule('', {
+      reading: readingOf([{ label: 'Within range of an objective marker', effects: [{ ...ranged, options: { hitModifier: 1 } }] }]),
+    })
+    expect(battleChoices([drill])).toEqual([])
+  })
+
+  it('keeps a rule whose options change nothing a datasheet shows, so the pick is still noted', () => {
+    const rolls = rule('', {
+      reading: readingOf([
+        namedOption('HOLD STANCE', [{ ...ranged, options: { hitReroll: 'ones' } }], { armyWide: true }),
+        namedOption('ADVANCE STANCE', [{ ...ranged, options: { woundReroll: 'ones' } }], { armyWide: true }),
       ]),
-    ).toEqual([]))
+    })
+    expect(battleChoices([rolls])[0]!.options.map((choice) => choice.label)).toEqual(['Hold Stance', 'Advance Stance'])
+  })
 
-  it('keeps a rule whose options change nothing a datasheet shows, so the pick is still noted', () =>
-    expect(
-      battleChoices([
-        rule(
-          'At the start of the battle round, you can select one of the Battle Stances below. Until the end of the battle round, that Battle Stance is active for your army, and all units from your army that have the Battle Stances ability gain the relevant abilities shown below.\n\n### HOLD STANCE\n\n■ Each time a model in this unit makes an attack, re-roll a Hit roll of 1.\n\n### ADVANCE STANCE\n\n■ Each time a model in this unit makes an attack, re-roll a Wound roll of 1.',
-        ),
-      ])[0]!.options.map((option) => option.label),
-    ).toEqual(['Hold Stance', 'Advance Stance']))
-
-  it('offers by name the options of a rule it cannot calculate', () =>
-    expect(
-      battleChoices([
-        rule(
-          'At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly units with this ability until the start of your next Command phase.\n\n### Assault Doctrine\n\nThis unit can shoot in a turn in which it Fell Back.\n\n### Tactical Doctrine\n\nThis unit can shoot and charge in a turn in which it Advanced.',
-        ),
-      ])[0],
-    ).toMatchObject({
+  it('offers by name the options of a rule it cannot calculate', () => {
+    const doctrines = rule('', {
+      reading: readingOf([
+        namedOption('Assault Doctrine', [], { armyWide: true }),
+        namedOption('Tactical Doctrine', [], { armyWide: true }),
+      ]),
+    })
+    expect(battleChoices([doctrines])[0]).toMatchObject({
       armyWide: true,
       options: [
         { label: 'Assault Doctrine', effects: [] },
         { label: 'Tactical Doctrine', effects: [] },
       ],
-    }))
-
-  it('leaves out alternatives worded as a condition, which the player checks rather than picks', () =>
-    expect(
-      battleChoices([
-        rule("This model's melee attacks have: ■ +1 Attacks. ■ Or: If this unit made a charge move this turn, +2 Attacks.", {
-          scope: 'unit',
-        }),
-      ]),
-    ).toEqual([]))
+    })
+  })
 
   it('names each part of a combined option as it names that option alone', () =>
     expect(
@@ -258,19 +291,15 @@ describe('rules a player chooses between during the battle', () => {
     expect(battleOptionAttacks([{ role: 'attacker', phases: ['ranged', 'melee'], options: { hitReroll: 'ones' } }])).toBeUndefined()
   })
 
-  it('keeps the small words of a shouted option name lowercase', () =>
-    expect(
-      battleChoices([{ ...stances, description: stances.description.replace('ADVANCE STANCE', 'HOLD AND ADVANCE') }])[0]!.options[1]!.label,
-    ).toBe('Hold and Advance'))
+  it('keeps the small words of a shouted option name lowercase', () => {
+    const renamed = { ...stances, reading: readingOf([hold, namedOption('HOLD AND ADVANCE', advance.effects)]) }
+    expect(battleChoices([renamed])[0]!.options[1]!.label).toBe('Hold and Advance')
+  })
 
   it('offers a rule with only one option as one switch under that option’s name', () =>
-    expect(
-      battleChoices([
-        rule(
-          'In your Command phase, if this unit is on the battlefield, you can select one routine from those listed below for that unit to enter. Once a unit enters a routine, it remains in that routine until it enters a different one.\n- Strike Routine: Add 2 to the Attacks characteristic of ranged weapons equipped by models in this unit.',
-        ),
-      ]).map(({ options }) => options.map(({ label }) => label)),
-    ).toEqual([['Strike Routine']]))
+    expect(battleChoices([rule('', { reading: readingOf([routine]) })]).map(({ options }) => options.map(({ label }) => label))).toEqual([
+      ['Strike Routine'],
+    ]))
 
   it('leaves out a stratagem, which the player uses rather than picks for the unit', () =>
     expect(battleChoices([{ ...stances, scope: 'stratagem' }])).toEqual([]))
@@ -290,10 +319,10 @@ describe('rules a player chooses between during the battle', () => {
     ).toBe('9'))
 
   it('keeps the options another rule always makes active together', () =>
-    expect(
-      battleChoices([stances, rule('The Hold Stance and Advance Stance are both active for this unit.', { name: 'Steadfast' })])[0]!
-        .together,
-    ).toEqual({ labels: ['Hold Stance', 'Advance Stance'], source: 'Steadfast' }))
+    expect(battleChoices([stances, steadiness('Active', 1)])[0]!.together).toEqual({
+      labels: ['Hold Stance', 'Advance Stance'],
+      source: 'Steadfast',
+    }))
 
   it('keeps one option another rule always makes active on top of the pick, as Adept of the Codex keeps Tactical Doctrine', () => {
     const steady = rule('', {
@@ -319,15 +348,7 @@ describe('rules a player chooses between during the battle', () => {
   })
 
   it('offers the options another rule makes active together only when its condition is met', () =>
-    expect(
-      battleChoices([
-        stances,
-        rule(
-          'At the start of the battle round, you can select one friendly unit within 6" of this model; the Hold Stance and Advance Stance are both active for that unit.',
-          { name: 'Steadfast' },
-        ),
-      ])[0]!.options.at(-1)!.label,
-    ).toBe('Both · Steadfast'))
+    expect(battleChoices([stances, steadiness('Selected unit within 6"', 0)])[0]!.options.at(-1)!.label).toBe('Both · Steadfast'))
 
   it('adds an ability that changes no roll to the weapons', () =>
     expect(battleChoiceSheet(sheet, active('Advance Stance')).profiles[1]!.values.at(-1)).toEqual({
@@ -359,10 +380,12 @@ describe('rules a player chooses between during the battle', () => {
 })
 
 describe('a rule that holds only while its condition is met', () => {
-  const guidance = rule(
-    'If your Army Faction is ARMY, while an ARMY unit from your army is within 6" of one or more friendly GUIDE models, that ARMY unit is said to be within Guidance Range of that model and of your army. While an ARMY unit from your army is within Guidance Range of your army:\n- Each time that unit takes a Battle-shock test, take that test on 3D6 instead of 2D6.\n- Each time a model in that unit makes a melee attack, add 1 to the Strength characteristic of that attack.',
-    { name: 'Guidance', keywords: ['Army'] },
-  )
+  const strength = { role: 'attacker', phases: ['melee'], characteristic: { kind: 'strength', add: 1 } } satisfies CombatRuleEffect
+  const guidance = rule('', {
+    name: 'Guidance',
+    keywords: ['Army'],
+    reading: readingOf([{ label: 'This unit is within 6" of one or more friendly GUIDE models', effects: [strength] }]),
+  })
   const brute = datasheetFixture({
     profiles: [
       {
@@ -402,7 +425,6 @@ describe('a rule that holds only while its condition is met', () => {
     })
   })
 
-  const strength = attack({ characteristic: { kind: 'strength', add: 1 } })
   const read = (label: string, fields: Partial<CombatRuleChoice> = {}, effects: CombatRuleEffect[] = [strength]): CombatRule => ({
     ...guidance,
     reading: {
@@ -484,10 +506,17 @@ describe('a rule that holds only while its condition is met', () => {
 })
 
 describe('options that change the unit’s own characteristics', () => {
-  const drills = rule(
-    'In your Command phase, if this unit is on the battlefield, you can select one drill from those listed below for that unit to enter. Once a unit enters a drill, it remains in that drill until it enters a different one.\n- Double Time: Add 3" to the Move characteristic of models in this unit.\n- Dig In: Improve the Save characteristic of models in this unit by 1 (this cannot improve a model’s Save to better than 3+).\n- Hold the Line: Improve the Leadership and Objective Control characteristics of models in this unit by 1.',
-    { name: 'Drills' },
-  )
+  const drills = rule('', {
+    name: 'Drills',
+    reading: readingOf([
+      namedOption('Double Time', [{ ...defender, unitStat: { kind: 'movement', add: 3 } }]),
+      namedOption('Dig In', [{ ...defender, improveSave: { by: 1, best: 3 } }]),
+      namedOption('Hold the Line', [
+        { ...defender, unitStat: { kind: 'leadership', add: -1 } },
+        { ...defender, unitStat: { kind: 'objective-control', add: 1 } },
+      ]),
+    ]),
+  })
   const trooper = (save: string) =>
     datasheetFixture({
       profiles: [
@@ -512,10 +541,11 @@ describe('options that change the unit’s own characteristics', () => {
 })
 
 describe('options that give the unit a named ability', () => {
-  const overrides = rule(
-    'In your Command phase, if this unit is on the battlefield, you can select one override from those listed below for that unit to enter. Once a unit enters an override, it remains in that override until it enters a different one.\n- Muted Servomotors: Models in this unit have the Stealth ability.\n- Hold Fast: Add 1 to the Toughness characteristic of models in this unit.',
-    { name: 'Overrides' },
-  )
+  const stealth = namedOption('Muted Servomotors', [{ role: 'defender', phases: ['ranged'], options: { cover: true }, ability: 'Stealth' }])
+  const overrides = rule('', {
+    name: 'Overrides',
+    reading: readingOf([stealth, namedOption('Hold Fast', [{ ...defender, toughness: 1 }])]),
+  })
   const picked = (label: string) => {
     const option = battleChoices([overrides])[0]!.options.find((candidate) => candidate.label === label)!
     return battleChoiceSheet(sheet, [{ name: 'Overrides', effects: option.effects }])
@@ -528,21 +558,18 @@ describe('options that give the unit a named ability', () => {
   it('lists it only while that option is picked', () =>
     expect(picked('Hold Fast').abilities.map(({ name }) => name)).not.toContain('Stealth'))
   it('offers a rule whose only drawn change is a named ability', () =>
-    expect(
-      battleChoices([
-        {
-          ...overrides,
-          description: overrides.description.replace(/\n- Hold Fast.+$/, '\n- Lurk: Models in this unit have the Stealth ability.'),
-        },
-      ]),
-    ).toHaveLength(1))
+    expect(battleChoices([{ ...overrides, reading: readingOf([stealth]) }])).toHaveLength(1))
 })
 
 describe('a unit that can be in more than one option', () => {
-  const orders = rule(
-    'If your Army Faction is ARMY, OFFICER with this ability can issue Orders. Each time one does, select one of the Orders below.\n\n### HOLD FAST!\nAdd 1 to the Toughness characteristic of models in this unit.\n\n### OPEN FIRE!\nImprove the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 1.\n\n### CHARGE!\nAdd 3" to the Move characteristic of models in this unit.',
-    { name: 'Orders' },
-  )
+  const orders = rule('', {
+    name: 'Orders',
+    reading: readingOf([
+      namedOption('Hold Fast!', [{ ...defender, toughness: 1 }]),
+      namedOption('Open Fire!', [{ ...ranged, characteristic: { kind: 'ballistic-skill', add: -1 } }]),
+      namedOption('Charge!', [{ ...defender, unitStat: { kind: 'movement', add: 3 } }]),
+    ]),
+  })
   const widening = (allowances: ReturnType<typeof allowancesWhile>) => allowances.map((allowance) => ({ ...allowance, rules: ['Orders'] }))
   const choiceWith = (...stated: StatedAllowance[]) => battleChoices([orders], widening(allowancesWhile(stated, true)))[0]!
   const effectsWith = (stated: StatedAllowance, picked: string[]) => battleChoiceActive(choiceWith(stated), picked) ?? []

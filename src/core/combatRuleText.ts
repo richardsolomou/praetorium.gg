@@ -1,0 +1,60 @@
+import { RecentlyUsed, remember } from './collections'
+import { combatKeywordPhraseMatches } from './combatKeywords'
+import type { CombatRule } from './combatRules'
+import { withoutFactionPrefix } from './name'
+import { plainQuotes } from './text'
+
+/** Without markup, typographic variants or the source's known misspellings. */
+export const normalizeCombatText = (text: string) =>
+  plainQuotes(text.replaceAll(/<[^>]*>|\*|\^|_/g, ''))
+    .replaceAll(/[“”]/g, '"')
+    .replaceAll(/\p{Pd}/gu, '-')
+    .replaceAll(/\bunmodifed\b/gi, 'unmodified')
+    .replaceAll(/\breroll\b/gi, 're-roll')
+    .replaceAll(/\ba (unmodified|attack)\b/gi, 'an $1')
+    .replaceAll(/\babilty\b/gi, 'ability')
+    .replaceAll(/\babilties\b/gi, 'abilities')
+    .replaceAll('▪', '■')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+
+const textKeys = new RecentlyUsed<string, string>(5_000)
+/** Rules are matched against their names on every attack a search builds, so each name is normalised once. */
+export const combatTextKey = (text: string) => remember(textKeys, text, () => withoutFactionPrefix(normalizeCombatText(text)).toLowerCase())
+
+/**
+ * What a typed reading asks of its place in a roster: whether its unit's keywords cover a phrase or hold a keyword, and whether it is a
+ * psychic ability.
+ */
+export type RuleQuestion = `covers:${string}` | `every:${string}` | `is:${string}` | 'psychic'
+
+/** Answers from the rule's name and the unit's keywords. */
+export function ruleAnswers(rule: Pick<CombatRule, 'keywords' | 'partialKeywords' | 'name'>): (question: RuleQuestion) => boolean {
+  let known: string[] | undefined
+  let everyModel: string[] | undefined
+  return (question) => {
+    if (question === 'psychic') return /\(Psychic\)/i.test(rule.name)
+    known ??= (rule.keywords ?? []).map(combatTextKey)
+    if (question.startsWith('is:')) return known.includes(question.slice(3))
+    if (question.startsWith('covers:')) return combatKeywordPhraseMatches(question.slice(7), known)
+    const partial = new Set((rule.partialKeywords ?? []).map(combatTextKey))
+    everyModel ??= known.filter((keyword) => !partial.has(keyword))
+    return combatKeywordPhraseMatches(question.slice(6), everyModel)
+  }
+}
+
+/** Title case for a name the source prints in capitals, which reads as shouting in a list of choices. */
+export const unshouted = (printed: string) =>
+  printed === printed.toUpperCase()
+    ? printed
+        .toLowerCase()
+        .replaceAll(/(^|[\s,-])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase())
+        .replaceAll(/(?<=\s)(And|Of|The|To|In|On|For)(?=\s)/g, (word) => word.toLowerCase())
+    : printed
+
+/** Settled by the list's attachments. */
+export const LEADING_CONDITION = 'While leading a unit'
+/** Stands for words the reader keeps to itself, as it does a clause quoting the rule. */
+export const UNSTATED_CONDITION = 'Condition the rule states'
+/** As a once-per-battle save. */
+export const ACTIVATED_CONDITION = 'Ability activated'

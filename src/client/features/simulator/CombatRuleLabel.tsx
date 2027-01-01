@@ -1,4 +1,4 @@
-import type { CombatRule } from '../../../core/combatRules'
+import { unreadStoredCombatText, type CombatRule } from '../../../core/combatRules'
 import type { Datasheet } from '../../../core/datasheet'
 import { HoverTooltip } from '../../components/HoverTooltip'
 import type { KeywordRule } from '../../components/Keyword'
@@ -90,12 +90,13 @@ export function CombatRuleLabel({
   rules,
 }: {
   side: string
-  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId' | 'summaryVsDataId'>
+  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId' | 'summaryVsDataId' | 'reading'>
   /** The `datasheetUnit` of the datasheet holding the rule, whose records its summary is read from. */
   unit: string | null
   owners: CombatRuleOwners
   rules?: KeywordRule[]
 }) {
+  const savedText = unreadStoredCombatText(rule)
   // The summary decides whether the rule has one: a Stratagem holding neither words nor a `vsDataId` is still its record.
   return (
     <HoverTooltip
@@ -103,9 +104,11 @@ export function CombatRuleLabel({
       title={rule.name}
       className="min-w-0 text-left text-sm text-bone"
       body={
-        <DatasheetUnit.Provider value={unit}>
-          <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
-        </DatasheetUnit.Provider>
+        savedText || (
+          <DatasheetUnit.Provider value={unit}>
+            <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
+          </DatasheetUnit.Provider>
+        )
       }
     >
       {rule.name}
