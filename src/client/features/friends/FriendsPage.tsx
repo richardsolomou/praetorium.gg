@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Plus, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,8 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '..
 import { PageContent, PageHeader } from '../../components/Page'
 import { SectionHeading } from '../../components/SectionHeading'
 import { SignInRequired } from '../../components/SignInRequired'
-import { meQuery } from '../../queries'
+import { fieldedIn } from '../../battleSummary'
+import { battlesFrom, battlesQuery, meQuery } from '../../queries'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, storedOnboardingFocus, type OnboardingFocus } from '../onboarding/onboarding'
 import { AddFriend } from './AddFriend'
@@ -19,12 +20,14 @@ import { GroupsAndFriends, usePlayedWith } from './PlayedWith'
 export function FriendsPage() {
   const { data: me } = useQuery(meQuery())
   const { played, unplayed } = usePlayedWith()
+  const feed = useInfiniteQuery({ ...battlesQuery(), enabled: Boolean(me) })
   const alone = !played.length && !unplayed.length
   if (!me) return <SignInRequired title="Friends & groups" explanation="Sign in to connect with the people you play against." />
   return (
     <main className="w-full">
       <PageHeader
         icon={Users}
+        listed={fieldedIn(battlesFrom(feed.data), (id) => id !== me?.id)}
         title="Friends & groups"
         description="Open a friend or group to start a battle and see your score together."
         actions={

@@ -208,7 +208,7 @@ export function WinningListsPage({ search: address }: { search: WinningSearch })
     <main className="w-full">
       <RostersHeader
         view="tournament-lists"
-        recent={shown.flatMap((list) => factionOf(list) ?? [])}
+        listed={shown.flatMap((list) => factionOf(list) ?? [])}
         help={<GuideHelp task="discover-lists">Discover guide</GuideHelp>}
       >
         <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
