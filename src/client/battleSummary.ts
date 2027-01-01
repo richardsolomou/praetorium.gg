@@ -45,6 +45,15 @@ export type SummarySide = {
 export const sideFactions = (sides: readonly (SummarySide | undefined)[]) =>
   sides.flatMap((side) => side?.seats.find((seat) => seat.faction)?.faction ?? [])
 
+/** What the players `of` accepts fielded, one for each battle they brought an army to. */
+export const fieldedIn = (
+  battles: readonly { playerIds: readonly string[]; factions?: readonly (StandingFaction | null)[] }[],
+  of: (playerId: string) => boolean = () => true,
+) =>
+  battles.flatMap(({ playerIds, factions }) =>
+    (factions ?? []).flatMap((faction, seat) => (faction && of(playerIds[seat] ?? '') ? [faction] : [])),
+  )
+
 export function summarySides(battle: BattleSummary): SummarySide[] {
   const indexes = [...new Set(battle.sides)].toSorted((left, right) => left - right)
   return indexes.map((index) => {
