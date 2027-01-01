@@ -644,7 +644,7 @@ export type BoardFacing = {
   height: number
 }
 
-/** Upright with the attacker at the top, or `sideways` with them on the left. */
+/** Upright with the attacker at the top or on the left, or `sideways`, a quarter turn from that, with them on the left or at the foot. */
 export function boardFacing(
   zones: Parameters<typeof deploymentNeedsFlip>[0],
   board: TerrainGeometry['board'],

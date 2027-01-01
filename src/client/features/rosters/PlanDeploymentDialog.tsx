@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { terrainLayoutLabel } from '../../../contracts/terrainReference'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, useOpensSheet } from '../../components/Dialog'
 import { PageState } from '../../components/PageState'
 import { PageTabsList } from '../../components/PageTabs'
 import { dispositionTag } from '../../components/rosterSetup'
@@ -85,6 +85,9 @@ export function PlanDeploymentDialog({
   const [shade, setShade] = useState(true)
   // Held while the player looks at the reserves, or narrows the window, where a board never has the whole screen.
   const [wantsFull, setFull] = useState(false)
+  // One opened as a sheet stays one on a tablet turned wide, and a sheet never fills the screen.
+  const sheet = useOpensSheet(true)
+  const offersFull = wide && !sheet
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
   const lastPack = last && data ? data.packs.find((each) => each.id === last.packId) : undefined
@@ -262,7 +265,7 @@ export function PlanDeploymentDialog({
           ) : null}
         </DialogHeader>
       )
-    if (wantsFull && wide && fill)
+    if (wantsFull && offersFull && fill)
       fullHeader = (measureRow) => (
         <DialogHeader className="flex-row items-center gap-x-6 py-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -320,7 +323,7 @@ export function PlanDeploymentDialog({
         fill={fill && !onReserves && !full}
         hung={tabbed && !full}
         actions={
-          wide && fill && !onReserves ? (
+          offersFull && fill && !onReserves ? (
             <Button variant="ghost" size="icon-sm" aria-label={full ? 'Leave full screen' : 'Full screen'} onClick={() => setFull(!full)}>
               {full ? <Minimize /> : <Maximize />}
             </Button>

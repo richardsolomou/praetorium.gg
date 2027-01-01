@@ -858,77 +858,77 @@ export function DeploymentPlanner({
     </>
   )
 
-  if (fullHeader)
+  if (!header)
     return (
       <>
-        {fullHeader(measureRow)}
+        {fullHeader?.(measureRow)}
+        {/* Board and panel each scroll on their own, so a long unit list never scrolls the board away. */}
         <div className="grid min-h-0 flex-auto grid-cols-[minmax(0,1fr)_18rem] grid-rows-[minmax(0,1fr)]">
-          <div className="flex min-h-0 min-w-0 flex-col [--gutter:--spacing(4)]">
-            <div className="shrink-0 px-(--gutter)">{toolbar}</div>
-            {/* The buttons stand beside the board, which would else lose its edge under them. */}
-            <div className="flex min-h-0 flex-1 bg-sunken">
-              <div
-                ref={boardRef}
-                className={cn('flex min-h-0 min-w-0 flex-1 flex-col', ruling && 'cursor-crosshair [&_.cursor-grab]:cursor-crosshair')}
-              >
-                <BoardZoom touch={ruling ? rule : touch} handle={boardView} zoomButtons>
-                  {board(layer, true)}
-                </BoardZoom>
+          {fullHeader ? (
+            <div className="flex min-h-0 min-w-0 flex-col [--gutter:--spacing(4)]">
+              <div className="shrink-0 px-(--gutter)">{toolbar}</div>
+              {/* The buttons stand beside the board, which would else lose its edge under them. */}
+              <div className="flex min-h-0 flex-1 bg-sunken">
+                <div
+                  ref={boardRef}
+                  className={cn('flex min-h-0 min-w-0 flex-1 flex-col', ruling && 'cursor-crosshair [&_.cursor-grab]:cursor-crosshair')}
+                >
+                  <BoardZoom touch={ruling ? rule : touch} handle={boardView} zoomButtons>
+                    {board(layer, true)}
+                  </BoardZoom>
+                </div>
+                <div className="shrink-0 p-3">{rangeButtons}</div>
               </div>
-              <div className="shrink-0 p-3">{rangeButtons}</div>
             </div>
-          </div>
+          ) : (
+            <DialogBody>
+              <div className="grid min-w-0 grid-cols-1 gap-4">
+                {measureRow}
+                {/* No gap between them, so the strip reads as the board's own top edge. */}
+                <div>
+                  {toolbar}
+                  {/* Kept in reach of a board taller than the window, under the strip. */}
+                  <div className="pointer-events-none sticky top-12 z-10 flex h-0 justify-end pr-3">
+                    <div className="pt-3">{rangeButtons}</div>
+                  </div>
+                  {/* A keyboard has Deselect for this. */}
+                  {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+                  <div
+                    ref={boardRef}
+                    className={ruling ? 'cursor-crosshair [&_.cursor-grab]:cursor-crosshair' : undefined}
+                    onPointerDownCapture={(event) => {
+                      pressedAt.current = { clientX: event.clientX, clientY: event.clientY }
+                    }}
+                    onClick={(event) => {
+                      const from = pressedAt.current
+                      // A drag that moved a zoomed board ends in a click too.
+                      if (!from || Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= TAP_SLIP) return
+                      if (!ruling && !(event.target as Element).closest('[data-base], [data-hold], button, a')) select(null)
+                    }}
+                  >
+                    <BoardZoom touch={ruling ? rule : undefined} inPage handle={boardView}>
+                      {board(layer)}
+                    </BoardZoom>
+                  </div>
+                </div>
+                {legend}
+                {sightNote}
+              </div>
+            </DialogBody>
+          )}
+          {/* The same one in and out of the full screen, or a unit still being added would be dropped. */}
           <DialogBody className="overflow-x-hidden border-l border-edge">
             {panel}
-            <section className="space-y-2 border-t border-edge pt-3">
-              <h3 className="rubric text-base">Key</h3>
-              {legend}
-              {sightNote}
-            </section>
+            {fullHeader ? (
+              <section className="space-y-2 border-t border-edge pt-3">
+                <h3 className="rubric text-base">Key</h3>
+                {legend}
+                {sightNote}
+              </section>
+            ) : null}
           </DialogBody>
         </div>
       </>
-    )
-  if (!header)
-    return (
-      // Board and panel each scroll on their own, so a long unit list never scrolls the board away.
-      <div className="grid min-h-0 flex-auto grid-cols-[minmax(0,1fr)_18rem] grid-rows-[minmax(0,1fr)]">
-        <DialogBody>
-          <div className="grid min-w-0 grid-cols-1 gap-4">
-            {measureRow}
-            {/* No gap between them, so the strip reads as the board's own top edge. */}
-            <div>
-              {toolbar}
-              {/* Kept in reach of a board taller than the window, under the strip. */}
-              <div className="pointer-events-none sticky top-12 z-10 flex h-0 justify-end pr-3">
-                <div className="pt-3">{rangeButtons}</div>
-              </div>
-              {/* A keyboard has Deselect for this. */}
-              {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-              <div
-                ref={boardRef}
-                className={ruling ? 'cursor-crosshair [&_.cursor-grab]:cursor-crosshair' : undefined}
-                onPointerDownCapture={(event) => {
-                  pressedAt.current = { clientX: event.clientX, clientY: event.clientY }
-                }}
-                onClick={(event) => {
-                  const from = pressedAt.current
-                  // A drag that moved a zoomed board ends in a click too.
-                  if (!from || Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= TAP_SLIP) return
-                  if (!ruling && !(event.target as Element).closest('[data-base], [data-hold], button, a')) select(null)
-                }}
-              >
-                <BoardZoom touch={ruling ? rule : undefined} inPage handle={boardView}>
-                  {board(layer)}
-                </BoardZoom>
-              </div>
-            </div>
-            {legend}
-            {sightNote}
-          </div>
-        </DialogBody>
-        <DialogBody className="overflow-x-hidden border-l border-edge">{panel}</DialogBody>
-      </div>
     )
 
   const pickedBar = cn(

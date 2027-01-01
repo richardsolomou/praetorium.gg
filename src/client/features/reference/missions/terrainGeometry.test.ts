@@ -67,6 +67,28 @@ describe('boardFacing', () => {
     const turned = Number(/rotate\((-?\d+)\)/.exec(sideways.transform ?? 'rotate(0)')![1])
     expect((turned + sideways.words) % 360).toBe(0)
   })
+
+  it('puts an attacker along a long edge on the left of an upright board and at the foot of one on its side', () => {
+    const along = (player: string, y: number) => ({
+      player,
+      name: player,
+      points: [
+        { x: 0, y },
+        { x: 60, y },
+        { x: 60, y: y + 10 },
+        { x: 0, y: y + 10 },
+      ],
+    })
+    for (const [attacker, defender] of [
+      [0, 34],
+      [34, 0],
+    ] as const) {
+      const zones = [along('attacker', attacker), along('defender', defender)]
+      const middle = { x: 30, y: attacker + 5 }
+      expect(boardFacing(zones, strikeForce).at(middle)).toEqual({ x: 5, y: 30 })
+      expect(boardFacing(zones, strikeForce, true).at(middle)).toEqual({ x: 30, y: 39 })
+    }
+  })
 })
 
 describe('outlining a terrain area', () => {

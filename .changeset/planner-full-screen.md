@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[rosters] Plan deployment opens in full screen on a computer, with the whole map in view and room to work.
+[rosters] A Full screen button in Plan deployment shows the whole map at once on a computer.
