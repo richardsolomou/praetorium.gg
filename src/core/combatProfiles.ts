@@ -321,7 +321,14 @@ export function combatWeapons(sheet: Datasheet, targetKeywords: readonly string[
   })
 }
 
-export type CombatWeaponChoice = { key: string; label: string; value: string; options: { value: string; label: string }[] }
+type WeaponOption = { value: string; label: string; savedLabel?: string }
+export type CombatWeaponChoice = { key: string; label: string; value: string; options: WeaponOption[] }
+
+/** Match preferences saved before typed weapon choices used the occurrence as their value. */
+export const preferredWeaponOption = (options: readonly WeaponOption[], saved: string | undefined) =>
+  saved === undefined
+    ? undefined
+    : (options.find((option) => option.value === saved) ?? options.find((option) => option.savedLabel === saved))
 
 export const SHOOTING_TYPE_KEY = 'ranged:shooting-type'
 const SHOOTING_TYPES = {
@@ -402,8 +409,7 @@ export const shootingTypeChoice = (types: readonly ShootingType[], chosen: Shoot
   options: types.map((type) => ({ value: type, label: SHOOTING_TYPES[type] })),
 })
 
-type ChoiceWithSavedLabel = CombatWeaponChoice['options'][number] & { savedLabel?: string }
-type Choose = (key: string, label: string, options: ChoiceWithSavedLabel[], fallback?: ChoiceWithSavedLabel) => string | undefined
+type Choose = (key: string, label: string, options: WeaponOption[], fallback?: WeaponOption) => string | undefined
 
 /** The sheet whose weapons keep one of each set of alternative abilities, as the player chose. */
 function withChosenAbilities(sheet: Datasheet, targetKeywords: readonly string[], phase: CombatPhase, choose: Choose): Datasheet {
@@ -466,18 +472,8 @@ export function combatPlan(
   const optionOf = (profile: Profile) => ({ value: profile.id, label: printedWeaponName(profile.name) })
   const asOption = (entry: { profile: Profile } | undefined) => entry && optionOf(entry.profile)
   const choose: Choose = (key, label, options, fallback = options[0]) => {
-    const saved = preferences[key]
-    const selected =
-      options.find((option) => option.value === saved) ??
-      (saved === undefined ? undefined : options.find((option) => option.savedLabel === saved)) ??
-      fallback
-    if (selected && options.length > 1)
-      choices.push({
-        key,
-        label,
-        options: options.map((option) => ({ value: option.value, label: option.label })),
-        value: selected.value,
-      })
+    const selected = preferredWeaponOption(options, preferences[key]) ?? fallback
+    if (selected && options.length > 1) choices.push({ key, label, options, value: selected.value })
     return selected?.value
   }
   const profiles = combatWeapons(withChosenAbilities(sheet, targetKeywords, phase, choose), targetKeywords, phase)

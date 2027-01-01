@@ -1,3 +1,4 @@
+import { preferredWeaponOption } from '../../../core/combatProfiles'
 import type { CombatAttack } from '../../../core/combatScenario'
 import { attachedProfilePrefix } from '../../../core/combatScenario'
 
@@ -61,6 +62,6 @@ export function restoreWeaponPreferences(
 
 export function invalidWeaponChoices(preferences: Readonly<Record<string, string>>, choices: CombatAttack['plan']['choices']): string[] {
   return choices
-    .filter((choice) => preferences[choice.key] !== undefined && !choice.options.some((option) => option.value === preferences[choice.key]))
+    .filter((choice) => preferences[choice.key] !== undefined && !preferredWeaponOption(choice.options, preferences[choice.key]))
     .map((choice) => choice.key)
 }

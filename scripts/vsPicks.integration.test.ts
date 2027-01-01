@@ -127,7 +127,9 @@ describe.skipIf(!holdsVsData(directory))('a pick fielded by VS Data IDs', () => 
     expect(vs).toBeDefined()
     const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 })!
     const stealth = unit.rules.find((rule) => rule.coreAbility === 'stealth')
-    expect(stealth?.reading?.compiled?.choices[0]?.effects).toEqual([{ role: 'defender', phases: ['ranged'], options: { cover: true } }])
+    expect(stealth?.reading?.compiled?.choices[0]?.effects).toEqual([
+      { role: 'defender', phases: ['ranged'], options: { cover: true }, coverFrom: { kind: 'core-ability', id: 'stealth' } },
+    ])
   })
 
   // A VS line pairs with the printed profile of its own phase, so a weapon printing a ranged and a melee profile of one
@@ -169,7 +171,7 @@ describe.skipIf(!holdsVsData(directory))('a pick fielded by VS Data IDs', () => 
       })
       expect(
         rosterCombatant(loaded, rules, data)!.rules.find((rule) => rule.name === 'Stealth')?.reading?.compiled?.choices[0]?.effects,
-      ).toEqual([{ role: 'defender', phases: ['ranged'], options: { cover: true } }])
+      ).toEqual([{ role: 'defender', phases: ['ranged'], options: { cover: true }, coverFrom: { kind: 'core-ability', id: 'stealth' } }])
     })
 
     it('fights on the characteristics it changes, as a Captain’s Relic Shield gives him a sixth wound', () => {
