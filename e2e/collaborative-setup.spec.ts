@@ -88,11 +88,10 @@ test('battle setup stays shared and does not wait for the other device', async (
   await expect(sideCard(bob, 0).getByText(incursionRoster, { exact: true })).toBeVisible()
   // A smaller list plays short against the bigger one rather than holding the battle up.
   const short = `${aliceName} brings 1,000 points and plays short.`
-  await expect(alice.getByText(short)).toBeVisible()
-  await expect(bob.getByText(short)).toBeVisible()
+  for (const page of [alice, bob]) await expect(setupRow(page, 'size')).toContainText(short)
   await expect(setupRow(alice, 'size')).toContainText('2,000 points')
   await expect(sideCard(alice, 1).getByText(bobRoster, { exact: true })).toBeVisible()
-  await expect(aliceCard.getByText('0 of 1,000 pts · 0 units', { exact: true })).toBeVisible()
+  await expect(sideCard(alice, 0).getByText('0 of 1,000 pts · 0 units', { exact: true })).toBeVisible()
   await expect(sideCard(alice, 1).getByText('0 of 2,000 pts · 0 units', { exact: true })).toBeVisible()
   await screenshot(alice, 'setup-mismatched-desktop.png', { fullPage: true })
   await alice.setViewportSize(PHONE)

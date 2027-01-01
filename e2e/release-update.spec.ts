@@ -212,7 +212,7 @@ test('a battle created during a slow stale reload opens', async ({ page }) => {
     { selector: 'button', label: 'Open battle' },
   ])
   await expect(page).toHaveURL((url) => /^\/battles\/.+/.test(url.pathname) && staleBuildMarker.test(url.search))
-  await expect(page.getByRole('button', { name: /^Format/ })).toBeVisible()
+  await expect(page.locator('[data-setup-checklist]')).toBeVisible()
 })
 
 test('a stale page reopens a tab where the reader left it', async ({ page }) => {

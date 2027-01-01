@@ -1,12 +1,12 @@
 import { ChevronRight, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { buttonVariants } from '@/components/ui/button'
+import { buttonClass } from '../../components/buttonClass'
 
 /** How a control that opens from an army looks: a chip under its name on the page, or a full row in its own dialog. */
 export const armyAction = (rows: boolean) => ({
   className: rows
     ? 'flex min-h-14 w-full items-center gap-3 bleed-px-0 py-2 text-left hover:bg-raised'
-    : buttonVariants({ variant: 'secondary', size: 'xs' }),
+    : buttonClass({ variant: 'secondary', size: 'xs' }),
   face: (Icon: LucideIcon, name: string, detail?: ReactNode) =>
     rows ? (
       <>
