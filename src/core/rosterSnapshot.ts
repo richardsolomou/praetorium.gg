@@ -150,8 +150,12 @@ export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details
 /** Pick positions become positions among the priced units. */
 export function frozenReminders(reminders: readonly RosterReminder[], units: readonly { key: number }[]): RosterReminder[] {
   const placeOf = (key: number) => units.findIndex((unit) => unit.key === key)
+  const reserveMove = (move: NonNullable<RosterReminder['toReserves']>) => ({
+    timings: move.timings.map((timing) => ({ ...timing })),
+    ...(move.units ? { units: move.units.map(placeOf).filter((place) => place !== -1) } : {}),
+  })
   return reminders.flatMap((reminder) => {
-    const { toReserves } = reminder
+    const { toReserves, fromReserves } = reminder
     const unitIndex = reminder.unit?.index
     const index = unitIndex === undefined ? 0 : placeOf(unitIndex)
     if (index === -1) return []
@@ -160,14 +164,8 @@ export function frozenReminders(reminders: readonly RosterReminder[], units: rea
         ...reminder,
         ...(reminder.unit ? { unit: { ...reminder.unit, index } } : {}),
         timings: reminder.timings.map((timing) => ({ ...timing })),
-        ...(toReserves
-          ? {
-              toReserves: {
-                timings: toReserves.timings.map((timing) => ({ ...timing })),
-                ...(toReserves.units ? { units: toReserves.units.map(placeOf).filter((place) => place !== -1) } : {}),
-              },
-            }
-          : {}),
+        ...(toReserves ? { toReserves: reserveMove(toReserves) } : {}),
+        ...(fromReserves ? { fromReserves: reserveMove(fromReserves) } : {}),
       },
     ]
   })

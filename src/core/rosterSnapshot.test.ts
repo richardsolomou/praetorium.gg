@@ -335,9 +335,9 @@ describe('where a list plans to start its units', () => {
   })
 })
 
-it('names the units an army rule moves to reserves by their place in the frozen list, leaving out one that can’t be built', () => {
+it.each(['toReserves', 'fromReserves'] as const)('freezes %s recipients by place and leaves out a pick that can’t be built', (move) => {
   const timing = { moment: 'phase-end' as const, phase: 'fight' as const, turn: 'opponent-turn' as const }
   const gate = { key: 'faction:gate:army', ability: 'Gate of Infinity', description: '', timings: [timing] }
-  const [frozen] = frozenReminders([{ ...gate, toReserves: { timings: [timing], units: [0, 1, 3] } }], [{ key: 1 }, { key: 2 }, { key: 3 }])
-  expect(frozen?.toReserves).toEqual({ timings: [timing], units: [0, 2] })
+  const [frozen] = frozenReminders([{ ...gate, [move]: { timings: [timing], units: [0, 1, 3] } }], [{ key: 1 }, { key: 2 }, { key: 3 }])
+  expect(frozen?.[move]).toEqual({ timings: [timing], units: [0, 2] })
 })
