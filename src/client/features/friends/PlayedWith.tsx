@@ -97,7 +97,8 @@ export function usePlayedWith() {
     const due = fixture?.deadline ? ` · ${fixture.overdue ? 'was due' : 'due'} ${date(fixture.deadline)}` : ''
     const shown = fixture ? null : (active ?? own?.latest)
     const said = shown ? battleLine(shown, me.id) : null
-    const at = Math.max(group.lastBattleAt ?? 0, active?.lastActivity ?? 0) || null
+    // `lastBattleAt` is when a battle was made; a friend's row goes by its last activity, so this one must too.
+    const at = Math.max(group.lastBattleAt ?? 0, own?.active?.lastActivity ?? 0, own?.latest?.lastActivity ?? 0) || null
     return {
       key: `group-${group.token}`,
       people: own?.members?.filter((member) => member.id !== me.id) ?? [{ id: group.token, name: group.name }],
@@ -129,8 +130,8 @@ export function usePlayedWith() {
       link: { friend: friend.id },
     }
   })
-  // A battle played in a group counts for both, and the friend it was against comes first.
-  const rows = [...friendRows, ...groupRows]
+  // A battle played in a group counts for both, and the group it was played in comes first.
+  const rows = [...groupRows, ...friendRows]
   return {
     played: rows
       .filter((row) => row.at !== null || row.waiting)
@@ -171,17 +172,20 @@ function usePreloadedRows(rows: readonly Row[]) {
   )
 }
 
-export function PlayedWith({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
-  usePreloadedRows(played)
-  return <Rows rows={[...played, ...unplayed]} />
-}
-
-/** Groups over friends, each under its own heading. With no groups the page's title names the friends already. */
-export function GroupsAndFriends({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
+/** Groups over friends, each under its own heading and up to `limit` of each. With no groups, whatever holds it names the friends. */
+export function GroupsAndFriends({
+  played,
+  unplayed,
+  limit = Infinity,
+}: {
+  played: readonly Row[]
+  unplayed: readonly Row[]
+  limit?: number
+}) {
   usePreloadedRows(played)
   const rows = [...played, ...unplayed]
-  const groups = rows.filter((row) => 'group' in row.link)
-  const friends = rows.filter((row) => 'friend' in row.link)
+  const groups = rows.filter((row) => 'group' in row.link).slice(0, limit)
+  const friends = rows.filter((row) => 'friend' in row.link).slice(0, limit)
   if (!groups.length) return <Rows rows={friends} />
   return (
     <div className="space-y-8">
