@@ -90,6 +90,8 @@ test('an administrator finds a player, views the app as them and deletes their a
   await page.getByRole('button', { name: 'Exit' }).click()
   await expect(page).toHaveURL('/admin')
   await page.waitForLoadState('networkidle')
+  // Nothing in the address names the search, so it comes back from the device.
+  await expect(page.getByLabel('Search players')).toHaveValue(supportEmail)
 
   await page.getByLabel('Search players').fill(supportEmail)
   await expect(players).toHaveCount(1)

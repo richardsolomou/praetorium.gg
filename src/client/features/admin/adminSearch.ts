@@ -1,4 +1,6 @@
+import { z } from 'zod'
 import { ADMIN_USER_SORTS, type AdminUserSort } from '../../../admin'
+import { parseStored, useStoredValue, writeStoredValue } from '../../storedValue'
 
 export const DEFAULT_SORT: AdminUserSort = 'joined'
 
@@ -12,6 +14,9 @@ export type AdminSearch = {
   /** Absent for the order a column starts with. */
   order?: 'asc' | 'desc'
 }
+
+/** The players' part of the address. */
+export type AdminListSearch = Omit<AdminSearch, 'tab'>
 
 /** Names start from A, dates from the latest. */
 export const startsDescending = (sort: AdminUserSort) => sort !== 'name'
@@ -28,3 +33,20 @@ export function readAdminSearch(search: Record<string, unknown>): AdminSearch {
   const reversed = startsDescending(sort ?? DEFAULT_SORT) ? 'asc' : 'desc'
   return { tab, q: q || undefined, sort, order: search.order === reversed ? reversed : undefined }
 }
+
+const LIST_KEY = 'praetorium:admin-players'
+
+/** The last search and order, for an address that names neither. One that does wins, as a bookmark or a reload. */
+export function useAdminListSearch({ q, sort, order }: AdminSearch): AdminListSearch {
+  const kept = parseStored(z.record(z.string(), z.unknown()), useStoredValue(LIST_KEY))
+  if (q || sort || order || !kept) return { q, sort, order }
+  const { tab: _, ...list } = readAdminSearch(kept)
+  return list
+}
+
+export function keepAdminListSearch({ q, sort, order }: AdminListSearch) {
+  writeStoredValue(LIST_KEY, q || sort || order ? JSON.stringify({ q, sort, order }) : null)
+}
+
+/** On signing out: a search can hold a player's name or email, which must not stay on a shared device. */
+export const forgetAdminListSearch = () => keepAdminListSearch({})

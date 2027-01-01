@@ -13,6 +13,7 @@ import { reconcileAppAccount } from '../../offline/appSnapshot'
 import { setNativeAccountMenuOpen } from '../../nativeBridge'
 import { forgetThisDevice } from '../../pushNotifications'
 import { forgetThisBrowser } from '../../webPush'
+import { forgetAdminListSearch } from '../admin/adminSearch'
 import { clearWatchBattle } from '../battle/watchFollowing'
 import { meQuery } from '../../queries'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
@@ -58,6 +59,7 @@ function useAccountControls() {
       if (owner && unsynced === false)
         await clearLocalState(owner).catch((error: unknown) => posthog.captureException(error, { operation: 'sign_out_local_work' }))
       forgetDeviceFilterPreferences()
+      forgetAdminListSearch()
       reconcileAppAccount(queryClient, null)
       queryClient.setQueryData(meQuery().queryKey, null)
       await clearSavedApp().catch((error: unknown) => posthog.captureException(error, { operation: 'sign_out_saved_data' }))

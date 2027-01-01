@@ -23,7 +23,14 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
 import { SearchField } from '../../components/SearchField'
 import { nameColour } from '../../playerName'
-import { type AdminSearch, DEFAULT_SORT, startsDescending } from './adminSearch'
+import {
+  type AdminListSearch,
+  type AdminSearch,
+  DEFAULT_SORT,
+  keepAdminListSearch,
+  startsDescending,
+  useAdminListSearch,
+} from './adminSearch'
 
 const COLUMNS: { sort: AdminUserSort; label: string }[] = [
   { sort: 'name', label: 'Name' },
@@ -32,18 +39,25 @@ const COLUMNS: { sort: AdminUserSort; label: string }[] = [
 ]
 
 /** The headings line up with the rows' columns from `sm`; on a phone they are one row of sort buttons. */
-const GRID = 'sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_7rem_8.5rem] sm:items-center sm:gap-x-4'
+const GRID =
+  'sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_7rem_8.5rem] sm:items-center sm:gap-x-4 xl:grid-cols-[minmax(0,1fr)_7rem_7rem_4rem_4rem_8.5rem]'
 
 export function AdminPlayers({
   currentUserId,
-  search,
-  onSearch,
+  address,
+  onSearch: onAddress,
 }: {
   currentUserId: string
-  search: AdminSearch
-  onSearch: (change: Omit<AdminSearch, 'tab'>) => void
+  address: AdminSearch
+  onSearch: (next: AdminListSearch) => void
 }) {
   const queryClient = useQueryClient()
+  const search = useAdminListSearch(address)
+  const onSearch = (change: AdminListSearch) => {
+    const next = { ...search, ...change }
+    keepAdminListSearch(next)
+    onAddress(next)
+  }
   const query = useSettled(search.q?.trim() ?? '')
   const sort = search.sort ?? DEFAULT_SORT
   const descending = search.order ? search.order === 'desc' : startsDescending(sort)
@@ -110,6 +124,9 @@ export function AdminPlayers({
               </button>
             )
           })}
+          {/* Counted after a page of players is chosen, so the list cannot be sorted by them. */}
+          <span className="text-right text-sm text-dim max-xl:hidden">Rosters</span>
+          <span className="text-right text-sm text-dim max-xl:hidden">Battles</span>
         </fieldset>
         <ul aria-label="Players" aria-busy={players.isPending} className="divide-y divide-edge border-y border-edge">
           {players.isPending
@@ -204,10 +221,15 @@ function PlayerRow({
           <p className="readout truncate text-xs text-faint sm:hidden">
             {sort === 'joined' ? <>Joined {joined}</> : user.lastSeenAt ? <>Seen {seen}</> : 'Never seen'}
           </p>
+          <p className="readout truncate text-xs text-faint xl:hidden">
+            {countLabel(user.rosterCount, 'roster')} · {countLabel(user.battleCount, 'battle')}
+          </p>
         </div>
       </div>
       <p className="readout text-sm text-dim max-sm:hidden">{seen}</p>
       <p className="readout text-sm text-dim max-sm:hidden">{joined}</p>
+      <p className="readout text-right text-sm text-dim max-xl:hidden">{user.rosterCount}</p>
+      <p className="readout text-right text-sm text-dim max-xl:hidden">{user.battleCount}</p>
       <div className="flex shrink-0 items-center justify-end gap-1">
         {/* The server refuses to open or delete an administrator's account. */}
         {isAdmin ? null : (

@@ -6,7 +6,7 @@ import { PageContent, PageHeader } from '../../components/Page'
 import { PageTabsList } from '../../components/PageTabs'
 import { AdminPhotos } from './AdminPhotos'
 import { AdminPlayers } from './AdminPlayers'
-import type { AdminSearch, AdminTab } from './adminSearch'
+import type { AdminListSearch, AdminSearch, AdminTab } from './adminSearch'
 
 export function AdminPage({
   currentUserId,
@@ -18,7 +18,7 @@ export function AdminPage({
   search: AdminSearch
   onTab: (tab: AdminTab) => void
   /** Replaces the players' part of the address; `undefined` restores a default. */
-  onSearch: (change: Omit<AdminSearch, 'tab'>) => void
+  onSearch: (next: AdminListSearch) => void
 }) {
   const held = useQuery(heldCollectionPhotosQuery())
   return (
@@ -35,7 +35,7 @@ export function AdminPage({
             ]}
           />
           <TabsContent value="players" className="mt-4">
-            <AdminPlayers currentUserId={currentUserId} search={search} onSearch={onSearch} />
+            <AdminPlayers currentUserId={currentUserId} address={search} onSearch={onSearch} />
           </TabsContent>
           <TabsContent value="photos" className="mt-4">
             <AdminPhotos />
