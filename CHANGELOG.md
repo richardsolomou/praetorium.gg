@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.16.1 (2027-01-01)
+
+### Patch Changes
+
+- 3dfb7bf: [rosters] Roster menus now say what you can export a list as: text, or straight to Tabletop Simulator.
+
 ## 1.16.0 (2027-01-01)
 
 ### Minor Changes
