@@ -3,7 +3,15 @@ import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
 import { carrierModelProfiles, combatEquipmentMatches, defendingCarrier, type CombatCarrier } from './combatLoadout'
 import { hunterTargets, printedWeaponName, wargearBaseName, wargearKey } from './wargearNames'
-import { combatSchema, diceExpression, printedArmourPenetration, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
+import {
+  ATTACK_ROLL,
+  combatSchema,
+  diceExpression,
+  printedArmourPenetration,
+  type CombatInput,
+  type CombatWeapon,
+  type CombatPhase,
+} from './combat'
 import { combatKeyword, combatKeywordApplies, KEYWORD_EFFECTS_NOT_MODELLED, normalizeCombatKeyword as normalized } from './combatKeywords'
 import { splitWeaponKeywords } from './ruleReference'
 import { joinKey } from './text'
@@ -155,7 +163,7 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
     lethal: false,
     sustained: 0,
     devastating: false,
-    criticalWound: 6,
+    criticalWound: ATTACK_ROLL.criticalOn,
     twinLinked: false,
     ignoresCover: false,
     psychic: false,

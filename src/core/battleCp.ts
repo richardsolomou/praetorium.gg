@@ -18,10 +18,12 @@ import { nicknamedUnit } from './unitNotes'
 import type { ReminderMoment } from './reminders'
 import type { UnitState, BattleMoment, Refusal, PlayerState, BattleState } from './battle'
 
+export const BONUS_CP_PER_ROUND = 1
+
 /** The rules cap these at one a battle round. */
 export function bonusCpRefusal(player: PlayerState, round: number, delta: number): Refusal | null {
-  return (player.bonusCpByRound[round - 1] ?? 0) + delta > 1
-    ? refuse('cp-gain-limit', 'a side can gain at most 1 additional command point per battle round')
+  return (player.bonusCpByRound[round - 1] ?? 0) + delta > BONUS_CP_PER_ROUND
+    ? refuse('cp-gain-limit', `a side can gain at most ${BONUS_CP_PER_ROUND} additional command point per battle round`)
     : null
 }
 
