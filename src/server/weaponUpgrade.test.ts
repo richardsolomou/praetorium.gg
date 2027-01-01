@@ -14,12 +14,15 @@ import {
   vsOnlyProfiled,
 } from './vsOnly.fixtures'
 import { record } from '../core/vsRecord.fixtures'
+import { upgradedFrom } from '../core/upgradedWeapon'
 
 const { unit: captain, entryId: captainEntry } = gravisCaptain
+const aide = `${captain}.aide`
+const bearer = `${captain}.captain`
 const rifle = `${captain}.boltstorm-rifle`
 const improved = `${gladiusTaskForce.id}.master-crafted`
 
-/** A Captain holding two alike rifles, and an Enhancement that improves one, with the empty combat reading VS Data gives it. */
+/** Two models carrying the same rifle. Only the Captain can take the upgrade. */
 const loaded = vsOnlyProfiled(
   vsOnlyLoaded({
     rules: [
@@ -48,9 +51,22 @@ const loaded = vsOnlyProfiled(
     ],
     definitions: {
       unit: {
-        [captain]: characterRecord('Captain in Gravis Armour', ['CHARACTER', 'GRAVIS', 'CAPTAIN']),
+        [captain]: record('Captain in Gravis Armour', {
+          ...characterRecord('Captain in Gravis Armour', ['GRAVIS']).data,
+          sizes: [2],
+          conditionalKeywords: [{ keywords: ['CAPTAIN'], when: { wargear: rifle } }],
+        }),
       },
-      model: { [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: { [rifle]: 2 } }) },
+      model: {
+        [aide]: record('Aide', { unit: captain, min: 1, max: 1, wargear: { [rifle]: 1 } }),
+        [bearer]: record('Captain in Gravis Armour', {
+          unit: captain,
+          min: 1,
+          max: 1,
+          keywords: ['CHARACTER'],
+          wargear: { [rifle]: 1 },
+        }),
+      },
       wargear: { [rifle]: record('Boltstorm rifle') },
       enhancement: {
         [improved]: record('Master-crafted', { detachment: gladiusTaskForce.id, eligibility: { anyOf: [{ keywords: ['CAPTAIN'] }] } }),
@@ -83,7 +99,7 @@ const loaded = vsOnlyProfiled(
       {
         id: spaceMarines.faction,
         detachments: [],
-        units: [pricedUnit(captain, 'Captain in Gravis Armour', 1, 80)],
+        units: [pricedUnit(captain, 'Captain in Gravis Armour', 2, 80)],
       },
     ],
   }),
@@ -93,24 +109,25 @@ const loaded = vsOnlyProfiled(
 const read = (custom?: CustomUnit) => {
   const pick = {
     entryId: captainEntry,
-    size: 1,
+    size: 2,
     choices: {},
     spreads: {},
     toggles: {},
-    vs: { models: { [`${captain}.captain`]: 1 }, options: {}, enhancement: improved },
+    vs: { models: { [aide]: 1, [bearer]: 1 }, options: {}, enhancement: improved },
     ...(custom ? { custom } : {}),
   }
   const { catalogueId, detachmentIds } = gladiusList
   const list = { catalogueId, entryId: captainEntry, detachmentIds: [...detachmentIds], picks: [pick], pickIndex: 0 }
-  return { card: rosterLoadoutDatasheets(loaded, list, null)?.selected, fought: rosterCombatant(loaded, null, list) }
+  const view = rosterLoadoutDatasheets(loaded, list, null)
+  return { card: view?.selected, carriers: view?.carriers, fought: rosterCombatant(loaded, null, list) }
 }
 const lines = (sheet: Datasheet | null | undefined) =>
   sheet?.profiles
     .filter((profile) => profile.type === 'Ranged Weapons')
     .map((profile) => [profile.count, profile.name, profile.values.find((value) => value.name === 'S')?.value])
 
-it('gives the list’s sheet and the simulator the same improved copy, and leaves nothing uncalculated', () => {
-  const { card, fought } = read()
+it('upgrades the eligible model’s rifle on the list and simulator, even when another carrier is listed first', () => {
+  const { card, carriers, fought } = read()
   const expected = [
     [1, 'Master-crafted (Boltstorm rifle)', '6'],
     [1, 'Boltstorm rifle', '4'],
@@ -118,6 +135,12 @@ it('gives the list’s sheet and the simulator the same improved copy, and leave
 
   expect(lines(card)).toEqual(expected)
   expect(lines(fought?.selected)).toEqual(expected)
+  for (const armed of [carriers, fought?.carriers]) {
+    expect(armed?.map(({ model }) => model)).toEqual([aide, bearer])
+    expect(
+      armed?.filter(({ weapons }) => weapons.some(({ profileIds }) => profileIds?.some(upgradedFrom))).map(({ model }) => model),
+    ).toEqual([bearer])
+  }
   expect(fought?.rules.map((rule) => rule.name)).not.toContain('Master-crafted')
 })
 
