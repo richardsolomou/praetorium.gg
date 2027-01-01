@@ -22,7 +22,7 @@ import { actsOutsideCombat } from './vsDataEffects'
 import { FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataCombat'
 import { COMBAT_PHASES, LEGACY_SNAP_SHOOTING, type SnapShootingProfile } from '../core/combat'
 import { matchesKeywordSelector } from '../core/keywords'
-import { titleCaseAbility } from './catalogueAbilityGrants'
+import { grantLocalKey, titleCaseAbility } from './catalogueAbilityGrants'
 import { bearerOnlyIn, NO_READING, recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
@@ -70,7 +70,7 @@ import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
 import { weaponEnhancementBearer, withWeaponUpgrade, type WeaponBearerContext } from './weaponUpgrade'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
-import type { VsBuiltUnit } from '../core/vsDataBuild'
+import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { attachmentErrorsAt } from './pricing'
 import type { LoadedRules } from './rules'
@@ -1103,6 +1103,7 @@ function rosterCombatRules(
           feelNoPainRoll(ability) !== null ||
           grants.some(
             (grant) =>
+              !grant.localId &&
               !('condition' in grant && grant.condition) &&
               !grant.option &&
               (grant.recipient === 'models' || grant.recipient === 'leader') &&
@@ -1209,23 +1210,31 @@ function addListedRules(
   // A rule that fights only by what it grants is applied on the sheet already holding that, as
   // Heralds of the Throne's Fights First.
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const grantsHeld = (facts: TextFacts) =>
+  const grantsHeld = (id: string, facts: TextFacts) =>
     facts.noCombat &&
     facts.fightBlocks?.join() === 'grants' &&
     !facts.unreadEffects &&
     !facts.pickedGrants &&
     Boolean(facts.abilityGrants?.grants.length) &&
     facts.abilityGrants!.grants.every((grant) => {
+      if (grant.localId) {
+        const key = grantLocalKey(vsAbilityId(id), grant.localId)
+        return sheet.abilities.some((ability) => ability.grantLocalId === key)
+      }
       const given = 'written' in grant ? grant.written : grant.name
       return 'keyword' in grant && grant.keyword
         ? sheet.keywords.some((keyword) => same(keyword, given))
-        : sheet.abilities.some((ability) => same(ability.name, given))
+        : sheet.abilities.some((ability) => !ability.grantLocalId && same(ability.name, given))
     })
   // A Stratagem is left out only by VS Data's own word (`noCombat`), so one that slows or exposes
   // an enemy stays listed as not calculated.
-  const recorded = (facts: TextFacts | undefined, leftOut = actsOutsideCombat): (TextFacts & { combat: CombatFacts }) | null => {
+  const recorded = (
+    id: string,
+    facts: TextFacts | undefined,
+    leftOut = actsOutsideCombat,
+  ): (TextFacts & { combat: CombatFacts }) | null => {
     if (!facts) return { combat: UNRECORDED_COMBAT }
-    if (leftOut(facts) || grantsHeld(facts)) return null
+    if (leftOut(facts) || grantsHeld(id, facts)) return null
     const combat = facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts)
     return { ...facts, combat: facts.stratagemTarget ? forTarget(combat, facts.stratagemTarget) : combat }
   }
@@ -1274,7 +1283,7 @@ function addListedRules(
   }
   for (const rule of allied ? [] : armyRules) {
     if (readsOnlyThroughSheets(rule.id)) continue
-    const facts = recorded(factsOf(rule.id))
+    const facts = recorded(rule.id, factsOf(rule.id))
     if (!facts) continue
     // Orders reach any unit an officer chooses, so every unit fields the army's rule and
     // officers' own copies step aside, while a unit or member printing any other army rule reads
@@ -1308,7 +1317,11 @@ function addListedRules(
     return stratagemFacts(vsDataId)?.combat ? [{ ...stratagem, id: stratagem.key, vsDataId }] : []
   })
   for (const stratagem of [...written, ...core]) {
-    const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId), (facts) => Boolean(facts.noCombat) && actsOutsideCombat(facts))
+    const recordedFacts = recorded(
+      stratagem.vsDataId,
+      stratagemFacts(stratagem.vsDataId),
+      (facts) => Boolean(facts.noCombat) && actsOutsideCombat(facts),
+    )
     if (recordedFacts === null) continue
     // A Stratagem fights in the phases its effects reach, whatever phase its card is used in, as
     // Black Crusade, used in the Movement phase; one that states no effect is listed in both.
@@ -1339,7 +1352,7 @@ function addListedRules(
       // A rule held under another Army Faction, as Brood Brothers Auxilia's, does nothing in this
       // list (`vsDetachmentRules`).
       if (outsideArmyFaction(loaded, data.catalogueId, factsOf(rule.id))) continue
-      const facts = recorded(factsOf(rule.id))
+      const facts = recorded(rule.id, factsOf(rule.id))
       if (facts)
         add(
           {

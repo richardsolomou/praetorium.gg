@@ -3,6 +3,8 @@ import { escapeRegExp } from '../core/text'
 import type { AbilityGrantStatement } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
 
+export const grantLocalKey = (source: string, local: string) => `granted:${source}:local:${local}`
+
 type AbilityGrant = {
   name: string
   recipient: 'bearer' | 'leader' | 'unit' | 'models'
@@ -96,7 +98,7 @@ export function parseAbilityGrants(
         const deploying = deploymentAbilities(models.name)
         return deploying.length ? deploying.map((name) => ({ ...models, name: titleCaseAbility(name) })) : [models]
       }
-      if (written.linked && !written.localId && !allowUnlinkedDeployment && !linked(written.written)) return []
+      if (written.linked && !allowUnlinkedDeployment && (written.localId || !linked(written.written))) return []
       return grant(written.written, written.recipient, written.explicit, {
         ...(written.condition ? { condition: written.condition } : {}),
         ...(written.conditional ? { conditional: written.conditional } : {}),

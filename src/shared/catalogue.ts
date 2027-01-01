@@ -16,7 +16,7 @@ import { MODEL_LINES_MAX } from '../core/commands'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywords'
 import { type LoadedCatalogue } from './catalogueIndex'
-import { heldPerModel, onBearers, parsedAbilityGrants } from './catalogueAbilityGrants'
+import { grantLocalKey, heldPerModel, onBearers, parsedAbilityGrants } from './catalogueAbilityGrants'
 import type { GrantedAbility } from './rosterDeployment'
 import { removesAbility } from './removedAbilities'
 import type { Datasheet } from '../contracts/catalogue'
@@ -279,7 +279,6 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
  * its keywords (`splitGrantedKeywords`).
  */
 type GrantedChip = Datasheet['abilities'][number] & { keyword?: true }
-const grantLocalKey = (source: string, local: string) => `granted:${source}:local:${local}`
 
 /**
  * A keyword granted under a condition or to some models stays a chip, as the keyword line names

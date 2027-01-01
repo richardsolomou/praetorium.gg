@@ -578,7 +578,7 @@ function selectionOnlyRemainders(target: unknown, remainders: unknown) {
   const scopes = stratagemTargetRemaindersSchema.safeParse(remainders).data
   if (!parsed || !scopes) return false
   const { alternatives, branches } = parsed
-  const incomplete = branches.flatMap((branch, branchIndex) => {
+  const incomplete = branches.flatMap<{ alternative?: number; member?: number }>((branch, branchIndex) => {
     const alternative = alternatives ? branchIndex : undefined
     return branch.allOf
       ? branch.allOf.flatMap((leaf, member) => (leaf.more ? [{ alternative, member }] : []))
