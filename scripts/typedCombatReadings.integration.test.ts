@@ -82,9 +82,8 @@ describe.skipIf(!holdsSummaries(source))('recorded combat readings', () => {
         },
       ],
     )
-    check(
-      projected.filter(({ customAbility }) => customAbility),
-      4,
-    )
+    const custom = projected.filter(({ customAbility }) => customAbility)
+    expect(custom).toHaveLength(4)
+    expect(withoutReading(custom)).toEqual([])
   })
 })
