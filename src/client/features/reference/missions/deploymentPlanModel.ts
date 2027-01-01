@@ -123,7 +123,8 @@ const COHERENCY = { nearest: 2, all: 9 }
 /** Whether two bases stand within `distance` of each other, edge to edge. */
 function basesWithin(one: BaseShape, two: BaseShape, distance: number) {
   const centres = Math.hypot(one.at.x - two.at.x, one.at.y - two.at.y)
-  const reached = distance + CONTACT
+  // `baseShape` shrinks the two by `CONTACT` between them, so as much again is the play a drag is given.
+  const reached = distance + CONTACT * 2
   // Between an oval's two radii only its rim can tell.
   const [wide, narrow] = [Math.max, Math.min].map((pick) => pick(one.radius.x, one.radius.y) + pick(two.radius.x, two.radius.y))
   if (centres - narrow! <= reached) return true
