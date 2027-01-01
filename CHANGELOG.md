@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.15.1 (2027-01-01)
+
+### Patch Changes
+
+- 804f009: [battles] Transport cards that split a squad stay off the phase sheet, as you split it in battle setup.
+
 ## 1.15.0 (2027-01-01)
 
 ### Minor Changes
