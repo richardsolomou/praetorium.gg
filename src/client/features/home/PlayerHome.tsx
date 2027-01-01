@@ -15,7 +15,7 @@ import { ShelfLink } from '../../components/ShelfLink'
 import { friendshipsQuery, homeRostersQuery, playerProfileQuery, playerRankingsQuery, type QueryData, type meQuery } from '../../queries'
 import { useHydrated } from '../../useClientValue'
 import { BattleShelf } from '../battles/BattleShelf'
-import { PlayedWith, recordLabel, usePlayedWith } from '../friends/PlayedWith'
+import { GroupsAndFriends, recordLabel, usePlayedWith } from '../friends/PlayedWith'
 import { useReadAnnounced } from '../notifications/Notifications'
 import { useOutstanding } from '../notifications/outstanding'
 import { hasToDo, ToDoRows } from '../notifications/ToDoList'
@@ -26,7 +26,8 @@ import { useHomeBattles } from './useHomeBattles'
 
 /** The rest of each section is on the page its link opens. */
 const ROSTERS_SHOWN = 3
-const FRIENDS_SHOWN = 4
+/** Of groups and of friends each. */
+const FRIENDS_SHOWN = 3
 
 type Player = NonNullable<QueryData<typeof meQuery>>
 
@@ -176,14 +177,14 @@ function RosterLine({ entry: { roster, faction, points, label, problem } }: { en
 function Friends() {
   const { data: friendships } = useQuery(friendshipsQuery())
   const { played, unplayed } = usePlayedWith()
-  const shown = [...played, ...unplayed].slice(0, FRIENDS_SHOWN)
-  if (!shown.length && !friendships) return null
+  const rows = [...played, ...unplayed]
+  if (!rows.length && !friendships) return null
   return (
     <section data-home-friends className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-      <SectionHeading title="Friends" />
-      {shown.length ? (
+      {rows.some((row) => 'group' in row.link) ? null : <SectionHeading title="Friends" />}
+      {rows.length ? (
         <>
-          <PlayedWith played={shown} unplayed={[]} />
+          <GroupsAndFriends played={played} unplayed={unplayed} limit={FRIENDS_SHOWN} />
           <ShelfLink to="/friends" className="mt-3">
             All friends
           </ShelfLink>
