@@ -1,6 +1,6 @@
 import { RecentlyUsed, remember } from './collections'
 import { combatKeywordPhraseMatches } from './combatKeywords'
-import type { CombatRule } from './combatRules'
+import type { CombatRule, CombatRuleChoice } from './combatRules'
 import { withoutFactionPrefix } from './name'
 import { plainQuotes } from './text'
 
@@ -53,3 +53,24 @@ export const LEADING_CONDITION = 'While leading a unit'
 export const UNSTATED_CONDITION = 'Condition the rule states'
 /** As a once-per-battle save. */
 export const ACTIVATED_CONDITION = 'Ability activated'
+
+/** A VS Data condition's kind and the short label it contributes to the reading. */
+export type CombatChoiceCondition = { kind: string; label?: string }
+
+export function choiceConditions(choice: CombatRuleChoice): readonly CombatChoiceCondition[] {
+  return choice.conditionParts ?? legacyChoiceConditions(choice)
+}
+
+/** A stored reading without condition kinds can only supply the labels it saved. */
+function legacyChoiceConditions({ label, option, units }: CombatRuleChoice): CombatChoiceCondition[] {
+  return label.split(' · ').flatMap((part) => {
+    if (!part.trim()) return []
+    if (part === option) return [{ kind: 'option', label: part }]
+    if (part === 'Active') return [{ kind: 'active', label: part }]
+    if (part === LEADING_CONDITION) return [{ kind: 'leading', label: part }]
+    if (part === ACTIVATED_CONDITION) return [{ kind: 'activated', label: part }]
+    if (part === UNSTATED_CONDITION) return [{ kind: 'stated' }]
+    if (units && part.startsWith('For ')) return [{ kind: 'for-units', label: part }]
+    return [{ kind: 'stated', label: part }]
+  })
+}
