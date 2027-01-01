@@ -32,5 +32,5 @@ export function PlannerRuler({ measure: { from, to, length }, turn, labelSize }:
   )
 }
 
-/** Rounded up, so a length never reads as within a distance it passes. */
-export const inchesText = (length: number) => `${(Math.ceil(length * 10 - 0.01) / 10).toFixed(1)}"`
+/** Rounded up, so a length never reads as within a distance it passes; the allowance is only for what adding fractions leaves over. */
+export const inchesText = (length: number) => `${(Math.ceil(length * 10 - 1e-6) / 10).toFixed(1)}"`

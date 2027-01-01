@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { type DeploymentPlan, DeploymentPlanner, type PlannerHeader } from './DeploymentPlanner'
 import { baseOfKey, plannedBases } from './deploymentPlanModel'
+import { inchesText } from './PlannerRuler'
 import type { PlannerUnit } from './useRosterBases'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -295,6 +296,10 @@ it('scrolls the map to a unit picked in the list, but not to one picked on the m
   await pickRow('Intercessors')
   // To the middle of what shows under the strip.
   expect(scrolled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ top: 585 }))
+})
+
+it('never reads a length as within a distance it passes', () => {
+  expect([6, 6.0005, 6.1, 0.1 + 0.2, 8.95].map(inchesText)).toEqual(['6.0"', '6.1"', '6.1"', '0.3"', '9.0"'])
 })
 
 it('unpicks a unit on a click on empty board, but not on one that ends a drag', async () => {
