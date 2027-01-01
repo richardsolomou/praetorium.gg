@@ -343,7 +343,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       'weapon-profile': {
         ...squadLines(4)['weapon-profile'],
         [`${veteran}.gun`]: weapon(veteran, `${veteran}.gun`, 'Test Gun'),
-        // Two modes of one fist VS Data names alike, which no fight can tell apart (`vsDataFiring`).
+        // An older index can't tell these same-named fist modes apart (`legacyReadableLines`).
         [`${veteran}.fist-strike`]: weapon(veteran, `${veteran}.fist`, 'Test Fist', melee),
         [`${veteran}.fist-sweep`]: weapon(veteran, `${veteran}.fist`, 'Test Fist', { ...melee, strength: 8 }),
         [`${priest.unit}.pistol`]: weapon(priest.unit, `${priest.unit}.pistol`, 'Test Pistol'),
