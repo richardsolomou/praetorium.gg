@@ -147,12 +147,13 @@ function carryProblems(
     const active = ruleInSequence({ name: rule.name, effects: chosen.effects, usedIn: chosen.usedIn })
     const legacyDuration = rule.stratagem?.duration || chosen.lasts || chosen.usedIn
     const enemy = rule.stratagem?.target === 'enemy'
+    const knownFriendly = rule.stratagem?.target === 'friendly' && !rule.stratagem.targetIncomplete
     const effects = active.effects
       .filter((effect) => effect.role === 'defender')
       .map(({ phases, lasts }) => ({
         phases,
-        withinPhase: !enemy && (lasts === undefined ? Boolean(legacyDuration) : lastsThroughPhase(lasts)),
-        checkPhaseChange: lasts !== undefined && (enemy || lasts === 'phase' || !lastsThroughPhase(lasts)),
+        withinPhase: lasts === undefined ? !enemy && Boolean(legacyDuration) : knownFriendly && lastsThroughPhase(lasts),
+        checkPhaseChange: lasts !== undefined && (!knownFriendly || lasts === 'phase' || !lastsThroughPhase(lasts)),
       }))
     return [{ name: rule.name, effects }]
   })
@@ -171,7 +172,9 @@ function carryProblems(
         const refused = crossesPhases ? first : applicable.some((effect) => !effect.withinPhase) ? steps[1] : undefined
         if (refused !== undefined)
           problems[refused]!.push(
-            `${stratagem.name} is used against one attacking unit, and the simulator cannot tell which ${name} attacker it is used against.`,
+            crossesPhases
+              ? `The simulator cannot carry ${stratagem.name} into the ${name} phase without knowing when it was used.`
+              : `${stratagem.name} is used against one attacking unit, and the simulator cannot tell which ${name} attacker it is used against.`,
           )
       }
     const rerolls = steps.some(

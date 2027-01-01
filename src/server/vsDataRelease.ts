@@ -480,7 +480,7 @@ const effectDurationSchema = z
   .transform((value) => (value === 'phase' || value === 'end-of-phase' ? 'phase' : 'turn'))
 const effectWithDurationSchema = z.object({ duration: effectDurationSchema })
 const targetSideSchema = z.enum(['friendly', 'enemy'])
-const targetAlternativeSchema = z.object({ side: targetSideSchema.optional() })
+const targetAlternativeSchema = z.object({ side: targetSideSchema.optional(), more: z.literal(true).optional().catch(undefined) })
 
 const snapShootingDetailSchema = z.object({
   selection: z.object({ rangeInches: snapShootingProfileSchema.shape.range, maxTargets: z.literal(1) }),
@@ -541,7 +541,7 @@ function stratagemCombatDuration(detail: unknown, hasStratagemTarget: boolean, k
   return common
 }
 
-function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown) {
+function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown, hasEffectTiming: boolean) {
   const parsed = target?.oneOf
     ? z.array(targetAlternativeSchema).min(1).safeParse(target.oneOf).data
     : z.array(targetAlternativeSchema).safeParse([target]).data
@@ -551,6 +551,8 @@ function combatTimingOf(target: Record<string, unknown> | undefined, detail: unk
   const duration = stratagemCombatDuration(detail, target !== undefined, side !== undefined)
   return {
     ...(side ? { target: side } : {}),
+    // A card can name a friendly unit here and leave the affected enemy in the untyped part of its target.
+    ...(hasEffectTiming && parsed?.some(({ more }) => more) ? { targetIncomplete: true } : {}),
     ...(duration ? { duration } : {}),
   }
 }
@@ -596,7 +598,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
     else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (blocks.combat || blocks.stratagemTarget) {
-      const timing = combatTimingOf(target, facts.data.fields.detail)
+      const timing = combatTimingOf(target, facts.data.fields.detail, facts.data.fields.combatMetadata !== undefined)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
     const key = vsDataKey(parsed.data!)

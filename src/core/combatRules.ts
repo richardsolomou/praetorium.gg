@@ -25,7 +25,12 @@ import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from 
 import { combatKeyword, combatKeywordApplies, combatKeywordKind, combatKeywordPhraseMatches } from './combatKeywords'
 import type { StratagemLimit } from './battleStratagems'
 
-export type CombatStratagem = { limit?: StratagemLimit; target?: 'friendly' | 'enemy'; duration?: 'phase' | 'turn' }
+export type CombatStratagem = {
+  limit?: StratagemLimit
+  target?: 'friendly' | 'enemy'
+  targetIncomplete?: true
+  duration?: 'phase' | 'turn'
+}
 
 export type CombatRule = {
   id: string
@@ -580,12 +585,22 @@ function singleChoices(rule: CombatRule, compiled: CombatRuleChoice[]): ListedCh
   const splits = (choice: CombatRuleChoice) =>
     choice.lasts === 'phase' && COMBAT_PHASES.every((phase) => choice.effects.some((effect) => effect.phases.includes(phase)))
   if (!compiled.some(splits)) return compiled.map(listedChoice)
-  const kept = new Set(compiled.flatMap((choice) => (splits(choice) ? [] : choice.effects.map((effect) => JSON.stringify(effect)))))
+  // An activation can time an effect that the unit also has as a standing rule.
+  const effectKey = ({ lasts: _lasts, ...effect }: CombatRuleEffect) => JSON.stringify(effect)
+  const standing = new Map(
+    compiled.flatMap((choice) => (splits(choice) ? [] : choice.effects.map((effect) => [effectKey(effect), effect] as const))),
+  )
   const usedIn = (choice: CombatRuleChoice, phase: CombatPhase) => ({
     label: usedInLabel(choice, phase),
     effects: choice.effects,
     ...listedOption(choice),
-    usedIn: { phase, otherwise: choice.effects.filter((effect) => kept.has(JSON.stringify(effect))) },
+    usedIn: {
+      phase,
+      otherwise: choice.effects.flatMap((effect) => {
+        const kept = standing.get(effectKey(effect))
+        return kept ? [kept] : []
+      }),
+    },
   })
   return [
     ...compiled.map((choice) => (splits(choice) ? usedIn(choice, 'melee') : listedChoice(choice))),
@@ -736,7 +751,7 @@ function ruleChoices(rule: CombatRule, compiled: ReturnType<typeof compiledRule>
         if (rule.appliedDefences?.includes('invulnerable-save')) delete next.invulnerable
         if (rule.appliedDefences?.includes('toughness')) delete next.toughness
         return Object.keys(next).some(
-          (field) => !['role', 'phases', 'weapon', 'targetKeywords', 'excludedTargetKeywords', 'condition'].includes(field),
+          (field) => !['role', 'phases', 'weapon', 'targetKeywords', 'excludedTargetKeywords', 'condition', 'lasts'].includes(field),
         )
           ? [next]
           : []

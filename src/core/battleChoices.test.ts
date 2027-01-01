@@ -224,7 +224,7 @@ describe('rules a player chooses between during the battle', () => {
           compiled: {
             choices: [
               numbered('Option 1', [{ role: 'attacker', phases: ['melee'], options: { hitModifier: 1 } }]),
-              numbered('Option 2', [{ role: 'defender', phases: ['melee'], options: { hitModifier: -1 } }]),
+              numbered('Option 2', [{ role: 'defender', phases: ['melee'], options: { hitModifier: -1 }, lasts: 'phase' }]),
             ],
             defaultChoice: 0,
           },

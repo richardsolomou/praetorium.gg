@@ -195,8 +195,8 @@ const rerolled = (reroll: CombatOptions['hitReroll'] | undefined, roll: string) 
 
 /** Undefined where a chip's few words can't hold it. */
 export function effectName({ role, keyword, characteristic, options, invulnerable, toughness, ...effect }: Effect): string | undefined {
-  // Which phases, weapons and models it reaches is the card's to say.
-  const reached = new Set(['phases', 'weapon', 'requiresWeaponKeyword', 'bearerOnly'])
+  // The card supplies the effect's scope and duration.
+  const reached = new Set(['phases', 'weapon', 'requiresWeaponKeyword', 'bearerOnly', 'lasts'])
   const { hitModifier, woundModifier, hitReroll, woundReroll, ...otherOptions } = options ?? {}
   const against = role === 'defender'
   const rerolls = [rerolled(hitReroll, 'Hit'), rerolled(woundReroll, 'Wound')]

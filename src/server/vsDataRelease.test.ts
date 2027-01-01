@@ -1150,6 +1150,7 @@ it('joins option activations only to their menu and reads earlier saved labels',
 
 it('joins indexed choices and activations after the printed labels change', () => {
   const menu = { kind: 'ability', id: 'test.menu' }
+  const otherMenu = { kind: 'ability', id: 'test.other-menu' }
   const optionRef = { rule: menu, id: 'one' }
   const combat = (choice: object) => ({
     readings: [{ choices: [choice], default: 1 }],
@@ -1174,6 +1175,11 @@ it('joins indexed choices and activations after the printed labels change', () =
       optionIdentity: { choices: [{ id: optionRef.id, label: 'Renamed on the menu' }] },
       combatMetadata: [{ reading: 0, choice: 0, optionRef }],
     }),
+    statingRecord(otherMenu.id, {
+      combat: menuCombat,
+      optionIdentity: { choices: [{ id: optionRef.id, label: 'Renamed on the menu' }] },
+      combatMetadata: [{ reading: 0, choice: 0, optionRef: { ...optionRef, rule: otherMenu } }],
+    }),
     statingRecord('test.giver', {
       combat: activator,
       combatMetadata: [{ reading: 0, choice: 0, effects: [{ index: 1, activatesOptions: [optionRef] }] }],
@@ -1188,9 +1194,14 @@ it('joins indexed choices and activations after the printed labels change', () =
     scope: 'unit',
     reading: textFactsOfVsData(effects[`ability:${id}`]).combat!.leaves[0],
   })
-  const [target, giver] = [ruleOf(menu.id), ruleOf('test.giver')]
-  const active = activeCombatRules([target, giver], { [combatRuleKey(target)]: 0, [combatRuleKey(giver)]: 1 })
+  const [target, other, giver] = [ruleOf(menu.id), ruleOf(otherMenu.id), ruleOf('test.giver')]
+  const active = activeCombatRules([target, other, giver], {
+    [combatRuleKey(target)]: 0,
+    [combatRuleKey(other)]: 0,
+    [combatRuleKey(giver)]: 1,
+  })
   expect(active.find(({ vsDataId }) => vsDataId === menu.id)?.effects).toMatchObject([{ options: { hitModifier: 1 } }])
+  expect(active.some(({ vsDataId }) => vsDataId === otherMenu.id)).toBe(false)
   expect(effects['ability:test.giver'].combat).toEqual(activator)
 })
 
@@ -1461,6 +1472,17 @@ it('keeps the typed duration of a Stratagem combat block beside its target side'
     }),
   ])
   expect(textFactsOfVsData(effects[`ability:${id}`]).stratagemCombat).toEqual({ duration: 'phase', target: 'friendly' })
+
+  const incomplete = effectsOf({
+    combat: {
+      readings: [{ choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged'], invulnerable: 4 }] }], default: 1 }],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'stratagem-shooting.one.known': 0 },
+    },
+    combatMetadata: [{ reading: 0, choice: 0, effects: [{ index: 0, lasts: 'phase' }] }],
+    stratagem: { target: { side: 'friendly', more: true } },
+  })
+  expect(textFactsOfVsData(incomplete).stratagemCombat).toEqual({ target: 'friendly', targetIncomplete: true })
 })
 
 it('keeps a duration for a defensive Stratagem only when its listed effects agree', () => {
@@ -1638,6 +1660,11 @@ it('reads a coreStratagems block as one that acts outside a fight', () => {
     { hitsOn: 4, when: 'On an objective marker you control' },
     { hitsOn: 3, led: true, keywords: ['GUARDIANS'] },
   ])
+  const denial = effectsOf({
+    coreStratagems: [{ stratagem: 'fire-overwatch', target: 'selected-enemy', denied: true }],
+    stratagem: { target: { side: 'friendly', keywords: ['TEST KEYWORD'] } },
+  })
+  expect(textFactsOfVsData(denial).stratagemTarget?.allowed).toEqual([['test keyword']])
   const friendly = {
     target: 'friendly',
     withinInches: 12,

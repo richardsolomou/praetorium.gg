@@ -82,18 +82,20 @@ it('reads each defensive effect endpoint before carrying it to the next attacker
   const choice = rule.reading!.compiled!.choices[0]!
   const attacker = side(unit('1'))
   const attacks = [shoots(attacker), shoots(attacker)]
-  const replay = (lasts: (typeof choice.effects)[number]['lasts']) => {
+  const replay = (lasts: (typeof choice.effects)[number]['lasts'], target: CombatRule['stratagem'] = rule.stratagem) => {
     const reading = {
       ...rule.reading!,
       compiled: { defaultChoice: 0, choices: [{ ...choice, effects: choice.effects.map((effect) => ({ ...effect, lasts })) }] },
     }
-    return focusFireSequence(side(unit('1'), [{ ...rule, reading }]), attacks)
+    return focusFireSequence(side(unit('1'), [{ ...rule, reading, stratagem: target }]), attacks)
   }
   expect(replay('phase').request?.steps?.inputs.map((input) => input.target.groups[0]?.invulnerable)).toEqual([4, 4])
   expect(replay('next-command-phase').refusals).toEqual([[], []])
   for (const lasts of ['attacks', 'attack', null] as const) {
     expect(replay(lasts).request?.steps?.inputs).toHaveLength(1)
   }
+  expect(replay('phase', {}).request?.steps?.inputs).toHaveLength(1)
+  expect(replay('phase', { target: 'friendly', targetIncomplete: true }).request?.steps?.inputs).toHaveLength(1)
   const phaseEffect = { ...choice.effects[0]!, phases: ['ranged', 'melee'] as const, lasts: 'phase' as const }
   const reading = {
     ...rule.reading!,

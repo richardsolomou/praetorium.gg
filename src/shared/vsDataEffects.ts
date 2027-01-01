@@ -59,7 +59,7 @@ const MOVEMENT = {
  */
 const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges'] as const
 export const STATE_NO_EFFECT = new Set<string>(['references', 'partOf', 'reminder', 'combat'])
-const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting'])
+const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting', 'coreStratagems'])
 
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
 function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
@@ -181,6 +181,7 @@ function reserveSelectionOf(groups: NonNullable<ReturnType<typeof targetGroupsOf
 }
 const stratagemCombatSchema = z.object({
   target: z.enum(['friendly', 'enemy']).optional(),
+  targetIncomplete: flag,
   duration: z.enum(['phase', 'turn']).optional(),
 })
 /**
