@@ -360,7 +360,7 @@ export function RosterDiscoveryPage({
     <main className="w-full">
       <RostersHeader
         view={view}
-        recent={leading.flatMap((catalogueId) => leadingFactions.factionOf(catalogueId) ?? [])}
+        listed={leading.flatMap((catalogueId) => leadingFactions.factionOf(catalogueId) ?? [])}
         description={discover ? 'Explore community rosters, armies fielded in battles, and tournament lists.' : undefined}
         help={discover ? <GuideHelp task="discover-lists">Discover guide</GuideHelp> : null}
       >

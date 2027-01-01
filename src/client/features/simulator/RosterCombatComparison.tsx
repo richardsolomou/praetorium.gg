@@ -52,6 +52,7 @@ export function RosterCombatComparison({
   sessionKey = 'simulator',
   eventPairing = false,
   ephemeral = false,
+  onArmies,
   units,
 }: {
   /** The rosters of the place the simulator opened from, listed first. */
@@ -63,6 +64,8 @@ export function RosterCombatComparison({
   eventPairing?: boolean
   /** Keeps the benchmark targets in page memory, under a key the sample battle forgets. */
   ephemeral?: boolean
+  /** Each side's first army by catalogue id, or null while the unit matchup is shown in its place. */
+  onArmies?: (catalogueIds: string | null) => void
   /**
    * Shown in place of the table while neither side holds more than one unit; the unit matchup's own
    * pickers choose each side, so the sides row is left out of it.
@@ -71,6 +74,8 @@ export function RosterCombatComparison({
     matchup: ReactNode
     active: boolean
     onActiveChange: (active: boolean) => void
+    /** Rosters a link opened, such as another player's, which no list here holds. */
+    opened: readonly { id: string; catalogueId: string }[]
     fielding: UnitSources & {
       sides: readonly [string, string]
       field: (attacker: string, defender: string) => void
@@ -205,6 +210,15 @@ export function RosterCombatComparison({
   }
   const [attackerIds, setAttackerIds] = useState(() => initialSelection().attacker)
   const [defenderIds, setDefenderIds] = useState(() => initialSelection().defender)
+  const armyOfSide = (ids: readonly string[]) =>
+    ids.flatMap((id) => {
+      const unit = parseUnitChoice(id)
+      if (unit?.kind === 'datasheet') return unit.catalogueId
+      const key = unit ? unit.key : id
+      return [...options, ...units.opened].find((source) => source.id === key)?.catalogueId ?? []
+    })[0]
+  const armies = units.active ? null : [armyOfSide(attackerIds), armyOfSide(defenderIds)].filter(Boolean).join(' ')
+  useEffect(() => onArmies?.(armies), [armies, onArmies])
   const loadUnit = async (id: string): Promise<CombatRoster[]> => {
     const unit = parseUnitChoice(id)!
     if (unit.kind === 'datasheet') {
