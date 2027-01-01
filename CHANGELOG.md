@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.17 (2027-01-01)
+
+### Patch Changes
+
+- 8eaaeba: [simulator] Bearer-only bonuses no longer raise other units' wounds or improve their attacks.
+
 ## 1.8.16 (2027-01-01)
 
 ### Patch Changes
