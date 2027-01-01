@@ -22,8 +22,10 @@ import {
   combatRuleAppliesTo,
   combatDamageStateSelections,
   combatRuleChoices,
+  combatRuleChoiceUnavailable,
   combatRuleKey,
   combatRuleNotCalculated,
+  combatRulePickLimit,
   onlyFightsBack,
   combatRuleSelections,
   type CombatRule,
@@ -986,8 +988,17 @@ async function combatant(
     }),
     ...health.flatMap((member) => member.errors),
   ]
+  const memberRules = members.flatMap((member) => member.rules)
+  for (const rule of uniqueBy(memberRules, combatRuleKey)) {
+    const choice = side.rules?.[rule.id]
+    if (choice !== undefined && combatRuleChoiceUnavailable(rule, choice)) {
+      const limit = combatRulePickLimit(rule)
+      const pick = limit === 1 ? 'one option' : `up to ${limit} options`
+      errors.push(`${rule.name} (${rule.id}) has no choice ${choice} for this unit. It can pick ${pick} at a time.`)
+    }
+  }
   if (errors.length) throw new CombatRefusal(errors)
-  const selection = combatRuleSelections([...projection.rules, ...projection.companions.flatMap((member) => member.rules)], {
+  const selection = combatRuleSelections(memberRules, {
     ...Object.assign({}, ...members.map((member, index) => combatDamageStateSelections(member.rules, health[index]!))),
     ...side.rules,
   })

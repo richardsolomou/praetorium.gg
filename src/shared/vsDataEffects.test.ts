@@ -46,6 +46,19 @@ it('starts a unit’s own ability on its unconditional choice', () => {
   expect(leafAt(facts, 'unit:0:1').compiled!.defaultChoice).toBe(1)
 })
 
+it('starts on the typed reading even when a conditional choice comes first', () => {
+  const facts = textFactsOfVsData(
+    combat({
+      choices: [
+        { conditions: [{ kind: 'enemy-status', status: 'ASSAILED' }], effects: [reroll] },
+        { conditions: [], effects: [reroll] },
+      ],
+      default: 2,
+    }),
+  )
+  expect(leafAt(facts, 'unit:0:1').compiled!.defaultChoice).toBe(2)
+})
+
 it('starts another unit’s aura off, whatever VS Data says holds', () => {
   const facts = textFactsOfVsData(always(reroll))
   expect(leafAt(facts, 'nearby:0:1').compiled!.defaultChoice).toBe(0)

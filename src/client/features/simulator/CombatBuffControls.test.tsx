@@ -35,7 +35,7 @@ const rule = (name: string, choices: CombatRuleChoice[], reading: Partial<Combat
 function shown(
   rules: CombatRule[],
   picks: Record<string, string[]>,
-  { side = 'Attacker', distance }: { side?: string; distance?: number } = {},
+  { side = 'Attacker', distance, ruleSelections = {} }: { side?: string; distance?: number; ruleSelections?: Record<string, number> } = {},
 ) {
   const selectRule = vi.fn()
   const combatant = {
@@ -43,7 +43,7 @@ function shown(
       rules,
       Object.entries(picks).map(([name, options]) => ({ rule: name, options })),
     ),
-    ruleSelections: {},
+    ruleSelections,
     selectRule,
     detachmentNames: [],
     pickIndex: 0,
@@ -101,4 +101,23 @@ it('turns on the switch of each option recorded, and drops one of them alone', (
   expect(switches.map((control) => control.getAttribute('aria-checked'))).toEqual(['true', 'true'])
   act(() => switches[0]!.click())
   expect(selectRule).toHaveBeenCalledWith('Blessings of Khorne', 2)
+})
+
+it('blocks a third buff when a saved pair is on', () => {
+  const blessings = rule(
+    'Blessings of Khorne',
+    [option('Martial Excellence', 'Lance'), option('Warp Blades', 'Precision'), option('Decapitating Strikes', 'Devastating Wounds')],
+    { picks: 2 },
+  )
+  const { container, selectRule } = shown([blessings], {}, { ruleSelections: { [blessings.id]: 5 } })
+  const switches = [...container.querySelectorAll<HTMLElement>('[role="switch"]')]
+  expect(switches.map((control) => [control.getAttribute('aria-checked'), control.hasAttribute('data-disabled')])).toEqual([
+    ['true', false],
+    ['false', true],
+    ['true', false],
+  ])
+  act(() => switches[1]!.click())
+  expect(selectRule).not.toHaveBeenCalled()
+  act(() => switches[0]!.click())
+  expect(selectRule).toHaveBeenCalledWith(blessings.id, 3)
 })
