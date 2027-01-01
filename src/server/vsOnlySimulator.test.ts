@@ -181,6 +181,44 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     expect(sheet.abilities.find((ability) => ability.name === 'Feel No Pain 5+')).toMatchObject({ kind: 'core', core: typed })
   })
 
+  it('uses the unit’s typed core slots and the Support record even when the titles disagree', () => {
+    const namesake = `${squad}.namesake`
+    const support = `${squad}.support`
+    const source = loaded.vsRoster!
+    const unit = source.construction.definitions.unit![squad]!
+    const links = source.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    const current = {
+      ...loaded,
+      vsRoster: {
+        ...source,
+        construction: {
+          ...source.construction,
+          release: '1.19.0',
+          definitions: {
+            ...source.construction.definitions,
+            unit: {
+              ...source.construction.definitions.unit,
+              [squad]: record(unit.name, {
+                ...unit.data,
+                abilities: [namesake, support],
+                coreAbilities: [{ ability: 'infiltrators' }, { ability: 'support' }],
+              }),
+            },
+          },
+        },
+        abilities: { ...links, names: { ...links.names, [namesake]: 'Infiltrators', [support]: 'Renamed Support' } },
+        facts: { ...source.facts, [`ability:${support}`]: { attachment: { kind: 'support' as const, names: ['Scout Squad'] } } },
+      },
+    }
+    const typing = vsDefinitionsOf(current)!.get('unit', squad)!
+    const sheet = vsReferenceUnitSheet(current, list.catalogueId, intercessorSquad.entryId, typing)!
+    expect(sheet.abilities.filter(({ kind }) => kind === 'core')).toMatchObject([
+      { core: { ability: 'infiltrators' } },
+      { vsDataId: support, core: { ability: 'support' } },
+    ])
+    expect(sheet.abilities.find(({ vsDataId }) => vsDataId === namesake)?.kind).toBe('datasheet')
+  })
+
   it('searches its loadouts: one Intercessor in five may take the Grenade Launcher, and carries it', () => {
     const space = combatLoadoutSpace(loaded, { ...list, picks: [swapped], pickIndex: 0 })
     const launcher = space?.choices.flat().find((option) => option.entry === intercessorSquad.grenadeLauncher)
