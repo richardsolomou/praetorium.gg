@@ -31,8 +31,8 @@ function transportOf(loaded: LoadedCatalogue, unit: string): PrintedTransport | 
   return vsTransport(capacity, named) ?? undefined
 }
 
-/** VS Data names it Transport on some units and TRANSPORT on others. */
-function transportAbilityOf(loaded: LoadedCatalogue, unit: string) {
+/** Older profiles have no split link. A unit's printed Transport card also supplies the capacity summary. */
+function legacyTransportAbilityByName(loaded: LoadedCatalogue, unit: string) {
   const names = loaded.vsRoster?.abilities?.names
   return vsDefinitionsOf(loaded)
     ?.get('unit', unit)
@@ -64,7 +64,8 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   // By the unit its book names in the current rules version, as a datasheet several books share is
   // a different unit in each.
   const transportCapacity = transportOf(loaded, unit) ?? loaded.vsProfiles?.transports?.[entryId]
-  const transportAbility = transportAbilityOf(loaded, unit)
+  const splitAbility = vsDefinitionsOf(loaded)?.get('transport-profile', unit)?.data.splitAbility
+  const transportAbility = splitAbility ?? legacyTransportAbilityByName(loaded, unit)
   if (transportCapacity && transportAbility) {
     const splitsUnit = vsRecordFactsOf(loaded, `ability:${transportAbility}`)?.splitsUnit
     return { ...details, transportCapacity, transportAbility, ...(splitsUnit ? { splitsUnit } : {}) }

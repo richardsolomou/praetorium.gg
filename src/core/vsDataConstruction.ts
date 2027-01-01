@@ -142,7 +142,7 @@ export type TransportCapacity = {
   /** By model ID, for models no selector tells apart from the rest of their unit; read before `space`. */
   modelSpace?: { models: string[]; size: number }[]
 }
-export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; gaps?: Gap[] }
+export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; splitAbility?: string; gaps?: Gap[] }
 
 type PlainBase =
   | 'hull'

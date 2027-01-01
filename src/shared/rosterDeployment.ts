@@ -54,8 +54,7 @@ export function deploymentRules(
 }
 
 /**
- * The models of the unit an `own-unit` rule names, by VS Data model ID: by their name in capitals, as
- * VS Data names a model no keyword holds, or by their keywords. Nothing where the unit fields none of
+ * The models an `own-unit` rule names, by VS Data model ID. Nothing where the unit fields none of
  * them, or where its model lines do not tell them apart, as a transport counts them only so.
  */
 export function ownUnitEmbarking(
@@ -69,10 +68,12 @@ export function ownUnitEmbarking(
   if (!rule) return undefined
   const fielded = definitions.modelsOf(picked.unit).filter((model) => (picked.models?.[model.id] ?? 0) > 0)
   const shared = definitions.get('unit', picked.unit)?.data.keywords ?? []
-  const named = (model: (typeof fielded)[number]) =>
+  // Older releases identify the riders only by selector. A published ID still matches after a model is renamed.
+  const legacyRiderBySelector = (model: (typeof fielded)[number]) =>
     rule.models.some((selector) => matchesKeywordSelector(selector, [model.name, ...shared, ...(model.data.keywords ?? [])]))
-  const riding = fielded.filter(named)
-  const rest = fielded.filter((model) => !named(model))
+  const reading = (model: (typeof fielded)[number]) => (rule.modelIds ? rule.modelIds.includes(model.id) : legacyRiderBySelector(model))
+  const riding = fielded.filter(reading)
+  const rest = fielded.filter((model) => !reading(model))
   if (!riding.length || !rest.length || !riding.every((model) => modelLines?.some((line) => line.model === model.id))) return undefined
   // A keyword the unit holds only through those models is not one the rest of it rides by, as GRAVIS.
   const theirs = new Set(

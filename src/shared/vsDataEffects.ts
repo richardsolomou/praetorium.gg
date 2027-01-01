@@ -28,6 +28,7 @@ import {
   type keywordGrantSchema,
   type cpGainSchema,
   type coreStratagemsSchema,
+  embarkingModelIdsSchema,
   vsDataEffectBlocksSchema,
   EFFECT_BLOCKS,
 } from './vsDataEffectBlocks'
@@ -138,13 +139,17 @@ const targetUnitsSchema = z.strictObject({
   entity: z.enum(['unit', 'model']).optional(),
   count: z.int().min(1).optional(),
   upTo: flag,
+  atLeast: flag,
   triggering: flag,
   conditions: z.array(z.string().min(1)).min(1).optional(),
   more: flag,
 })
+const targetGroupSchema = z.strictObject({ allOf: z.array(targetUnitsSchema).min(2) }).transform(({ allOf }) => allOf)
+const targetOptionSchema = z.union([targetGroupSchema, targetUnitsSchema.transform((target) => [target])])
+// The tracker offers individual units. The card still states which selections are made together.
 const stratagemTargetSchema = z.union([
-  z.strictObject({ oneOf: z.array(targetUnitsSchema).min(1) }),
-  targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
+  z.strictObject({ oneOf: z.array(targetOptionSchema).min(1) }).transform(({ oneOf }) => ({ oneOf: oneOf.flat() })),
+  targetOptionSchema.transform((oneOf) => ({ oneOf })),
 ])
 const targetsOf = (blocks: Readonly<Record<string, unknown>>) => stratagemTargetSchema.safeParse(blocks.stratagemTarget).data?.oneOf
 const targetKeywordOptions = ({ keywords = [], anyOf = [{ keywords: [] }] }: z.infer<typeof targetUnitsSchema>) =>
@@ -492,7 +497,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
-  const embarking = blockOf(blocks, 'embarking')
+  // An enabling model can be a card target without moving. Keep each target's restrictions
+  // and require the keywords the effect states for the models that actually move.
+  const movedKeywords = (reserves?.enters ?? reserves?.arrives)?.recipientKeywords?.map(lower)
+  const printedEmbarking = blockOf(blocks, 'embarking')
+  const embarkingModelIds = embarkingModelIdsSchema.safeParse(blocks.embarkingModelIds).data
+  const embarking =
+    printedEmbarking && 'with' in printedEmbarking && printedEmbarking.with === 'own-unit' && embarkingModelIds
+      ? { ...printedEmbarking, modelIds: embarkingModelIds }
+      : printedEmbarking
   const invulnerableSave = blockOf(blocks, 'invulnerableSave')
   const reminder = blockOf(blocks, 'reminder')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
@@ -614,10 +627,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
       : {}),
     ...(reserves && blocks.stratagemTarget
       ? {
-          reserveTargets: (targetsOf(blocks) ?? []).map((target) => ({
-            allowed: targetKeywordOptions(target),
-            excluded: (target.excludedKeywords ?? []).map(lower),
-          })),
+          reserveTargets: (targetsOf(blocks) ?? []).map((target) => {
+            const allowed = targetKeywordOptions(target)
+            return {
+              allowed: movedKeywords
+                ? allowed.flatMap((terms) => movedKeywords.map((keyword) => [...new Set([...terms, keyword])]))
+                : allowed,
+              excluded: (target.excludedKeywords ?? []).map(lower),
+            }
+          }),
         }
       : {}),
     ...(blocks.reserves !== undefined && !reserves ? { reserveUnread: true } : {}),
