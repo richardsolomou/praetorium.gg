@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.14.1 (2027-01-01)
+
+### Patch Changes
+
+- d03cd9e: [assistant] Matchup answers now list each calculated Feel No Pain grant once.
+
 ## 1.14.0 (2027-01-01)
 
 ### Minor Changes
