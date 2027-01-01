@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { BattleView } from '../../../core/battleView'
-import { unitsFromReserves, unitsToReserves } from '../../../core/battleUnits'
+import { splitOriginKey, unitsFromReserves, unitsToReserves } from '../../../core/battleUnits'
+import { unitChoiceKeys, unitOptionAt } from '../../../core/unitChoicePicks'
 import {
   movesToReserves,
   movesFromReserves,
@@ -101,10 +102,31 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
       (!movesFromReserves(reminder, timings, round) || unitsFromReserves(units ?? [], reminder).length > 0),
     [units],
   )
-  const current = useMemo(
-    () => keepReminders(keepCurrentActions(prompts), (reminder, each) => canAsk(reminder, each.timings, each.context.round)),
-    [prompts, keepCurrentActions, canAsk],
+  const choiceUses = viewer?.choiceUses
+  const unitOptionReminders = useCallback(
+    (reminders: readonly RosterReminder[], { round, phase, activePlayerId }: ReminderDismissalContext) =>
+      reminders.flatMap((reminder): RosterReminder[] => {
+        const { requiresUnitOption, unit } = reminder
+        if (!requiresUnitOption || !unit || !units || !choiceUses) return [reminder]
+        const origin = units[unit.index]?.key
+        const picks = units.flatMap((holder) => {
+          if (splitOriginKey(holder) !== origin || (holder.destroyed && !reminder.whileDestroyed)) return []
+          const keys = unitChoiceKeys(units, holder.key)
+          return [unitOptionAt(choiceUses, requiresUnitOption.ruleRecord, keys, { round, phase, turn: activePlayerId })?.unitOptionId]
+        })
+        if (picks.includes(requiresUnitOption.optionId)) return [{ ...reminder, requiresUnitOption: undefined }]
+        if (reminder.unitOptionMayRepeat || !picks.length || picks.includes(undefined)) return [reminder]
+        return []
+      }),
+    [choiceUses, units],
   )
+  const current = useMemo(() => {
+    const available = keepReminders(keepCurrentActions(prompts), (reminder, each) => canAsk(reminder, each.timings, each.context.round))
+    return available.flatMap((each) => {
+      const reminders = unitOptionReminders(each.reminders, each.context)
+      return reminders.length ? [{ ...each, reminders }] : []
+    })
+  }, [prompts, keepCurrentActions, canAsk, unitOptionReminders])
   const prompt = current[0] ?? null
   const dismissalKey = reminderDismissalStorageKey(view.token)
   const storedDismissals = useStoredValue(dismissalKey)
@@ -149,8 +171,9 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
     if (at.phase === 'end') return false
     const moment: ReminderTiming = { moment: 'phase-end', phase: at.phase, turn: at.turn }
     const reminders = remindersAt([moment], at)
-    if (reminders.length) enqueue({ reminders, moment: reminderTimingLabel(moment), context: contextOf(at), timings: [moment], ...confirm })
-    return reminders.length > 0
+    if (!unitOptionReminders(reminders, at).length) return false
+    enqueue({ reminders, moment: reminderTimingLabel(moment), context: contextOf(at), timings: [moment], ...confirm })
+    return true
   }
   const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
   /** The round's first, then the turn's and phase's. */

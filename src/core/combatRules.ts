@@ -81,6 +81,7 @@ export type CombatRule = {
   choiceRuleRecord?: string
   /** Menus this rule's named activations can reach, from its typed picks. */
   choiceTargets?: ChoiceRule[]
+  recordsUnitOption?: true
   /** The number and companion option the unit's own rules allow for this menu. */
   choiceAllowance?: { limit: number; also?: string }
   /** A player's own ability (`customAbilityRules`), by its writer and place, which no namesake stands for. */

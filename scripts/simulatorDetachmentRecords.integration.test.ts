@@ -6,6 +6,8 @@ import { rosterCombatants } from '../src/shared/rosterCombatants'
 import type { LoadedRules } from '../src/shared/rules'
 import type { TextFacts } from '../src/core/textFacts'
 import { textFactsOfVsData } from '../src/shared/vsDataEffects'
+import { fieldingReminders } from '../src/shared/reminderAbilities'
+import { detachmentRuleSubject, reminderKey } from '../src/core/reminders'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { bookNamed, holdsVsData } from './lib/vsSnapshotPicks'
@@ -76,6 +78,33 @@ describe.skipIf(!holdsVsData(directory))('the rules a simulated list fights with
       ['detachment', true],
       ['unit', true],
     ])
+  })
+
+  it('fields the Kaptaris alert for the units whose datasheets have Martial Ka’tah', () => {
+    const catalogueId = book('Imperium - Adeptus Custodes')
+    const detachment = option(catalogueId, 'Shadowkeepers')
+    const detachmentIds = [detachment]
+    const units = ['Custodian Wardens', 'Anathema Psykana Rhino'].map((name, key) => ({ name, key, choices: [] }))
+    const picks = units.map(({ name }) => {
+      const entryId = pickerUnitsFor(loaded, rules, catalogueId, '').find((candidate) => candidate.name === name)!.id
+      return { entryId, vs: vsFirstPickOf(loaded, { catalogueId, detachmentIds }, entryId)! }
+    })
+    const record = 'adeptus-custodes.shadowkeepers.favoured-katah-kaptaris'
+    const name = 'Favoured Ka’tah: Kaptaris'
+    const timings = loaded.vsRoster!.facts![`ability:${record}`]!.reminder!.timings
+    const setting = {
+      key: reminderKey(detachmentRuleSubject(detachment, { name, description: null, vsDataId: record })),
+      ability: name,
+      description: '',
+      timings,
+    }
+    const reminders = fieldingReminders(loaded, rules, { catalogueId, detachmentIds, picks }, units, [setting])
+    expect(reminders).toHaveLength(1)
+    expect(reminders[0]).toMatchObject({
+      vsDataId: record,
+      unit: { index: 0, name: 'Custodian Wardens' },
+      requiresUnitOption: { ruleRecord: 'ability:adeptus-custodes.martial-katah', optionId: 'kaptaris' },
+    })
   })
 
   // Black Crusade is used in the Movement phase, and its record's effects reach shooting and melee attacks.

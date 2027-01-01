@@ -36,6 +36,7 @@ export function ArmyLoadout({
   seek,
   choiceRound = 0,
   recordChoice,
+  choicesBlocked,
   battle,
   token,
 }: {
@@ -46,6 +47,7 @@ export function ArmyLoadout({
   choiceRound?: number
   /** Records the army's use of an army-wide pick this round, or with `unitKey` the unit's own. */
   recordChoice?: (rule: ChoiceRule, change: UnitPickChange | ArmyChoicePress['change'], unitKey?: string) => void
+  choicesBlocked?: boolean
   battle?: UnitPickBattle
   /** The battle whose frozen copy of the army is read for the picks its other units give. */
   token?: string
@@ -74,7 +76,7 @@ export function ArmyLoadout({
     armyUses: {
       uses: army.choiceUses,
       round: choiceRound,
-      ...(recordChoice ? { record: recordChoice } : {}),
+      ...(recordChoice && !choicesBlocked ? { record: recordChoice } : {}),
       unit: unitChoices,
     },
   }

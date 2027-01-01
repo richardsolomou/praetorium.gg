@@ -105,7 +105,8 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   const [skippedChoices, setSkippedChoices] = useState<ReadonlySet<string>>(new Set())
   const sendAction: SendCommand = useCallback(
     (command, options) => {
-      if (promptMinimized) options?.complete?.(false)
+      // These picks can answer a reminder while it is put aside. They do not advance play.
+      if (promptMinimized && !(command.kind === 'use-army-choice' && command.unitOptionId !== undefined)) options?.complete?.(false)
       else send(command, options)
     },
     [promptMinimized, send],
@@ -545,7 +546,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                 side={side}
                 onSimulate={simulate}
                 coreKeys={coreKeysFor(side)}
-                pending={held}
+                pending={pending}
                 blocked={promptMinimized}
                 send={sendAction}
                 referenceFor={referenceFor}

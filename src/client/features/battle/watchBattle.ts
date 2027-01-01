@@ -3,7 +3,7 @@ import { watchLive, type WatchBattle } from '../../../contracts/watchBattle'
 import { ownWords } from '../../../core/sourceText'
 import type { BattleView } from '../../../core/battleView'
 import type { BattleClock } from '../../../core/battleClock'
-import type { RosterReminder } from '../../../core/reminders'
+import { reminderOptionCondition, type RosterReminder } from '../../../core/reminders'
 import { jsonByteLength } from '../../../core/json'
 import { appliesInMode, conditionLabel, momentsLabel, payoutJoin } from '../../missionText'
 import { awardsOnce } from '../../../core/scoring'
@@ -83,7 +83,7 @@ export function watchBattle(
       title: clip(reminder.ability, 80),
       unit: reminder.unit ? clip(reminder.unit.name, 80) : null,
       moment: clip(prompt.moment, 120),
-      description: clip(reminderText(reminder) ?? '', 500),
+      description: clip([reminderOptionCondition(reminder), reminderText(reminder)].filter(Boolean).join('\n'), 500),
     })),
   )
   const uniqueReminders = [...new Map(reminders.map((reminder) => [reminder.id, reminder])).values()]

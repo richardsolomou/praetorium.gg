@@ -1,6 +1,7 @@
 import { groupBy } from './collections'
 import { capitalised } from './text'
 import { z } from 'zod'
+import { menuOptionSchema } from './choiceOption'
 import type { Phase, StratagemWindow, TurnScope } from './battle'
 import type { ReservesMove, Stratagem } from './battleStratagems'
 import type { TextFacts } from './textFacts'
@@ -59,6 +60,8 @@ export const rosterReminderSchema = z.object({
    * by an older reader, both of which read the words.
    */
   vsDataId: z.string().min(1).max(240).optional(),
+  requiresUnitOption: menuOptionSchema.optional(),
+  unitOptionMayRepeat: z.literal(true).optional(),
   /**
    * When the rule can put units into Strategic Reserves (`reserveTimings`). `units` are the places in the list of the units it names, or
    * an army rule is printed on; without it the rule reaches its own `unit`, or where it names none, any unit its summary allows.
@@ -68,8 +71,18 @@ export const rosterReminderSchema = z.object({
 })
 export type RosterReminder = z.infer<typeof rosterReminderSchema>
 
+export const reminderOptionCondition = ({ requiresUnitOption }: RosterReminder) =>
+  requiresUnitOption ? `If the unit picked ${requiresUnitOption.label}` : undefined
+
 /** Follows the ability wherever the player fields it; a battle freezes it per unit through `fieldedReminders`. */
-export const abilityReminderSchema = rosterReminderSchema.omit({ unit: true, vsDataId: true, toReserves: true, fromReserves: true })
+export const abilityReminderSchema = rosterReminderSchema.omit({
+  unit: true,
+  vsDataId: true,
+  requiresUnitOption: true,
+  unitOptionMayRepeat: true,
+  toReserves: true,
+  fromReserves: true,
+})
 export type AbilityReminder = z.infer<typeof abilityReminderSchema>
 
 export type ReminderSubject = {
@@ -240,7 +253,15 @@ export function abilityRemindersFromRosters(
 ): AbilityReminder[] {
   const settings = new Map<string, AbilityReminder>()
   for (const roster of rosters.toSorted((left, right) => right.updatedAt - left.updatedAt)) {
-    for (const { unit: _unit, vsDataId: _record, toReserves: _departure, fromReserves: _arrival, ...reminder } of roster.reminders) {
+    for (const {
+      unit: _unit,
+      vsDataId: _record,
+      requiresUnitOption: _option,
+      unitOptionMayRepeat: _repeat,
+      toReserves: _departure,
+      fromReserves: _arrival,
+      ...reminder
+    } of roster.reminders) {
       const key = legacyAbilityKey(reminder)
       if (!settings.has(key)) settings.set(key, { ...reminder, key })
     }
@@ -326,7 +347,7 @@ export function remindersDueAt(reminders: readonly RosterReminder[], moments: re
 
 /** One per ability and wording, with the units that hold it, such as `Ophydian Destroyers ×2`. */
 export function groupedReminders<Reminder extends RosterReminder>(reminders: readonly Reminder[]) {
-  const groups = groupBy(reminders, (reminder) => JSON.stringify([reminder.ability, reminder.description]))
+  const groups = groupBy(reminders, (reminder) => JSON.stringify([reminder.ability, reminder.description, reminder.requiresUnitOption]))
   return [...groups.values()].map((members) => {
     const counts = new Map<string, number>()
     for (const { unit } of members) if (unit) counts.set(unit.name, (counts.get(unit.name) ?? 0) + 1)

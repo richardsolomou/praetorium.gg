@@ -1,7 +1,13 @@
+import { z } from 'zod'
 import { choiceTextKey } from './choiceRule'
 
 export type ChoiceOption = { label: string; optionId?: string; ruleRecord?: string; aliases?: readonly string[] }
 export type MenuOption = ChoiceOption & { ruleRecord: string; optionId: string }
+export const menuOptionSchema = z.strictObject({
+  label: z.string().regex(/\S/),
+  optionId: z.string().regex(/\S/),
+  ruleRecord: z.string().regex(/\S/),
+})
 
 /** The sole label fallback for options saved before the catalogue supplied identities. */
 export function legacyOptionLabelMatches(option: ChoiceOption, saved: string, key = choiceTextKey): boolean {
