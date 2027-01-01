@@ -94,6 +94,13 @@ it('reads each defensive effect endpoint before carrying it to the next attacker
   for (const lasts of ['attacks', 'attack', null] as const) {
     expect(replay(lasts).request?.steps?.inputs).toHaveLength(1)
   }
+  const phaseEffect = { ...choice.effects[0]!, phases: ['ranged', 'melee'] as const, lasts: 'phase' as const }
+  const reading = {
+    ...rule.reading!,
+    compiled: { defaultChoice: 0, choices: [{ ...choice, effects: [{ ...phaseEffect, phases: [...phaseEffect.phases] }] }] },
+  }
+  const mixed = focusFireSequence(side(unit('1'), [{ ...rule, reading }]), [...attacks, fights(attacker)])
+  expect(mixed.request?.steps?.inputs).toHaveLength(2)
 })
 
 it('refuses the second attacker against defences that follow the defender’s wounds', () => {

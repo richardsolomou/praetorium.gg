@@ -106,10 +106,9 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[], defend
 
 const covers = (limit: StratagemUse['limit'], samePhase: boolean) => limit !== 'unlimited' && (limit !== 'phase' || samePhase)
 
-function effectSpansAttackers(effect: CombatRuleEffect, phases: ReadonlySet<CombatPhase>): boolean {
-  switch (effect.lasts) {
+function lastsThroughPhase(lasts: CombatRuleEffect['lasts']): boolean {
+  switch (lasts) {
     case 'phase':
-      return effect.phases.filter((phase) => phases.has(phase)).length === 1
     case 'turn':
     case 'next-command-phase':
     case 'next-own-command-phase':
@@ -142,18 +141,20 @@ function carryProblems(
       )
   }
   const defenceRules = (defender.snapshot.rules ?? []).map(ruleInSequence)
-  const phases = new Set(attacks.map(({ phase }) => phase))
   const stratagems = chosenStratagems(defender).flatMap((rule) => {
     const chosen = combatRuleChoices(rule)[defender.choices[combatRuleKey(rule)]! - 1]
     if (!chosen) return []
     const active = ruleInSequence({ name: rule.name, effects: chosen.effects, usedIn: chosen.usedIn })
     const legacyDuration = rule.stratagem?.duration || chosen.lasts || chosen.usedIn
-    const unsupported = active.effects.filter(
-      (effect) =>
-        effect.role === 'defender' &&
-        (rule.stratagem?.target === 'enemy' || (effect.lasts === undefined ? !legacyDuration : !effectSpansAttackers(effect, phases))),
-    )
-    return [{ name: rule.name, effects: unsupported }]
+    const enemy = rule.stratagem?.target === 'enemy'
+    const effects = active.effects
+      .filter((effect) => effect.role === 'defender')
+      .map(({ phases, lasts }) => ({
+        phases,
+        withinPhase: !enemy && (lasts === undefined ? Boolean(legacyDuration) : lastsThroughPhase(lasts)),
+        checkPhaseChange: lasts !== undefined && (enemy || lasts === 'phase' || !lastsThroughPhase(lasts)),
+      }))
+    return [{ name: rule.name, effects }]
   })
   for (const [phase, name] of PHASES) {
     const steps = stepsIn(attacks, phase)
@@ -164,10 +165,10 @@ function carryProblems(
         const first = steps[0]!
         const crossesPhases = applicable.some(
           (effect) =>
-            effect.lasts !== undefined &&
+            effect.checkPhaseChange &&
             attacks.slice(0, first).some((attack) => attack.phase !== phase && effect.phases.includes(attack.phase)),
         )
-        const refused = crossesPhases ? first : steps[1]
+        const refused = crossesPhases ? first : applicable.some((effect) => !effect.withinPhase) ? steps[1] : undefined
         if (refused !== undefined)
           problems[refused]!.push(
             `${stratagem.name} is used against one attacking unit, and the simulator cannot tell which ${name} attacker it is used against.`,
