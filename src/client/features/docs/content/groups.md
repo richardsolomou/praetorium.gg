@@ -12,7 +12,7 @@ Add more friends under **People**. For someone who isn't your friend here yet, s
 
 Choose **New battle** on the group. It's the same on every other page, where you pick the group under **Who with**.
 
-![The New battle dialog asking what you are playing: One battle, Hidden lists, Round robin or Last list standing, and who with.](screenshot:groups-new-game 'Anyone in the group can start any of these')
+![The New battle dialog with who you play, Open battle, and Hidden lists, Round robin and Last list standing under it.](screenshot:groups-new-game 'Anyone in the group can start any of these')
 
 A battle between people who all share one group counts for that group by itself. Change **Group** at setup if it shouldn't.
 
@@ -20,7 +20,7 @@ Every player needs an account. Practice games and games scored by hand or tracke
 
 ### Referee a game
 
-Turn on **Referee a game between others** to run a game you aren't playing in. The players can join in from their own phones.
+Under **Settings**, turn on **Referee a game between others** to run a game you aren't playing in. The players can join in from their own phones.
 
 ## Hidden-list games
 
@@ -63,13 +63,13 @@ In the menu beside **Round robin**, you can set deadlines, reorder rounds or set
 
 ### Seal lists before a round robin starts
 
-Turn on **Seal lists before it starts** to have everyone play one list throughout. **Publish** reveals them all. You can change **Plan reserves** on your own list for each new opponent.
+Under **Settings**, turn on **Seal lists before it starts** to have everyone play one list throughout. **Publish** reveals them all. You can change **Plan reserves** on your own list for each new opponent.
 
 ## Last list standing
 
 Everyone brings several lists, and the last player with one left wins.
 
-1. Choose **New battle**, then **Last list standing**. Pick how many lists each player brings and how they must differ.
+1. Choose **New battle**, then **Last list standing**. **Settings** has how many lists each player brings and how they must differ.
 2. On the group's page, everyone seals all of theirs. **Publish** reveals them and pairs round 1.
 3. Each round, press **Choose your list**. Neither player sees the other's choice until both are in.
 4. The list that loses can't be used again. A draw keeps both.

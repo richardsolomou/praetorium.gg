@@ -1,7 +1,8 @@
 import { Check, Search } from 'lucide-react'
-import { useId, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { groupBy } from '../../core/collections'
+import { useScrollEdges } from '../scrollEdges'
 import { AvatarStack } from './AvatarStack'
 import { SearchableSelect, type SearchableOption } from './SearchableSelect'
 
@@ -16,12 +17,13 @@ type PickerOption = {
   group?: string
 }
 
-const SHOWN = 5
+/** The most options a player swipes through before the row also offers a search. */
+const SWIPED = 12
 const TILE =
-  'flex h-auto min-w-0 flex-col items-center justify-start gap-1.5 rounded-lg border-0 bg-transparent px-1 py-2 text-center text-xs outline-none hover:bg-raised focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60'
+  'flex h-auto w-19 shrink-0 snap-start flex-col items-center justify-start gap-1.5 rounded-lg border-0 bg-transparent px-1 py-2 text-center text-xs outline-none hover:bg-raised focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60'
 const FACE = 'grid size-11 place-items-center rounded-full bg-raised text-dim inset-ring-1 inset-ring-runner'
 
-/** Picks one of the people or groups given, the likeliest first as faces to press and the rest by searching. */
+/** Picks one of the people or groups given, the likeliest first, as a row of faces to swipe through. */
 export function PeoplePicker({
   label,
   value,
@@ -40,10 +42,15 @@ export function PeoplePicker({
   onChange: (value: string) => void
 }) {
   const id = useId()
-  const fits = options.length <= SHOWN
-  const first = options.slice(0, fits ? SHOWN : SHOWN - 1)
-  const picked = options.find((option) => option.value === value)
-  const shown = picked && !first.includes(picked) ? [...first.slice(0, -1), picked] : first
+  const { ref, style } = useScrollEdges<HTMLDivElement>('x', '2.5rem')
+  useEffect(() => {
+    const row = ref.current
+    const face = [...(row?.querySelectorAll<HTMLElement>('[data-face]') ?? [])].find(({ dataset }) => dataset.face === value)
+    if (!row || !face) return
+    // One found by searching, or picked before, can be past the edge. Only the row moves, never the dialog it is in.
+    const [seen, own] = [row.getBoundingClientRect(), face.getBoundingClientRect()]
+    if (own.left < seen.left || own.right > seen.right) row.scrollLeft += own.left - seen.left - (seen.width - own.width) / 2
+  }, [ref, value])
   const groups = [...groupBy(options, (option) => option.group ?? '')].map(([heading, items]) => ({
     label: heading,
     items: items.map((option): SearchableOption => ({
@@ -59,13 +66,39 @@ export function PeoplePicker({
       <p id={id} className="eyebrow">
         {label}
       </p>
-      <div className="-mx-1 grid grid-cols-5">
-        {shown.map((option) => {
+      <div
+        ref={ref}
+        style={style}
+        // A mouse has no way to swipe, so it gets a scrollbar.
+        className="-mx-(--gutter) -my-1 flex snap-x scroll-px-(--gutter) [scrollbar-width:none] overflow-x-auto overscroll-x-contain px-3 py-1 pointer-fine:[scrollbar-width:thin]"
+      >
+        {options.length > SWIPED ? (
+          <SearchableSelect
+            ariaLabel={label}
+            groups={groups}
+            value={value ?? ''}
+            onValueChange={onChange}
+            placeholder="Search"
+            searchPlaceholder={searchPlaceholder}
+            disabled={disabled}
+            className={cn(TILE, 'overflow-visible text-dim')}
+            trigger={
+              <>
+                <span className={FACE}>
+                  <Search aria-hidden className="size-5" />
+                </span>
+                <span className="leading-tight">Search</span>
+              </>
+            }
+          />
+        ) : null}
+        {options.map((option) => {
           const chosen = option.value === value
           return (
             <button
               key={option.value}
               type="button"
+              data-face={option.value}
               aria-pressed={chosen}
               disabled={disabled}
               className={cn(TILE, chosen ? 'font-semibold text-bone' : 'text-dim')}
@@ -86,26 +119,6 @@ export function PeoplePicker({
             </button>
           )
         })}
-        {fits ? null : (
-          <SearchableSelect
-            ariaLabel={label}
-            groups={groups}
-            value={value ?? ''}
-            onValueChange={onChange}
-            placeholder="More"
-            searchPlaceholder={searchPlaceholder}
-            disabled={disabled}
-            className={cn(TILE, 'overflow-visible text-dim')}
-            trigger={
-              <>
-                <span className={FACE}>
-                  <Search aria-hidden className="size-5" />
-                </span>
-                <span className="leading-tight">More</span>
-              </>
-            }
-          />
-        )}
       </div>
       {detail ? <p className="text-sm text-dim">{detail}</p> : null}
     </div>
