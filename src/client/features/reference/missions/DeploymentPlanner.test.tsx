@@ -180,6 +180,24 @@ it('drags a circle that isn’t picked in one go, and leaves it once let go', as
   expect(plan.circles).toEqual([circles[0], { x: 34, y: 27, range: 8 }])
 })
 
+it('puts a circle back where a finger took it from once a second one makes it a pinch', async () => {
+  const circles = [{ x: 30, y: 22, range: 6 as const }]
+  const initial = { side: 'attacker', units: [], circles }
+  await act(async () => root.render(<Planner starts={HELD} initial={initial} units={UNITS} header={() => null} />))
+  const finger = (type: string, pointerId: number, x: number, y: number) =>
+    act(
+      async () =>
+        void document
+          .querySelector('[data-base-ui-swipe-ignore]')!
+          .dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, clientX: x, clientY: y })),
+    )
+  await finger('pointerdown', 1, 30, 22)
+  await finger('pointermove', 1, 42, 30)
+  expect(plan.circles).toEqual([{ x: 42, y: 30, range: 6 }])
+  await finger('pointerdown', 2, 10, 10)
+  expect(plan.circles).toEqual(circles)
+})
+
 it('warns of models out of coherency', async () => {
   const models = [0, 1.5, 3, 4.5, 12].map((y) => ({ x: 10, y: 10 + y, base: UNITS[2]!.bases![0]!.key }))
   await render(new Map(), { side: 'attacker', units: [{ pick: 2, models }] })

@@ -230,6 +230,19 @@ it('puts a plan’s models back once the board draws the battlefield they were p
   expect(editor.board!.plan.units).toEqual([at(0, 10)])
 })
 
+it('holds circles alone back from another battlefield, and while the one drawn is worked out, then puts them back', () => {
+  const circles = [{ x: 20, y: 30, range: 6 as const }]
+  opened = { plan: { side: 'attacker', units: [], circles }, battlefield: 'current', apart: false }
+  show([SQUAD], true, 'download')
+  expect([editor.board!.plan.circles, editor.board!.hidden]).toEqual([undefined, true])
+  show([SQUAD], true, null)
+  expect([editor.board!.plan.circles, editor.board!.hidden]).toEqual([undefined, false])
+  show([SQUAD], true, 'current')
+  expect([editor.board!.plan.circles, editor.board!.hidden]).toEqual([circles, false])
+  // The player changed nothing, so nothing of it is saved.
+  expect(editor.board!.edit).toBeUndefined()
+})
+
 it('asks before the page goes with a change unsaved, and not otherwise', async () => {
   saves.mockResolvedValueOnce(null)
   show([SQUAD], true)
