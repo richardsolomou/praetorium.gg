@@ -59,13 +59,13 @@
   },
   "summaries": {
     "repository": "richardsolomou/vs-data",
-    "release": "rules-mfm-1-7-v1.18.0",
-    "asset": "vs-data-mfm-1-7-rule-summaries-v1.18.0.tar",
+    "release": "rules-mfm-1-7-v1.19.0",
+    "asset": "vs-data-mfm-1-7-rule-summaries-v1.19.0.tar",
     "license": "MIT",
     "licenseUrl": "https://github.com/richardsolomou/vs-data/blob/main/LICENSE",
     "attribution": "Rules summaries from VS Data",
     "description": "Original plain-language summaries of the rules of each rules version, each citing the official sources it was checked against.",
-    "revision": "bc316056b1d54a91ce4fffeac4431461a297747eb937a8cfddb4c93825fa0d3d",
+    "revision": "9ceaa3cdd3d2e7edf3c9652f4657582075f7a803164f12358509c211cef22d69",
     "earlier": [
       {
         "release": "rules-legacy-rosters-v1.1.0",
