@@ -10,6 +10,7 @@ import { isTeamFormat, sealedEventSealingClosed } from '../../../core/sealedEven
 import { playerColour, sideColour } from '../../../core/playerColours'
 import { averagePoints, winRate } from '../../../core/standings'
 import { cn } from '@/lib/utils'
+import { fieldedIn } from '../../battleSummary'
 import { AvatarStack } from '../../components/AvatarStack'
 import { buttonClass } from '../../components/buttonClass'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -250,6 +251,7 @@ function GroupScreen({
     <main className="w-full">
       <PageHeader
         icon={Users}
+        listed={fieldedIn(battles)}
         colours={faces.slice(0, 3).map((person) => sideColour(playerColour(person)).text)}
         title={group.name}
         media={<AvatarStack className="size-16 text-base sm:size-20 sm:text-lg" people={faces} />}
