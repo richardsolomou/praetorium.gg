@@ -258,21 +258,20 @@ function withoutProjectedWounds(member: CombatMember) {
   const lines = defendingSheet(member.sheet).profiles.flatMap((profile) =>
     profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds') ? [profile] : [],
   )
-  const creditsIn = (profiles: typeof lines) =>
-    profiles.flatMap((profile) =>
-      profile.values.flatMap((value) => (datasheetCharacteristicKind(value.name) === 'wounds' ? (value.modifiers ?? []) : [])),
+  const credited = (rule: ActiveCombatRule, profiles = lines) =>
+    profiles.some((profile) =>
+      profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds' && combatRuleProjected(rule, value)),
     )
-  const modifiers = creditsIn(lines)
   const units = datasheetProfilesByKind(defendingSheet(member.sheet)).unit
   // By the line the bearer defends on, found as its target finds it (`carrierModelProfiles`); for one on no line the unit prints, by the
   // unit's lines.
   const countedOn = (rule: ActiveCombatRule, carrier: CombatCarrier) => {
-    if (member.sheet.woundsCredits === 'unit' && combatRuleProjected(rule, modifiers)) return true
+    if (member.sheet.woundsCredits === 'unit' && credited(rule)) return true
     const at = carrierModelProfiles(member.sheet.defence ? defendingCarrier(carrier) : carrier, units)
     const own = lines.filter((line) => at.some((index) => units[index]!.id === line.id))
-    if (!own.length) return combatRuleProjected(rule, modifiers)
+    if (!own.length) return credited(rule)
     const recorded = rule.heldBy ? member.sheet.bearerLines?.[rule.heldBy] : undefined
-    return own.some((line) => recorded?.includes(line.id)) || combatRuleProjected(rule, creditsIn(own))
+    return own.some((line) => recorded?.includes(line.id)) || credited(rule, own)
   }
   const bearersOf = ({ heldBy, effects }: ActiveCombatRule) =>
     heldBy && effects.filter(changesWounds).every((effect) => effect.bearerOnly)
@@ -282,9 +281,9 @@ function withoutProjectedWounds(member: CombatMember) {
   const counts = new Map(
     (member.rules ?? []).map((rule) => {
       const frozen = member.sheet.frozenPrintedWounds
-      if (frozen) return [rule, combatRuleProjected(rule, modifiers) || frozen.includes(rule.name) ? 'all' : 'none'] as const
+      if (frozen) return [rule, credited(rule) || frozen.includes(rule.name) ? 'all' : 'none'] as const
       const bearers = bearersOf(rule)
-      if (!bearers.length) return [rule, combatRuleProjected(rule, modifiers) ? 'all' : 'none'] as const
+      if (!bearers.length) return [rule, credited(rule) ? 'all' : 'none'] as const
       const printed = bearers.filter((carrier) => countedOn(rule, carrier)).length
       return [rule, printed === bearers.length ? 'all' : printed ? 'some' : 'none'] as const
     }),

@@ -52,18 +52,25 @@ const press = async (name: string) => {
 
 it('takes the unit’s own and core abilities away and puts them back, and offers nothing for the rest', async () => {
   let stored: CustomUnit = {}
+  const printed = [
+    ...abilities.map((row) => (row.id === 'core-ability:leader' ? { ...row, name: 'Commander' } : row)),
+    ability('core-ability:firing-deck', 'Gun Ports', 'core'),
+    ability('support', 'Cohort', 'datasheet', { vsDataId: 'marines.squad.support' }),
+    ability('namesake', 'Firing Deck 2', 'datasheet', { vsDataId: 'marines.squad.range-drill' }),
+  ]
   function Editor() {
     const [custom, setCustom] = useState<CustomUnit>({ points: 5 })
     const onChange = (next: CustomUnit) => {
       stored = next
       setCustom(next)
     }
-    return <AbilitySummary abilities={abilities} rules={[]} written={{ custom, onChange }} />
+    return <AbilitySummary abilities={printed} vsUnitId="marines.squad" rules={[]} written={{ custom, onChange }} />
   }
   await mount(<Editor />)
   expect(buttons().filter((name) => name?.startsWith('Remove '))).toEqual([
     'Remove Stealth',
     'Remove Bolter Drill',
+    'Remove Firing Deck 2',
     'Remove Marks',
     'Remove Mark A',
   ])

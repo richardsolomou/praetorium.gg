@@ -8,9 +8,19 @@ export const MAX_MORTAL_ABILITIES = 20
 export const COMBAT_PHASES = ['ranged', 'melee'] as const
 export type CombatPhase = (typeof COMBAT_PHASES)[number]
 
+export const ATTACK_ROLL = { failsOn: 1, criticalOn: 6, maxModifier: 1 } as const
+export const DOUBLE_STRENGTH_RATIO = 2
+export const ATTACK_SKILL = { best: 2, worst: 6 } as const
+export const BEST_SAVE = 2
+export const PLUNGING_FIRE = { phase: 'ranged', improveBy: 1 } as const
+export const INDIRECT_SHOOTING = { hitsOn: { unobserved: 6, spotted: 4 }, cover: true, rerolls: false }
+export const GROUPED_ATTACK_DICE = { perModels: 5, rounding: 'down' } as const
+const roundAttackDice = { down: Math.floor, up: Math.ceil }[GROUPED_ATTACK_DICE.rounding]
+
 const diceSchema = z.object({ dice: z.int().min(0).max(10), sides: z.union([z.literal(3), z.literal(6)]), bonus: z.int().min(0).max(100) })
 const amountSchema = z.union([z.int().min(0).max(100), diceSchema])
 const rollTarget = z.int().min(2).max(6)
+const invulnerableTarget = z.int().min(BEST_SAVE).max(6)
 /** Compact releases and frozen combat readings made before the Snap Shooting record was carried. */
 export const LEGACY_SNAP_SHOOTING = { hitsOn: 6, range: 24 } as const
 export const snapShootingProfileSchema = z.strictObject({ hitsOn: rollTarget, range: z.int().min(1).max(999) })
@@ -45,7 +55,7 @@ const mortalWoundsSchema = z
 const weaponDefenceSchema = z.object({
   /** Holds against the weapons whose `meets` names it. */
   key: z.string().max(2_000),
-  invulnerable: rollTarget.optional(),
+  invulnerable: invulnerableTarget.optional(),
   feelNoPain: rollTarget.optional(),
   psychicFeelNoPain: rollTarget.optional(),
   mortalFeelNoPain: rollTarget.optional(),
@@ -56,8 +66,8 @@ const weaponDefenceSchema = z.object({
 const targetGroupSchema = z.object({
   models: z.int().min(1).max(MAX_COMBAT_MODELS),
   toughness: z.int().min(1).max(100),
-  save: z.int().min(2).max(7),
-  invulnerable: rollTarget.nullable(),
+  save: z.int().min(BEST_SAVE).max(7),
+  invulnerable: invulnerableTarget.nullable(),
   wounds: z.int().min(1).max(100),
   feelNoPain: rollTarget.nullable().optional(),
   psychicFeelNoPain: rollTarget.nullable().optional(),
@@ -280,10 +290,18 @@ export const targetWounds = (target: CombatInput['target']) =>
   target.groups.reduce((total, group) => total + group.models * group.wounds - (group.damage ?? 0), 0) - (target.damage ?? 0)
 
 export function woundTarget(strength: number, toughness: number) {
-  return strength >= toughness * 2 ? 2 : strength > toughness ? 3 : strength === toughness ? 4 : strength * 2 <= toughness ? 6 : 5
+  return strength >= toughness * DOUBLE_STRENGTH_RATIO
+    ? 2
+    : strength > toughness
+      ? 3
+      : strength === toughness
+        ? 4
+        : strength * DOUBLE_STRENGTH_RATIO <= toughness
+          ? 6
+          : 5
 }
 
-const cappedModifier = (value: number) => Math.max(-1, Math.min(1, value))
+const cappedModifier = (value: number) => Math.max(-ATTACK_ROLL.maxModifier, Math.min(ATTACK_ROLL.maxModifier, value))
 const maximum = (expression: DiceExpression | number) =>
   typeof expression === 'number' ? expression : expression.dice * expression.sides + expression.bonus
 export const bestReroll = (first: CombatOptions['hitReroll'], second?: CombatOptions['hitReroll']) =>
@@ -332,17 +350,24 @@ function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
   const ranged = options.phase === 'ranged'
   if (ranged && options.snapShooting)
     return { skill: options.snapShooting, hitBonus: 0, hitMinimum: options.snapShooting, rerolls: false, criticals: false }
-  const indirect = ranged && weapon.indirectFire === true && (options.indirectFire === 'unobserved' || options.indirectFire === 'spotted')
+  const indirect =
+    ranged && weapon.indirectFire === true && (options.indirectFire === 'unobserved' || options.indirectFire === 'spotted')
+      ? options.indirectFire
+      : undefined
   // [Ignores Cover] has no effect against a target with Stealth (Core Rules 24.18), whatever gives it cover.
-  const cover = ranged && (options.cover || indirect) && (!weapon.ignoresCover || options.stealth === true) && !weapon.psychic
+  const cover =
+    ranged &&
+    (options.cover || (indirect !== undefined && INDIRECT_SHOOTING.cover)) &&
+    (!weapon.ignoresCover || options.stealth === true) &&
+    !weapon.psychic
   // Plunging Fire needs a target its attacker sees, which Indirect Fire does without.
-  const plunging = Number(ranged && options.plungingFire === true && !indirect)
+  const plunging = options.phase === PLUNGING_FIRE.phase && options.plungingFire === true && !indirect ? PLUNGING_FIRE.improveBy : 0
   // Clamped once after every change, so a step past 2+ still offsets Cover; a rule's own change is clamped earlier
   // (`adjustedCharacteristic`).
   const skill = Math.max(
-    2,
+    ATTACK_SKILL.best,
     Math.min(
-      6,
+      ATTACK_SKILL.worst,
       (weapon.ignoreSkillModifiers || (ranged && weapon.psychic)
         ? Math.min(weapon.baseSkill ?? weapon.skill, weapon.skill)
         : weapon.skill + Number(cover)) - plunging,
@@ -355,9 +380,9 @@ function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
         ? (weapon.positiveHitModifier ?? Math.max(0, weapon.hitModifier ?? 0))
         : (weapon.hitModifier ?? 0)),
   )
-  const hitMinimum = indirect ? (options.indirectFire === 'spotted' ? 4 : 6) : 2
+  const hitMinimum = indirect ? INDIRECT_SHOOTING.hitsOn[indirect] : ATTACK_ROLL.failsOn + 1
   // Indirect fire forbids re-rolling hit rolls, single-die re-rolls included.
-  return { skill, hitBonus, hitMinimum, rerolls: !indirect, criticals: true }
+  return { skill, hitBonus, hitMinimum, rerolls: !indirect || INDIRECT_SHOOTING.rerolls, criticals: true }
 }
 
 export function attackRolls(weapon: CombatWeapon, options: CombatOptions, toughness: number) {
@@ -372,7 +397,7 @@ export function attackRolls(weapon: CombatWeapon, options: CombatOptions, toughn
           ? Math.max(0, weapon.strongerWoundModifier ?? 0)
           : (weapon.strongerWoundModifier ?? 0)
         : 0) +
-      (weapon.strength >= toughness * 2
+      (weapon.strength >= toughness * DOUBLE_STRENGTH_RATIO
         ? weapon.ignoreWoundModifiers
           ? Math.max(0, weapon.doubleStrengthWoundModifier ?? 0)
           : (weapon.doubleStrengthWoundModifier ?? 0)
@@ -388,7 +413,7 @@ export function attackRolls(weapon: CombatWeapon, options: CombatOptions, toughn
 }
 
 const criticalThreshold = (weapon: CombatWeapon, kind: 'hit' | 'wound') =>
-  kind === 'hit' ? (weapon.criticalHit ?? 6) : weapon.criticalWound
+  kind === 'hit' ? (weapon.criticalHit ?? ATTACK_ROLL.criticalOn) : weapon.criticalWound
 
 /** Null for a weapon that never rolls to hit. */
 export function hitRollNeeded(weapon: CombatWeapon, options: CombatOptions) {
@@ -411,7 +436,7 @@ export function criticalThresholdMatters(current: CombatInput, previous: CombatI
       const rolls = attackRolls(weapon, current.options, group.toughness)
       const target = kind === 'hit' ? rolls.skill : rolls.wound
       const bonus = kind === 'hit' ? rolls.hitBonus : rolls.woundBonus
-      const minimum = kind === 'hit' ? rolls.hitMinimum : 2
+      const minimum = kind === 'hit' ? rolls.hitMinimum : ATTACK_ROLL.failsOn + 1
       for (let value = 2; value <= 6; value++) {
         const success = (critical: number) => rollSucceeds(value, target, bonus, critical, minimum)
         if (success(threshold) !== success(oldThreshold)) return true
@@ -460,7 +485,7 @@ export function rollAdjustmentMatters(current: CombatInput, previous: CombatInpu
       const oldBonus = kind === 'hit' ? old.hitBonus : old.woundBonus
       const threshold = criticalThreshold(weapon, kind)
       const oldThreshold = criticalThreshold(before, kind)
-      const minimum = kind === 'hit' ? now.hitMinimum : 2
+      const minimum = kind === 'hit' ? now.hitMinimum : ATTACK_ROLL.failsOn + 1
       const oldMinimum = kind === 'hit' ? old.hitMinimum : 2
       return [2, 3, 4, 5, 6].some(
         (value) =>
@@ -959,7 +984,7 @@ const sum = (...terms: [Polynomial, number][]) => {
 const sustainedHits = (weapon: Pick<CombatWeapon, 'torrent' | 'sustained'>) => (weapon.torrent ? 0 : weapon.sustained)
 
 const extraAttacks = (weapon: Pick<CombatWeapon, 'blast' | 'cleave'>, models: number) =>
-  (weapon.blast + (weapon.cleave ?? 0)) * Math.floor(models / 5)
+  (weapon.blast + (weapon.cleave ?? 0)) * roundAttackDice(models / GROUPED_ATTACK_DICE.perModels)
 
 /** A 1 under "ones", any failure under "failed". */
 const rerollsDie = (kind: CombatOptions['hitReroll'] | undefined, succeeds: (value: number) => boolean) => (value: number) =>
@@ -989,16 +1014,15 @@ function weaponPlan(weapon: CombatWeapon, input: CombatInput, toughness: number,
   let freshHits = [0, 0, 0]
   let rerolledMisses = 0
   if (!weapon.torrent) {
-    const succeeds = (value: number) => rollSucceeds(value, skill, hitBonus, weapon.criticalHit ?? 6, hitMinimum)
+    const threshold = criticalThreshold(weapon, 'hit')
+    const succeeds = (value: number) => rollSucceeds(value, skill, hitBonus, threshold, hitMinimum)
     const rerolls = hitRerolls ? bestReroll(options.hitReroll, weapon.hitReroll) : 'none'
     const again = rerollsDie(rerolls, succeeds)
     const kind = (value: number) =>
       !succeeds(value)
         ? 0
         : criticals &&
-            ((value !== 1 && value >= (weapon.criticalHit ?? 6)) ||
-              (weapon.successfulCriticalHit && value >= weapon.successfulCriticalHit) ||
-              weapon.allHitsCritical)
+            (value >= threshold || (weapon.successfulCriticalHit && value >= weapon.successfulCriticalHit) || weapon.allHitsCritical)
           ? 2
           : 1
     ;[miss, hit, criticalHit] = tally(rerolledFaces(again), kind, 3) as [number, number, number]
@@ -1011,13 +1035,12 @@ function weaponPlan(weapon: CombatWeapon, input: CombatInput, toughness: number,
       rerolledMisses = miss
     }
   }
-  const woundSucceeds = (value: number) => rollSucceeds(value, wound, woundBonus, weapon.criticalWound, 2)
+  const woundSucceeds = (value: number) => rollSucceeds(value, wound, woundBonus, weapon.criticalWound, ATTACK_ROLL.failsOn + 1)
   const woundRerolls = weapon.twinLinked ? 'failed' : bestReroll(options.woundReroll, weapon.woundReroll)
   const woundAgain = rerollsDie(woundRerolls, woundSucceeds)
   const woundKind = (value: number) => {
     if (!woundSucceeds(value)) return 0
-    const critical =
-      (value !== 1 && value >= weapon.criticalWound) || Boolean(weapon.successfulCriticalWound && value >= weapon.successfulCriticalWound)
+    const critical = value >= weapon.criticalWound || Boolean(weapon.successfulCriticalWound && value >= weapon.successfulCriticalWound)
     return weapon.devastating && critical ? 1 : 2 + Number(critical)
   }
   const [failed, devastating, ...saves] = tally(rerolledFaces(woundAgain), woundKind, 4) as [number, number, number, number]

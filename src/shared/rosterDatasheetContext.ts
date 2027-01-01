@@ -194,7 +194,7 @@ export function attachmentOfUntreedPick(
   }
 }
 
-function vsRosterOf(
+export function vsRosterOf(
   loaded: LoadedCatalogue,
   catalogueId: string,
   detachmentIds: readonly string[],

@@ -1,5 +1,6 @@
 import { compactOptionIdentities } from './vsDataOptionIdentity'
 import { COMMAND_PHASE_CP, PAINTED_ARMY_POINTS } from '../core/battle'
+import { BONUS_CP_PER_ROUND } from '../core/battleCp'
 import { FIXED_SECONDARIES } from '../core/battlePrep'
 import { NEW_ORDERS } from '../core/battleStratagems'
 import { BATTLE_ROUNDS } from '../core/battlePhases'
@@ -19,7 +20,19 @@ import { abilityKey } from '../shared/vsDataAbilities'
 import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
 import { STATE_NO_EFFECT } from '../shared/vsDataEffects'
-import { snapShootingProfileSchema } from '../core/combat'
+import {
+  ATTACK_ROLL,
+  ATTACK_SKILL,
+  BEST_SAVE,
+  DOUBLE_STRENGTH_RATIO,
+  GROUPED_ATTACK_DICE,
+  INDIRECT_SHOOTING,
+  PLUNGING_FIRE,
+  snapShootingProfileSchema,
+  woundTarget,
+} from '../core/combat'
+import { UNNUMBERED_BLAST_DICE } from '../core/combatKeywords'
+import { adjustedCharacteristic } from '../core/combatRules'
 import {
   EFFECT_BLOCKS,
   triggeredBattleShockBlock,
@@ -614,11 +627,60 @@ const swapOf = (swap: z.infer<typeof tacticalSwapSchema>) =>
  */
 const NEW_ORDERS_PLAYED = `${NEW_ORDERS.cp} CP, once a ${NEW_ORDERS.limit}, in the ${NEW_ORDERS.phases?.join(' or ') ?? 'any'} phase, discarding 1 and drawing 1`
 
-type PlayedNumbers = {
-  block: string
-  schema: z.ZodType<Record<string, unknown>>
-  numbers: readonly { field: string; detail: readonly string[]; played: number }[]
+type DetailPath = readonly (string | number)[]
+type PlayedValue = string | number | boolean
+type PlayedNumber = {
+  field?: string
+  detail: DetailPath
+  played: PlayedValue
+  readDetail?: (value: unknown) => unknown
 }
+type PlayedNumbers = { numbers: readonly PlayedNumber[]; detailSchema?: z.ZodType } & (
+  | { block: string; schema: z.ZodType<Record<string, unknown>> }
+  | { block?: never; schema?: never }
+)
+
+const detailChecks = (prefix: DetailPath, values: Readonly<Record<string, PlayedValue>>): PlayedNumber[] =>
+  Object.entries(values).map(([field, played]) => ({ detail: [...prefix, field], played }))
+
+const naturalRolls = (critical: 'critical-hit' | 'critical-wound') => [
+  ...detailChecks(['rows', 0], { result: 'fail' }),
+  ...detailChecks(['rows', 0, 'if'], { unmodifiedRoll: ATTACK_ROLL.failsOn }),
+  ...detailChecks(['rows', 1], { result: critical }),
+  ...detailChecks(['rows', 1, 'if'], { unmodifiedRoll: ATTACK_ROLL.criticalOn }),
+]
+
+const halfStrength = 1 / DOUBLE_STRENGTH_RATIO
+const woundRows: readonly [number, Record<string, number>][] = [
+  [woundTarget(2, 1), { minInclusive: DOUBLE_STRENGTH_RATIO }],
+  [woundTarget(3, 2), { minExclusive: 1, maxExclusive: DOUBLE_STRENGTH_RATIO }],
+  [woundTarget(1, 1), { equalTo: 1 }],
+  [woundTarget(2, 3), { minExclusive: halfStrength, maxExclusive: 1 }],
+  [woundTarget(1, 2), { maxInclusive: halfStrength }],
+]
+
+// A changed comparator changes a boundary even when the number itself is the same.
+const woundTableDetail = z.object({
+  requiredResult: z
+    .array(z.object({ strengthToToughnessRatio: z.record(z.string(), z.unknown()).optional() }))
+    .refine((rows) =>
+      rows.every(({ strengthToToughnessRatio }, index) => {
+        const ratio = woundRows[index]?.[1]
+        return ratio !== undefined && Object.keys(strengthToToughnessRatio ?? {}).every((operator) => Object.hasOwn(ratio, operator))
+      }),
+    )
+    .optional(),
+})
+
+// The release spells the group size in the key, so a new group size needs a reader update.
+const blastDetail = z
+  .looseObject({ perFive: z.record(z.string(), z.unknown()).optional() })
+  .refine((detail) => Object.keys(detail).every((key) => key === 'perFive' || !key.startsWith('per')), { path: ['perFive'] })
+
+const characteristicBound = (name: string, modifier: number) =>
+  Number.parseInt(adjustedCharacteristic({ name, value: '2' }, modifier, []).value, 10)
+
+const bonusCp = (field: string): PlayedNumbers => ({ numbers: detailChecks([], { [field]: BONUS_CP_PER_ROUND }) })
 
 const TACTICAL_DRAW: PlayedNumbers = {
   block: 'tacticalDraw',
@@ -652,29 +714,124 @@ const PLAYED_NUMBERS = new Map<string, PlayedNumbers>([
   ['event-companion.tactical-missions.dominatus', TACTICAL_DRAW],
   ['event-companion.tactical-missions.doubles', TACTICAL_DRAW],
   ['event-companion.tactical-missions.teams', TACTICAL_DRAW],
+  ['hit-rolls', { numbers: naturalRolls('critical-hit') }],
+  [
+    'wound-rolls',
+    {
+      detailSchema: woundTableDetail,
+      numbers: [
+        ...naturalRolls('critical-wound'),
+        ...woundRows.flatMap(([atLeast, ratio], row) => [
+          ...detailChecks(['requiredResult', row], { atLeast }),
+          ...detailChecks(['requiredResult', row, 'strengthToToughnessRatio'], ratio),
+        ]),
+      ],
+    },
+  ],
+  [
+    'profiles.modifiers',
+    {
+      numbers: [
+        ...detailChecks(['diceRolls', 'hitAndWound'], {
+          maxNetModifier: ATTACK_ROLL.maxModifier,
+          atOrBetterThan: ATTACK_ROLL.maxModifier + 1,
+          atOrWorseThan: -ATTACK_ROLL.maxModifier - 1,
+          becomes: -ATTACK_ROLL.maxModifier,
+          becomesPositive: ATTACK_ROLL.maxModifier,
+        }),
+        ...detailChecks(['bounds'], {
+          'A-min': characteristicBound('A', -100),
+          'AP-worst': characteristicBound('AP', 100),
+          'BS-forbiddenAtOrBetter': `${ATTACK_SKILL.best - 1}+`,
+          'BS-forbiddenAtOrWorse': `${ATTACK_SKILL.worst + 1}+`,
+          'D-min': characteristicBound('D', -100),
+          'InSv-forbiddenAtOrBetter': `${BEST_SAVE - 1}+`,
+          'M-minInches': characteristicBound('M', -100),
+          'range-minInches': characteristicBound('Range', -100),
+          'S-min': characteristicBound('S', -100),
+          'Sv-forbiddenAtOrBetter': `${BEST_SAVE - 1}+`,
+          'T-min': characteristicBound('T', -100),
+          'WS-forbiddenAtOrBetter': `${ATTACK_SKILL.best - 1}+`,
+          'WS-forbiddenAtOrWorse': `${ATTACK_SKILL.worst + 1}+`,
+        }),
+      ],
+    },
+  ],
+  [
+    'blast',
+    {
+      detailSchema: blastDetail,
+      numbers: [
+        // The divisor is encoded in the field name. The record has no separate number here.
+        {
+          detail: ['perFive'],
+          played: GROUPED_ATTACK_DICE.perModels,
+          readDetail: () => 5,
+        },
+        ...detailChecks(['perFive', 'base'], { addDice: UNNUMBERED_BLAST_DICE }),
+        ...detailChecks([], { rounding: GROUPED_ATTACK_DICE.rounding }),
+      ],
+    },
+  ],
+  ['cleave', { numbers: detailChecks(['effect'], { perModels: GROUPED_ATTACK_DICE.perModels, rounding: GROUPED_ATTACK_DICE.rounding }) }],
+  [
+    'indirect-shooting',
+    {
+      numbers: [
+        ...detailChecks(['whileShooting'], {
+          coverForTargetOfIndirectFire: INDIRECT_SHOOTING.cover,
+          hitRerollsAllowed: INDIRECT_SHOOTING.rerolls,
+          unmodifiedHitRollFailureUpTo: INDIRECT_SHOOTING.hitsOn.unobserved - 1,
+        }),
+        ...detailChecks(['whileShooting', 'unmodifiedHitRollFailureWithStationaryObserver'], {
+          upTo: INDIRECT_SHOOTING.hitsOn.spotted - 1,
+        }),
+      ],
+    },
+  ],
+  [
+    'plunging-fire',
+    {
+      // The simulator takes terrain eligibility from the player's Plunging Fire setting.
+      numbers: [...detailChecks([], { attack: PLUNGING_FIRE.phase }), ...detailChecks(['effect'], { improveBy: PLUNGING_FIRE.improveBy })],
+    },
+  ],
+  ['event-companion.gain-core-cp-08-02', bonusCp('maxExtraCpPerBattleRoundPerForce')],
+  ['event-companion.generating-command-points', bonusCp('extraCPCap')],
+  ['event-companion.generating-command-points.dominatus', bonusCp('extraCPCap')],
+  ['event-companion.generating-command-points.teams', bonusCp('extraCPCap')],
 ])
 
-function refuseUnplayedNumbers(rule: string, fields: Record<string, unknown>, { block, schema, numbers }: PlayedNumbers) {
-  const typed = fields[block] === undefined ? undefined : schema.safeParse(fields[block])
+function refuseUnplayedNumbers(rule: string, fields: Record<string, unknown>, { block, schema, detailSchema, numbers }: PlayedNumbers) {
+  const typed = block && fields[block] !== undefined ? schema.safeParse(fields[block]) : undefined
   if (typed && !typed.success) throw new Error(`${rule} gives a ${block} this build cannot read`)
+  if (detailSchema && fields.detail !== undefined) {
+    const detail = detailSchema.safeParse(fields.detail)
+    if (!detail.success) {
+      const location = ['detail', ...(detail.error.issues[0]?.path ?? [])].join('.')
+      throw new Error(`${rule} gives a ${location} this build cannot read`)
+    }
+  }
   for (const number of numbers) {
-    const named = typed ? `${block}.${number.field}` : `detail.${number.detail.join('.')}`
-    const printed = typed
-      ? typed.data[number.field]
-      : number.detail.reduce<unknown>(
-          (held, key) => (held && typeof held === 'object' ? (held as Record<string, unknown>)[key] : undefined),
-          fields.detail,
-        )
-    if (printed === undefined) continue
-    if (typeof printed !== 'number') throw new Error(`${rule} gives a ${named} this build cannot read`)
-    if (printed !== number.played) throw new Error(`${rule} gives ${named} ${printed}; battles play ${number.played}`)
+    const fromBlock = typed?.success && number.field !== undefined
+    const named = fromBlock ? `${block}.${number.field}` : `detail.${number.detail.join('.')}`
+    const read =
+      typed?.success && number.field !== undefined
+        ? typed.data[number.field]
+        : number.detail.reduce<unknown>(
+            (held, key) => (held && typeof held === 'object' ? (held as Record<string, unknown>)[key] : undefined),
+            fields.detail,
+          )
+    if (read === undefined) continue
+    const printed = !fromBlock && number.readDetail ? number.readDetail(read) : read
+    if (typeof printed !== typeof number.played) throw new Error(`${rule} gives a ${named} this build cannot read`)
+    if (printed !== number.played) throw new Error(`${rule} gives ${named} ${String(printed)}; battles play ${number.played}`)
   }
 }
 
 /**
- * Command phase CP, Fixed Mission picks, New Orders, the tactical hand and the Strategic Reserves share and rounds are Praetorium's
- * constants, so a rules update changing one would silently be played by the old number; a release without the typed block or detail
- * passes, and one this build cannot read is refused.
+ * The engine plays these values independently of VS Data. A release without the typed block or detail can still be played
+ * with the engine's existing rules. A release stating a different value would play incorrectly and is refused.
  */
 function refuseUnplayedCoreRule(record: z.infer<typeof recordSchema>) {
   if (record.kind !== 'core-rule') return
@@ -684,7 +841,7 @@ function refuseUnplayedCoreRule(record: z.infer<typeof recordSchema>) {
   const rule = `VS Data core rule ${record.id}`
   const facts = playedFactsSchema.safeParse(record.data.facts)
   if (!facts.success)
-    throw new Error(`${rule} gives vs-data-facts this build cannot read, so it cannot check its ${block ?? numbers?.block}`)
+    throw new Error(`${rule} gives vs-data-facts this build cannot read, so it cannot check its ${block ?? numbers?.block ?? 'detail'}`)
   if (numbers) refuseUnplayedNumbers(rule, facts.data.fields, numbers)
   const printed = block ? facts.data.fields[block] : undefined
   if (!block || printed === undefined) return
