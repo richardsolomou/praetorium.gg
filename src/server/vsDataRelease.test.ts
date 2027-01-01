@@ -1417,6 +1417,45 @@ it('keeps the typed duration of a Stratagem combat block beside its target side'
   expect(textFactsOfVsData(effects[`ability:${id}`]).stratagemCombat).toEqual({ duration: 'phase', target: 'friendly' })
 })
 
+it('keeps a duration for a defensive Stratagem only when its listed effects agree', () => {
+  const defence = { kind: 'incoming-hit-modifier', duration: 'phase' }
+  const extension = { kind: 'extend-to-second-unit', effect: { ...defence, duration: 'end-of-phase' } }
+  const card = (
+    name: string,
+    effects: unknown[],
+    { target = { side: 'friendly' }, detail = {} }: { target?: object; detail?: object } = {},
+  ) =>
+    statingRecord(`necrons.test.${name}`, {
+      combat: { unresolved: 'No reading.' },
+      detail: { ...detail, effects },
+      stratagem: { target },
+    })
+  const { effects } = compacted([
+    card('phase', [defence, extension]),
+    card('turn', [{ ...defence, duration: 'end-of-turn' }]),
+    card('different', [defence, { ...defence, duration: 'turn' }]),
+    card('unknown', [defence, { kind: 'move' }]),
+    card('extension-conflict', [defence, { ...extension, duration: 'turn' }]),
+    card('single-conflict', [defence], { detail: { kind: 'stratagem', effect: { duration: 'end-of-turn' } } }),
+    card('target-unknown', [defence], { target: { unresolved: 'No target.' } }),
+    card('target-in-detail', [defence], { target: { unresolved: 'No target.' }, detail: { target: { side: 'friendly' } } }),
+  ])
+  expect(
+    ['phase', 'turn', 'different', 'unknown', 'extension-conflict', 'single-conflict', 'target-unknown', 'target-in-detail'].map(
+      (name) => textFactsOfVsData(effects[`ability:necrons.test.${name}`]).stratagemCombat,
+    ),
+  ).toEqual([
+    { duration: 'phase', target: 'friendly' },
+    { duration: 'turn', target: 'friendly' },
+    { target: 'friendly' },
+    { target: 'friendly' },
+    { target: 'friendly' },
+    { target: 'friendly' },
+    undefined,
+    { duration: 'phase' },
+  ])
+})
+
 // VS Data facts v1 grew by two optional fields (vs-data#383, vs-data#331), which a reader before them holds back.
 it('reads mortal wounds for the unit a typed When names, and wargear a model carries more than one of', () => {
   const combatOf = (conditions: unknown[], effect: Record<string, unknown>) => ({
