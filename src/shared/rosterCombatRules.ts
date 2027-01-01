@@ -302,7 +302,11 @@ const sameAbility = (left: string, right: string, loosely = false) => {
 type SheetProfile = Datasheet['profiles'][number]
 type CarriedWeapon = CombatCarrier['weapons'][number]
 
-/** Crucible weapon modes in catalogue snapshots before VS Data v1.15.0 use printed ability names. */
+/**
+ * Crucible weapon modes in catalogue snapshots before VS Data v1.15.0 use printed ability names.
+ * Stored and downloaded construction carries the numeric version from its release manifest.
+ * Keep this while players can still field those snapshots.
+ */
 function legacyPrintedModeAvailable(loaded: LoadedCatalogue, unit: string, held: Datasheet['abilities']) {
   const version = /^(\d+)\.(\d+)\.\d+$/.exec(loaded.vsRoster?.construction.release ?? '')
   if (!version) return undefined

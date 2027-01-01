@@ -78,6 +78,7 @@ it('treats a weapon label as an ability requirement only in catalogue releases b
     const combatant = rosterCombatant(catalogue, null, { ...list, pickIndex: 0, picks: [{ entryId, vs }] })!
     return combatant.selected.profiles.map(({ id }) => id)
   }
+  expect(modesIn('0.1.19')).not.toContain(mode)
   expect(modesIn('1.14.9')).not.toContain(mode)
   expect(modesIn('1.15.0')).toContain(mode)
   expect(modesIn('1.100.0')).toContain(mode)
