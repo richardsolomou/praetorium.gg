@@ -335,7 +335,6 @@ export class RosterService {
     if (!(await this.rosterAccess(plan.rosterId, userId))) throw new Response('That roster is not available.', { status: 404 })
     const current = await this.battlefield(plan.layoutId)
     if (!current || plan.layoutFingerprint !== current) throw new Response(PLAN_LAYOUT_CHANGED, { status: 409 })
-    plan = { ...plan, placements: await this.withUnknownParts(userId, plan) }
     let outcome = await this.repository.saveDeploymentPlan(userId, plan)
     // Asked only at the limit, since every roster's access is read.
     if (outcome === 'full') outcome = await this.repository.saveDeploymentPlan(userId, plan, await this.hiddenPlanRosters(userId))
@@ -345,15 +344,6 @@ export class RosterService {
       })
     if (outcome === 'refused') throw new Response(PLAN_UNAVAILABLE, { status: 404 })
     return outcome
-  }
-
-  /** A tab from before a plan held circles or added units never names them, so they stay as stored; any later one sends even an empty list. */
-  private async withUnknownParts(userId: string, { rosterId, layoutId, layoutFingerprint, placements }: DeploymentPlanSave) {
-    if (placements.circles && placements.added) return placements
-    const stored = await this.repository.deploymentPlan(userId, rosterId, layoutId)
-    if (!stored || stored.layoutFingerprint !== layoutFingerprint) return placements
-    const { circles, added } = stored.placements
-    return { ...(circles && { circles }), ...(added && { added }), ...placements }
   }
 
   private async hiddenPlanRosters(userId: string) {

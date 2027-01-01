@@ -460,24 +460,6 @@ describe('deployment plans', () => {
     expect(saveDeploymentPlan).toHaveBeenCalledWith('user-2', plan)
   })
 
-  it('keeps circles and added units a save leaves out, but not ones it says are gone', async () => {
-    const circles = [{ x: 20, y: 30, range: 6 as const }]
-    const added = [{ name: 'Spore Mines', models: [{ x: 30, y: 20, base: 'r25' }] }]
-    const keeps = async (placements: object, layoutFingerprint = plan.layoutFingerprint) => {
-      const { service, saveDeploymentPlan, repository } = store('unlisted')
-      const stored = { ...plan, layoutFingerprint, placements: { ...plan.placements, circles, added }, unitsChanged: false }
-      repository.deploymentPlan.mockResolvedValue(stored)
-      await service.saveDeploymentPlan('user-2', { ...plan, placements: { ...plan.placements, ...placements } })
-      const saved = saveDeploymentPlan.mock.calls[0]![1].placements
-      return [saved.circles, saved.added]
-    }
-    expect(await keeps({})).toEqual([circles, added])
-    expect(await keeps({ circles: [] })).toEqual([[], added])
-    expect(await keeps({ circles: [], added: [] })).toEqual([[], []])
-    // Those of another battlefield stand nowhere on this one.
-    expect(await keeps({}, 'another')).toEqual([undefined, undefined])
-  })
-
   it('refuses a plan of a roster the player can’t open, and stores nothing', async () => {
     const { service, saveDeploymentPlan } = store('private')
     expect(await status(service.saveDeploymentPlan('user-2', plan))).toBe(404)

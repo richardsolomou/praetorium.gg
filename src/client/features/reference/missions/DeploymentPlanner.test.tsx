@@ -189,7 +189,11 @@ it('adds units outside the roster, sizes and ranges them, and keeps each with it
   await pressNamed('6" range')
   expect(sizes()).toEqual([['Spore Mines', 2, 6]])
   await pressNamed('Undo: Spore Mines taken off')
-  expect(sizes()).toHaveLength(2)
+  await pressNamed('6" range')
+  expect(sizes()).toEqual([
+    ['Spore Mines', 4, undefined],
+    ['Spore Mines', 2, 6],
+  ])
 })
 
 it('drags a circle that isn’t picked in one go, and leaves it once let go', async () => {

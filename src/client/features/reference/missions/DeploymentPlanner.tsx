@@ -241,7 +241,12 @@ export function DeploymentPlanner({
   useEffect(() => () => void toast.dismiss(undoId), [undoId])
   /** For what throws away places the player chose one by one. */
   const undoable = (message: string) => {
-    if (!nothingPlaced(plan)) undoToast(undoId, message, `Undo: ${message}`, () => onPlan(plan))
+    if (nothingPlaced(plan)) return
+    undoToast(undoId, message, `Undo: ${message}`, () => {
+      onPlan(plan)
+      // A pick names its unit by its place in this plan.
+      select(selected)
+    })
   }
   const clear = () => {
     undoable('Board cleared')
