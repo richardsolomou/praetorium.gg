@@ -69,14 +69,15 @@ describe.skipIf(!holdsVsData(directory))('what a leader brings the unit it leads
     }
     const apart = combatantOf({ ...attached, picks: [agents!, { ...attached.picks[1]!, attachedTo: undefined }] })
     const ledAgents = combatantOf(attached)
-    const wounds = (projection: typeof apart) => {
+    const legacy = `roster:vs:${enhancement}`
+    const wounds = (projection: typeof apart, choices: Record<string, number>) => {
       const allRules = [projection, ...projection.companions].flatMap((member) => member.rules)
-      const snapshot = combatantSnapshot(projection, combatRuleSelections(allRules, {}))
+      const snapshot = combatantSnapshot(projection, combatRuleSelections(allRules, choices))
       return combatUnitTarget(snapshot, 'ranged').target?.groups.map((group) => group.wounds)
     }
     expect(apart.rules.some((rule) => rule.choiceRuleRecord === record)).toBe(false)
-    expect(wounds(apart)).toEqual([1])
-    expect(wounds(ledAgents)).toEqual([1, 5])
+    expect(wounds(apart, { [legacy]: 1 })).toEqual([1])
+    expect(wounds(ledAgents, { [legacy]: 0 })).toEqual([1, 5])
   })
 
   it('keeps each one-model bearer’s active copy of a shared record', () => {
