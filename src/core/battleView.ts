@@ -266,6 +266,7 @@ export type StratagemRuleOption = {
   cp: number
   destroyed: boolean
   refusal: string | null
+  refusalAtAnyCost?: string | null
 }
 
 /**
@@ -414,8 +415,10 @@ export function battleView(
           const ruleUses = stratagemRulesFor(state, player.side, stratagem).map(({ armyId, unitKey, unit, rule, destroyed }) => {
             const ruleUse = { record: rule.record, unitKey }
             const cp = stratagemRuleCost(stratagem, rule)
-            const refusal = validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, playerId: armyId, ruleUse, cp })
-            return { playerId: armyId, ruleUse, cp, ability: rule.ability, unit, destroyed, refusal }
+            const use = { kind: 'use-stratagem' as const, key: stratagem.key, playerId: armyId, ruleUse }
+            const refusal = validate(state, player.id, { ...use, cp })
+            const refusalAtAnyCost = cp === 0 ? refusal : validate(state, player.id, { ...use, cp: 0 })
+            return { playerId: armyId, ruleUse, cp, ability: rule.ability, unit, destroyed, refusal, refusalAtAnyCost }
           })
           return {
             ...stratagem,

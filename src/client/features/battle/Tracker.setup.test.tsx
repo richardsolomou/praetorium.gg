@@ -215,6 +215,64 @@ it('lets a battle start by hand when an army’s rules don’t load, and deals i
   expect(button('Start battle')?.disabled).toBe(true)
 })
 
+it('records a missed unit-rule Stratagem at the cost paid on the board', async () => {
+  const fire = 'core.fire-overwatch'
+  const record = 'ability:test.inescapable-death'
+  const army = builtRoster('Ours', ['Hexmark Destroyer'])
+  army.roster.built.units[0]!.stratagemRules = [
+    { key: fire, record, ability: 'Inescapable Death', cp: { set: 0 }, limit: 'turn', armyLimit: true, otherUses: 'ignored' },
+  ]
+  const { sent, press, settles, page } = await renderBattle([
+    [ALICE, configure],
+    [ALICE, army],
+    [BOB, builtRoster('Theirs', ['Plague Marines'])],
+    [
+      ALICE,
+      prep({
+        secondaryMode: 'fixed',
+        secondaries: deck,
+        stratagems: [{ key: fire, name: 'Fire Overwatch', cp: 1, limit: 'phase', phases: ['movement'], turn: 'opponent-turn' }],
+      }),
+    ],
+    [BOB, prep({ secondaryMode: 'fixed', secondaries: deck })],
+    [BOB, { kind: 'begin-battle', firstPlayerId: BOB }],
+    ...turns(1, BOB),
+    [ALICE, { kind: 'adjust-cp', delta: 1 }],
+    [ALICE, { kind: 'use-stratagem', key: fire }],
+    ...turns(1, BOB),
+  ])
+  const click = async (selector: string, label?: string) => {
+    const target = () =>
+      [...document.querySelectorAll<HTMLElement>(selector)].find((element) => label === undefined || element.textContent?.includes(label))
+    await settles(() => expect(target()).toBeDefined())
+    await act(async () => target()!.click())
+  }
+  await click('[aria-label="Battle options"]')
+  await click('[role="menuitem"]', 'Record a missed action')
+  await click('#missed-stratagem')
+  await click('[role="option"]', 'Fire Overwatch')
+  await click('#missed-stratagem-rule')
+  await click('[role="option"]', 'Inescapable Death')
+  await click('[aria-label="More command points"]')
+  expect(page()).toContain('Fire Overwatch for 1 CP using Inescapable Death')
+  await click('#missed-stratagem-rule')
+  await click('[role="option"]', 'Standard use')
+  expect(page()).not.toContain('using Inescapable Death')
+  await click('#missed-stratagem-rule')
+  await click('[role="option"]', 'Inescapable Death')
+  expect(page()).toContain('Fire Overwatch for 0 CP using Inescapable Death')
+  await click('[aria-label="More command points"]')
+  await press('Record missed action')
+  expect(sent.at(-1)).toEqual({
+    kind: 'use-stratagem',
+    key: fire,
+    playerId: ALICE,
+    cp: 1,
+    missed: { round: 1, phase: 'movement', turn: BOB },
+    ruleUse: { record, unitKey: 'u0' },
+  })
+})
+
 it('holds Start battle on a layout a revision moved, until the table uses the updated layout or clears it', async () => {
   const moved: Entries = [
     ...armies,

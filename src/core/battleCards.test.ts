@@ -68,6 +68,9 @@ describe('stratagems', () => {
     ] satisfies Entry[]
     const normalSpent = [...movement, [ALICE, standard]] satisfies Entry[]
     expect(commandRefusal(fold(...normalSpent), ALICE, free)).toBeNull()
+    const surcharged = { ...free, cp: 1 }
+    expect(commandRefusal(fold(...normalSpent), ALICE, surcharged)).toBeNull()
+    expect(alice(fold(...normalSpent, [ALICE, surcharged]))?.uses.at(-1)?.cp).toBe(1)
     expect(commandRefusal(fold(...normalSpent), ALICE, uncounted)).toBeNull()
     expect(commandRefusal(fold(...movement, [ALICE, uncounted]), ALICE, standard)).toBeNull()
     expect(commandRefusal(fold(...movement, [ALICE, free]), ALICE, standard)?.code).toBe('stratagem-limit')

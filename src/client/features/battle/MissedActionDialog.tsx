@@ -16,7 +16,7 @@ import { Choice } from '../../components/Choice'
 import { Stepper } from '../../components/Stepper'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 import { type BattleMoment, type Command, MAX_EXEMPT_CP, type Phase, PHASES } from '../../../core/battle'
-import { isNewOrders, stratagemRoundAllowed } from '../../../core/battleStratagems'
+import { isNewOrders, STRATAGEM_CP_MAX, stratagemRoundAllowed } from '../../../core/battleStratagems'
 import { phaseName, stratagemTiming } from '../../../core/reminders'
 import { type Side, sideName, sideOf } from '../../sides'
 import type { SendCommand } from './useCommand'
@@ -92,7 +92,7 @@ export function MissedActionDialog({
   const stratagem = action === 'stratagem' ? stratagems.find((candidate) => candidate.key === stratagemKey) : undefined
   const ruleUses = stratagem?.ruleUses ?? []
   const rule = ruleUses.find((option) => stratagemRuleOptionKey(option) === ruleKey)
-  const cost = rule?.cp ?? cp ?? stratagem?.cp ?? 0
+  const cost = cp ?? rule?.cp ?? stratagem?.cp ?? 0
   const cards = side?.secondaries.filter((card) => card.status === 'active' && card.key !== 'secret') ?? []
 
   const fits = (candidate: ViewStratagem | undefined, moment: BattleMoment) =>
@@ -148,6 +148,8 @@ export function MissedActionDialog({
   }
 
   const choices = costChoices(stratagem?.cp ?? 0)
+  const minCost = rule ? 0 : choices[0]!
+  const maxCost = rule ? STRATAGEM_CP_MAX : choices.at(-1)!
 
   return (
     <Dialog sheet="tall" open onOpenChange={(open) => !open && onClose()}>
@@ -214,9 +216,9 @@ export function MissedActionDialog({
                   label="command points"
                   count={stratagem ? cost : null}
                   countLabel={`${cost} CP`}
-                  onRemove={stratagem && !rule && cost > choices[0]! ? () => setCp(cost - 1) : undefined}
-                  onAdd={stratagem && !rule && cost < choices.at(-1)! ? () => setCp(cost + 1) : undefined}
-                  blocked={stratagem && !rule ? `Max ${choices.at(-1)} CP` : null}
+                  onRemove={stratagem && cost > minCost ? () => setCp(cost - 1) : undefined}
+                  onAdd={stratagem && cost < maxCost ? () => setCp(cost + 1) : undefined}
+                  blocked={stratagem ? `Max ${maxCost} CP` : null}
                 />
               </div>
             </div>
@@ -226,7 +228,13 @@ export function MissedActionDialog({
               <Label className="eyebrow" htmlFor="missed-stratagem-rule">
                 Also allowed by
               </Label>
-              <Select value={ruleKey} onValueChange={setRuleKey}>
+              <Select
+                value={ruleKey}
+                onValueChange={(value) => {
+                  setRuleKey(value)
+                  setCp(null)
+                }}
+              >
                 <SelectTrigger id="missed-stratagem-rule" className="mt-1.5 w-full">
                   <SelectValue>{rule ? stratagemRuleOptionLabel(side, rule) : 'Standard use'}</SelectValue>
                 </SelectTrigger>

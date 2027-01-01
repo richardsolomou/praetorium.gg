@@ -19,6 +19,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLongSub,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   MenuSection,
@@ -129,6 +130,11 @@ function StratagemCard({
   const refusal = stratagem.refusal
   const use = (cp = stratagem.cp) => onUse(cp === stratagem.cp ? undefined : cp)
   const ruleUses = stratagem.ruleUses?.filter((rule) => !rule.destroyed) ?? []
+  const prices = Array.from({ length: Math.min(side.cp, STRATAGEM_CP_MAX) + 1 }, (_, cost) => cost)
+  const adjustedUses = ruleUses.flatMap((rule) => {
+    const costs = prices.filter((cost) => cost !== rule.cp)
+    return rule.refusalAtAnyCost === null && costs.length ? [{ rule, costs }] : []
+  })
   return (
     <div className={cn('flex min-h-10 items-center gap-1 py-1', PANEL_INSET)}>
       <BattlePromptDialog minimizedLabel={stratagem.name} resumeLabel="Return to stratagem">
@@ -184,6 +190,19 @@ function StratagemCard({
                   <span className="shrink-0 text-xs tabular-nums text-dim">{rule.cp} CP</span>
                 </DropdownMenuItem>
               ))}
+              {adjustedUses.length ? (
+                <DropdownMenuLongSub label="Other CP costs" className="w-72">
+                  {adjustedUses.map(({ rule, costs }) => (
+                    <MenuSection key={stratagemRuleOptionKey(rule)} label={stratagemRuleOptionLabel(side, rule)}>
+                      {costs.map((cost) => (
+                        <DropdownMenuItem key={cost} disabled={pending} onClick={() => onUse(cost, rule)}>
+                          Use for {cost} CP
+                        </DropdownMenuItem>
+                      ))}
+                    </MenuSection>
+                  ))}
+                </DropdownMenuLongSub>
+              ) : null}
             </MenuSection>
           ) : null}
           {onRecordMissed ? (
