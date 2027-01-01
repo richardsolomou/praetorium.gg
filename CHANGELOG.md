@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.10.4 (2027-01-01)
+
+### Patch Changes
+
+- 824fa4c: [app] The Friends tab on a phone now sits just before More, so More is last again.
+
 ## 1.10.3 (2027-01-01)
 
 ### Patch Changes
