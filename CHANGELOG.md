@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.12.0 (2027-01-01)
+
+### Minor Changes
+
+- d7763b4: [rosters] See 6" and 8" around your units in Plan deployment to screen deep strikes, with broken coherency marked.
+
 ## 1.11.11 (2027-01-01)
 
 ### Patch Changes
