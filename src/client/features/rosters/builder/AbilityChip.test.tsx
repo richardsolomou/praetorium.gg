@@ -24,7 +24,8 @@ const ability = (id: string, name: string, kind: Ability['kind'], more: Partial<
   ...more,
 })
 const abilities = [
-  ability('core-ability:leader', 'Leader', 'core'),
+  ability('core-ability:leader', 'Commander', 'core'),
+  ability('core-ability:firing-deck', 'Gun Ports', 'core'),
   ability('core-ability:stealth', 'Stealth', 'core'),
   ability('granted:fnp', 'Feel No Pain 5+', 'core', { source: 'Medic' }),
   ability('faction', 'Oath of Moment', 'faction', { vsDataId: 'marines.oath' }),
@@ -52,13 +53,18 @@ const press = async (name: string) => {
 
 it('takes the unit’s own and core abilities away and puts them back, and offers nothing for the rest', async () => {
   let stored: CustomUnit = {}
+  const printed = [
+    ...abilities,
+    ability('support', 'Cohort', 'datasheet', { vsDataId: 'marines.squad.support' }),
+    ability('namesake', 'Firing Deck 2', 'datasheet', { vsDataId: 'marines.squad.range-drill' }),
+  ]
   function Editor() {
     const [custom, setCustom] = useState<CustomUnit>({ points: 5 })
     const onChange = (next: CustomUnit) => {
       stored = next
       setCustom(next)
     }
-    return <AbilitySummary abilities={abilities} rules={[]} written={{ custom, onChange }} />
+    return <AbilitySummary abilities={printed} vsUnitId="marines.squad" rules={[]} written={{ custom, onChange }} />
   }
   await mount(<Editor />)
   expect(buttons().filter((name) => name?.startsWith('Remove '))).toEqual([
@@ -66,6 +72,7 @@ it('takes the unit’s own and core abilities away and puts them back, and offer
     'Remove Bolter Drill',
     'Remove Marks',
     'Remove Mark A',
+    'Remove Firing Deck 2',
   ])
   await press('Remove Stealth')
   await press('Remove Marks')
