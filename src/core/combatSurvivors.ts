@@ -51,8 +51,11 @@ function withoutFallenPieces(
     carriers.some((carrier) => carrier.models > 0 && (carrier.abilities?.[id] ?? 0) > 0)
   const fallen = rules.filter((rule) => rule.heldBy && holds(original, rule.heldBy) && !holds(survivors, rule.heldBy))
   if (!fallen.length) return sheet
-  const onlyFallen = (modifiers: readonly string[] = []) =>
-    modifiers.length > 0 && modifiers.every((source) => fallen.some((rule) => combatRuleProjected(rule, [source])))
+  const onlyFallen = ({ modifiers = [], modifierRecords }: Datasheet['profiles'][number]['values'][number]) =>
+    modifierRecords
+      ? modifierRecords.length > 0 &&
+        modifierRecords.every((record) => fallen.some((rule) => combatRuleProjected(rule, { modifierRecords: [record] })))
+      : modifiers.length > 0 && modifiers.every((source) => fallen.some((rule) => combatRuleProjected(rule, { modifiers: [source] })))
   return {
     ...sheet,
     profiles: sheet.profiles.map((profile) =>
@@ -60,7 +63,7 @@ function withoutFallenPieces(
         ? {
             ...profile,
             values: profile.values.map((value) =>
-              value.baseValue !== undefined && onlyFallen(value.modifiers) ? { name: value.name, value: value.baseValue } : value,
+              value.baseValue !== undefined && onlyFallen(value) ? { name: value.name, value: value.baseValue } : value,
             ),
           }
         : profile,
