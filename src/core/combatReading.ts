@@ -1,4 +1,4 @@
-import type { CombatJudging, CombatReading, CombatRule, CombatRuleChoice, CombatText } from './combatRules'
+import type { CombatJudging, CombatReading, CombatRule, CombatRuleChoice, CombatRuleEffect, CombatText } from './combatRules'
 import { combatTextKey, normalizeCombatText, type RuleQuestion, ruleAnswers, UNSTATED_CONDITION } from './combatRuleText'
 import { combatKeywordPhraseMatches } from './combatKeywords'
 import { carriesAll, carriesNeeded } from './combatLoadout'
@@ -45,9 +45,55 @@ export function unquotedLabel(label: string, words: string) {
 export const NO_READING: CombatReading = { compiled: null, legacy: [], legacyDefault: 0, roles: [] }
 
 /** Facts of null say the rule takes no part; a placement they record nothing for reads as none. */
-export function recordedCombatText(facts: CombatFacts | null): CombatText {
+export function recordedCombatText(facts: CombatFacts | null, foreign = false): CombatText {
   if (!facts) return { judging: { target: null }, readingFor: () => NO_READING }
-  return { judging: facts.judging, readingFor: (rule) => combatReadingFor(facts, rule) ?? NO_READING }
+  return {
+    judging: facts.judging,
+    readingFor: (rule) => {
+      const read = combatReadingFor(facts, rule) ?? NO_READING
+      // When the rule selects a different unit as its target, the reading is for that recipient's models.
+      if (!foreign || facts.judging.selectsOther) return read
+      // A one-model reading can omit bearerOnly even though the same effect is the source model's alone.
+      const many = rule.models === 1 ? combatReadingFor(facts, { ...rule, models: undefined }) : undefined
+      return withoutForeignBearerEffects(read, many)
+    },
+  }
+}
+
+function withoutForeignBearerEffects(read: CombatReading, many: CombatReading | null | undefined): CombatReading {
+  const effectKey = ({ bearerOnly: _bearerOnly, ...effect }: CombatRuleEffect) => JSON.stringify(effect)
+  const choiceKey = ({ effects: _effects, ...choice }: CombatRuleChoice) => JSON.stringify(choice)
+  const withoutBearer = (choices: CombatRuleChoice[], defaultChoice: number, alternatives: CombatRuleChoice[] = []) => {
+    const kept = choices.map((choice) => {
+      const corresponding = alternatives.find((candidate) => choiceKey(candidate) === choiceKey(choice))?.effects ?? []
+      const shared = new Set(corresponding.filter((effect) => !effect.bearerOnly).map(effectKey))
+      const personal = new Set(corresponding.filter((effect) => effect.bearerOnly).map(effectKey))
+      const effects = choice.effects.filter((effect) => {
+        if (effect.bearerOnly) return false
+        if (!personal.size) return true
+        const key = effectKey(effect)
+        return shared.has(key) || !personal.has(key)
+      })
+      if (effects.length === choice.effects.length) return choice
+      return effects.length ? { ...choice, effects } : null
+    })
+    const selected = kept[defaultChoice - 1]
+    const remaining = kept.filter((choice) => choice !== null)
+    return { choices: remaining, defaultChoice: selected ? remaining.indexOf(selected) + 1 : 0 }
+  }
+  const compiled = (part: CombatReading['compiled'], alternatives: CombatReading['compiled'] | undefined) =>
+    part && withoutBearer(part.choices, part.defaultChoice, alternatives?.choices)
+  const active = compiled(read.compiled, many?.compiled)
+  const shown = read.shown === undefined ? undefined : compiled(read.shown, many?.shown)
+  const legacy = withoutBearer(read.legacy, read.legacyDefault, many?.legacy)
+  if (!active && !legacy.choices.length && read.legacy.length) return { ...NO_READING, roles: [] }
+  return {
+    ...read,
+    compiled: active,
+    ...(shown === undefined ? {} : { shown }),
+    legacy: legacy.choices,
+    legacyDefault: legacy.defaultChoice,
+  }
 }
 
 /** Null where none was recorded. */

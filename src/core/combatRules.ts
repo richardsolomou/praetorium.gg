@@ -70,6 +70,8 @@ export type CombatRule = {
   /** The pick that brings the ability. Army-wide rules have no one owner. */
   ownerPick?: number
   sharedByMember?: true
+  /** New projections keep a typed bearer reading over a shared copy. Older freezes keep their original precedence. */
+  ownBearer?: true
   /** The unit's own option menu record, when its combat key uses a different ID. */
   choiceRuleRecord?: string
   /** Menus this rule's named activations can reach, from its typed picks. */
@@ -338,49 +340,47 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
     const effects = options[at]?.effects.filter((effect) => effect.activates?.length || effect.activatesOptions?.length)
     return effects?.length ? [{ effects, targets: rule.choiceTargets }] : []
   })
-  return [
-    ...new Map(
-      chosen.flatMap(({ rule, options, at, pick }) => {
-        const target = combatChoiceRule(rule)
-        const wanted = activations.flatMap(({ effects, targets }) => activatedMenuOptions(effects, targets, target))
-        const named = wanted.length ? shownRuleChoices(rule).map(combatChoiceOption) : []
-        const together = uniqueBy(
-          wanted.map((option) => named.find((choice) => sameChoiceOption(choice, option, combatTextKey)) ?? option),
-          (option) => option.optionId ?? combatTextKey(option.label),
-        )
-        const missing =
-          pick && together.filter((choice) => !pick.options.some((option) => legacyOptionLabelMatches(choice, option, combatTextKey)))
-        // The options another active rule keeps on join a battle's pick, as Adept of the Codex keeps Tactical Doctrine.
-        const picked = pick && (missing?.length ? battlePickOf(rule, [...pick.options, ...missing.map(({ label }) => label)]) : pick)
-        const joined = together.length && !pick ? effectsTogether(options, at, together) : undefined
-        const effects = picked?.effects ?? joined ?? options[at]?.effects
-        const usedIn = options[at]?.usedIn
-        return effects
-          ? [
-              [
-                ruleApplicationKey(rule),
-                {
-                  name: rule.name,
-                  ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
-                  ...(rule.choiceRuleRecord ? { choiceRuleRecord: rule.choiceRuleRecord } : {}),
-                  ...(rule.ownerPick !== undefined ? { ownerPick: rule.ownerPick } : {}),
-                  ...(rule.sharedByMember ? { sharedByMember: true as const } : {}),
-                  ...(rule.coreAbility ? { coreAbility: rule.coreAbility } : {}),
-                  ...(rule.customAbility ? { customAbility: rule.customAbility } : {}),
-                  source: rule.source,
-                  appliedAs: rule.appliedAs,
-                  heldBy: rule.heldBy,
-                  ...((rule.own ?? rule.scope === 'unit') ? { own: true as const } : {}),
-                  ...(effects.some(fightsBack) && !combatRuleDefault(rule) ? { switchedOn: true as const } : {}),
-                  effects,
-                  ...(usedIn ? { usedIn } : {}),
-                },
-              ] as const,
-            ]
-          : []
-      }),
-    ).values(),
-  ]
+  const active = new Map<string, { rule: ActiveCombatRule; ownBearer: boolean }>()
+  for (const { rule, options, at, pick } of chosen) {
+    const target = combatChoiceRule(rule)
+    const wanted = activations.flatMap(({ effects, targets }) => activatedMenuOptions(effects, targets, target))
+    const named = wanted.length ? shownRuleChoices(rule).map(combatChoiceOption) : []
+    const together = uniqueBy(
+      wanted.map((option) => named.find((choice) => sameChoiceOption(choice, option, combatTextKey)) ?? option),
+      (option) => option.optionId ?? combatTextKey(option.label),
+    )
+    const missing =
+      pick && together.filter((choice) => !pick.options.some((option) => legacyOptionLabelMatches(choice, option, combatTextKey)))
+    // The options another active rule keeps on join a battle's pick, as Adept of the Codex keeps Tactical Doctrine.
+    const picked = pick && (missing?.length ? battlePickOf(rule, [...pick.options, ...missing.map(({ label }) => label)]) : pick)
+    const joined = together.length && !pick ? effectsTogether(options, at, together) : undefined
+    const effects = picked?.effects ?? joined ?? options[at]?.effects
+    const usedIn = options[at]?.usedIn
+    if (!effects) continue
+    const key = ruleApplicationKey(rule)
+    const previous = active.get(key)
+    if (previous?.ownBearer && rule.sharedByMember && previous.rule.ownerPick !== rule.ownerPick) continue
+    active.set(key, {
+      ownBearer: Boolean(rule.ownBearer && effects.some((effect) => effect.bearerOnly)),
+      rule: {
+        name: rule.name,
+        ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+        ...(rule.choiceRuleRecord ? { choiceRuleRecord: rule.choiceRuleRecord } : {}),
+        ...(rule.ownerPick !== undefined ? { ownerPick: rule.ownerPick } : {}),
+        ...(rule.sharedByMember ? { sharedByMember: true as const } : {}),
+        ...(rule.coreAbility ? { coreAbility: rule.coreAbility } : {}),
+        ...(rule.customAbility ? { customAbility: rule.customAbility } : {}),
+        source: rule.source,
+        appliedAs: rule.appliedAs,
+        heldBy: rule.heldBy,
+        ...((rule.own ?? rule.scope === 'unit') ? { own: true as const } : {}),
+        ...(effects.some(fightsBack) && !combatRuleDefault(rule) ? { switchedOn: true as const } : {}),
+        effects,
+        ...(usedIn ? { usedIn } : {}),
+      },
+    })
+  }
+  return [...active.values()].map(({ rule }) => rule)
 }
 
 /**

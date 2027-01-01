@@ -978,9 +978,15 @@ function rosterCombatRules(
     const judged = judgedCombatRule(
       recorded === UNRECORDED_COMBAT ? { ...placed, unrecorded: true } : placed,
       placement,
-      recordedCombatText(recorded),
+      recordedCombatText(recorded, judge.origin === 'support'),
     )
-    return judged && namedForItsRange(judged)
+    if (!judged) return null
+    const ownBearer =
+      judge.origin === 'own' &&
+      rule.choiceRuleRecord &&
+      (recorded?.judging.reachesAttached || recorded?.judging.recipient) &&
+      combatRuleChoices(judged).some((choice) => choice.effects.some((effect) => effect.bearerOnly))
+    return namedForItsRange(ownBearer ? { ...judged, ownBearer: true } : judged)
   }
   let listed: ReturnType<Projection['judged']['get']>
   const add = (...read: RuleRead) => {
