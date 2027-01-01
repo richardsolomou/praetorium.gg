@@ -804,3 +804,6 @@ export const exportRosterSchema = priceSchema
   })
   .overwrite(withStandardBudget)
 export type ExportRosterInput = z.infer<typeof exportRosterSchema>
+
+/** A roster file as the browser completed it, with each ability's summary. */
+export const tabletopFileSchema = z.object({ file: z.string().min(1).max(2_000_000) })

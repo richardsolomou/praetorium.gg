@@ -3,7 +3,7 @@ import { LegalLinks, LegalPage, LegalSection, PrivacyEmail } from './LegalPage'
 
 export function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated="24 December 2026">
+    <LegalPage title="Privacy policy" updated="1 January 2027">
       <LegalSection title="Scope">
         <p>
           Praetorium builds Warhammer 40,000 army lists and tracks battles between the players seated at them. This policy covers the
@@ -157,6 +157,7 @@ export function PrivacyPolicy() {
             Best Coast Pairings, which receives the Best Coast Pairings user ID in the profile link you enter when you import your games
             from it.
           </li>
+          <li>Yellowscribe, which receives a roster's name and contents when you copy a Tabletop Simulator code for it.</li>
           <li>
             TypeSafe, which checks each collection photo and profile picture you upload for content that does not belong on the service.
           </li>

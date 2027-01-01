@@ -21,8 +21,10 @@ Custom unit names are included. Your notes aren't.
 
 ## Tabletop Simulator
 
-1. In a browser, choose **Export**, then **Tabletop Simulator**.
-2. Choose **Download roster file**.
-3. Upload it at [Yellowscribe](https://yellowscribe.link) and paste its code into the Yellowscribe mod.
+1. Choose **Export**, then **Tabletop Simulator**.
+2. Choose **Copy code**. This sends the roster to [Yellowscribe](https://yellowscribe.link).
+3. Paste the code into the Yellowscribe mod within about 10 minutes.
+
+If you get no code, download the roster file in a browser and upload it at Yellowscribe.
 
 Combat Patrols export as text only.

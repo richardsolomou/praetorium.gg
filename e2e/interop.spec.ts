@@ -33,6 +33,33 @@ test('the roster paste field recognizes a batch of New Recruit links', async ({ 
   await expect(results).toContainText('https://www.newrecruit.eu/about')
 })
 
+test('a Tabletop Simulator code is copied in one press, and a refusal points to the file', async ({ browser }) => {
+  const page = await (await browser.newContext({ ...desktopContext, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
+  await signUp(page, 'Tabletop player')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
+  await add(page, 'Immortals')
+  // Answered here, so no test run reaches Yellowscribe.
+  let refused = true
+  await page.route('**/_serverFn/**', (route) => {
+    if (!route.request().postData()?.includes('battleScribeVersion')) return route.fallback()
+    return refused
+      ? route.fulfill({ status: 502, contentType: 'text/plain', body: 'Yellowscribe gave no code' })
+      : route.fulfill({ json: { result: { code: 'cd1e932c' }, context: {} } })
+  })
+  await chooseRosterAction(page, 'Export')
+  const dialog = page.getByRole('dialog', { name: 'Export roster' })
+  await dialog.getByText('Tabletop Simulator', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Copy code', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('download the roster file')
+  await expect(dialog.getByRole('button', { name: 'Download roster file', exact: true })).toBeEnabled()
+  refused = false
+  await dialog.getByRole('button', { name: 'Copy code', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  await expect(dialog.getByText('cd1e932c', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cd1e932c')
+})
+
 test('a list can be copied as Praetorium text', async ({ browser }) => {
   const page = await (await browser.newContext({ ...desktopContext, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
 
