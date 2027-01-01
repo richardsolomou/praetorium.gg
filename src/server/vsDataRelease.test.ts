@@ -13,6 +13,8 @@ import { actsOutsideCombat, textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsDataEffectsPath } from '../shared/vsDataEffectBlocks'
 import type { RuleSummaryBlock } from '../contracts/rules'
 import { optionsWithSharedLimits, unitOption } from '../shared/vsDataUnitLines'
+import { fieldedUnits, stratagemReservePicker } from '../core/battleUnits'
+import { stratagemSchema } from '../core/commands'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -134,6 +136,48 @@ it('keeps reserve card round limits, departure triggers and target coverage thro
     departure: { fromRound: null },
     reserveTargets: [],
   })
+})
+
+it('limits reserve moves to one target alternative, including a supporting unit that stays', () => {
+  const facts = textFactsOfVsData({
+    reserves: { enters: { to: 'friendly', recipientKeywords: ['ARMIGER', 'SCOUT'] } },
+    stratagemTarget: {
+      oneOf: [
+        { count: 2, upTo: true, keywords: ['SCOUT'] },
+        {
+          allOf: [
+            { count: 1, keywords: ['TITANIC'] },
+            { count: 1, atLeast: true, keywords: ['ARMIGER'] },
+          ],
+        },
+      ],
+    },
+  })
+  const stratagem = stratagemSchema.parse({
+    key: 'reserve-move',
+    name: 'Reserve move',
+    cp: 1,
+    limit: 'phase',
+    reserves: 'to-reserves',
+    reserveTargets: facts.reserveTargets,
+    reserveSelection: facts.reserveSelection,
+  })
+  const army = fieldedUnits(
+    ['Scout', 'Scout', 'Scout', 'Armiger', 'Armiger', 'Titanic'].map((name, at) => ({
+      key: String(at),
+      name,
+      models: 1,
+      points: 100,
+      keywords: [name.toUpperCase()],
+    })),
+  )
+  const picker = stratagemReservePicker(army, stratagem)
+  expect(picker.units.map(({ key }) => key)).toEqual(['0', '1', '2', '3', '4'])
+  expect(picker.allows?.(['0', '1'], true)).toBe(true)
+  expect(picker.allows?.(['0', '1', '2'], false)).toBe(false)
+  expect(picker.allows?.(['0', '3'], false)).toBe(false)
+  expect(picker.allows?.(['3', '4'], true)).toBe(true)
+  expect(stratagemReservePicker(army.slice(0, -1), stratagem).units.map(({ key }) => key)).toEqual(['0', '1', '2'])
 })
 
 it('keeps transport keyword permissions and typed ability removals in a compact release', () => {

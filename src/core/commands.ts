@@ -25,6 +25,7 @@ import {
 } from './battle'
 import { SECONDARY_DECK_MAX } from './battlePrep'
 import { STRATAGEM_CP_MAX, STRATAGEM_LIMITS, STRATAGEMS_MAX } from './battleStratagems'
+import { reserveSelectionSchema } from './battleReserveSelection'
 import { UNIT_GROUPS } from './unitGroups'
 import { NON_MATCHED_PLAY_KINDS } from './name'
 import { reminderTimingSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
@@ -349,6 +350,7 @@ export const stratagemSchema = z.object({
     .optional(),
   reserves: z.enum(['to-reserves', 'from-reserves']).optional(),
   reserveTargets: z.array(z.object({ allowed: z.array(z.array(z.string())), excluded: z.array(z.string()) })).optional(),
+  reserveSelection: reserveSelectionSchema.optional(),
   excludedRounds: z.array(z.number().int().min(1).max(BATTLE_ROUNDS)).max(BATTLE_ROUNDS).optional(),
 })
 const detachmentLabel = z.string().min(1).max(STRATAGEM_SOURCE_MAX_LENGTH)
