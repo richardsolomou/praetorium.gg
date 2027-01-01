@@ -133,6 +133,11 @@ describe('measure', () => {
   it('reads nothing between two bases that overlap', () => {
     const over = [bases[0]!, { at: { x: 10.7, y: 10 }, base: inch }]
     expect(measure({ x: 9.8, y: 10 }, { x: 11, y: 10 }, over, 0.3).length).toBeCloseTo(0, 4)
+    const within = [
+      { at: { x: 10, y: 10 }, base: baseOfKey('r101.6') },
+      { at: { x: 10.5, y: 10 }, base: inch },
+    ]
+    expect(measure({ x: 8.5, y: 10 }, { x: 10.5, y: 10 }, within, 0.3).length).toBe(0)
     // Where both lie under the press, the one whose middle is nearer.
     expect(measure({ x: 10.3, y: 10 }, { x: 10, y: 20 }, over, 0.3).from.y).toBeCloseTo(10.5, 2)
   })
