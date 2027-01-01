@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.13.1 (2027-01-01)
+
+### Patch Changes
+
+- 236cb37: [rosters] A roster's menu lists its tools in the order you use them, with reserves and deployment planning together.
+
 ## 1.13.0 (2027-01-01)
 
 ### Minor Changes
