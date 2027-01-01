@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
-import { nativeBridgeVersion, useNativeShare } from '../../nativeBridge'
+import { useNativeShare } from '../../nativeBridge'
 import { shareButtonLabel } from '../../useShareLink'
 import { VISIBILITY_ICON, VISIBILITY_NAME, visibilityReach } from './visibility'
 
@@ -152,9 +152,7 @@ export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoice
               <CopyTile
                 icon={Download}
                 label="Export"
-                detail={
-                  nativeBridgeVersion() === undefined ? 'Text to paste anywhere, or a Tabletop Simulator file' : 'Text to paste anywhere'
-                }
+                detail="Text to paste anywhere, or a Tabletop Simulator code"
                 disabled={share.exporting}
                 onClick={handOff(share.onExport)}
               />

@@ -1,13 +1,12 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Check, Copy, Download, ExternalLink, LoaderCircle } from 'lucide-react'
+import { Check, Copy, Download, LoaderCircle } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { buttonClass } from '../../components/buttonClass'
 import { Choice } from '../../components/Choice'
 import { nativeBridgeVersion } from '../../nativeBridge'
-import { exportRoster } from '../../functions'
+import { exportRoster, tabletopCode } from '../../functions'
 import { Problem } from '../../components/Problem'
 import { abilityKeysNamed, summaryPlainText } from '../../../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../../../shared/vsDataAbilities'
@@ -17,7 +16,7 @@ import type { VsDataUnits } from '../../../shared/vsData'
 import { isPatrolList } from '../../../core/combatPatrol'
 import { catalogueEditionId } from '../../../core/catalogueEdition'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
-import { useCopyText } from '../../useCopyText'
+import { CopyRefusal, useCopyText } from '../../useCopyText'
 import { downloadFile, safeFileName } from '../../downloadFile'
 
 type ExportInput = Parameters<typeof exportRoster>[0]['data']
@@ -29,7 +28,7 @@ type RosterExportFormat = NonNullable<ExportInput['format']>
 const YELLOWSCRIBE = 'https://yellowscribe.link'
 const YELLOWSCRIBE_MOD = 'https://steamcommunity.com/sharedfiles/filedetails/?id=2920625970'
 
-/** A roster as readable text, or as the file Yellowscribe turns into a Tabletop Simulator army. */
+/** A roster as readable text, or as the code Yellowscribe loads into Tabletop Simulator. */
 export function RosterExportDialog({ exported, onClose }: { exported: RosterTextExport | null; onClose: () => void }) {
   return (
     <Dialog open={exported !== null} onOpenChange={(open) => (open ? null : onClose())}>
@@ -40,7 +39,7 @@ export function RosterExportDialog({ exported, onClose }: { exported: RosterText
           <DialogDescription>
             {isPatrolList(exported?.input)
               ? 'Share your roster as text, or bring it back into Praetorium.'
-              : 'Share your roster as text, bring it back into Praetorium, or export a file for Tabletop Simulator.'}
+              : 'Share your roster as text, bring it back into Praetorium, or load it in Tabletop Simulator.'}
           </DialogDescription>
         </DialogHeader>
         {exported ? <ExportBody exported={exported} /> : null}
@@ -64,22 +63,20 @@ function ExportBody({ exported }: { exported: RosterTextExport }) {
   const omitted = exported.omittedUnitCount + exported.omittedSelectionCount
   // A Tabletop Simulator file is built from datasheets, which a Combat Patrol's units have none of.
   const patrol = isPatrolList(exported.input)
-  // Tabletop Simulator runs on a computer, and the app has nowhere to save the file a computer would read.
-  const formatChoice =
-    nativeBridgeVersion() === undefined && !patrol ? (
-      <Choice
-        label="Export as"
-        value={format}
-        options={[
-          { value: 'readable', name: 'Text', detail: 'For organisers and Praetorium' },
-          { value: 'ros', name: 'Tabletop Simulator', detail: 'A roster file for Yellowscribe' },
-        ]}
-        onChange={(next) => {
-          if (next === 'ros') setWantsFile(true)
-          setFormat(next)
-        }}
-      />
-    ) : null
+  const formatChoice = patrol ? null : (
+    <Choice
+      label="Export as"
+      value={format}
+      options={[
+        { value: 'readable', name: 'Text', detail: 'For organisers and Praetorium' },
+        { value: 'ros', name: 'Tabletop Simulator', detail: 'A code for the Yellowscribe mod' },
+      ]}
+      onChange={(next) => {
+        if (next === 'ros') setWantsFile(true)
+        setFormat(next)
+      }}
+    />
+  )
   return format === 'ros' ? (
     <TabletopExport
       name={exported.name}
@@ -258,6 +255,9 @@ export function summariseRosterFile(
 
 const unique = <T,>(values: readonly T[]) => [...new Set(values)]
 
+/** A short screen has the answer to a press below the fold of the dialog. */
+const reveal = (answer: HTMLElement | null) => answer?.scrollIntoView({ block: 'nearest' })
+
 /** The file arrives with tokens for each ability's text, so it never carries a source's own wording. */
 function TabletopExport({
   name,
@@ -295,17 +295,50 @@ function TabletopExport({
   const current = useQuery({ ...ruleUnitsQuery(null), enabled: unpublished && !answers.some((answer) => answer.isPending) })
   const core = useQuery(ruleAbilitySummariesQuery())
   const ready = Boolean(parsed) && !answers.some((answer) => answer.isPending) && !(unpublished && current.isPending) && !core.isPending
-  const download = () => {
-    if (!parsed) return
-    const described = parsed.cloneNode(true) as Document
+  const { copy, copied, problem } = useCopyText()
+  const [code, setCode] = useState<string | null>(null)
+  const [asking, setAsking] = useState(false)
+  const browser = nativeBridgeVersion() === undefined
+  /** The file with its summaries in place of the tokens, and how many of its abilities have one. */
+  const completed = () => {
+    const described = parsed!.cloneNode(true) as Document
     const summarised = summariseRosterFile(described, descriptions, {
       catalogueId,
       unitsOf,
       current: current.data,
       core: core.data,
     })
-    downloadFile(`${safeFileName(name, 'roster')}.ros`, new XMLSerializer().serializeToString(described), 'application/xml;charset=utf-8')
-    posthog.capture('roster_export_downloaded', { format: 'ros', summarised, described: abilities.length })
+    return { text: new XMLSerializer().serializeToString(described), counts: { summarised, described: abilities.length } }
+  }
+  const download = () => {
+    const { text, counts } = completed()
+    downloadFile(`${safeFileName(name, 'roster')}.ros`, text, 'application/xml;charset=utf-8')
+    posthog.capture('roster_export_downloaded', { format: 'ros', ...counts })
+  }
+  /** Asks for a new code each time, as Yellowscribe forgets one after about ten minutes. */
+  const askForCode = async () => {
+    setAsking(true)
+    setCode(null)
+    try {
+      const { text, counts } = completed()
+      const answer = await tabletopCode({ data: { file: text } })
+      setCode(answer.code)
+      posthog.capture('roster_tabletop_code_requested', { outcome: 'created', ...counts })
+      return answer.code
+    } catch {
+      posthog.capture('roster_tabletop_code_requested', { outcome: 'failed' })
+      throw new CopyRefusal(
+        browser
+          ? 'Yellowscribe gave no code. Try again, or download the roster file and upload it at yellowscribe.link.'
+          : 'Yellowscribe gave no code. Try again later.',
+      )
+    } finally {
+      setAsking(false)
+    }
+  }
+  const copyCode = async () => {
+    if (await copy(askForCode(), { failure: 'Copy failed. Select the code to copy it.', operation: 'roster_tabletop_code_copy' }))
+      posthog.capture('roster_tabletop_code_copied')
   }
   return (
     <>
@@ -319,22 +352,27 @@ function TabletopExport({
           Load it in Tabletop Simulator
         </h3>
         <ol aria-labelledby="roster-export-steps">
-          <Step number={1} title="Download the roster file">
-            <span className="font-mono text-xs">{`${safeFileName(name, 'roster')}.ros`}</span>
+          <Step number={1} title="Copy your code">
+            {code ? (
+              <span
+                ref={reveal}
+                className="mt-1 flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-edge bg-sunken px-4 py-3"
+              >
+                <span translate="no" className="font-mono text-2xl text-bone select-text">
+                  {code}
+                </span>
+                <span className="text-xs">Works for about 10 minutes</span>
+              </span>
+            ) : (
+              <span>Yellowscribe turns this roster into a code.</span>
+            )}
           </Step>
-          <Step number={2} title="Upload it to Yellowscribe">
-            At{' '}
-            <a href={YELLOWSCRIBE} target="_blank" rel="noreferrer" className="text-info underline">
-              yellowscribe.link
-            </a>
-            , choose a Tabletop Simulator model for each of yours, then copy the code it gives you.
-          </Step>
-          <Step number={3} title="Paste the code in Tabletop Simulator" last>
+          <Step number={2} title="Paste it in Tabletop Simulator" last>
             Into the{' '}
             <a href={YELLOWSCRIBE_MOD} target="_blank" rel="noreferrer" className="text-info underline">
               Yellowscribe v2 mod
             </a>
-            , which builds the army with each model's stats and abilities.
+            , then pick a model for each of yours.
           </Step>
         </ol>
         {failed ? (
@@ -345,19 +383,29 @@ function TabletopExport({
             </Button>
           </div>
         ) : null}
+        {problem ? (
+          <div ref={reveal}>
+            <Problem>{problem}</Problem>
+          </div>
+        ) : null}
         <p className="text-xs text-dim">
-          Includes each unit's models, wargear, statlines, weapons and keywords, and each ability with its VS Data summary where there is
-          one. Unit notes and preparation are left out.
+          Copying a code sends this roster to{' '}
+          <a href={YELLOWSCRIBE} target="_blank" rel="noreferrer" className="text-info underline">
+            Yellowscribe
+          </a>
+          , a free site run by volunteers. Unit notes and preparation are left out.
         </p>
       </DialogBody>
       <DialogFooter>
-        <a href={YELLOWSCRIBE} target="_blank" rel="noreferrer" className={buttonClass({ variant: 'outline' })}>
-          <ExternalLink />
-          Open Yellowscribe
-        </a>
-        <Button disabled={!ready} onClick={download}>
-          {ready ? <Download /> : <LoaderCircle className="animate-spin" />}
-          {ready ? 'Download roster file' : 'Preparing file…'}
+        {browser ? (
+          <Button variant="outline" disabled={!ready} onClick={download}>
+            <Download />
+            Download roster file
+          </Button>
+        ) : null}
+        <Button disabled={!ready || asking} onClick={() => void copyCode()}>
+          {asking || (!ready && !failed) ? <LoaderCircle className="animate-spin" /> : copied ? <Check /> : <Copy />}
+          {asking ? 'Getting code…' : !ready && !failed ? 'Preparing file…' : copied ? 'Copied' : 'Copy code'}
         </Button>
       </DialogFooter>
     </>
