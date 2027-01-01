@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.11.4 (2027-01-01)
+
+### Patch Changes
+
+- eabf792: [rosters] The faction picker on a roster now matches the detachment one, with rules and favourites beside every faction.
+- eabf792: [rosters] The navigation stays open while you choose a faction for a new roster.
+
 ## 1.11.3 (2027-01-01)
 
 ### Patch Changes
