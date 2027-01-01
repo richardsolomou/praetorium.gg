@@ -56,53 +56,33 @@ it('adds a unit’s shooting and melee into one share, whoever attacks between t
   ])
 })
 
-it('refuses the second attacker against a Stratagem the defender uses against one', () => {
-  const defender = side(unit('1'), [stratagem('defender')])
-  const attacks = [shoots(side(unit('1'))), shoots(side(unit('1')))]
+it.each([undefined, 'phase', 'turn'] as const)('refuses to carry a defensive Stratagem with card duration %s', (duration) => {
+  const rule = { ...stratagem('defender'), stratagem: { duration, target: 'friendly' } } as const
+  const defender = side(unit('1'), [rule])
+  const attacks = [shoots(side(unit('1'))), shoots(side(unit('2')))]
   const { refusals, request } = focusFireSequence(defender, attacks)
-  expect(refusals).toEqual([[], [expect.stringContaining('Hold Fast is used against one attacking unit')]])
-  expect(request!.steps!.inputs).toHaveLength(1)
+  expect(refusals).toEqual([[], [expect.stringContaining('whether Hold Fast applies')]])
+  expect(request?.steps?.inputs.map((input) => input.target.groups[0]?.invulnerable)).toEqual([4])
   expect(focusFireSequence(defender, attacks.slice(0, 1)).refusals).toEqual([[]])
 })
 
-it('applies a phase-long Stratagem for the defender to every attacker in its phase', () => {
-  const rule = { ...stratagem('defender'), stratagem: { duration: 'phase', target: 'friendly' } } as const
-  const attacker = side(unit('1'))
-  const attacks = [shoots(attacker), shoots(attacker), fights(attacker)]
-  const { refusals, steps, request } = focusFireSequence(side(unit('1'), [rule]), attacks)
-  expect(refusals).toEqual([[], [], []])
-  expect(request?.steps?.inputs).toHaveLength(3)
-  expect(steps.map(({ input }) => input?.target.groups[0]?.invulnerable ?? null)).toEqual([4, 4, null])
-  const enemy = { ...rule, stratagem: { ...rule.stratagem, target: 'enemy' } } as const
-  expect(focusFireSequence(side(unit('1'), [enemy]), attacks).refusals[1]).toHaveLength(1)
+it('refuses to carry a defensive effect with a typed endpoint across phases', () => {
+  const rule = stratagem('defender')
+  const choice = rule.reading!.compiled!.choices[0]!
+  choice.effects = choice.effects.map((effect) => ({ ...effect, phases: ['ranged', 'melee'], lasts: 'next-own-command-phase' }))
+  rule.stratagem = { target: 'friendly' }
+  const attacks = [shoots(side(unit('1'))), fights(side(unit('2')))]
+  const { refusals, request } = focusFireSequence(side(unit('1'), [rule]), attacks)
+  expect(refusals).toEqual([[], [expect.stringContaining('whether Hold Fast applies')]])
+  expect(request?.steps?.inputs).toHaveLength(1)
 })
 
-it('reads each defensive effect endpoint before carrying it to the next attacker', () => {
-  const rule = { ...stratagem('defender'), stratagem: { target: 'friendly' } } as const
-  const choice = rule.reading!.compiled!.choices[0]!
+it('counts only steps in phases the defensive Stratagem affects', () => {
+  const rule = stratagem('defender')
   const attacker = side(unit('1'))
-  const attacks = [shoots(attacker), shoots(attacker)]
-  const replay = (lasts: (typeof choice.effects)[number]['lasts'], target: CombatRule['stratagem'] = rule.stratagem) => {
-    const reading = {
-      ...rule.reading!,
-      compiled: { defaultChoice: 0, choices: [{ ...choice, effects: choice.effects.map((effect) => ({ ...effect, lasts })) }] },
-    }
-    return focusFireSequence(side(unit('1'), [{ ...rule, reading, stratagem: target }]), attacks)
-  }
-  expect(replay('phase').request?.steps?.inputs.map((input) => input.target.groups[0]?.invulnerable)).toEqual([4, 4])
-  expect(replay('next-command-phase').refusals).toEqual([[], []])
-  for (const lasts of ['attacks', 'attack', null] as const) {
-    expect(replay(lasts).request?.steps?.inputs).toHaveLength(1)
-  }
-  expect(replay('phase', {}).request?.steps?.inputs).toHaveLength(1)
-  expect(replay('phase', { target: 'friendly', targetIncomplete: true }).request?.steps?.inputs).toHaveLength(1)
-  const phaseEffect = { ...choice.effects[0]!, phases: ['ranged', 'melee'] as const, lasts: 'phase' as const }
-  const reading = {
-    ...rule.reading!,
-    compiled: { defaultChoice: 0, choices: [{ ...choice, effects: [{ ...phaseEffect, phases: [...phaseEffect.phases] }] }] },
-  }
-  const mixed = focusFireSequence(side(unit('1'), [{ ...rule, reading }]), [...attacks, fights(attacker)])
-  expect(mixed.request?.steps?.inputs).toHaveLength(2)
+  const { refusals, request } = focusFireSequence(side(unit('1'), [rule]), [shoots(attacker), fights(attacker)])
+  expect(refusals).toEqual([[], []])
+  expect(request?.steps?.inputs).toHaveLength(2)
 })
 
 it('refuses the second attacker against defences that follow the defender’s wounds', () => {
