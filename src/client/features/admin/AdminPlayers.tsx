@@ -1,5 +1,5 @@
 import { posthog } from 'posthog-js'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Copy, Ellipsis, Eye, Trash2, UserRound } from 'lucide-react'
@@ -40,7 +40,7 @@ const COLUMNS: { sort: AdminUserSort; label: string }[] = [
 
 /** The headings line up with the rows' columns from `sm`; on a phone they are one row of sort buttons. */
 const GRID =
-  'sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_7rem_8.5rem] sm:items-center sm:gap-x-4 xl:grid-cols-[minmax(0,1fr)_7rem_7rem_4rem_4rem_8.5rem]'
+  'sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_7rem_8.5rem] sm:items-center sm:gap-x-4 xl:grid-cols-[minmax(0,5fr)_1fr_1fr_2fr_2fr_8.5rem] xl:gap-x-8'
 
 export function AdminPlayers({
   currentUserId,
@@ -105,28 +105,33 @@ export function AdminPlayers({
             const current = column.sort === sort
             const Arrow = current ? (descending ? ArrowDown : ArrowUp) : ChevronsUpDown
             return (
-              <button
-                key={column.sort}
-                type="button"
-                aria-pressed={current}
-                aria-label={current ? `${column.label}, ${descending ? 'descending' : 'ascending'}` : column.label}
-                className="flex h-9 items-center gap-1 text-left text-sm text-dim hover:text-bone aria-pressed:font-semibold aria-pressed:text-bone"
-                onClick={() => {
-                  const next = current ? !descending : startsDescending(column.sort)
-                  onSearch({
-                    sort: column.sort === DEFAULT_SORT ? undefined : column.sort,
-                    order: next === startsDescending(column.sort) ? undefined : next ? 'desc' : 'asc',
-                  })
-                }}
-              >
-                {column.label}
-                <Arrow className={cn('size-3.5', current ? 'text-parchment' : 'text-faint')} aria-hidden />
-              </button>
+              <Fragment key={column.sort}>
+                <button
+                  type="button"
+                  aria-pressed={current}
+                  aria-label={current ? `${column.label}, ${descending ? 'descending' : 'ascending'}` : column.label}
+                  className="flex h-9 items-center gap-1 text-left text-sm text-dim hover:text-bone aria-pressed:font-semibold aria-pressed:text-bone"
+                  onClick={() => {
+                    const next = current ? !descending : startsDescending(column.sort)
+                    onSearch({
+                      sort: column.sort === DEFAULT_SORT ? undefined : column.sort,
+                      order: next === startsDescending(column.sort) ? undefined : next ? 'desc' : 'asc',
+                    })
+                  }}
+                >
+                  {column.label}
+                  <Arrow className={cn('size-3.5', current ? 'text-parchment' : 'text-faint')} aria-hidden />
+                </button>
+                {/* Counted after a page of players is chosen, so the list cannot be sorted by them. */}
+                {column.sort === 'name' ? (
+                  <>
+                    <span className="text-right text-sm text-dim max-xl:hidden">Rosters</span>
+                    <span className="text-right text-sm text-dim max-xl:hidden">Battles</span>
+                  </>
+                ) : null}
+              </Fragment>
             )
           })}
-          {/* Counted after a page of players is chosen, so the list cannot be sorted by them. */}
-          <span className="text-right text-sm text-dim max-xl:hidden">Rosters</span>
-          <span className="text-right text-sm text-dim max-xl:hidden">Battles</span>
         </fieldset>
         <ul aria-label="Players" aria-busy={players.isPending} className="divide-y divide-edge border-y border-edge">
           {players.isPending
@@ -226,10 +231,10 @@ function PlayerRow({
           </p>
         </div>
       </div>
-      <p className="readout text-sm text-dim max-sm:hidden">{seen}</p>
+      <Count value={user.rosterCount} />
+      <Count value={user.battleCount} />
+      <p className={cn('readout text-sm max-sm:hidden', user.lastSeenAt ? 'text-dim' : 'text-faint')}>{seen}</p>
       <p className="readout text-sm text-dim max-sm:hidden">{joined}</p>
-      <p className="readout text-right text-sm text-dim max-xl:hidden">{user.rosterCount}</p>
-      <p className="readout text-right text-sm text-dim max-xl:hidden">{user.battleCount}</p>
       <div className="flex shrink-0 items-center justify-end gap-1">
         {/* The server refuses to open or delete an administrator's account. */}
         {isAdmin ? null : (
@@ -273,6 +278,11 @@ function PlayerRow({
       </div>
     </li>
   )
+}
+
+/** A column from `xl`; narrower, the counts are a line under the email. */
+function Count({ value }: { value: number }) {
+  return <p className={cn('readout text-right text-sm max-xl:hidden', value ? 'text-dim' : 'text-faint')}>{value.toLocaleString()}</p>
 }
 
 function deletionImpact(user: AdminUser) {
