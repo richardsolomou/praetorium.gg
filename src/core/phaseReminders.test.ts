@@ -295,6 +295,35 @@ describe('what to remember of a unit', () => {
     )
     expect(read(units, 'fight')).toEqual(['Lance', 'Lance'])
   })
+
+  it('opens the right Black Rage rule on each member of an attached unit', () => {
+    const marines = 'blood-angels.death-company-marines-with-boltguns.black-rage'
+    const captain = 'blood-angels.death-company-captain.black-rage'
+    const rage = (record: string, hitReroll: 'failed' | 'ones', scope: CombatRule['scope']) =>
+      rule('Black Rage', [{ label: 'Active', effects: [{ role: 'attacker', phases: ['melee'], options: { hitReroll } }] }], {
+        scope,
+        choiceRuleRecord: `ability:${record}`,
+      })
+    const units = unitsOf(
+      [ability('Black Rage', { vsDataId: marines })],
+      [rage(marines, 'failed', 'unit'), rage(captain, 'ones', 'attached')],
+      [
+        member(
+          'Death Company Captain',
+          [ability('Black Rage', { vsDataId: captain })],
+          [rage(captain, 'ones', 'unit'), rage(marines, 'failed', 'attached')],
+        ),
+      ],
+    )
+    expect(
+      phaseReminders(units, reading('fight', true)).flatMap(({ reminders }) =>
+        reminders.map(({ line }) => [line.text, line.ability.vsDataId]),
+      ),
+    ).toEqual([
+      ['Re-roll Hits', marines],
+      ['Re-roll Hit 1s', captain],
+    ])
+  })
 })
 
 describe('which names are worth a line', () => {
