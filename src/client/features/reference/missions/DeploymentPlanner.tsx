@@ -899,10 +899,15 @@ export function DeploymentPlanner({
                     onPointerDownCapture={(event) => {
                       pressedAt.current = { clientX: event.clientX, clientY: event.clientY }
                     }}
-                    onClick={(event) => {
+                    onPointerMoveCapture={(event) => {
                       const from = pressedAt.current
-                      // A drag that moved a zoomed board ends in a click too.
-                      if (!from || Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= TAP_SLIP) return
+                      // A drag that moves a zoomed board ends in a click too, wherever it is let go.
+                      if (from && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= TAP_SLIP)
+                        pressedAt.current = null
+                    }}
+                    onClick={(event) => {
+                      if (!pressedAt.current) return
+                      pressedAt.current = null
                       if (!ruling && !(event.target as Element).closest('[data-base], [data-hold], button, a')) select(null)
                     }}
                   >
