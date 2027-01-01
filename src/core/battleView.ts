@@ -209,7 +209,6 @@ export type BattleView = {
       reserves?: ReservesMove
       reserveTargets?: Stratagem['reserveTargets']
       reserveSelection?: ReserveSelection
-      targetPicks?: Stratagem['targetPicks']
       excludedRounds?: Stratagem['excludedRounds']
       uses: number
       /** Of one that moves units, the seq of its latest use in this turn or the one before, whose moves may still be asked about. */

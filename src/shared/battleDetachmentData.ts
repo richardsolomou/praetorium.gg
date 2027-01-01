@@ -38,7 +38,6 @@ export type BattleDetachmentData = {
   reserves?: Record<string, ReservesMove>
   reserveTargets?: Record<string, NonNullable<Stratagem['reserveTargets']>>
   reserveSelections?: Record<string, ReserveSelection>
-  targetPicks?: Record<string, NonNullable<Stratagem['targetPicks']>>
   dataslate: string | null
 }
 
@@ -65,9 +64,8 @@ export function battleDetachmentData(
     ...Object.values(records).flatMap((record) => record.written.map((card) => card.id)),
     ...[...details.values()].flatMap((detail) => detail.stratagems.map((card) => card.id)),
   ])
-  const cards = [...ids].map((id) => ({ id, facts: vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`) }))
-  const targetPicks = cards.flatMap(({ id, facts }) => (facts?.stratagemTargetPicks ? [[id, facts.stratagemTargetPicks] as const] : []))
-  const moves = cards.flatMap(({ id, facts }) => {
+  const moves = [...ids].flatMap((id) => {
+    const facts = vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`)
     const direction = stratagemReserves(facts)
     return direction ? [{ id, direction, targets: facts?.reserveTargets, selection: facts?.reserveSelection }] : []
   })
@@ -101,7 +99,6 @@ export function battleDetachmentData(
     reserves: Object.fromEntries(moves.map(({ id, direction }) => [id, direction])),
     reserveTargets: Object.fromEntries(moves.flatMap(({ id, targets }) => (targets === undefined ? [] : [[id, targets]]))),
     reserveSelections: Object.fromEntries(moves.flatMap(({ id, selection }) => (selection ? [[id, selection]] : []))),
-    ...(targetPicks.length ? { targetPicks: Object.fromEntries(targetPicks) } : {}),
     dataslate: rules.dataslate,
   }
 }
@@ -127,20 +124,18 @@ export function selectedBattleDetachmentData(
           return name ? [selectedDetachmentRules([name], data.live, data.details)] : []
         })
   const written = [...selected.flatMap((detachment) => detachment.written), ...data.coreDetails]
-  const withTargets = (stratagem: Stratagem): Stratagem & { reserveSelection?: ReserveSelection } => {
+  const withReserves = (stratagem: Stratagem): Stratagem & { reserveSelection?: ReserveSelection } => {
     const id = currentStratagemId(stratagem.key)
-    const targetPicks = data.targetPicks?.[id]
-    const card = targetPicks ? { ...stratagem, targetPicks } : stratagem
     const reserves = data.reserves?.[id]
     const reserveSelection = data.reserveSelections?.[id]
     return reserves
-      ? { ...card, reserves, reserveTargets: data.reserveTargets?.[id], ...(reserveSelection ? { reserveSelection } : {}) }
-      : card
+      ? { ...stratagem, reserves, reserveTargets: data.reserveTargets?.[id], ...(reserveSelection ? { reserveSelection } : {}) }
+      : stratagem
   }
   return {
     dataslate: data.dataslate,
-    stratagems: selected.flatMap((detachment) => detachment.live).map(withTargets),
-    core: data.core.map(withTargets),
+    stratagems: selected.flatMap((detachment) => detachment.live).map(withReserves),
+    core: data.core.map(withReserves),
     written: written.map(({ id, type }) => ({ key: id, type })),
     keywordRules: uniqueBy(
       written.flatMap(({ id }) => (Object.hasOwn(data.keywordRules, id) ? data.keywordRules[id]! : [])),

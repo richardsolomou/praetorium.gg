@@ -1,4 +1,3 @@
-import { scoutsTransportSchema } from './scoutsTransport'
 import { z } from 'zod'
 import { printedTransportSchema } from './transport'
 import { catalogueEditionSummarySchema } from './catalogueEdition'
@@ -28,7 +27,6 @@ import { SECONDARY_DECK_MAX } from './battlePrep'
 import {
   MODIFIED_CORE_STRATAGEMS,
   STRATAGEM_CP_MAX,
-  stratagemTargetPicksSchema,
   STRATAGEM_LIMITS,
   STRATAGEMS_MAX,
   STRATAGEM_RULES_PER_UNIT_MAX,
@@ -359,7 +357,6 @@ export const stratagemSchema = z.object({
   reserves: z.enum(['to-reserves', 'from-reserves']).optional(),
   reserveTargets: z.array(z.object({ allowed: z.array(z.array(z.string())), excluded: z.array(z.string()) })).optional(),
   reserveSelection: reserveSelectionSchema.optional(),
-  targetPicks: stratagemTargetPicksSchema.optional(),
   excludedRounds: z.array(z.number().int().min(1).max(BATTLE_ROUNDS)).max(BATTLE_ROUNDS).optional(),
 })
 const detachmentLabel = z.string().min(1).max(STRATAGEM_SOURCE_MAX_LENGTH)
@@ -635,7 +632,6 @@ const wireCommands = z.discriminatedUnion('kind', [
                 transportRule: z.string().max(4_000).optional(),
                 transportAbility: z.string().max(200).optional(),
                 transportCapacity: printedTransportSchema.optional(),
-                scoutsTransport: scoutsTransportSchema.optional(),
                 splitsUnit: z
                   .object({
                     selectors: z.array(z.string().min(1).max(200)).min(1).max(20),
@@ -767,10 +763,6 @@ const wireCommands = z.discriminatedUnion('kind', [
     key: ruleId,
     cp: z.number().int().min(0).max(STRATAGEM_CP_MAX).optional(),
     ruleUse: z.object({ record: vsId, unitKey }).optional(),
-    targetPicks: z
-      .array(z.object({ unitKey, attacked: z.literal(true).optional() }))
-      .max(10)
-      .optional(),
     playerId: id.optional(),
     missed,
   }),

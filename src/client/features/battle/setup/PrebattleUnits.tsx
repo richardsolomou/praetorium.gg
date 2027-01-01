@@ -79,12 +79,7 @@ export function PrebattleMoves({ sides }: { sides: Side[] }) {
                 key={`${army.playerId}:${unit.host.key}`}
                 className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm font-medium text-bone"
               >
-                <span>
-                  {name}
-                  {unit.scoutsTransport?.whollyWithin === 'own-deployment-zone' ? (
-                    <small className="block font-normal text-dim">Starts wholly within its deployment zone.</small>
-                  ) : null}
-                </span>
+                {name}
                 <span className={`${OUTLINE_TAG} border-discarded/60 text-discarded`}>{formationLabel('scouts')}</span>
               </li>
             ))}

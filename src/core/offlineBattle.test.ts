@@ -77,7 +77,7 @@ it('retains the selected random card in the recorded command', () => {
   })
 })
 
-it('matches a roster attach retried across typed capacity and Scouts readers', () => {
+it('matches a roster attach retried across readers with typed capacity', () => {
   const older = builtRoster('Transport', ['Rhino'])
   const transport = older.roster.built.units[0]!
   transport.transportAbility = 'rhino.older-transport'
@@ -93,7 +93,6 @@ it('matches a roster attach retried across typed capacity and Scouts readers', (
   const newer = structuredClone(older)
   const typed = newer.roster.built.units[0]!
   typed.transportAbility = 'rhino.transport'
-  typed.scoutsTransport = { keyword: 'DEDICATED TRANSPORT', passengers: 'every-model-has-scouts', whollyWithin: 'own-deployment-zone' }
   typed.transportCapacity!.main.selectorTerms = [['INFANTRY']]
   typed.transportCapacity!.main.upTo![0]!.selectorTerms = [['CHARACTER']]
   typed.transportCapacity!.excluded[0]!.exceptTerms = [['CAPTAIN']]
@@ -101,11 +100,4 @@ it('matches a roster attach retried across typed capacity and Scouts readers', (
   expect(sameLoggedCommand(newer, older)).toBe(true)
   typed.transportCapacity!.main.capacity = 7
   expect(sameLoggedCommand(older, newer)).toBe(false)
-})
-
-it('matches a Stratagem retry when the old server stripped the reported picks', () => {
-  const logged: Command = { kind: 'use-stratagem', key: 'double-cross' }
-  const replayed: Command = { ...logged, targetPicks: [{ unitKey: 'u0', attacked: true }, { unitKey: 'u1' }] }
-  expect(sameLoggedCommand(logged, replayed)).toBe(true)
-  expect(sameLoggedCommand(replayed, { ...replayed, targetPicks: [{ unitKey: 'u1', attacked: true }, { unitKey: 'u0' }] })).toBe(false)
 })

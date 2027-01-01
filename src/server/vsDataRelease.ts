@@ -21,7 +21,7 @@ import {
 import { abilityKey } from '../shared/vsDataAbilities'
 import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
-import { STATE_NO_EFFECT, stratagemTargetPicksOf, stratagemTargetSchema } from '../shared/vsDataEffects'
+import { STATE_NO_EFFECT, stratagemTargetSchema } from '../shared/vsDataEffects'
 import { combatMetadataSchema } from '../shared/vsDataOptionIdentity'
 import {
   ATTACK_ROLL,
@@ -699,7 +699,6 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
     // Reserve prompts need the card's target even when it also carries a combat block.
     const target = targetedSchema.safeParse(fields.stratagem).data?.target
-    if (target?.allOf && vsDataReleaseAtLeast(release, 21) && stratagemTargetPicksOf(target)) blocks.stratagemTargetPicks = target
     if (acts && blocks.reserves && fields.stratagem !== undefined)
       blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
     else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
@@ -708,6 +707,9 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       const timing = combatTimingOf(target, fields.detail, hasAddressedEffects, fields.stratagemTargetRemainders)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
+    // Keep compound targets even when the card's action, such as a redirect, has no executable reading.
+    if (!acts && !blocks.combat && target?.allOf && vsDataReleaseAtLeast(release, 21) && stratagemTargetSchema.safeParse(target).success)
+      blocks.stratagemTarget = target
     if (key === 'core-ability:damaged' && vsDataReleaseAtLeast(release, 17)) {
       const damaged = damagedDetailSchema.safeParse(fields.detail).data
       if (damaged) blocks.damagedHitModifier = -damaged.modifier.value

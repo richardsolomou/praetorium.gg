@@ -8,7 +8,6 @@ export type Deployable<Key extends UnitKey> = Attached<Key> & {
   formationOptions?: readonly string[]
   prebattleRules?: readonly string[]
   embarkedIn?: Key
-  scoutsTransport?: ScoutsTransport
   keywords?: readonly string[]
 }
 
@@ -18,7 +17,6 @@ export type AttachedUnit<T> = {
   joined: T[]
   formationOptions: string[]
   prebattleRules: string[]
-  scoutsTransport?: ScoutsTransport
 }
 
 /** Host first; they share one starting place, and a unit naming a host the log does not hold stands alone rather than disappearing. */
@@ -43,7 +41,7 @@ export function attachedHost<T extends Attached<UnitKey>>(units: readonly T[], u
 }
 
 /** A Dedicated Transport makes the Scouts move where it carries only units that have Scouts (`scoutingPassengers`). */
-export function attachedUnitList<T extends Deployable<UnitKey>>(units: readonly T[]): AttachedUnit<T>[] {
+export function attachedUnitList<T extends Deployable<UnitKey>>(units: readonly T[], scoutsTransport?: ScoutsTransport): AttachedUnit<T>[] {
   const folded = units.flatMap((unit) => {
     const [host, ...joined] = attachedUnits(units, unit.key)
     if (!host || host.key !== unit.key) return []
@@ -57,12 +55,8 @@ export function attachedUnitList<T extends Deployable<UnitKey>>(units: readonly 
     ]
   })
   return folded.map((unit) =>
-    !unit.prebattleRules.includes('scouts') && scoutingPassengers(folded, unit.host).length
-      ? {
-          ...unit,
-          prebattleRules: [...unit.prebattleRules, 'scouts'],
-          ...(unit.host.scoutsTransport ? { scoutsTransport: unit.host.scoutsTransport } : {}),
-        }
+    !unit.prebattleRules.includes('scouts') && scoutingPassengers(folded, unit.host, scoutsTransport).length
+      ? { ...unit, prebattleRules: [...unit.prebattleRules, 'scouts'] }
       : unit,
   )
 }
@@ -77,8 +71,8 @@ const legacyScoutsTransport: ScoutsTransport = {
 export function scoutingPassengers<T extends Deployable<UnitKey>>(
   units: readonly Pick<AttachedUnit<T>, 'host' | 'joined' | 'prebattleRules'>[],
   transport: T,
+  { keyword, passengers }: ScoutsTransport = legacyScoutsTransport,
 ) {
-  const { keyword, passengers } = transport.scoutsTransport ?? legacyScoutsTransport
   if (!transport.keywords?.some((held) => held.toUpperCase() === keyword)) return []
   const aboard = units.filter(({ host }) => host.embarkedIn !== undefined && host.embarkedIn === transport.key)
   return passengers === 'every-model-has-scouts' && aboard.every((unit) => unit.prebattleRules.includes('scouts')) ? aboard : []

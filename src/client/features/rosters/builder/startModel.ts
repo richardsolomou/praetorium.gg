@@ -1,3 +1,4 @@
+import type { ScoutsTransport } from '../../../../core/scoutsTransport'
 import {
   canTransport,
   fieldedUnits,
@@ -74,14 +75,19 @@ export function startTags(submitted: readonly SubmittedUnit[], cardOf: CardOf = 
  * an edit that overfills a transport names the unit it changed. A plan over the reserve limit is the player's to settle, so none is
  * dropped for that.
  */
-export function startedList(submitted: readonly SubmittedUnit[], cardOf: CardOf = (at) => at, edited: readonly number[] = []) {
+export function startedList(
+  submitted: readonly SubmittedUnit[],
+  cardOf: CardOf = (at) => at,
+  edited: readonly number[] = [],
+  scoutsTransport?: ScoutsTransport,
+) {
   const { fielded, card } = fieldedWithCards(submitted, cardOf)
   const { units, refused } = plannedList(
     fielded,
     undefined,
     fielded.flatMap((unit) => (edited.includes(card(unit)) ? [unit.key] : [])),
   )
-  const folded = attachedUnitList(units)
+  const folded = attachedUnitList(units, scoutsTransport)
   return {
     /** The units that do start in a transport, unlike `startTags`, which keep a plan its transport can't hold. */
     aboard: new Map(
@@ -93,7 +99,7 @@ export function startedList(submitted: readonly SubmittedUnit[], cardOf: CardOf 
     /** By a transport's card, the units it starts with whose Scouts move it makes, as a Dedicated Transport carrying only them does. */
     scoutsFor: new Map(
       units.flatMap((transport): [number, string[]][] => {
-        const scouting = canTransport(transport) ? scoutingPassengers(folded, transport) : []
+        const scouting = canTransport(transport) ? scoutingPassengers(folded, transport, scoutsTransport) : []
         return scouting.length
           ? [[card(transport), scouting.map(({ host, joined }) => [host, ...joined].map((unit) => named(units, unit)).join(' + '))]]
           : []

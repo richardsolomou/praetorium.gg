@@ -169,34 +169,6 @@ const targetsOf = (blocks: Readonly<Record<string, unknown>>) => targetGroupsOf(
 const targetKeywordOptions = ({ keywords = [], anyOf = [{ keywords: [] }] }: z.infer<typeof targetUnitsSchema>) =>
   anyOf.map((alternative) => [...keywords, ...alternative.keywords].map(lower))
 
-/** The use command can check separate friendly unit picks only where every slot is fully described. */
-export function stratagemTargetPicksOf(raw: unknown): NonNullable<TextFacts['stratagemTargetPicks']> | undefined {
-  const groups = stratagemTargetSchema.safeParse(raw).data
-  if (groups?.length !== 1) return undefined
-  const slots = groups[0]!
-  if (
-    slots.length < 2 ||
-    slots.length > 10 ||
-    slots.some(
-      ({ side, entity, count, upTo, atLeast, triggering, more, conditions }) =>
-        side !== 'friendly' ||
-        entity !== 'unit' ||
-        count !== 1 ||
-        upTo ||
-        atLeast ||
-        triggering ||
-        more ||
-        conditions?.some((condition) => condition !== 'targeted-by-the-attacking-unit'),
-    )
-  )
-    return undefined
-  return slots.map((slot) => ({
-    allowed: targetKeywordOptions(slot),
-    excluded: (slot.excludedKeywords ?? []).map(lower),
-    ...(slot.conditions?.includes('targeted-by-the-attacking-unit') ? { attacked: true as const } : {}),
-  }))
-}
-
 function reserveSelectionOf(groups: NonNullable<ReturnType<typeof targetGroupsOf>>): NonNullable<TextFacts['reserveSelection']> {
   const engagement = (condition: string) => condition === 'unengaged' || condition === 'not-in-engagement-range'
   const targets = groups.flat()
@@ -610,7 +582,6 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const targeting = blockOf(blocks, 'targeting')
   const extraAttacks = blockOf(blocks, 'extraAttacks')
   const stratagemTarget = stratagemTargetOf(blocks)
-  const stratagemTargetPicks = stratagemTargetPicksOf(blocks.stratagemTargetPicks)
   const snapShootingProfile =
     blocks.snapShootingProfile === undefined ? undefined : snapShootingProfileSchema.safeParse(blocks.snapShootingProfile).data
   const snapShootingRule =
@@ -854,7 +825,6 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     ...(blocks.combat === undefined && (coreStratagems.length || ELSEWHERE.some((block) => blockOf(blocks, block)))
       ? { statesElsewhere: true }
       : {}),
-    ...(stratagemTargetPicks ? { stratagemTargetPicks } : {}),
     ...(stratagemTarget && actsOnItsTarget(blocks) ? { stratagemTarget } : {}),
     ...(snapShootingRule !== undefined ? { snapShootingRule } : {}),
     ...(snapShootingProfile ? { snapShootingProfile } : {}),
@@ -923,7 +893,6 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'splitsUnit',
   'statesElsewhere',
   'stratagemTarget',
-  'stratagemTargetPicks',
   'reserveTargets',
   'reserveSelection',
   'stratagemCombat',

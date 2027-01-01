@@ -12,7 +12,6 @@ import type { UnitGroup } from './unitGroups'
 import type { RosterPick } from './roster'
 import type { RosterReminder } from './reminders'
 import type { PrintedTransport } from './transport'
-import type { ScoutsTransport } from './scoutsTransport'
 import type { CatalogueEdition } from './catalogueEdition'
 import type { FrozenArmyRules, FrozenCombat } from './commands'
 import { planReader, type PlannedStart } from './startingPlan'
@@ -89,12 +88,10 @@ import {
   type Stratagem,
   type FrozenStratagemRule,
   type StratagemRuleUse,
-  type StratagemTargetPick,
   isNewOrders,
   NEW_ORDERS,
   newOrdersRefusal,
   stratagemRefusal,
-  stratagemPicksRefusal,
   stratagemRuleOf,
   applyStratagemUse,
 } from './battleStratagems'
@@ -364,7 +361,6 @@ export type SubmittedUnit = {
    * The VS Data id of its Transport ability, whose summary replaces `transportRule`; absent from older logs and where VS Data links none.
    */
   transportAbility?: string
-  scoutsTransport?: ScoutsTransport
   /** What the printed rule states, frozen since its text is published only as a token; absent from older logs. */
   transportCapacity?: PrintedTransport
   /** The units this transport's rule splits in two before the battle; absent from older logs. */
@@ -676,14 +672,7 @@ export type Command =
       deals?: DealtPrep
     } & OnBehalfOf)
   /** `cp` overrides the printed cost, where the price depends on the board. */
-  | ({
-      kind: 'use-stratagem'
-      key: string
-      cp?: number
-      ruleUse?: StratagemRuleUse
-      targetPicks?: StratagemTargetPick[]
-    } & OnBehalfOf &
-      Missed)
+  | ({ kind: 'use-stratagem'; key: string; cp?: number; ruleUse?: StratagemRuleUse } & OnBehalfOf & Missed)
   /** `stratagemKey` names the New Orders card, only in commands from before the rule replaced it. */
   | ({ kind: 'use-new-orders'; stratagemKey?: string; secondaryKey: string; secondary: Secondary; cp?: number } & OnBehalfOf)
   | ({ kind: 'score-secondary'; key: string; delta: number } & OnBehalfOf)
@@ -894,7 +883,6 @@ export type RefusalCode =
   | 'split-uneven'
   | 'settlement-owed'
   | 'stratagem-limit'
-  | 'stratagem-target-ineligible'
   | 'stratagem-wrong-phase'
   | 'stratagem-wrong-round'
   | 'stratagem-wrong-turn'
@@ -1824,11 +1812,6 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       // When recording a missed use, the player confirms whether the unit was still alive then.
       if (command.ruleUse && (!using || (using.destroyed && !command.missed)))
         return refuse('unknown-stratagem', 'that unit has no available rule for this Stratagem')
-      if (command.targetPicks) {
-        const army = state.players.find(({ id }) => id === commandTarget(command, by))
-        const targets = stratagemPicksRefusal(stratagem, army?.units ?? [], command.targetPicks, Boolean(command.missed))
-        if (targets) return targets
-      }
       return stratagemRefusal(state, player, stratagem, command.cp, command.missed, using, queued)
     }
     case 'use-new-orders': {

@@ -29,55 +29,6 @@ const alice = (state: BattleState) => state.players.find((player) => player.id =
 const aliceSide = (state: BattleState) => battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]!
 
 describe('stratagems', () => {
-  it('checks both reported Stratagem targets in order and accepts older use commands', () => {
-    const key = 'double-cross'
-    const army = builtRoster('Raiders', ['First pick', 'Second pick', 'Other vehicle', 'Surviving leader'])
-    const units = army.roster.built.units
-    units[0]!.keywords = ['KABAL', 'DRUKHARI', 'VEHICLE']
-    units[1]!.keywords = ['DRUKHARI', 'INFANTRY']
-    units[2]!.keywords = ['DRUKHARI', 'VEHICLE']
-    units[3]!.keywords = ['KABAL', 'DRUKHARI', 'CHARACTER']
-    units[3]!.attachedTo = 'u0'
-    const state = fold(
-      ...started(army),
-      cardPrep({
-        stratagems: [
-          {
-            key,
-            name: 'Double Cross',
-            cp: 0,
-            limit: 'phase',
-            targetPicks: [
-              { allowed: [['kabal'], ['blades for hire']], excluded: [], attacked: true },
-              { allowed: [['drukhari']], excluded: ['vehicle'] },
-            ],
-          },
-        ],
-      }),
-    )
-    const use = (targetPicks?: { unitKey: string; attacked?: true }[]) =>
-      commandRefusal(state, ALICE, commandSchema.parse({ kind: 'use-stratagem', key, targetPicks }))?.code
-    const attacked = { unitKey: 'u0', attacked: true as const }
-    expect(use([attacked, { unitKey: 'u1' }])).toBeUndefined()
-    expect(use()).toBeUndefined()
-    expect(use([attacked, { unitKey: 'u2' }])).toBe('stratagem-target-ineligible')
-    expect(use([attacked, attacked])).toBe('stratagem-target-ineligible')
-    expect(use([attacked, { unitKey: 'u3' }])).toBe('stratagem-target-ineligible')
-    expect(use([{ unitKey: 'u0' }, { unitKey: 'u1' }])).toBe('stratagem-target-ineligible')
-    expect(use([attacked])).toBe('stratagem-target-ineligible')
-
-    const raiders = alice(state)!
-    raiders.units[0]!.destroyed = true
-    raiders.units[0]!.alive = 0
-    const survivors = [{ unitKey: 'u3', attacked: true as const }, { unitKey: 'u1' }]
-    expect(use(survivors)).toBeUndefined()
-    const ally = { ...raiders, id: 'ally', cp: 0 }
-    const team = { ...state, players: [{ ...raiders, units: [] }, ...state.players.slice(1), ally] }
-    expect(
-      commandRefusal(team, ally.id, commandSchema.parse({ kind: 'use-stratagem', key, playerId: ally.id, targetPicks: survivors })),
-    ).toBeNull()
-  })
-
   it.each([{ limit: 'phase' }, { perTarget: 'phase' }] as const)('counts a rule use by its fielded unit with %j', (terms) => {
     const key = 'core.fire-overwatch'
     const record = 'ability:test.sentinel-protocols'

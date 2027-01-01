@@ -60,12 +60,10 @@ function asLogged(logged: Command, replayed: Command): Command {
       ...(logged.ruleRecord === undefined ? { ruleRecord: undefined } : {}),
       ...(logged.unitOptionId === undefined ? { unitOptionId: undefined } : {}),
     }
-  if (logged.kind === 'use-stratagem' && replayed.kind === 'use-stratagem')
-    return {
-      ...replayed,
-      ...(logged.ruleUse === undefined ? { ruleUse: undefined } : {}),
-      ...(logged.targetPicks === undefined ? { targetPicks: undefined } : {}),
-    }
+  if (logged.kind === 'use-stratagem' && replayed.kind === 'use-stratagem' && logged.ruleUse === undefined) {
+    const { ruleUse: _rule, ...command } = replayed
+    return command
+  }
   return replayed
 }
 
@@ -93,7 +91,6 @@ function withoutServiceFreeze(command: Command, other: Command) {
       cpGains: _gains,
       stratagemRules: _stratagemRules,
       startingReservesExcluded: _excluded,
-      scoutsTransport: _scouts,
       transportAbility: _capacityRule,
       wounds: _wounds,
       ...unit
