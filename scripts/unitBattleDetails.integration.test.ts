@@ -33,7 +33,18 @@ const pairs = () =>
 function unlinked(loaded: LoadedCatalogue, construction = loaded.vsRoster!.construction): LoadedCatalogue {
   const abilities = loaded.vsRoster!.abilities!
   const names = Object.fromEntries(Object.entries(abilities.names).filter(([, name]) => name.toLowerCase() !== 'transport'))
-  const vsRoster: VsRosterData = { ...loaded.vsRoster!, construction, abilities: { ...abilities, names } }
+  // From VS Data v1.16.0 a transport profile links its splitting ability too.
+  const profiles = Object.fromEntries(
+    Object.entries(construction.definitions['transport-profile'] ?? {}).map(([id, profile]) => {
+      const { splitAbility: _split, ...data } = profile.data
+      return [id, { ...profile, data }]
+    }),
+  )
+  const vsRoster: VsRosterData = {
+    ...loaded.vsRoster!,
+    construction: { ...construction, definitions: { ...construction.definitions, 'transport-profile': profiles } },
+    abilities: { ...abilities, names },
+  }
   return { ...loaded, vsRoster, vs: loaded.vs && { ...loaded.vs, definitions: vsRosterDefinitions(vsRoster) } }
 }
 
