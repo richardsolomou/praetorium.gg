@@ -1,5 +1,5 @@
 import { escapeRegExp } from '../../../../core/text'
-import { groupBy, uniqueBy } from '../../../../core/collections'
+import { groupBy } from '../../../../core/collections'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { ModelLine } from '../../../../core/battle'
 import type { CombatFacts } from '../../../../core/combatReading'
@@ -63,7 +63,7 @@ export type LoadoutUnit = {
   >[]
 }
 
-export type WeaponProfileData = Datasheet['profiles'][number]
+export type WeaponProfileData = Datasheet['profiles'][number] & { wargearIds?: readonly string[] }
 
 export function unmodeledGrantedWeapons(
   profiles: readonly WeaponProfileData[],
@@ -328,14 +328,26 @@ export const weaponPieceMatches = (pieceName: string, profileName: string) =>
 const sameProfile = (profile: WeaponProfileData) =>
   JSON.stringify({ name: profile.name.trim().toLocaleLowerCase(), type: profile.type, values: profile.values })
 
+const profileWargearIds = (profile: WeaponProfileData) => profile.wargearIds ?? (profile.wargear ? [profile.wargear] : [])
+
+function combinedWeaponProfile(same: readonly WeaponProfileData[]): WeaponProfileData {
+  const first = same[0]!
+  if (same.length === 1) return first
+  const linked = same.map(profileWargearIds)
+  if (linked.every((ids) => !ids.length)) return first
+  // An older profile in the group still needs the name lookup for the combined row.
+  const wargearIds = linked.every((ids) => ids.length) ? [...new Set(linked.flat())] : []
+  return wargearIds.length === 1 && wargearIds[0] === first.wargear ? first : { ...first, wargearIds }
+}
+
 export function uniqueWeaponProfiles(profiles: readonly WeaponProfileData[]) {
-  return uniqueBy(profiles, sameProfile)
+  return [...groupBy(profiles, sameProfile).values()].map(combinedWeaponProfile)
 }
 
 /** One profile per weapon the unit carries, counting every model that holds it whichever kind of model it is. */
 export function weaponTotals(profiles: readonly WeaponProfileData[]) {
   return [...groupBy(profiles, sameProfile).values()].map((same) => ({
-    ...same[0]!,
+    ...combinedWeaponProfile(same),
     count: same.reduce((total, profile) => total + (profile.count ?? 1), 0),
   }))
 }
@@ -351,10 +363,10 @@ export type HeldWargear = { name: string; pieces?: readonly string[]; wargearIds
  * with no linked profile is found by name, among the profiles that say no wargear: all of them in an answer saved before they did.
  */
 export function weaponProfilesFor(option: HeldWargear, profiles: readonly WeaponProfileData[]): WeaponProfileData[] {
-  const linked = (option.wargearIds ?? []).map((id) => profiles.filter((profile) => profile.wargear === id))
+  const linked = (option.wargearIds ?? []).map((id) => profiles.filter((profile) => profileWargearIds(profile).includes(id)))
   const found = linked.flat()
   if (linked.length && linked.every((lines) => lines.length)) return uniqueWeaponProfiles(found)
-  const unlinked = option.wargearIds ? profiles.filter((profile) => !profile.wargear) : profiles
+  const unlinked = option.wargearIds ? profiles.filter((profile) => !profileWargearIds(profile).length) : profiles
   return uniqueWeaponProfiles([...found, ...weaponProfilesNamed(option, unlinked)])
 }
 
@@ -398,9 +410,10 @@ function profilesNamedBy(optionName: string, profiles: readonly WeaponProfileDat
 
 /** Whether a weapon, given every profile it has, is a piece a battle records. */
 export const profilesCarry = (profiles: readonly WeaponProfileData[], piece: string, record?: string) =>
-  profiles.some((profile) =>
-    record && profile.wargear ? profile.wargear === record : weaponProfileNames(profile).some((name) => weaponPieceMatches(piece, name)),
-  )
+  profiles.some((profile) => {
+    const ids = profileWargearIds(profile)
+    return record && ids.length ? ids.includes(record) : weaponProfileNames(profile).some((name) => weaponPieceMatches(piece, name))
+  })
 
 /** A loadout row matches by record where both sides kept it, else by its saved equipment labels. */
 export const rowCarries = (row: HeldWargear, piece: string, record?: string) =>

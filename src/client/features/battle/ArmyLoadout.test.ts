@@ -10,6 +10,8 @@ import { ArmyLoadout, fallenPicks, loadoutPicksBattle, standingLoadoutPicks, sta
 import { armyPickSources, fieldedPlacement } from './armyPickSources'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { normalisePicks } from '../rosters/rosterPicks'
+import { standingMark } from '../rosters/builder/LoadoutControls'
+import { weaponTotals } from '../rosters/builder/loadoutModel'
 import { type BattleChoicePicks, unitPicksOf, withUnitPicks } from '../../../core/battleChoicePicks'
 
 const unit = {
@@ -168,7 +170,13 @@ describe('a unit card in a battle with casualties', () => {
       lines: [{ alive: 1, damage: 0 }],
     } as UnitState
     expect(standingWargearCounts(vanguard).map(({ name, count }) => ({ name, count }))).toEqual([{ name: 'Radium carbine', count: 1 }])
-    expect(standingWargear(vanguard, 0)?.sought((_name, id) => id === record.id)).toBe(true)
+    const named = { name: 'Radium carbine', type: 'Ranged Weapons', values: [] }
+    const profiles = weaponTotals([
+      { ...named, id: 'alternate-profile', wargear: 'alternate-carbine' },
+      { ...named, id: 'carbine-profile', wargear: record.id },
+    ])
+    expect(profiles).toHaveLength(1)
+    expect(standingMark(standingWargear(vanguard, 0)!)(profiles)).toEqual({ fallen: false, sought: true, left: 1 })
   })
 
   it('leaves out wargear no model still standing carries', () => {
