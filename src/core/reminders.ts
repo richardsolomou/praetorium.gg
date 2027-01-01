@@ -248,12 +248,20 @@ export function abilityRemindersFromRosters(
   return [...settings.values()].slice(0, ABILITY_REMINDERS_MAX)
 }
 
+/** Stored account keys use the published slug, including two spellings that differ from the stable record suffix. */
+const DETACHMENT_ALERT_ALIASES: Readonly<Record<string, string>> = {
+  'imperial-knights.questor-forgepact.mechanicus-allies-2': 'mechanicus-allies',
+  'leagues-of-votann.delve-assault-shift.fury-from-the-delve': 'fury-from-the-d-lve',
+}
+
 export function detachmentRuleSubject(
   detachmentId: string,
-  rule: { name: string; description: string | null; reminder?: ReminderSuggestion },
+  rule: { name: string; description: string | null; vsDataId?: string; reminder?: ReminderSuggestion },
 ): ReminderSubject & { kind: 'detachment' } {
+  const record = rule.vsDataId
+  const key = record ? (DETACHMENT_ALERT_ALIASES[record] ?? record.slice(record.lastIndexOf('.') + 1)) : routeSlug(rule.name)
   return {
-    id: `${detachmentId}/${routeSlug(rule.name)}`,
+    id: `${detachmentId}/${key}`,
     kind: 'detachment',
     name: rule.name,
     description: rule.description,
@@ -265,10 +273,9 @@ export function remindersForDetachments<Reminder extends { key: string }>(
   reminders: readonly Reminder[],
   detachmentIds: readonly string[],
 ) {
-  return reminders.filter((reminder) => {
-    const [kind, ability = ''] = reminder.key.split(':')
-    return kind !== 'detachment' || detachmentIds.includes(ability.split('/')[0] ?? '')
-  })
+  return reminders.filter(
+    ({ key }) => reminderKind(key) !== 'detachment' || detachmentIds.some((id) => key.startsWith(`detachment:${id}/`)),
+  )
 }
 
 export function reminderDue(timing: ReminderTiming, moment: ReminderTiming, round?: number): boolean {
