@@ -28,7 +28,7 @@ import type { TextFacts } from '../core/textFacts'
 import { countedEnhancements, holdsAutomatically, leadsByOwnRule, vsActingAbilities, vsHeldAbilities } from '../core/vsDataRoster'
 import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
-import { hasWarlordToggle, VS_ENHANCEMENT, VS_UPGRADE } from '../core/unitChoices'
+import { hasWarlordToggle, isWarlordToggle, VS_ENHANCEMENT, VS_UPGRADE } from '../core/unitChoices'
 import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
 import { isOfferedToLists, vsArmyOf, vsFirstPickOf } from './vsDataPicks'
@@ -161,13 +161,13 @@ function rosterForces(
   // SUPREME COMMANDER, has to be asked again beside the Warlord.
   const warlords = picked.filter((unit) => hasWarlordToggle(unit.toggles))
   for (const unit of picked) {
-    if (!unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && !toggle.selected)) continue
+    if (!unit.toggles.some((toggle) => isWarlordToggle(toggle) && toggle.required && !toggle.selected)) continue
     // Only a Warlord who must hold it by its own rule frees this one, as one of two SUPREME
     // COMMANDERs, not one a Detachment requires.
     const frees = (other: (typeof picked)[number]) => {
       const definitions = vsDefinitionsIn(loaded, other.vs)
       return other.toggles.some(
-        (toggle) => toggle.name === 'Warlord' && toggle.required && (!definitions || leadsByOwnRule(definitions, toggle.key)),
+        (toggle) => isWarlordToggle(toggle) && toggle.required && (!definitions || leadsByOwnRule(definitions, toggle.key)),
       )
     }
     const others = warlords.filter((other) => other !== unit && frees(other))
@@ -175,7 +175,7 @@ function rosterForces(
     const context = { warlordElsewhere: true as const }
     const beside = buildPick(loaded, data.units[unit.key]!, data, context)?.toggles
     unit.toggles = unit.toggles.map((toggle) => {
-      if (toggle.name !== 'Warlord' || beside?.some((other) => other.key === toggle.key && other.required)) return toggle
+      if (!isWarlordToggle(toggle) || beside?.some((other) => other.key === toggle.key && other.required)) return toggle
       const { required: _met, ...free } = toggle
       return free
     })
@@ -194,7 +194,7 @@ const vsShelfGroup = (read: { definitions: VsDataDefinitions; unit: string; keyw
  * fix.
  */
 function armyWarlordErrors(picked: readonly { toggles: BuiltUnit['toggles'] }[]) {
-  if (!picked.some((unit) => unit.toggles.some((toggle) => toggle.name === 'Warlord'))) return []
+  if (!picked.some((unit) => unit.toggles.some(isWarlordToggle))) return []
   const problem = warlordCountProblem(picked.filter((unit) => hasWarlordToggle(unit.toggles)).length)
   return problem ? [{ entryId: 'warlord', entryName: 'Army', message: problem }] : []
 }

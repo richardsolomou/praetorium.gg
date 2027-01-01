@@ -90,10 +90,14 @@ export type UnitChoice = {
 }
 
 /** `required` marks a unit that must be the army's Warlord whenever it is taken. */
-export type UnitToggle = { key: string; name: string; selected: boolean; required?: true }
+export type UnitToggle = { key: string; name: string; selected: boolean; required?: true; kind?: 'warlord' }
 
-export const hasWarlordToggle = (toggles: readonly Pick<UnitToggle, 'name' | 'selected'>[]) =>
-  toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected)
+// Prices from older builds and offline downloads expose only the generated label.
+export const isWarlordToggle = (toggle: Pick<UnitToggle, 'kind' | 'name'>) =>
+  toggle.kind === 'warlord' || (toggle.kind === undefined && toggle.name === 'Warlord')
+
+export const hasWarlordToggle = (toggles: readonly Pick<UnitToggle, 'kind' | 'name' | 'selected'>[]) =>
+  toggles.some((toggle) => isWarlordToggle(toggle) && toggle.selected)
 
 /** Another unit of the list holds the Warlord, which a VS pick's model that must hold it then yields. */
 export type ChoiceOptions = { warlordElsewhere?: true }
@@ -411,7 +415,15 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
   // A model that must be the Warlord yields it to another unit already holding it, as one of two such models must.
   const flagged = !context.warlordElsewhere && definitions.modelsOf(unit.id).some((model) => model.data.warlord === 'required')
   const must = models.some((id) => required.has(id)) || flagged
-  return [{ key: warlord, name: 'Warlord', selected: picked.warlord !== undefined, ...(must ? { required: true as const } : {}) }]
+  return [
+    {
+      key: warlord,
+      kind: 'warlord',
+      name: 'Warlord',
+      selected: picked.warlord !== undefined,
+      ...(must ? { required: true as const } : {}),
+    },
+  ]
 }
 
 /**

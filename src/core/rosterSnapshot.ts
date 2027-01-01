@@ -25,7 +25,7 @@ import { splitsThisUnit } from './unitSplit'
 import type { UnitGroup } from './unitGroups'
 import type { NonMatchedPlayKind } from './name'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
-import { hasWarlordToggle } from './unitChoices'
+import { hasWarlordToggle, isWarlordToggle } from './unitChoices'
 import type { SplitsUnit } from './unitSplit'
 
 type SavedRoster = {
@@ -233,7 +233,7 @@ export function frozenUnits(
       keywords: [...unit.keywords],
       group: unit.group,
       warlord: hasWarlordToggle(unit.toggles),
-      warlordEligible: unit.toggles.some((toggle) => toggle.name === 'Warlord'),
+      warlordEligible: unit.toggles.some(isWarlordToggle),
       // Pricing names a Legends or Crucible copy and leaves a matched-play unit unmarked, which freezes as such.
       nonMatchedPlay: unit.nonMatchedPlay ?? null,
       wargear: unit.wargear.map((piece, gearIndex) => {

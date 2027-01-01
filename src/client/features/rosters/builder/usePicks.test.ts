@@ -671,7 +671,7 @@ describe('where units start', () => {
     )
     const removed = removedUnit(picks(), 0)!
     edit.drop(0)
-    edit.toggle(1, 'warlord', 'Warlord', true)
+    edit.warlord(1, 'warlord', true)
     edit.restore(removed, true)
     expect(picks().map(({ key, attachedTo, toggles }) => ({ key, attachedTo, warlord: toggles?.warlord }))).toEqual([
       { key: 20, attachedTo: 21, warlord: 1 },
@@ -917,7 +917,7 @@ describe('a VS Data pick', () => {
       ],
       { catalogueId: 'host', units: [unit, unit] },
     )
-    edit.toggle(1, 'host.squad.sergeant', 'Warlord', true)
+    edit.warlord(1, 'host.squad.sergeant', true)
     expect(picks().map((pick) => pick.vs?.warlord)).toEqual([undefined, 'host.squad.sergeant'])
   })
 })
