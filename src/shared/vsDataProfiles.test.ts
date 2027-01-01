@@ -8,10 +8,15 @@ const unit = 'test.squad'
 const STATS = { movement: 6, toughness: 4, save: 3, wounds: 2, leadership: 6, objectiveControl: 2 }
 const RIFLE = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: 0, damage: 1 }
 
-function indexOf(definitions: Record<string, Record<string, { name: string; data: Record<string, unknown> }>>, datasheet = 'Squad') {
+function indexOf(
+  definitions: Record<string, Record<string, { name: string; data: Record<string, unknown> }>>,
+  datasheet = 'Squad',
+  release = '1.15.0',
+  entry = 'entry',
+) {
   return vsProfilesIndex(
-    vsDataDefinitions(
-      releaseOf({
+    vsDataDefinitions({
+      ...releaseOf({
         unit: { [unit]: record('Squad', { faction: 'test', keywords: [], sizes: [5] }) },
         model: {
           [`${unit}.trooper`]: record('Trooper', { unit, min: 4, max: 4, wargear: {} }),
@@ -20,8 +25,9 @@ function indexOf(definitions: Record<string, Record<string, { name: string; data
         ...definitions,
         wargear: { [`${unit}.rifle`]: record('Rifle', {}), ...definitions.wargear },
       }),
-    ),
-    { entry: unit },
+      release,
+    }),
+    { [entry]: unit },
     null,
     ['Rapid Fire', 'Assault'],
     () => datasheet,
@@ -33,6 +39,29 @@ const crucibleIndex = () => indexOf({ 'unit-profile': { [unit]: record('Squad', 
 
 it('gives battles no unit for a Crucible datasheet', () => {
   expect(vsUnitOf(crucibleIndex(), 'book', 'entry')).toBeUndefined()
+})
+
+it('reads a matched-play record under a datasheet label that says Legends', () => {
+  const ordinary = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) } }, 'Squad [Legends]', '1.16.0')
+  expect(vsUnitOf(ordinary, 'book', 'entry')).toBe(unit)
+})
+
+it('keeps a Crucible record on the printed profiles after the mapped datasheet is renamed', () => {
+  const crucible = indexOf(
+    {
+      'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) },
+      unit: { [unit]: record('Squad', { faction: 'test', keywords: [], sizes: [5], crucible: true }) },
+    },
+    'Squad',
+    '1.16.0',
+  )
+  expect(vsUnitOf(crucible, 'book', 'entry')).toBeUndefined()
+})
+
+it('does not join the bare Damned Legionnaires Legends alias to its matched-play record', () => {
+  const entry = 'de04-7058-de9d-d8b8'
+  const index = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) } }, 'Renamed', '1.16.0', entry)
+  expect(index.units[entry]).toBeUndefined()
 })
 
 it('keeps an offline download saved before battles were gated apart giving no unit for one', () => {

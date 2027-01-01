@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.10.3 (2027-01-01)
+
+### Patch Changes
+
+- 0d6a79a: [app] Open your friends' battles and rosters straight from the Friends & groups page.
+
 ## 1.10.2 (2027-01-01)
 
 ### Patch Changes
