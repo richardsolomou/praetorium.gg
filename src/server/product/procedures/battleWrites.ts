@@ -9,6 +9,7 @@ import {
   type Command,
   type LoggedCommand,
 } from '../../../core/battle'
+import { entryIdSchema } from '../../../core/commands'
 import { isPlayerDefaults } from '../../../core/playerDefaults'
 import {
   changedRosterTags,
@@ -43,7 +44,6 @@ import {
   battleState,
   byJoined,
   claimImportedIn,
-  countsAsId,
   decodePayload,
   deleteBattle,
   dropCollectionRowPhotos,
@@ -715,7 +715,7 @@ export async function setCollectionProgressIn(ctx: Context, args: unknown[]) {
 }
 
 export async function setCollectionCountsAsIn(ctx: Context, args: unknown[]) {
-  const [userId, entryId, countsAs] = z.tuple([textArg, textArg, z.array(countsAsId).max(MAX_COUNTS_AS)]).parse(args)
+  const [userId, entryId, countsAs] = z.tuple([textArg, textArg, z.array(entryIdSchema).max(MAX_COUNTS_AS)]).parse(args)
   await moveHeartsToFavourites(ctx, userId)
   const current = await ctx.db.collection.key.find(JSON.stringify([userId, entryId]))
   if (!current) throw new SenderError('Add this datasheet to your collection before choosing what else its models can be')

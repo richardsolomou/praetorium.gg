@@ -473,8 +473,10 @@ function datasheetsNamedIn(
       const source = alliedSource(loaded, faction.id, id)
       return source ? [normalized(source), normalized(factionDisplayName(source))] : []
     })
+  // Older text can name the list's own book, as Aeldari's Legends units once read as allies.
+  const ownBook = new Set([normalized(faction.name), normalized(factionDisplayName(faction.name))])
   const inBookOf = (ally: string | null | undefined) => (id: string) =>
-    ally === undefined || (ally === null ? !alliedAs(id).length : alliedAs(id).includes(normalized(ally)))
+    ally === undefined || (ally === null || ownBook.has(normalized(ally)) ? !alliedAs(id).length : alliedAs(id).includes(normalized(ally)))
   const pools = new Map<string | null | undefined, typeof datasheets>()
   const poolOf = (ally: string | null | undefined) =>
     remember(pools, ally, () => (ally === undefined ? datasheets : datasheets.filter((datasheet) => inBookOf(ally)(datasheet.id))))
