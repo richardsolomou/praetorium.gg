@@ -317,11 +317,11 @@ describe('what to remember of a unit', () => {
     )
     expect(
       phaseReminders(units, reading('fight', true)).flatMap(({ reminders }) =>
-        reminders.map(({ line }) => [line.text, line.ability.vsDataId]),
+        reminders.map(({ line }) => [line.text, line.ability.vsDataId, line.bearer]),
       ),
     ).toEqual([
-      ['Re-roll Hits', marines],
-      ['Re-roll Hit 1s', captain],
+      ['Re-roll Hits', marines, undefined],
+      ['Re-roll Hit 1s', captain, undefined],
     ])
   })
 })

@@ -384,6 +384,15 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     const hasShown = (identity: ChoiceRule, condition?: string) =>
       shown.some((each) => each.condition === condition && sameChoiceRule(each.identity, identity, routeSlug))
     const members = [projection, ...projection.companions]
+    const abilitiesOf = ({ selected }: Member) => [...selected.abilities, ...(selected.enhancements ?? [])]
+    const hasNamesake = ({ rule, ruleRecord }: ChoiceRule) =>
+      ruleRecord &&
+      members.some((member) =>
+        abilitiesOf(member).some((ability) => {
+          const other = combatChoiceRule(ability)
+          return other.ruleRecord && other.ruleRecord !== ruleRecord && routeSlug(other.rule) === routeSlug(rule)
+        }),
+      )
     const gone = new Set(lost.map(routeSlug))
     for (const member of members) {
       const bearer = member === projection ? undefined : member.selected.name
@@ -396,7 +405,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         ...ids,
       })
       const matched = new Set<CombatRule>()
-      for (const ability of [...member.selected.abilities, ...(member.selected.enhancements ?? [])]) {
+      for (const ability of abilitiesOf(member)) {
         if (ability.weaponRule || !holds(ability.name)) continue
         const identity = combatChoiceRule(ability)
         const ownRules = rules.filter((rule) => sameChoiceRule(combatChoiceRule(rule), identity, routeSlug))
@@ -419,7 +428,16 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
             // The active combat record can give a different bracket from a unit's printed one.
             if (rule.name !== ability.name && shownRuleChoices(rule).some((choice) => damageStateOf(choice)))
               return ruleLines(rule, subject(rule.name, { vsDataId }), attached, bearer)
-            return ruleLines(rule, of, attached, bearer)
+            // A namesake's lines belong to its own datasheet even when its effect reaches the whole attached unit.
+            const shared =
+              bearer &&
+              hasNamesake(identity) &&
+              members.some(
+                (other) =>
+                  other !== member &&
+                  other.rules?.some((copy) => copy.scope === 'attached' && combatChoiceRule(copy).ruleRecord === identity.ruleRecord),
+              )
+            return ruleLines(shared ? { ...rule, scope: 'attached' } : rule, of, attached, bearer)
           }),
           members,
         )
@@ -434,19 +452,11 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         // A copy on a different member can read the effects, but the original can open its own datasheet.
         if (
           rule.scope === 'attached' &&
-          identity.ruleRecord &&
-          shown.some(
-            (each) =>
-              each.identity.ruleRecord &&
-              each.identity.ruleRecord !== identity.ruleRecord &&
-              routeSlug(each.identity.rule) === routeSlug(identity.rule),
-          ) &&
+          hasNamesake(identity) &&
           members.some(
             (other) =>
               other !== member &&
-              [...other.selected.abilities, ...(other.selected.enhancements ?? [])].some(
-                (ability) => !ability.weaponRule && combatChoiceRule(ability).ruleRecord === identity.ruleRecord,
-              ),
+              abilitiesOf(other).some((ability) => !ability.weaponRule && combatChoiceRule(ability).ruleRecord === identity.ruleRecord),
           )
         )
           continue
@@ -581,7 +591,7 @@ export function remindersIn(lines: readonly PhaseLine[], woundsLeft?: number): R
     .toSorted((left, right) => ROLE_ORDER[left.line.role] - ROLE_ORDER[right.line.role])
 }
 
-const phaseAbilityKey = (ability: PhaseAbility) => ability.vsDataId ?? ability.name
+export const phaseAbilityKey = ({ name, vsDataId }: Pick<PhaseAbility, 'name' | 'vsDataId'>) => vsDataId ?? name
 
 /** Units that read the same share an entry. */
 export function phaseReminders(units: readonly PhaseUnit[], now: Reading): UnitReminders[] {
@@ -591,7 +601,10 @@ export function phaseReminders(units: readonly PhaseUnit[], now: Reading): UnitR
   })
   return [
     ...groupBy(entries, ({ name, reminders }) =>
-      JSON.stringify([name, reminders.map(({ line, conditions }) => [line.role, line.text, line.bearer, line.ability.name, conditions])]),
+      JSON.stringify([
+        name,
+        reminders.map(({ line, conditions }) => [line.role, line.text, line.bearer, phaseAbilityKey(line.ability), conditions]),
+      ]),
     ).values(),
   ].map((same) => ({ ...same[0]!, count: same.length }))
 }
@@ -613,7 +626,7 @@ export function reactionsToCome(units: readonly PhaseUnit[], now: Moment): React
     )
     for (const [phase, same] of groupBy(toCome, ({ slot }) => slot.phase))
       for (const { line, conditions } of remindersIn(same.map((each) => each.line))) {
-        const key = JSON.stringify([phase, line.text, conditions])
+        const key = JSON.stringify([phase, line.text, conditions, phaseAbilityKey(line.ability)])
         const kept = found.get(key) ?? { line, conditions, phase, units: new Set<string>() }
         kept.units.add(name)
         found.set(key, kept)
