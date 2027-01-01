@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.11.1 (2027-01-01)
+
+### Patch Changes
+
+- ef4e5b4: [app] Open another page while Praetorium is updating, instead of waiting for the first one to load.
+
 ## 1.11.0 (2027-01-01)
 
 ### Minor Changes
