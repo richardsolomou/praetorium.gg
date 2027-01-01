@@ -55,7 +55,7 @@ test('declining a browser-agent write leaves saved data unchanged; approving wri
   await page.goto('/battles')
   await expect.poll(() => names(page)).toHaveLength(Object.keys(mcpSurface).length + 4)
   // A battle played alone stays a draft until its armies are chosen, which Battles offers back.
-  const draft = page.getByRole('link', { name: /Continue your draft.* vs Opponent/ })
+  const draft = page.getByRole('link', { name: /Needs your army.* vs Opponent/ })
   await start(page, 'create_battle', { bothSides: true })
   const dialog = page.getByRole('dialog', { name: 'Create a battle' })
   await expect(dialog).toBeVisible()

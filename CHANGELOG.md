@@ -1,5 +1,22 @@
 # praetorium
 
+## 1.10.1 (2027-01-01)
+
+### Patch Changes
+
+- 60b7415: [rosters] A tournament list's page on a phone takes two lines above the list's name instead of three.
+
+## 1.10.0 (2027-01-01)
+
+### Minor Changes
+
+- 5deefed: [battles] Battles shows your games and everyone else's on one page, with what each draft still needs.
+- ad10b60: [rosters] Find a unit already in your roster by its name, nickname, wargear, keyword or ability.
+
+### Patch Changes
+
+- 5deefed: [battles] End a practice battle from its card in Battles, and keep its score and history.
+
 ## 1.9.1 (2027-01-01)
 
 ### Patch Changes
