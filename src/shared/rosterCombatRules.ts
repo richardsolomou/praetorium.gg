@@ -23,7 +23,7 @@ import { FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements
 import { COMBAT_PHASES, LEGACY_SNAP_SHOOTING, type SnapShootingProfile } from '../core/combat'
 import { matchesKeywordSelector } from '../core/keywords'
 import { titleCaseAbility } from './catalogueAbilityGrants'
-import { NO_READING, recordedCombatText, type CombatFacts } from '../core/combatReading'
+import { bearerOnlyIn, NO_READING, recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
   type CombatRuleJudge,
@@ -985,7 +985,7 @@ function rosterCombatRules(
       judge.origin === 'own' &&
       rule.choiceRuleRecord &&
       (recorded?.judging.reachesAttached || recorded?.judging.recipient) &&
-      combatRuleChoices(judged).some((choice) => choice.effects.some((effect) => effect.bearerOnly))
+      bearerOnlyIn(recorded)
     return namedForItsRange(ownBearer ? { ...judged, ownBearer: true } : judged)
   }
   let listed: ReturnType<Projection['judged']['get']>

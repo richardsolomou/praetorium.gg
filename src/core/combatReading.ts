@@ -62,11 +62,14 @@ export function recordedCombatText(facts: CombatFacts | null, foreign = false): 
 
 function withoutForeignBearerEffects(read: CombatReading, many: CombatReading | null | undefined): CombatReading {
   const effectKey = ({ bearerOnly: _bearerOnly, ...effect }: CombatRuleEffect) => JSON.stringify(effect)
-  const choiceKey = ({ effects: _effects, ...choice }: CombatRuleChoice) => JSON.stringify(choice)
+  const choiceKey = ({ effects: _effects, label: _label, ...choice }: CombatRuleChoice) => JSON.stringify(choice)
   let changed = false
   const withoutBearer = (choices: CombatRuleChoice[], alternatives: CombatRuleChoice[] = []) =>
     choices.map((choice) => {
-      const corresponding = alternatives.find((candidate) => choiceKey(candidate) === choiceKey(choice))?.effects ?? []
+      const keyOfChoice = choiceKey(choice)
+      const corresponding =
+        alternatives.find((candidate) => choiceKey(candidate) === keyOfChoice)?.effects ??
+        alternatives.flatMap((candidate) => candidate.effects)
       const shared = new Set(corresponding.filter((effect) => !effect.bearerOnly).map(effectKey))
       const personal = new Set(corresponding.filter((effect) => effect.bearerOnly).map(effectKey))
       const effects = choice.effects.filter((effect) => {
@@ -86,8 +89,7 @@ function withoutForeignBearerEffects(read: CombatReading, many: CombatReading | 
   const shown = read.shown === undefined ? undefined : compiled(read.shown, many?.shown)
   const legacy = withoutBearer(read.legacy, many?.legacy)
   if (!changed) return read
-  if (![...(active?.choices ?? []), ...(shown?.choices ?? []), ...legacy].some((choice) => choice.effects.length))
-    return { ...NO_READING, roles: [] }
+  if (![...(active?.choices ?? []), ...(shown?.choices ?? []), ...legacy].some((choice) => choice.effects.length)) return NO_READING
   return { ...read, compiled: active, ...(shown === undefined ? {} : { shown }), legacy }
 }
 

@@ -5,8 +5,12 @@ import {
   combatRuleKey,
   combatRuleOptions,
   combatRuleProfiles,
+  combatRuleSelections,
   type CombatRule,
+  type CombatRuleEffect,
 } from '../src/core/combatRules'
+import { combatantSnapshot } from '../src/core/combatantSnapshot'
+import { combatUnitTarget } from '../src/core/combatUnit'
 import type { RosterPick } from '../src/core/roster'
 import { pickCpGains } from '../src/shared/abilityCpGains'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -49,6 +53,76 @@ describe.skipIf(!holdsVsData(directory))('what a leader brings the unit it leads
 
   const combatantOf = (list: ReturnType<typeof led>) =>
     rosterCombatant(loaded, rules, { ...list, pickIndex: 0 }, undefined, { attachmentChoices: false })!
+
+  it('keeps Formidable Resolve on the Inquisitor and restores the old attached switch', () => {
+    const enhancement = 'imperial-agents.ordo-malleus-daemon-hunters.formidable-resolve'
+    const record = `ability:${enhancement}`
+    const list = led(/Agents/, 'Inquisitorial Agents', 'Inquisitor')
+    const detachment = loaded.detachments
+      .get(list.catalogueId)!
+      .options.find(({ id }) => loaded.vsRoster?.detachments[id] === 'imperial-agents.ordo-malleus-daemon-hunters')!
+    const [agents, inquisitor] = list.picks
+    const attached = {
+      ...list,
+      detachmentIds: [detachment.id],
+      picks: [agents!, { ...inquisitor!, vs: { ...inquisitor!.vs!, enhancement } }],
+    }
+    const apart = combatantOf({ ...attached, picks: [agents!, { ...attached.picks[1]!, attachedTo: undefined }] })
+    const ledAgents = combatantOf(attached)
+    const legacy = `roster:vs:${enhancement}`
+    const wounds = (projection: typeof apart, choices: Record<string, number>) => {
+      const allRules = [projection, ...projection.companions].flatMap((member) => member.rules)
+      const snapshot = combatantSnapshot(projection, combatRuleSelections(allRules, choices))
+      return combatUnitTarget(snapshot, 'ranged').target?.groups.map((group) => group.wounds)
+    }
+    expect(apart.rules.some((rule) => rule.choiceRuleRecord === record)).toBe(false)
+    expect(wounds(apart, { [legacy]: 1 })).toEqual([1])
+    expect(wounds(ledAgents, {})).toEqual([1, 5])
+    expect(wounds(ledAgents, { [legacy]: 0 })).toEqual([1, 4])
+  })
+
+  it('keeps each one-model bearer’s active copy of a shared record', () => {
+    const list = led(/Astra Militarum/, 'Cadian Shock Troops', 'Ministorum Priest')
+    const record = 'ability:astra-militarum.ministorum-priest.holy-piety'
+    const [squad, priest] = list.picks
+    const ownWound: CombatRuleEffect = { role: 'defender', phases: ['ranged'], wounds: 1 }
+    const shared: CombatRuleEffect = { role: 'defender', phases: ['ranged'], invulnerable: 5 }
+    const reading = (bearerOnly: boolean) => ({
+      compiled: {
+        choices: [{ label: 'Active', effects: [{ ...ownWound, ...(bearerOnly ? { bearerOnly: true as const } : {}) }, { ...shared }] }],
+        defaultChoice: 1,
+      },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['defender' as const],
+    })
+    const facts = {
+      ...loaded.vsRoster!.facts,
+      [record]: {
+        combat: {
+          judging: { reachesAttached: true as const, target: null },
+          readings: { 'unit:1:1': [0], 'attached:1:1': [0], 'attached:0:1': [1] },
+          leaves: [reading(false), reading(true)],
+        },
+      },
+    }
+    const fixture = { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
+    const picks = [squad!, priest!, priest!]
+    const projection = rosterCombatant(fixture, rules, { ...list, detachmentIds: [], picks, pickIndex: 0 }, undefined, {
+      attachmentChoices: false,
+    })!
+    expect(projection.attachmentErrors).toEqual([])
+    const rulesAt = (pickIndex: number) => {
+      const member = pickIndex ? projection.companions.find((each) => each.pickIndex === pickIndex)! : projection
+      return activeCombatRules(
+        member.rules.filter((rule) => rule.choiceRuleRecord === record),
+        {},
+      )
+    }
+    expect(rulesAt(0)).toMatchObject([{ effects: [shared] }])
+    expect(rulesAt(1)).toMatchObject([{ ownerPick: 1, effects: [ownWound, shared] }])
+    expect(rulesAt(2)).toMatchObject([{ ownerPick: 2, effects: [ownWound, shared] }])
+  })
 
   /** The values a weapon of the led unit attacks with in the simulator, with the leader's rule of this name on or off. */
   const attacking = (list: ReturnType<typeof led>, rule: string, weapon: string, on: boolean) => {

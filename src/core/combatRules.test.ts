@@ -3,7 +3,6 @@ import type { Datasheet } from '../contracts/catalogue'
 import type { CombatInput, CombatOptions, CombatPhase, CombatTargetGroup, DiceExpression } from './combat'
 import { D3, D6, flat, profileValues, ruleFixture } from './combat.fixtures'
 import { combatWeapons } from './combatProfiles'
-import { recordedCombatText } from './combatReading'
 import {
   activeCombatRules,
   adjustedCharacteristic,
@@ -22,7 +21,6 @@ import {
   combatRuleProfiles,
   combatRuleWeapons,
   withModelAttacks,
-  withBearerEffects,
   withCombatChoiceAllowances,
   type ActiveCombatRule,
   type CombatRule,
@@ -87,28 +85,6 @@ const carried = (sheet: Datasheet, phase: CombatPhase) => combatWeapons(sheet, [
 
 // A roster reads a VS Data rule's place from its record's judging (`recordedCombatText`), not its words.
 describe('judging a rule by its record', () => {
-  it('only offers a nearby recipient the effects that reach it, even when it fields one model', () => {
-    const shared = { ...rangedDefence, invulnerable: 5 }
-    const extraWound = { ...rangedDefence, wounds: 1 }
-    const personal = { ...extraWound, bearerOnly: true as const }
-    const rule = ruleFixture('', { scope: 'nearby', choiceRuleRecord: 'ability:test.resolve', ownerPick: 0 })
-    const judge: CombatRuleJudge = { origin: 'support', attached: false, keywords: [], unitKeywords: [], supportKeywords: [] }
-    const read = (own: CombatRuleEffect[], many: CombatRuleEffect[], selectsOther?: true) =>
-      recordedCombatText(
-        {
-          judging: { target: null, recipient: true, selectsOther },
-          readings: { 'nearby:1:1': [0], 'nearby:0:1': [1] },
-          leaves: [own, many].map((effects) => recorded([], { compiled: { choices: [{ label: 'Active', effects }], defaultChoice: 1 } })),
-        },
-        true,
-      )
-    expect(judgedCombatRule({ ...rule, models: 6 }, judge, read([extraWound], [personal]))).toBeNull()
-    const recipient = judgedCombatRule({ ...rule, models: 1 }, judge, read([extraWound, shared], [personal, shared]))
-    expect(activeCombatRules([recipient!], {})).toMatchObject([{ effects: [shared] }])
-    const selected = judgedCombatRule({ ...rule, models: 1 }, judge, read([extraWound], [personal], true))
-    expect(combatRuleChoices(selected!)).toMatchObject([{ effects: [extraWound] }])
-  })
-
   const plusOne = recorded([{ label: 'Rule', effects: [{ ...rangedAttack, options: { hitModifier: 1 } }] }])
   const only = (...keywords: string[]): CombatTarget => ({ excluded: [], allowed: [keywords] })
   const placed = (
@@ -577,35 +553,6 @@ describe('combat rule effects', () => {
         reading: recorded([], { compiled: { defaultChoice: 1, choices: [{ label: 'Active', effects: [effect] }] } }),
       })
     expect(attackWith('ranged', activeCombatRules([copy(0), copy(1)], {}))?.strength).toBe(5)
-  })
-
-  it('keeps the active bearer copy of a record over a second member’s shared copy', () => {
-    const personal = { ...rangedAttack, bearerOnly: true as const, characteristic: { kind: 'strength', add: 2 } } as const
-    const shared = { ...rangedAttack, characteristic: { kind: 'damage', add: 1 } } as const
-    const own = ruleFixture('', {
-      choiceRuleRecord: 'ability:test.bearer',
-      name: 'Bearer rule',
-      ownerPick: 1,
-      ownBearer: true,
-      reading: recorded([], { compiled: { defaultChoice: 1, choices: [{ label: 'Active', effects: [personal, shared] }] } }),
-    })
-    const other = ruleFixture('', {
-      choiceRuleRecord: own.choiceRuleRecord,
-      name: 'Shared rule',
-      scope: 'attached',
-      ownerPick: 2,
-      sharedByMember: true,
-      reading: recorded([], { compiled: { defaultChoice: 1, choices: [{ label: 'Active', effects: [shared] }] } }),
-    })
-    const sheet = weapons()
-    const effects = (copies: CombatRule[]) =>
-      withBearerEffects({ sheet, rules: activeCombatRules(copies, {}), companions: [{ sheet }] }).rules
-    expect(effects([own, other])).toMatchObject([{ ownerPick: 1, effects: [personal, shared] }])
-    expect(effects([other, own])).toMatchObject([{ ownerPick: 1, effects: [personal, shared] }])
-    expect(effects([own, { ...other, scope: 'nearby', sharedByMember: undefined }])).toMatchObject([
-      { ownerPick: 1, effects: [personal, shared] },
-    ])
-    expect(effects([{ ...own, ownBearer: undefined }, other])).toMatchObject([{ ownerPick: 2, effects: [shared] }])
   })
 
   it('only spends the credit for the rule already printed, even when two rules share a name', () => {
