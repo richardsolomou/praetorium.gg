@@ -80,6 +80,24 @@ describe('combat profiles', () => {
     const { profile, weapon } = combatWeapons(vehicle, [], 'ranged')[0]!
     expect(weaponInShootingType(vehicle, profile, weapon!, 'close-quarters')?.conversion).toBeUndefined()
   })
+  it('uses the typed dice and the chosen Anti occurrence after the labels change', () => {
+    const data = sheet('Additional shots, First target, Second target')
+    data.profiles[1]!.values.find(({ name }) => name === 'Keywords')!.mechanics = [
+      { mechanic: 'rapid-fire', rule: 'rapid-fire', amount: { dice: 1, sides: 6, bonus: 3 } },
+      { mechanic: 'anti', rule: 'anti', threshold: 2, target: { anyOf: ['INFANTRY'] } },
+      { mechanic: 'anti', rule: 'anti', threshold: 4, target: { noneOf: ['MONSTER', 'VEHICLE'] } },
+    ]
+    const key = 'ranged:ability:weapon:anti'
+    const plan = combatPlan(data, squad(5), ['Infantry'], 'ranged', { [key]: 'Second target' })
+    expect(plan.choices.find((choice) => choice.key === key)?.value).toBe('Second target')
+    expect(plan.used[0]?.weapon).toMatchObject({ rapidFire: { dice: 1, sides: 6, bonus: 3 }, criticalWound: 4 })
+    expect(fired(data, ['Vehicle'])?.weapon?.criticalWound).toBe(6)
+  })
+  it('keeps an unresolved occurrence uncalculated even when its label is recognised', () => {
+    const data = sheet('Twin-linked')
+    data.profiles[1]!.values.find(({ name }) => name === 'Keywords')!.mechanics = [{ unresolved: true }]
+    expect(fired(data)).toMatchObject({ weapon: null, error: 'Unsupported: Twin-linked.' })
+  })
   it('reads an AP printed as a dash as 0', () => {
     const dashed = sheet()
     dashed.profiles[1]!.values.find(({ name }) => name === 'AP')!.value = '-'

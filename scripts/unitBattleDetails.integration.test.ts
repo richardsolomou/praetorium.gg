@@ -33,10 +33,10 @@ const pairs = () =>
 function unlinked(loaded: LoadedCatalogue, construction = loaded.vsRoster!.construction): LoadedCatalogue {
   const abilities = loaded.vsRoster!.abilities!
   const names = Object.fromEntries(Object.entries(abilities.names).filter(([, name]) => name.toLowerCase() !== 'transport'))
-  // From VS Data v1.16.0 a transport profile links its splitting ability too.
+  // Transport profiles can link the cards for capacity and model splitting directly.
   const profiles = Object.fromEntries(
     Object.entries(construction.definitions['transport-profile'] ?? {}).map(([id, profile]) => {
-      const { splitAbility: _split, ...data } = profile.data
+      const { capacityAbility: _capacity, splitAbility: _split, ...data } = profile.data
       return [id, { ...profile, data }]
     }),
   )
@@ -78,10 +78,16 @@ it.skipIf(!read)(
 it.skipIf(!read)('freezes the Wave Serpent capacity VS Data records, with its VS Data Transport ability', () => {
   const [aeldari, serpent] = ['34a5-8c7e-f468-82d1', 'c302-5769-871e-853b']
   const unit = read!.vs!.saved.unit(aeldari, serpent)!
+  const profile = vsDefinitionsOf(read!)?.get('transport-profile', unit)?.data
   // Earlier VS Data releases recorded this capacity as a gap; MFM 1.7's record carries any AELDARI INFANTRY.
-  expect(vsDefinitionsOf(read!)?.get('transport-profile', unit)?.data.gaps ?? []).toEqual([])
+  expect(profile?.gaps ?? []).toEqual([])
   const [details] = unitBattleDetailsIn(read!, aeldari, [serpent])
-  expect(details?.transportCapacity?.main).toEqual({ capacity: 12, carries: 'AELDARI INFANTRY' })
+  const selectorTerms = profile?.capacity?.loads[0]?.[0]?.selectorTerms
+  expect(details?.transportCapacity?.main).toEqual({
+    capacity: 12,
+    carries: 'AELDARI INFANTRY',
+    ...(selectorTerms ? { selectorTerms: [['AELDARI', 'INFANTRY']] } : {}),
+  })
   expect(read!.vsRoster?.abilities?.names[details?.transportAbility ?? '']?.toLowerCase()).toBe('transport')
 })
 

@@ -382,6 +382,7 @@ export const vsDataUnitSchema = z.object({
   bases: z.array(z.object({ models: z.array(z.string()).optional(), size: vsDataBaseSizeSchema.nullable() })).optional(),
   transport: z
     .object({
+      capacityAbility: z.string().optional(),
       loads: z.array(z.array(vsDataTransportPoolSchema)).optional(),
       // Replaces the first load's first pool while the transport carries the wargear or fields the
       // model, as a Land Raider Proteus with an Explorator Augury Web.

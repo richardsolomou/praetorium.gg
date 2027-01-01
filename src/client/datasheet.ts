@@ -124,9 +124,11 @@ export function referenceAbilities<T extends Ability>(abilities: readonly T[], a
 export const printsTransportRule = (sheet: Pick<Datasheet, 'transport'> & { transportRule?: boolean }) =>
   sheet.transportRule ?? Boolean(sheet.transport)
 
-/** Only where no TRANSPORT ability on the sheet already shows it. */
-export const separateTransportRule = (sheet: Pick<Datasheet, 'transport' | 'transportRule' | 'abilities'>) =>
-  !sheet.abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT') && printsTransportRule(sheet)
+/** Only where no ability on the sheet already shows its capacity. */
+export const separateTransportRule = (sheet: Pick<Datasheet, 'transport' | 'transportRule' | 'abilities' | 'capacityAbility'>) =>
+  !(sheet.capacityAbility
+    ? sheet.abilities.some(({ vsDataId }) => vsDataId === sheet.capacityAbility?.id)
+    : sheet.abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT')) && printsTransportRule(sheet)
 
 type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
 

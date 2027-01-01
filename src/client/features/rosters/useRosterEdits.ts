@@ -129,11 +129,12 @@ export function useRosterEdits({
     if (frozen || !priced || startsPending) return null
     return {
       units: frozenUnits(annotated, priced.units, judgedDetails ?? NO_DETAILS),
+      scoutsTransport: judgedDetails?.find((detail) => detail.scoutsTransport)?.scoutsTransport,
       cardOf: (at: number) => picks[priced.units[at]!.key]!.key,
     }
   }, [annotated, frozen, judgedDetails, picks, priced, startsPending])
   const currentStarts = useMemo(
-    () => planned && startedList(planned.units, planned.cardOf, editedPicks(judgedPicks.current, picks)),
+    () => planned && startedList(planned.units, planned.cardOf, editedPicks(judgedPicks.current, picks), planned.scoutsTransport),
     [picks, planned],
   )
   if (currentStarts) judgedPicks.current = picks

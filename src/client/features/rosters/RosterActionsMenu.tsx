@@ -138,46 +138,49 @@ export function RosterActionsMenu({
     </>
   ) : null
 
-  const testTargets = !frozen ? (
-    <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_targets_opened', onTestTargets)}>
-      <Calculator /> Test targets
-    </DropdownMenuItem>
-  ) : null
-  const planItem = !frozen ? (
-    <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
-      <MapPinned /> Plan deployment
-    </DropdownMenuItem>
-  ) : null
   const reservesItem = onPlanReserves ? (
     <DropdownMenuItem opens disabled={!hasUnits || reservesPending} onClick={chosen('roster_reserves_opened', onPlanReserves)}>
       <Hourglass /> Plan reserves
     </DropdownMenuItem>
   ) : null
-  // Both read the current data, so a list a battle or hidden-list game froze offers neither.
-  const readItems = !frozen ? (
-    <>
-      <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
-        <ListOrdered /> Phase sheet
-      </DropdownMenuItem>
-      <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
-        <ChartNoAxesColumn /> List stats
-      </DropdownMenuItem>
-    </>
-  ) : null
+  // All but the reserves read the current data, so a list a battle or hidden-list game froze offers none of them.
+  const prepareSection =
+    !frozen || reservesItem ? (
+      <MenuSection label="Prepare">
+        {!frozen ? (
+          <>
+            <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
+              <ChartNoAxesColumn /> List stats
+            </DropdownMenuItem>
+            <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_targets_opened', onTestTargets)}>
+              <Calculator /> Test targets
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        {/* What starts off the board decides what is left to deploy, as the plan's own tabs have it. */}
+        {reservesItem}
+        {!frozen ? (
+          <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
+            <MapPinned /> Plan deployment
+          </DropdownMenuItem>
+        ) : null}
+      </MenuSection>
+    ) : null
 
   const canTrack = ownsSaved || guest
   const playSection =
-    testTargets || planItem || reservesItem || canTrack ? (
+    !frozen || canTrack ? (
       <MenuSection label="Play">
+        {!frozen ? (
+          <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
+            <ListOrdered /> Phase sheet
+          </DropdownMenuItem>
+        ) : null}
         {canTrack ? (
           <DropdownMenuItem opens disabled={!hasUnits || saving} onClick={() => (guest ? onAsk('battle') : setPlaying(true))}>
             <Swords /> Track a battle
           </DropdownMenuItem>
         ) : null}
-        {testTargets}
-        {planItem}
-        {reservesItem}
-        {readItems}
       </MenuSection>
     ) : null
 
@@ -276,6 +279,7 @@ export function RosterActionsMenu({
           <EllipsisVertical />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-max">
+          {prepareSection}
           {playSection}
           <MenuSection label="Share and copy">
             {shareItem}

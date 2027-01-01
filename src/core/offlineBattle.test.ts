@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { ALICE, BOB, log, started } from './battle.fixtures'
-import { appendLocalCommand, localBattleState, resolveLocalDraw, visibleBattleLog } from './offlineBattle'
+import { ALICE, BOB, builtRoster, log, started } from './battle.fixtures'
+import { appendLocalCommand, localBattleState, resolveLocalDraw, sameLoggedCommand, visibleBattleLog } from './offlineBattle'
 import type { Command } from './battle'
 
 const players = [
@@ -75,4 +75,29 @@ it('retains the selected random card in the recorded command', () => {
     kind: 'draw-secondary',
     secondary: cards[1],
   })
+})
+
+it('matches a roster attach retried across readers with typed capacity', () => {
+  const older = builtRoster('Transport', ['Rhino'])
+  const transport = older.roster.built.units[0]!
+  transport.transportAbility = 'rhino.older-transport'
+  transport.transportCapacity = {
+    main: { capacity: 6, carries: 'INFANTRY', upTo: [{ capacity: 2, carries: 'CHARACTER' }] },
+    instead: null,
+    conditions: [],
+    pools: [],
+    alternatives: [],
+    excluded: [{ keywords: 'CHARACTER', except: 'CAPTAIN' }],
+    space: [],
+  }
+  const newer = structuredClone(older)
+  const typed = newer.roster.built.units[0]!
+  typed.transportAbility = 'rhino.transport'
+  typed.transportCapacity!.main.selectorTerms = [['INFANTRY']]
+  typed.transportCapacity!.main.upTo![0]!.selectorTerms = [['CHARACTER']]
+  typed.transportCapacity!.excluded[0]!.exceptTerms = [['CAPTAIN']]
+  expect(sameLoggedCommand(older, newer)).toBe(true)
+  expect(sameLoggedCommand(newer, older)).toBe(true)
+  typed.transportCapacity!.main.capacity = 7
+  expect(sameLoggedCommand(older, newer)).toBe(false)
 })

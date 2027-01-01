@@ -314,7 +314,7 @@ it('draws a ruler between two bases that touch where they touch', () => {
       0,
     )
     const drawn = renderToStaticMarkup(<PlannerRuler measure={line} turn={90} labelSize={1.2} />)
-    expect(drawn).toContain('0.0"')
+    expect(drawn).toContain('>0.0&quot;<')
     const places = [...drawn.matchAll(/(?:[ML]| d="M|translate\()(-?[\d.e-]+) (-?[\d.e-]+)/g)].flatMap(([, x, y]) => [Number(x), Number(y)])
     expect(places.length).toBeGreaterThan(4)
     expect(places.every((place) => place > 7 && place < 13)).toBe(true)

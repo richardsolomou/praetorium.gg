@@ -1,3 +1,4 @@
+import { scoutsTransportSchema } from '../core/scoutsTransport'
 import type { ChoiceRule } from '../core/choiceRule'
 import {
   combatOptionIdentities,
@@ -482,10 +483,14 @@ function optionFactsOf(
           battleChoiceAllowances: options.allowances.map(({ whileLeading, limit, extra, also, options: categoryLabel }) => {
             const targets = identity?.links
               ?.filter(({ category }) => category === categoryLabel)
-              .map(({ ruleRecord }) => ({
-                ruleRecord,
-                also: also === undefined ? undefined : identifiedOptionLabel(identity, ruleRecord, also),
-              }))
+              .map(({ ruleRecord, options: links }) => {
+                const linked = links?.find(({ label }) => label === also)?.target
+                return {
+                  ruleRecord,
+                  ...(also === undefined ? {} : { also: linked?.label ?? also }),
+                  ...(linked ? { alsoOption: linked } : {}),
+                }
+              })
             return {
               options: categoryLabel,
               ...(limit !== undefined ? { limit } : extra !== undefined ? { extra } : { also: also! }),
@@ -541,6 +546,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
+  const scoutsTransport = scoutsTransportSchema.safeParse(blocks.scoutsTransport).data
   const startingReserveExclusions = selectors.safeParse(blocks.startingReserveExclusions).data
   // An enabling model can be a card target without moving. Keep each target's restrictions
   // and require the keywords the effect states for the models that actually move.
@@ -711,6 +717,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     ...weaponGrantFactsOf(blockOf(blocks, 'weaponAbilities') ?? []),
     ...(reserves?.exemptUnits ? { reserveSelectors: reserves.exemptUnits } : {}),
     ...(reserves?.exempt ? { reserveExemption: true } : {}),
+    ...(scoutsTransport ? { scoutsTransport } : {}),
     ...(startingReserveExclusions ? { startingReserveExclusions } : {}),
     ...(reserves?.enters
       ? {
@@ -857,6 +864,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'reserveSelectors',
   'reserveExemption',
   'startingReserveExclusions',
+  'scoutsTransport',
   'departure',
   'arrival',
   'reserveUnread',
