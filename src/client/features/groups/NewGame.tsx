@@ -1,9 +1,11 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { FileLock2, Grid3x3, Swords, Trophy, UserRoundPlus } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { ArrowLeft, ChevronRight, FileLock2, Grid3x3, Swords, Trophy, UserRoundPlus, type LucideIcon } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
 import { HOME_GROUPS_SHOWN } from '../../../core/group'
 import { FIXTURES_HASH } from '../../../core/groupLeague'
 import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
@@ -17,6 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/Dialog'
+import { AvatarStack } from '../../components/AvatarStack'
+import { DisclosureChevron } from '../../components/DisclosureChevron'
 import { FieldRow, FieldRows } from '../../components/FieldRow'
 import { PeoplePicker } from '../../components/PeoplePicker'
 import { Problem } from '../../components/Problem'
@@ -36,7 +40,26 @@ import { useStartLeague } from './GroupLeagueLists'
 
 type GameKind = 'battle' | 'hidden' | 'round-robin' | 'last-list'
 type League = NonNullable<QueryData<typeof groupLeagueQuery>>
-type Setup = { fields: ReactNode; ready: boolean; pending: boolean; start: () => void; action: ReactNode }
+type Setup = {
+  /** What starting it needs answered, and what went wrong. */
+  fields: ReactNode
+  /** What most games leave as it is, folded behind a line saying how it is set. It stays open on a value that can't be used. */
+  settings?: { summary: string; fields: ReactNode; invalid?: boolean }
+  ready: boolean
+  pending: boolean
+  start: () => void
+  action: ReactNode
+}
+
+const GROUP_GAMES: Record<Exclude<GameKind, 'battle'>, { name: string; icon: LucideIcon; detail: string }> = {
+  hidden: { name: 'Hidden lists', icon: FileLock2, detail: 'Everyone seals a list in secret, then all lists open together.' },
+  'round-robin': { name: 'Round robin', icon: Grid3x3, detail: 'Everyone plays everyone once, in any order.' },
+  'last-list': {
+    name: 'Last list standing',
+    icon: Trophy,
+    detail: 'Bring several lists. One that loses is out, and the last player with a list wins.',
+  },
+}
 
 type Props = {
   onClose: () => void
@@ -49,16 +72,28 @@ type Props = {
   roster?: { id: string; name: string }
 }
 
-/** The one way into everything there is to play, with the same steps wherever it is opened. */
+/** The one way into everything there is to play: a battle first, and each game a group plays on a screen of its own. */
 export function NewGameDialog({ open, ...props }: Props & { open: boolean }) {
   // Read as it closes, so a start under way keeps the dialog without drawing it again.
   const pending = useRef(false)
+  const toBattle = useRef<(() => void) | null>(null)
+  const close = () => {
+    if (!pending.current) props.onClose()
+  }
   return (
-    <Dialog sheet="tall" open={open} onOpenChange={(next) => !next && !pending.current && props.onClose()}>
-      {open ? <NewGame {...props} pendingRef={pending} /> : null}
+    <Dialog
+      sheet="tall"
+      open={open}
+      onOpenChange={(next) => !next && close()}
+      onBack={() => (toBattle.current && !pending.current ? toBattle.current() : close())}
+    >
+      {open ? <NewGame {...props} pendingRef={pending} toBattleRef={toBattle} /> : null}
     </Dialog>
   )
 }
+
+const LINE =
+  'flex min-h-13 w-full items-center gap-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60'
 
 /** Nobody yet, a friend or a group, as the picker holds it. */
 const NOBODY = 'nobody'
@@ -69,7 +104,19 @@ const heldBy = (value: string, kind: 'friend' | 'group') => (value.startsWith(`$
 const withFirst = <T,>(rows: readonly T[], first: T | undefined, same: (one: T, other: T) => boolean) =>
   first && !rows.some((row) => same(row, first)) ? [first, ...rows] : [...rows]
 
-function NewGame({ onClose, pendingRef, source, friend, group, roster }: Props & { pendingRef: RefObject<boolean> }) {
+function NewGame({
+  onClose,
+  pendingRef,
+  toBattleRef,
+  source,
+  friend,
+  group,
+  roster,
+}: Props & {
+  pendingRef: RefObject<boolean>
+  /** Leads from a group's game back to the battle, and is null on the battle itself. */
+  toBattleRef: RefObject<(() => void) | null>
+}) {
   const [kind, setKind] = useState<GameKind>('battle')
   const openedOn = friend ? friendValue(friend.id) : group ? groupValue(group.token) : null
   const [picked, setPicked] = useState(openedOn)
@@ -139,6 +186,11 @@ function NewGame({ onClose, pendingRef, source, friend, group, roster }: Props &
     ...everyone.toSorted((one, other) => Number(other.value === openedOn) - Number(one.value === openedOn)),
   ]
 
+  useEffect(() => {
+    toBattleRef.current = kind === 'battle' ? null : () => setKind('battle')
+    return () => void (toBattleRef.current = null)
+  }, [toBattleRef, kind])
+
   return (
     <GameForm
       kind={kind}
@@ -146,11 +198,11 @@ function NewGame({ onClose, pendingRef, source, friend, group, roster }: Props &
       pendingRef={pendingRef}
       pending={pending}
       roster={roster?.name}
-      setup={kind === 'battle' || token ? setups[kind] : { ...setups[kind], fields: null, ready: false }}
+      setup={kind === 'battle' || token ? setups[kind] : { ...setups[kind], fields: null, settings: undefined, ready: false }}
     >
       {kind === 'battle' || groups.length ? (
-        <PeoplePicker
-          label="Who with"
+        <WhoWith
+          known={openedOn}
           value={who}
           options={options}
           detail={who === NOBODY ? 'Share a link, or play on your own.' : null}
@@ -222,7 +274,7 @@ function useRoundsGame({
       state: (state) => ({ ...state, ledTo: undefined }),
     })
   }
-  const { start, valid, fields } = useStartLeague({ token, elimination: kind === 'last-list', onStarted: show })
+  const { start, valid, fields, summary, problem } = useStartLeague({ token, elimination: kind === 'last-list', onStarted: show })
   const busy = league && !league.complete ? league : null
   return {
     fields: unread ? (
@@ -237,8 +289,9 @@ function useRoundsGame({
         </Button>
       </div>
     ) : (
-      fields
+      problem
     ),
+    settings: unread || busy ? undefined : { summary, fields, invalid: !valid },
     ready: valid && league !== undefined && !busy,
     pending: start.isPending,
     start: () => start.mutate(),
@@ -272,11 +325,37 @@ function GameForm({
     pendingRef.current = pending
     return () => void (pendingRef.current = false)
   }, [pendingRef, pending])
+  const game = kind === 'battle' ? null : GROUP_GAMES[kind]
+  const title = useRef<HTMLHeadingElement>(null)
+  const shown = useRef(kind)
+  useEffect(() => {
+    // What was pressed went with the screen it was on, so the one it led to takes the keyboard and is read out.
+    if (shown.current !== kind) title.current?.focus()
+    shown.current = kind
+  }, [kind])
+  const detail = game?.detail ?? (roster ? `Playing ${roster}` : null)
   return (
-    <DialogContent showCloseButton={!pending} aria-busy={pending} size="md">
+    <DialogContent showCloseButton={!pending} aria-busy={pending}>
       <DialogHeader>
-        <DialogTitle className="text-2xl">New battle</DialogTitle>
-        {roster && kind === 'battle' ? <DialogDescription>Playing {roster}</DialogDescription> : null}
+        <div className="flex items-center gap-2">
+          {game ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Back to New battle"
+              disabled={pending}
+              className="-ml-1.5"
+              onClick={() => onKindChange('battle')}
+            >
+              <ArrowLeft />
+            </Button>
+          ) : null}
+          <DialogTitle ref={title} tabIndex={-1} className="text-2xl outline-none">
+            {game?.name ?? 'New battle'}
+          </DialogTitle>
+        </div>
+        {detail ? <DialogDescription>{detail}</DialogDescription> : null}
       </DialogHeader>
       <form
         className="contents"
@@ -285,31 +364,13 @@ function GameForm({
           setup.start()
         }}
       >
-        <DialogBody>
-          <Segments
-            label="What are you playing?"
-            value={kind}
-            options={[
-              { value: 'battle', name: 'One battle', icon: Swords, detail: 'Opens now. Add whatever is missing there.' },
-              {
-                value: 'hidden',
-                name: 'Hidden lists',
-                icon: FileLock2,
-                detail: 'Everyone seals a list in secret, then all lists open together.',
-              },
-              { value: 'round-robin', name: 'Round robin', icon: Grid3x3, detail: 'Everyone plays everyone once, in any order.' },
-              {
-                value: 'last-list',
-                name: 'Last list standing',
-                icon: Trophy,
-                detail: 'Bring several lists. One that loses is out, and the last player with a list wins.',
-              },
-            ]}
-            disabled={pending}
-            onChange={onKindChange}
-          />
+        {/* Each screen starts from its top, wherever the one before was scrolled to. */}
+        <DialogBody key={kind}>
           {children}
           {setup.fields}
+          {setup.settings ? <Settings key={kind} {...setup.settings} /> : null}
+          {/* Only a battle can open with a list, so playing one offers nothing else. */}
+          {kind === 'battle' && !roster ? <GroupGames disabled={pending} onPick={onKindChange} /> : null}
         </DialogBody>
         <DialogFooter>
           <DialogClose disabled={pending} render={<Button variant="outline" />}>
@@ -324,9 +385,87 @@ function GameForm({
   )
 }
 
+function GroupGames({ disabled, onPick }: { disabled: boolean; onPick: (kind: GameKind) => void }) {
+  const id = useId()
+  return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A fieldset can't be named by a paragraph.
+    <div role="group" aria-labelledby={id} className="space-y-1.5">
+      <p id={id} className="eyebrow">
+        Or start a group game
+      </p>
+      <div className="divide-y divide-edge border-y border-edge">
+        {(Object.keys(GROUP_GAMES) as (keyof typeof GROUP_GAMES)[]).map((kind) => {
+          const { name, icon: Icon, detail } = GROUP_GAMES[kind]
+          return (
+            <button key={kind} type="button" disabled={disabled} className={cn(LINE, 'hover:bg-raised')} onClick={() => onPick(kind)}>
+              <Icon aria-hidden className="size-5 shrink-0 text-dim" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{name}</span> <span className="block text-xs text-dim">{detail}</span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-dim" />
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function Settings({ summary, fields, invalid = false }: NonNullable<Setup['settings']>) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Collapsible open={open || invalid} onOpenChange={setOpen}>
+      {/* Open, the last of its rows closes it. */}
+      <CollapsibleTrigger className={cn(LINE, 'border-y border-edge data-panel-open:border-b-transparent')}>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">Settings</span> <span className="block text-xs text-dim">{summary}</span>
+        </span>
+        <DisclosureChevron />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-4 pt-2">{fields}</CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+/** Opened from a friend's or group's page, it says who that is rather than asking. */
+function WhoWith({ known, ...picker }: { known: string | null } & Omit<ComponentProps<typeof PeoplePicker>, 'label'>) {
+  const [changing, setChanging] = useState(false)
+  const faces = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Change went as it was pressed.
+    if (changing) faces.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+  }, [changing])
+  const answer = known !== null && picker.value === known && !changing ? picker.options.find(({ value }) => value === known) : undefined
+  if (!answer)
+    return (
+      <div ref={faces}>
+        <PeoplePicker label="Who with" {...picker} />
+      </div>
+    )
+  return (
+    <div className="flex items-center gap-3">
+      {answer.people ? <AvatarStack people={answer.people} /> : null}
+      <div className="min-w-0 flex-1">
+        <p className="eyebrow">Who with</p>
+        <p className="truncate font-semibold">{answer.name}</p>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label="Change who with"
+        disabled={picker.disabled}
+        onClick={() => setChanging(true)}
+      >
+        Change
+      </Button>
+    </div>
+  )
+}
+
 function useHiddenListGame(token: string, onClose: () => void): Setup {
   const refresh = useGroupRefresh(token)
-  const { fields, valid, save } = useSealedEventSettings({
+  const { fields, summary, status, valid, save } = useSealedEventSettings({
     mode: { kind: 'create', groupToken: token },
     sealedEvent: null,
     onClose: () => {
@@ -335,7 +474,8 @@ function useHiddenListGame(token: string, onClose: () => void): Setup {
     },
   })
   return {
-    fields,
+    fields: status,
+    settings: { summary, fields, invalid: !valid },
     ready: valid,
     pending: save.isPending,
     start: () => save.mutate(),
@@ -376,6 +516,59 @@ function useGroupBattle(token: string, viewerId: string | null, rosterId?: strin
   const pending = play.isPending || referee.isPending
   const error = play.error ?? referee.error
   return {
+    settings:
+      shapes.length > 1 || canReferee
+        ? {
+            summary: [`${TABLE_SHAPE_LABELS[shape].name}, ${TABLE_SHAPE_LABELS[shape].count}`, ...(refereeing ? ['You referee'] : [])].join(
+              ' · ',
+            ),
+            fields: (
+              <>
+                {shapes.length > 1 ? (
+                  <Segments
+                    label="Battle format"
+                    value={shape}
+                    options={shapes.map((candidate) => ({ value: candidate, ...TABLE_SHAPE_LABELS[candidate] }))}
+                    disabled={pending}
+                    onChange={(next) => (setShape(next), setPicked({}))}
+                  />
+                ) : null}
+                {shape === '2v1' && !refereeing ? (
+                  <Segments
+                    label="Your role"
+                    value={role}
+                    options={[
+                      { value: 'solo', name: 'I’m solo', detail: 'Face two opponents' },
+                      { value: 'pair', name: 'I’m on the pair', detail: 'Bring an ally' },
+                    ]}
+                    disabled={pending}
+                    onChange={(next) => (setRole(next), setPicked({}))}
+                  />
+                ) : null}
+                {canReferee ? (
+                  <FieldRows>
+                    <FieldRow
+                      label="Referee a game between others"
+                      htmlFor="group-game-referee"
+                      help={
+                        refereeing
+                          ? `${seats.length > 2 ? 'All players are' : 'Both players are'} seated now and can play their side from their own phones. You can run every side from yours, and the game counts for the group as if they had played it.`
+                          : null
+                      }
+                    >
+                      <Switch
+                        id="group-game-referee"
+                        checked={refereeing}
+                        disabled={pending}
+                        onCheckedChange={(next) => (setRefereeing(next), setShape('1v1'), setPicked({}))}
+                      />
+                    </FieldRow>
+                  </FieldRows>
+                ) : null}
+              </>
+            ),
+          }
+        : undefined,
     ready: Boolean(group) && seats.every(seatedIn),
     pending,
     start: () => {
@@ -390,27 +583,6 @@ function useGroupBattle(token: string, viewerId: string | null, rosterId?: strin
       <>
         {opponents.length ? (
           <>
-            {shapes.length > 1 ? (
-              <Segments
-                label="Battle format"
-                value={shape}
-                options={shapes.map((candidate) => ({ value: candidate, ...TABLE_SHAPE_LABELS[candidate] }))}
-                disabled={pending}
-                onChange={(next) => (setShape(next), setPicked({}))}
-              />
-            ) : null}
-            {shape === '2v1' && !refereeing ? (
-              <Segments
-                label="Your role"
-                value={role}
-                options={[
-                  { value: 'solo', name: 'I’m solo', detail: 'Face two opponents' },
-                  { value: 'pair', name: 'I’m on the pair', detail: 'Bring an ally' },
-                ]}
-                disabled={pending}
-                onChange={(next) => (setRole(next), setPicked({}))}
-              />
-            ) : null}
             {seats.length === 1 ? (
               <PeoplePicker
                 label={seats[0]!.label}
@@ -444,26 +616,6 @@ function useGroupBattle(token: string, viewerId: string | null, rosterId?: strin
         ) : (
           <p className="text-sm text-dim">Nobody else is here yet. Add people or send an invite link first.</p>
         )}
-        {canReferee ? (
-          <FieldRows>
-            <FieldRow
-              label="Referee a game between others"
-              htmlFor="group-game-referee"
-              help={
-                refereeing
-                  ? `${seats.length > 2 ? 'All players are' : 'Both players are'} seated now and can play their side from their own phones. You can run every side from yours, and the game counts for the group as if they had played it.`
-                  : null
-              }
-            >
-              <Switch
-                id="group-game-referee"
-                checked={refereeing}
-                disabled={pending}
-                onCheckedChange={(next) => (setRefereeing(next), setShape('1v1'), setPicked({}))}
-              />
-            </FieldRow>
-          </FieldRows>
-        ) : null}
         {pending ? <output className="sr-only">Starting battle…</output> : null}
         {error ? <Problem error={error} /> : null}
       </>
