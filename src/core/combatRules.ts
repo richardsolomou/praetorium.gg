@@ -1,5 +1,6 @@
 import { legacyOptionLabelMatches, sameChoiceOption, type ChoiceOption, type MenuOption } from './choiceOption'
 import { type ChoiceRule, combatChoiceRule, exactChoiceName, sameChoiceRule } from './choiceRule'
+import { choiceAllowance, type BattleChoiceAllowance } from './choiceAllowances'
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
 import { plainQuotes } from './text'
@@ -70,6 +71,8 @@ export type CombatRule = {
   choiceRuleRecord?: string
   /** Menus this rule's named activations can reach, from its typed picks. */
   choiceTargets?: ChoiceRule[]
+  /** The number and companion option the unit's own rules allow for this menu. */
+  choiceAllowance?: { limit: number; also?: string }
   /** A player's own ability (`customAbilityRules`), by its writer and place, which no namesake stands for. */
   customAbility?: string
   /**
@@ -424,7 +427,15 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
 /** The player's choice by rule id, or its default. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {
   const all = uniqueBy(rules, combatRuleKey)
-  const choices = Object.fromEntries(all.map((rule) => [combatRuleKey(rule), selections[rule.id] ?? combatRuleDefault(rule)]))
+  const choices = Object.fromEntries(
+    all.map((rule) => {
+      const selected = selections[rule.id]
+      return [
+        combatRuleKey(rule),
+        selected === undefined ? combatRuleDefault(rule) : combatRuleChoiceUnavailable(rule, selected) ? 0 : selected,
+      ]
+    }),
+  )
   return {
     rules: all,
     choices,
@@ -495,26 +506,50 @@ export function combatTargetAdmits(target: CombatTarget | null, keywords: readon
 const compiledRule = (rule: CombatRule) => rule.reading?.compiled
 const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? []
 
-// The simulator's choices, whose numbers saved links keep: combinations of options applied together follow the single ones, smaller first
-// and past VS Data's count since other rules allow more. A one-phase choice reaching both phases is used in the fight under its own
-// number and in shooting under one after them all, keeping outside its phase what the rule's other choices also apply.
-export const combatRuleChoices = (
-  rule: CombatRule,
-): (Pick<CombatRuleChoice, 'label' | 'effects' | 'option' | 'optionId' | 'optionAliases' | 'woundsRemaining' | 'lasts'> & {
+type ListedChoice = Pick<CombatRuleChoice, 'label' | 'effects' | 'option' | 'optionId' | 'optionAliases' | 'woundsRemaining' | 'lasts'> & {
   usedIn?: UsedIn
-})[] => {
+}
+
+export function withCombatChoiceAllowances(rules: CombatRule[], allowances: readonly BattleChoiceAllowance[]) {
+  if (!allowances.length) return rules
+  return rules.map((rule) => {
+    const base = rule.reading?.picks ?? 1
+    const options = shownRuleChoices(rule).map(combatChoiceOption)
+    if (options.length < 2) return rule
+    const extent = choiceAllowance(combatChoiceRule(rule), options, base, allowances)
+    return extent.limit > base || extent.also ? { ...rule, choiceAllowance: extent } : rule
+  })
+}
+
+export const combatRulePickLimit = (rule: CombatRule) => rule.choiceAllowance?.limit ?? rule.reading?.picks ?? 1
+const offersCombinations = (rule: CombatRule) => Boolean(rule.reading?.picks || combatRulePickLimit(rule) > 1)
+
+/** Saved numbers are the singles followed by combinations, grouped in order of increasing size. */
+export function combatRuleChoices(rule: CombatRule): ListedChoice[] {
   const compiled = ruleChoices(rule, compiledRule(rule)).map(reachingCarriers)
-  if (rule.reading?.picks) {
-    const choices = compiled.map(listedChoice)
-    return optionPicks(choices.length).map((picked) =>
-      picked.length === 1
-        ? choices[picked[0]!]!
-        : {
-            label: picked.map((at) => choices[at]!.label).join(' and '),
-            effects: picked.flatMap((at) => choices[at]!.effects),
-          },
-    )
-  }
+  const choices = singleChoices(rule, compiled)
+  const also = rule.choiceAllowance?.also
+  const bonus = also === undefined ? -1 : compiled.findIndex((choice) => combatChoiceOption(choice).label === also)
+  if (!offersCombinations(rule) && bonus < 0) return choices
+  return optionPicks(choices.length, combatRulePickLimit(rule)).map((picked) => {
+    const sources = bonus < 0 || picked.includes(bonus) ? picked : [...picked, bonus]
+    const effects = sources.flatMap((at) => choices[at]!.effects)
+    return picked.length === 1
+      ? { ...choices[picked[0]!]!, effects }
+      : { label: picked.map((at) => choices[at]!.label).join(' and '), effects }
+  })
+}
+
+/** A number beyond the legal menu stays unavailable even if another build or an earlier simulator offered it. */
+export function combatRuleChoiceUnavailable(rule: CombatRule, choice: number) {
+  if (choice <= 0 || rule.included) return false
+  const count = combatRuleChoices(rule).length
+  return (count > 0 || offersCombinations(rule)) && choice > count
+}
+
+// A one-phase choice reaching both phases has its Fight use at its original number and its Shooting use after the singles.
+function singleChoices(rule: CombatRule, compiled: CombatRuleChoice[]): ListedChoice[] {
+  if (rule.reading?.picks) return compiled.map(listedChoice)
   const splits = (choice: CombatRuleChoice) =>
     choice.lasts === 'phase' && COMBAT_PHASES.every((phase) => choice.effects.some((effect) => effect.phases.includes(phase)))
   if (!compiled.some(splits)) return compiled.map(listedChoice)
@@ -561,19 +596,21 @@ const usedInLabel = (label: string, phase: CombatPhase) =>
 
 /** By their place among the first choices, for a rule whose player applies several options together; null for any other. */
 export const combatRuleOptionPicks = (rule: CombatRule) =>
-  rule.reading?.picks ? optionPicks(ruleChoices(rule, compiledRule(rule)).length) : null
+  offersCombinations(rule)
+    ? optionPicks(singleChoices(rule, ruleChoices(rule, compiledRule(rule))).length, combatRulePickLimit(rule))
+    : null
 
 /** Each option alone, then every combination of two or more, the smaller first and each in their order. */
-function optionPicks(count: number) {
+function optionPicks(count: number, limit: number) {
   const picks = Array.from({ length: count }, (_, at) => [at])
   const extend = (size: number, from: number, picked: readonly number[]) => {
     if (picked.length === size) {
       picks.push([...picked])
       return
     }
-    for (let at = from; at < count; at++) extend(size, at + 1, [...picked, at])
+    for (let at = from; at <= count - (size - picked.length); at++) extend(size, at + 1, [...picked, at])
   }
-  for (let size = 2; size <= count; size++) extend(size, 0, [])
+  for (let size = 2; size <= Math.min(count, limit); size++) extend(size, 0, [])
   return picks
 }
 

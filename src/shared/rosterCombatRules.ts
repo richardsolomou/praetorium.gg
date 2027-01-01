@@ -1,4 +1,4 @@
-import { combatChoiceRule } from '../core/choiceRule'
+import { choiceRuleKey, combatChoiceRule } from '../core/choiceRule'
 import { distance } from 'fastest-levenshtein'
 import {
   joinsArmyByRule,
@@ -32,6 +32,7 @@ import {
   combatRuleProjected,
   judgedCombatRule,
   damageStateOf,
+  withCombatChoiceAllowances,
 } from '../core/combatRules'
 import { allowancesWhile, type BattleChoiceAllowance, type BattleChoicePick, type StratagemChoicePick } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '../core/datasheetStructure'
@@ -127,7 +128,6 @@ export function foughtDatasheetCombatant(...[loaded, ...rest]: Parameters<typeof
 
 type DatasheetCombatant = NonNullable<ReturnType<typeof foughtCombatant>> & {
   weaponAbilityRules?: ReturnType<typeof rulesNamed>
-  battleChoiceAllowances: BattleChoiceAllowance[]
   /** Absent where none, as in a device's frozen answer from before it was read. */
   battleChoicePicks?: BattleChoicePick[]
   stratagemChoicePicks?: StratagemChoicePick[]
@@ -137,7 +137,6 @@ const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof f
   return {
     ...combatant,
     weaponAbilityRules: weaponAbilityRulesIn(loaded),
-    battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded),
     ...choicePicksOf(combatant, loaded),
   }
 }
@@ -184,7 +183,7 @@ const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | '
  * category of options it widens.
  */
 function battleChoiceAllowancesFor(
-  combatant: { selected: Datasheet; rules: CombatRule[]; companions: { selected: Datasheet }[] },
+  combatant: { selected: Datasheet; rules: CombatRule[]; companions: { selected: Datasheet; rules: CombatRule[] }[] },
   loaded: Pick<LoadedCatalogue, 'vsRoster'>,
 ): BattleChoiceAllowance[] {
   const stated = [combatant.selected, ...combatant.companions.map((member) => member.selected)].flatMap((sheet) =>
@@ -192,8 +191,11 @@ function battleChoiceAllowancesFor(
       (ability) => abilityRecordFacts(loaded, ability, sheet.id)?.battleChoiceAllowances ?? [],
     ),
   )
-  const offered = combatant.rules.map((rule) => {
-    const target = combatChoiceRule(rule)
+  if (!stated.length) return []
+  const offered = uniqueBy(
+    [...combatant.rules, ...combatant.companions.flatMap((member) => member.rules)].map(combatChoiceRule),
+    choiceRuleKey,
+  ).map((target) => {
     const facts = target.ruleRecord ? vsRecordFactsOf(loaded, target.ruleRecord as VsRuleKey) : undefined
     return { target, options: (facts?.offeredOptions ?? []).map((options) => options.toLowerCase()) }
   })
@@ -618,7 +620,7 @@ export function foughtCombatant(
   const { attachmentOptions, attachmentReplacements }: ReturnType<typeof attachmentChoicesOf> = attachmentChoices
     ? attachmentChoicesOf(loaded, data, context, sheet, members, companions)
     : { attachmentOptions: [], attachmentReplacements: {} }
-  return vsOnlySaved(loaded, data.catalogueId, selectedPick, selectedUnit?.vs, {
+  const combatant = vsOnlySaved(loaded, data.catalogueId, selectedPick, selectedUnit?.vs, {
     selected: sheet,
     /**
      * VS picks' sheets leave to their rules what those rules change; a unit the catalogue builds in
@@ -643,6 +645,16 @@ export function foughtCombatant(
       ).map(({ position: _position, kind: _kind, ...error }) => error),
     ],
   })
+  const battleChoiceAllowances = battleChoiceAllowancesFor(combatant, loaded)
+  return {
+    ...combatant,
+    rules: withCombatChoiceAllowances(combatant.rules, battleChoiceAllowances),
+    companions: combatant.companions.map((member) => ({
+      ...member,
+      rules: withCombatChoiceAllowances(member.rules, battleChoiceAllowances),
+    })),
+    battleChoiceAllowances,
+  }
 }
 
 /** The units that could join the attached unit `members` make, and those that could take each joiner's place. */

@@ -1,5 +1,7 @@
 import { legacyOptionLabelMatches, sameChoiceOption, type ChoiceOption } from './choiceOption'
-import { type ChoiceRule, combatChoiceRule, sameChoiceRule, exactChoiceName, uniqueChoiceRules } from './choiceRule'
+import { type ChoiceRule, combatChoiceRule, uniqueChoiceRules } from './choiceRule'
+import { choiceAllowance, type BattleChoiceAllowance } from './choiceAllowances'
+export { allowancesWhile, type BattleChoiceAllowance, type StatedAllowance } from './choiceAllowances'
 import { uniqueBy } from './collections'
 import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleText'
 import {
@@ -50,20 +52,6 @@ export type BattleChoice = {
   also?: string
 }
 
-/**
- * What a unit's rule allows a choice named by the plural its options go by, as Orders: a higher limit, more on top of it (Warrior Elite),
- * or an option that comes with any other.
- */
-type Allowance = { options: string; menuTargets?: { ruleRecord: string; also?: string }[] } & (
-  | { limit: number }
-  | { extra: number }
-  | { also: string }
-)
-/** `leading` where it holds only while the unit leads another. */
-export type StatedAllowance = Allowance & { leading?: true }
-/** `rules` names those whose facts say they offer its options. */
-export type BattleChoiceAllowance = Allowance & { rules: string[]; targets?: ChoiceRule[] }
-
 export type ChoiceLasts = 'phase' | 'battle-round' | 'next-own-turn' | 'next-own-command-phase' | 'battle' | 'until-completed'
 /** A moment of the battle, only in the battle rounds `rounds` names, or one before the first battle round. */
 export type ChoiceMoment = (ReminderTiming & { rounds?: number[] }) | { moment: 'battle-formations' | 'battle-start' }
@@ -112,9 +100,6 @@ export type ChoiceRestriction = ChoiceRule & { only: string[]; units: string[] }
 export type BattleChoicePick = ChoicePick & { source: string }
 /** A pick a Stratagem gives its target. */
 export type StratagemChoicePick = BattleChoicePick & { stratagem: string; stratagemLimit: StratagemLimit }
-
-export const allowancesWhile = (stated: readonly StatedAllowance[], attached: boolean): Allowance[] =>
-  stated.flatMap(({ leading, ...allowance }) => (leading && !attached ? [] : [allowance]))
 
 type Effect = ActiveCombatRule['effects'][number]
 const unconditional = (effect: Effect) =>
@@ -171,26 +156,7 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       return labels.length > (activator.always ? 0 : 1) ? [{ ...activator, labels }] : []
     })
     const always = together.find((activator) => activator.always)
-    const allowed = allowances.filter((allowance) =>
-      (allowance.targets ?? allowance.rules).some((candidate) => sameChoiceRule(candidate, target, exactChoiceName)),
-    )
-    const limit =
-      Math.max(rule.reading?.picks ?? 1, ...allowed.flatMap((allowance) => ('limit' in allowance ? [allowance.limit] : []))) +
-      allowed.reduce((sum, allowance) => sum + ('extra' in allowance ? allowance.extra : 0), 0)
-    const also = allowed.flatMap((allowance) =>
-      'also' in allowance
-        ? chosen
-            .filter((option) =>
-              legacyOptionLabelMatches(
-                option,
-                allowance.menuTargets?.find(({ ruleRecord }) => ruleRecord === target.ruleRecord)?.also ?? allowance.also,
-                combatTextKey,
-              ),
-            )
-            .map(({ label }) => label)
-        : [],
-    )[0]
-    const extent = { limit, ...(also ? { also } : {}), ...(selected ? { selected } : {}) }
+    const extent = { ...choiceAllowance(target, chosen, rule.reading?.picks ?? 1, allowances), ...(selected ? { selected } : {}) }
     if (always) return [{ rule, options: chosen, armyWide, ...extent, together: { labels: always.labels, source: always.source } }]
     const offered = together.map(({ labels, source }) => ({
       label: togetherLabel({ labels, source }),

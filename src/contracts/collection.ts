@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { imageDataUrlMaxLength } from '../core/base64'
-import { idSchema } from '../core/commands'
+import { entryIdSchema } from '../core/commands'
 import { MAX_COLLECTION_MODELS, MAX_COLLECTION_DATASHEETS } from '../core/collection'
 import { MAX_DATASHEET_PHOTOS } from '../core/collectionPhotos'
 
@@ -35,9 +35,9 @@ export const collectionProfileSchema = z
 export const COLLECTION_PHOTO_MAX_BYTES = 600_000
 
 export const collectionPhotoSchema = z.object({
-  entryId: idSchema,
+  entryId: entryIdSchema,
   /** Another datasheet the entry's models count as, when the photo shows that build. */
-  shows: idSchema.optional(),
+  shows: entryIdSchema.optional(),
   image: z.string().max(imageDataUrlMaxLength(COLLECTION_PHOTO_MAX_BYTES)),
 })
 

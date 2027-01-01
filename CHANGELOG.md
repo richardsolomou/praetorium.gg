@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.9 (2027-01-01)
+
+### Patch Changes
+
+- 36490fb: [simulator] Buffs respect each unit’s pick limit, including extra choices granted by its abilities.
+
 ## 1.8.8 (2027-01-01)
 
 ### Patch Changes

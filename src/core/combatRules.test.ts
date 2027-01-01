@@ -11,6 +11,7 @@ import {
   damageStateOf,
   combatRuleSelections,
   combatRuleChoices,
+  combatRuleKey,
   combatRuleOptionPicks,
   combatRuleAppliesTo,
   combatRuleDefences,
@@ -20,6 +21,7 @@ import {
   combatRuleProfiles,
   combatRuleWeapons,
   withModelAttacks,
+  withCombatChoiceAllowances,
   type ActiveCombatRule,
   type CombatRule,
   type CombatRuleChoice,
@@ -213,9 +215,10 @@ it('applies together the options of which VS Data says a player picks several', 
   })
 })
 
-it('lets the simulator apply more options together than VS Data says a player picks, keeping the number of each pair', () => {
+it('keeps saved pairs at their numbers and applies the third option only with an allowance', () => {
   const blessing = (option: string, keyword: string) => ({ label: option, option, effects: [{ ...rangedAttack, keyword }] })
   const blessings = ruleFixture('', {
+    choiceRuleRecord: 'ability:test.blessings',
     reading: recorded(
       [
         blessing('Martial Excellence', 'Sustained Hits 1'),
@@ -234,14 +237,49 @@ it('lets the simulator apply more options together than VS Data says a player pi
     'Martial Excellence and Warp Blades',
     'Martial Excellence and Decapitating Strikes',
     'Warp Blades and Decapitating Strikes',
-    'Martial Excellence and Warp Blades and Decapitating Strikes',
   ])
-  expect(choices.at(-1)!.effects).toEqual([
+  const savedPair = combatRuleSelections([blessings], { [blessings.id]: 5 })
+  expect(savedPair.active([blessings])[0]?.effects).toEqual(choices[4]?.effects)
+  const savedTriple = combatRuleSelections([blessings], { [blessings.id]: 7 })
+  expect(savedTriple.choices[combatRuleKey(blessings)]).toBe(0)
+  expect(savedTriple.active([blessings])).toEqual([])
+  const [allowed] = withCombatChoiceAllowances(
+    [blessings],
+    [
+      { options: 'Blessings', limit: 3, rules: [], targets: [{ rule: 'Other spelling', ruleRecord: 'ability:test.blessings' }] },
+      { options: 'Blessings', extra: 2, rules: [], targets: [{ rule: blessings.name, ruleRecord: 'ability:other.blessings' }] },
+    ],
+  )
+  expect(combatRuleChoices(allowed!).slice(0, 6)).toEqual(choices)
+  const restored = combatRuleSelections([allowed!], { [blessings.id]: 7 })
+  expect(restored.active([allowed!])[0]?.effects).toEqual([
     { ...rangedAttack, keyword: 'Sustained Hits 1' },
     { ...rangedAttack, keyword: 'Lethal Hits' },
     { ...rangedAttack, keyword: 'Devastating Wounds' },
   ])
   expect(combatRuleOptionPicks(blessings)?.[5 - 1]).toEqual([0, 2])
+})
+
+it('adds an Orders pair after the old singles and grants the accompanying Order once', () => {
+  const orders = ruleFixture('', {
+    name: 'Voice of Command',
+    vsDataId: 'astra-militarum.voice-of-command',
+    reading: recorded([
+      { label: 'Take Aim!', option: 'Take Aim!', effects: [{ ...rangedAttack, keyword: 'Heavy' }] },
+      { label: 'Take Cover!', option: 'Take Cover!', effects: [{ ...rangedDefence, improveSave: { by: 1, best: 3 } }] },
+    ]),
+  })
+  const target = { rule: orders.name, ruleRecord: 'ability:astra-militarum.voice-of-command' }
+  const [allowed] = withCombatChoiceAllowances(
+    [orders],
+    [
+      { options: 'Orders', extra: 1, rules: [], targets: [target] },
+      { options: 'Orders', also: 'Take Cover!', rules: [], targets: [target] },
+    ],
+  )
+  const choices = combatRuleChoices(allowed!)
+  expect(choices.map(({ label }) => label)).toEqual(['Take Aim!', 'Take Cover!', 'Take Aim! and Take Cover!'])
+  expect(choices.map(({ effects }) => effects.length)).toEqual([2, 1, 2])
 })
 
 it('orders the combinations it adds by how many options each holds, not by the words in their names', () => {

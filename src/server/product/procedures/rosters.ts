@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
+import { entryIdSchema } from '../../../core/commands'
 import { discoveryPage, ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
 import {
   type PriceRevisions,
@@ -858,14 +859,13 @@ export const moveCollectionWishes = procedure(
   },
 )
 
-export const countsAsId = z.string().min(1).max(64)
 const importedCollectionRow = z.object({
-  entryId: countsAsId,
+  entryId: entryIdSchema,
   models: z.number().int().min(0).max(MAX_COLLECTION_MODELS),
   built: z.number().int().min(0).max(MAX_COLLECTION_MODELS),
   painted: z.number().int().min(0).max(MAX_COLLECTION_MODELS),
   wanted: z.number().int().min(0).max(MAX_COLLECTION_MODELS),
-  countsAs: z.array(countsAsId).max(MAX_COUNTS_AS).optional(),
+  countsAs: z.array(entryIdSchema).max(MAX_COUNTS_AS).optional(),
 })
 
 /** Adds what each row lists; saved counts change only when `replace` is set, and nothing is removed. */
@@ -942,7 +942,7 @@ export const setCollectionPhotoAs = procedure(
 
 async function addCollectionPhoto(ctx: Context, input: { userId: string; entryId: string; shows: string; photoId: string; at: bigint }) {
   const { userId, entryId, shows, photoId } = z
-    .object({ userId: idInput, entryId: z.string().min(1).max(2_000_000), shows: z.string().min(1).max(64), photoId: z.uuid() })
+    .object({ userId: idInput, entryId: z.string().min(1).max(2_000_000), shows: entryIdSchema, photoId: z.uuid() })
     .parse(input)
   const key = JSON.stringify([userId, entryId])
   if (shows !== entryId && !(await ctx.db.collection.key.find(key))?.countsAs?.includes(shows))

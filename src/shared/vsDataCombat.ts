@@ -278,15 +278,12 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
 }
 
 /**
- * The state an option names where the rule starts a unit in one; else, for a unit's own, its
- * leader's or a Detachment rule, the first choice where it holds unconditionally; else none, as an
- * aura or a Stratagem is off until the player turns it on.
+ * The typed starting choice for a unit's own, its leader's or a Detachment rule. An aura or
+ * Stratagem is off until the player turns it on, unless the rule names the unit's starting option.
  */
 function startingChoice(reading: { choices: z.infer<typeof choiceSchema>[]; default: number }, applies: boolean) {
   const given = reading.choices[reading.default - 1]
-  if (given?.conditions.some((condition) => condition.kind === 'option')) return reading.default
-  const first = reading.choices[0]
-  return applies && first && !first.conditions.length && first.effects.some((effect) => effectOf(effect)) ? 1 : 0
+  return given && (applies || given.conditions.some((condition) => condition.kind === 'option')) ? reading.default : 0
 }
 
 const compiledOf = (reading: { choices: z.infer<typeof choiceSchema>[]; default: number }, applies: boolean) => ({
