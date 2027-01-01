@@ -541,6 +541,20 @@ describe('combat rule effects', () => {
     Object.assign(characteristic(sheet, 'AP'), { value: '-2', baseValue: '-1', modifiers: ['Buff'] })
     expect(attackWith('ranged', [active], sheet, [active])?.ap).toBe(-1)
   })
+  it('counts shared copies of one recorded ability once on a recipient', () => {
+    const effect = { ...rangedAttack, characteristic: { kind: 'strength', add: 1 } } as const
+    const copy = (ownerPick: number) =>
+      ruleFixture('', {
+        id: `copy-${ownerPick}`,
+        name: 'Shared aura',
+        source: 'Squad',
+        ownerPick,
+        choiceRuleRecord: 'ability:squad.shared-aura',
+        reading: recorded([], { compiled: { defaultChoice: 1, choices: [{ label: 'Active', effects: [effect] }] } }),
+      })
+    expect(attackWith('ranged', activeCombatRules([copy(0), copy(1)], {}))?.strength).toBe(5)
+  })
+
   it('only spends the credit for the rule already printed, even when two rules share a name', () => {
     const sheet = weapons()
     Object.assign(characteristic(sheet, 'S'), {
@@ -855,10 +869,11 @@ describe('typed mortal wound effects', () => {
       ownerPick,
       effects: [effect],
     })
-    const records = [own('ability:squad.barrage', 0), own('ability:leader.barrage', 1), own('ability:leader.barrage', 2)]
+    const records = [own('ability:squad.barrage', 0), own('ability:leader.barrage', 1)]
     const pools = (rules: ActiveCombatRule[]) => combatRuleMortalSources(rules, 'ranged', [], [], 3).map(({ pool }) => pool)
     const resolved = pools(records)
-    expect(new Set(resolved).size).toBe(3)
+    expect(new Set(resolved).size).toBe(2)
+    expect(pools([own('ability:leader.barrage', 2)])[0]).not.toBe(resolved[1])
     expect(pools([own('ability:leader.barrage', 1, 'Renamed Barrage')])).toEqual([resolved[1]])
   })
 

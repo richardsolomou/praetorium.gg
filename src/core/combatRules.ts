@@ -1329,7 +1329,7 @@ const weaponDefenceKey = ({ weapon, excludedWeapons, requiresWeaponKeyword, lack
   ])
 
 const weaponDefencesOf = (rules: readonly ActiveCombatRule[], holds: (effect: CombatRuleEffect) => boolean): CombatWeaponDefence[] =>
-  uniqueBy(rules, (rule) => rule.name).flatMap((rule) =>
+  uniqueBy(rules, (rule) => combatChoiceRule(rule).ruleRecord ?? rule.name).flatMap((rule) =>
     rule.effects.flatMap((effect) => {
       const defence = holds(effect) && weaponDefenceOf(effect)
       return defence ? [{ key: weaponDefenceKey(effect), ...defence }] : []
@@ -1467,10 +1467,8 @@ export function combatRuleMortalSources(
   )
 }
 
-const ruleApplicationKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId' | 'choiceRuleRecord' | 'customAbility' | 'ownerPick'>) => {
-  const record = combatChoiceRule(rule).ruleRecord
-  return record ? JSON.stringify([record, rule.ownerPick]) : activeKey(rule)
-}
+const ruleApplicationKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId' | 'choiceRuleRecord' | 'customAbility'>) =>
+  rule.customAbility ? activeKey(rule) : (combatChoiceRule(rule).ruleRecord ?? activeKey(rule))
 
 function mortalPool(rule: ActiveCombatRule, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
   const { timing, limit, psychic, sacrifice, perModel, withAttacks } = mortals
@@ -1481,7 +1479,7 @@ function mortalPool(rule: ActiveCombatRule, weapon: string | undefined, mortals:
     .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
     .toSorted(([left], [right]) => left! - right!)
   // Two units' own rules of one name, rolled once for each, are two rolls, while a rule one of them shares keeps its source.
-  const source = once && rule.ownerPick === undefined ? rule.source : undefined
+  const source = once ? (rule.ownerPick ?? rule.source) : undefined
   return `${ruleApplicationKey(rule)}\0${JSON.stringify({ source, weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
 }
 
