@@ -396,6 +396,21 @@ describe('which names are worth a line', () => {
   })
 })
 
+it('suppresses only the linked capacity-only card on a phase sheet', () => {
+  const capacityId = 'test.transport'
+  const carrier = {
+    ...member('Carrier', [ability('Capacity', { vsDataId: capacityId }), ability('Transport', { vsDataId: 'test.other' })]),
+    companions: [],
+  }
+  const row = { key: '0', name: 'Carrier', pickIndex: 0 }
+  const shown = (only: boolean) => {
+    const selected = { ...carrier.selected, capacityAbility: { id: capacityId, only } }
+    return phaseUnits([row], [{ ...carrier, selected }]).flatMap(({ untimed }) => untimed.map(({ vsDataId }) => vsDataId))
+  }
+  expect(shown(true)).toEqual(['test.other'])
+  expect(shown(false)).toEqual([capacityId, 'test.other'])
+})
+
 it('names a menu of options when the player picks from it, once for the army', () => {
   const choices: CombatRuleChoice[] = ['Move', 'Shoot', 'Fight', 'Duck'].map((label) => ({ label, effects: lance }))
   const orders = rule('Orders', choices)

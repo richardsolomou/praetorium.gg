@@ -158,9 +158,11 @@ export function stratagemPicksRefusal(
     targetPicks.every((slot, index) => {
       const pick = picks[index]!
       const [host, ...joined] = attachedUnits(units, pick.unitKey)
-      if (!host || (!missed && (host.destroyed || host.formation !== 'battlefield')) || seen.has(host.key)) return false
+      if (!host || seen.has(host.key)) return false
+      const members = [host, ...joined].filter((unit) => missed || !unit.destroyed)
+      if (!missed && (host.formation !== 'battlefield' || !members.length)) return false
       seen.add(host.key)
-      const keywords = [host, ...joined].flatMap((unit) => (missed || !unit.destroyed ? (unit.keywords ?? []) : []))
+      const keywords = members.flatMap((unit) => unit.keywords ?? [])
       return (!slot.attacked || pick.attacked === true) && combatTargetAdmits(slot, keywords)
     })
   return eligible ? null : refuse('stratagem-target-ineligible', 'the selected units do not meet this Stratagem’s target requirements')

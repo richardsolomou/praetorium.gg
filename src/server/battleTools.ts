@@ -223,6 +223,8 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
   command('use-stratagem', 'Spends CP on a stratagem in its phase; next.stratagems lists those usable now.', {
     key: 'The stratagem key from players[].stratagems[].key.',
     cp: 'What it cost this time, when the board changed its listed cost.',
+    targetPicks:
+      'When the card lists targetPicks, report one unitKey per slot in that order. Set attacked to true for a slot requiring it once the player confirms that unit was targeted.',
     ...PLAYER_FIELD,
   }),
   useNewOrders,
@@ -706,7 +708,13 @@ export function battleNext(
         name: player.name,
         usable: player.stratagems
           .filter((stratagem) => !stratagem.refusal)
-          .map(({ key, name, cp, detachment }) => ({ key, name, cp, ...(detachment ? { detachment } : {}) })),
+          .map(({ key, name, cp, detachment, targetPicks }) => ({
+            key,
+            name,
+            cp,
+            ...(detachment ? { detachment } : {}),
+            ...(targetPicks ? { targetPicks } : {}),
+          })),
       })),
     newOrders: view.players
       .filter((player) => player.newOrders && !player.newOrders.refusal)

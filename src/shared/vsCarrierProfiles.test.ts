@@ -73,6 +73,21 @@ it('fires a Conversion weapon with the distance and roll its variant’s record 
   expect(fired.weapons[0]?.conversion).toEqual(conversion)
 })
 
+it('uses the Conversion variant after a custom line changes range and keyword case', () => {
+  const conversion = { beyondInches: 12, criticalHit: 4, successfulRequired: false }
+  const mechanic = { mechanic: 'conversion', rule: 'conversion-12-without-success' }
+  const index = weaponsIndex({
+    ...blade,
+    melee: false,
+    mechanics: [mechanic],
+    values: { range: '24"', keywords: 'CONVERSION' },
+  })
+  const edited = withCustomLines(index, { weapons: { [blade.id]: { range: 36, keywords: ['conversion'] } } })
+  const fired = vsDataFiring(edited, 'book', 'entry', armed, { 'weapon-ability:conversion-12-without-success': { conversion } })
+  expect(fired.weapons[0]?.values).toContainEqual({ name: 'Keywords', value: 'conversion', mechanics: [mechanic] })
+  expect(fired.weapons[0]?.conversion).toEqual(conversion)
+})
+
 it('fires a Hunter mode VS Data limits to some targets against those targets alone', () => {
   const fired = fire(blade, { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter', onlyAgainst: ['MONSTER', 'VEHICLE'] })
   // Named as the datasheet names a Hunter profile, its targets as it prints them; combat reads them in any case.

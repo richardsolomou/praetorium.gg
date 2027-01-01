@@ -125,11 +125,13 @@ export function weaponKeywordOccurrences(characteristic: KeywordCharacteristic |
 /** Filtering a keyword or adding a grant must keep the typed occurrences beside their original labels. */
 export function withWeaponKeywordLabels<T extends KeywordCharacteristic>(characteristic: T, labels: readonly string[]): T {
   const mechanics = characteristic.mechanics
-  const original = splitWeaponKeywords(characteristic.value)
+  const value = labels.join(', ')
+  if (!mechanics) return { ...characteristic, value }
+  const original = splitWeaponKeywords(characteristic.value).map(normalizeCombatKeyword)
   return {
     ...characteristic,
-    value: labels.join(', '),
-    ...(mechanics ? { mechanics: labels.map((label) => mechanics[original.indexOf(label)] ?? null) } : {}),
+    value,
+    mechanics: labels.map((label) => mechanics[original.indexOf(normalizeCombatKeyword(label))] ?? null),
   }
 }
 

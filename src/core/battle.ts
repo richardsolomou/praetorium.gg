@@ -1,4 +1,3 @@
-import type { ScoutsTransport } from './scoutsTransport'
 /**
  * State is only ever folded from the append-only command log, so server and clients derive the same battle, and `validate` is the one
  * authority on who may do what.
@@ -13,6 +12,7 @@ import type { UnitGroup } from './unitGroups'
 import type { RosterPick } from './roster'
 import type { RosterReminder } from './reminders'
 import type { PrintedTransport } from './transport'
+import type { ScoutsTransport } from './scoutsTransport'
 import type { CatalogueEdition } from './catalogueEdition'
 import type { FrozenArmyRules, FrozenCombat } from './commands'
 import { planReader, type PlannedStart } from './startingPlan'
@@ -1824,8 +1824,12 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       // When recording a missed use, the player confirms whether the unit was still alive then.
       if (command.ruleUse && (!using || (using.destroyed && !command.missed)))
         return refuse('unknown-stratagem', 'that unit has no available rule for this Stratagem')
-      const targets = command.targetPicks && stratagemPicksRefusal(stratagem, player.units, command.targetPicks, Boolean(command.missed))
-      return targets ?? stratagemRefusal(state, player, stratagem, command.cp, command.missed, using, queued)
+      if (command.targetPicks) {
+        const army = state.players.find(({ id }) => id === commandTarget(command, by))
+        const targets = stratagemPicksRefusal(stratagem, army?.units ?? [], command.targetPicks, Boolean(command.missed))
+        if (targets) return targets
+      }
+      return stratagemRefusal(state, player, stratagem, command.cp, command.missed, using, queued)
     }
     case 'use-new-orders': {
       if (command.stratagemKey !== undefined) {

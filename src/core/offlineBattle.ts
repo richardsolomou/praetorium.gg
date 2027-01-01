@@ -2,6 +2,7 @@ import { reduceBattle, commandArmy, undrawnSecondaries, validate, type Command, 
 import { planReader, rosterWithoutPlan } from './startingPlan'
 import { rosterWithoutUnitNotes } from './unitNotes'
 import { canonicalJson } from './text'
+import type { PrintedTransport } from './transport'
 
 type Players = { id: string; name: string; side: number; automated: boolean }[]
 
@@ -59,10 +60,12 @@ function asLogged(logged: Command, replayed: Command): Command {
       ...(logged.ruleRecord === undefined ? { ruleRecord: undefined } : {}),
       ...(logged.unitOptionId === undefined ? { unitOptionId: undefined } : {}),
     }
-  if (logged.kind === 'use-stratagem' && replayed.kind === 'use-stratagem' && logged.ruleUse === undefined) {
-    const { ruleUse: _rule, ...command } = replayed
-    return command
-  }
+  if (logged.kind === 'use-stratagem' && replayed.kind === 'use-stratagem')
+    return {
+      ...replayed,
+      ...(logged.ruleUse === undefined ? { ruleUse: undefined } : {}),
+      ...(logged.targetPicks === undefined ? { targetPicks: undefined } : {}),
+    }
   return replayed
 }
 
@@ -90,19 +93,14 @@ function withoutServiceFreeze(command: Command, other: Command) {
       cpGains: _gains,
       stratagemRules: _stratagemRules,
       startingReservesExcluded: _excluded,
+      scoutsTransport: _scouts,
+      transportAbility: _capacityRule,
       wounds: _wounds,
       ...unit
     }) => ({
       ...unit,
       ...(unit.wargear ? { wargear: unit.wargear.map(withoutGearRecords) } : {}),
-      ...(unit.transportCapacity?.conditions.length
-        ? {
-            transportCapacity: {
-              ...unit.transportCapacity,
-              conditions: unit.transportCapacity.conditions.map(({ equipment: _equipment, ...condition }) => condition),
-            },
-          }
-        : {}),
+      ...(unit.transportCapacity ? { transportCapacity: withoutCapacityRecords(unit.transportCapacity) } : {}),
       ...(unit.modelLines
         ? {
             modelLines: unit.modelLines.map(({ model: _model, loadout: _loadout, wounds: _lineWounds, ...line }) => ({
@@ -120,6 +118,26 @@ function withoutServiceFreeze(command: Command, other: Command) {
     ...(id !== undefined && otherDetachments?.[at]?.id !== undefined ? { id } : {}),
   }))
   return { ...command, roster: { ...roster, built: { ...built, units, ...(detachments ? { detachments } : {}) } } }
+}
+
+/** The transport's printed capacity was already on older copies of the same fielding. */
+function withoutCapacityRecords(read: PrintedTransport): PrintedTransport {
+  const cap = ({ selectorTerms: _terms, ...rest }: NonNullable<PrintedTransport['main']['upTo']>[number]) => rest
+  const pool = <T extends PrintedTransport['main']>({ selectorTerms: _terms, ...rest }: T) => ({
+    ...rest,
+    ...(rest.upTo ? { upTo: rest.upTo.map(cap) } : {}),
+    ...(rest.byWounds ? { byWounds: rest.byWounds.map(cap) } : {}),
+  })
+  return {
+    ...read,
+    main: pool(read.main),
+    instead: read.instead ? pool(read.instead) : null,
+    ...(read.insteadWith ? { insteadWith: read.insteadWith.map(pool) } : {}),
+    pools: read.pools.map(pool),
+    conditions: read.conditions.map(({ equipment: _equipment, ...condition }) => pool(condition)),
+    excluded: read.excluded.map(({ selectorTerms: _terms, exceptTerms: _exceptions, ...rest }) => rest),
+    space: read.space.map(({ selectorTerms: _terms, ...rest }) => rest),
+  }
 }
 
 const withoutGearRecords = ({ records: _records, ...piece }: HeldWargear) => piece

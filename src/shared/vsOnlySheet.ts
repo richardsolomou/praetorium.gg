@@ -253,10 +253,12 @@ function vsUnitSheet(
   const firingDeck = transport?.firingDeck
   const capacityId = transport?.capacityAbility
   const capacityFacts = capacityId ? vsRecordFactsOf(loaded, `ability:${capacityId}`) : undefined
+  const { references: _capacityReferences, noCombat: _capacityNoCombat, combat: capacityCombat, ...capacityEffects } = capacityFacts ?? {}
   const capacityAbility = capacityId
     ? {
         id: capacityId,
-        only: capacityId !== transport?.splitAbility && Object.keys(capacityFacts ?? {}).every((key) => key === 'references'),
+        only:
+          capacityId !== transport?.splitAbility && !capacityCombat && Object.values(capacityEffects).every((value) => value === undefined),
       }
     : undefined
   const held = [
