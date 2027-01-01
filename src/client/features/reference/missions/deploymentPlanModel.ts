@@ -175,6 +175,8 @@ export function measure(from: Point, to: Point, bases: readonly PlacedBase[], ne
     else if (starts) end = undefined
     else start = undefined
   }
+  // One base within another has edges apart but nothing between them.
+  if (start && end && (covers(start, end.at, 0) || covers(end, start.at, 0))) return { from, to: from, length: 0 }
   const [one, two] = [start ? rimAt(start) : () => from, end ? rimAt(end) : () => to]
   const between = (a: number, b: number) => Math.hypot(one(a).x - two(b).x, one(a).y - two(b).y)
   // The closest of points all round each base, then of ever finer ones about it: one left where it was first sampled would read too long.
