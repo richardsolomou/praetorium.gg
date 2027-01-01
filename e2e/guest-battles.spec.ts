@@ -9,6 +9,9 @@ import {
   expectNoPageOverflow,
   concede,
   scoreboard,
+  followLink,
+  retryUntilVisible,
+  startBattle,
 } from './account'
 
 test("a signed-in player's battles page lists their own, their friends' or everyone's games, one list at a time", async ({
@@ -31,8 +34,15 @@ test("a signed-in player's battles page lists their own, their friends' or every
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Reader list' })
   const own = `[href="${new URL(await practiceBattle(page, roster)).pathname}"]`
   const sections = () => page.locator('main [data-battle-shelf], main [data-friends-empty]').evaluateAll((nodes) => nodes.length)
+  const others = page.locator('[data-battle-shelf="Others’ games"]')
   const views = page.getByRole('navigation', { name: 'Battles' })
   await page.goto('/battles')
+  await expect(page.locator(`[data-battle-shelf="In progress"] a${own}`)).toBeVisible()
+  await expect(others).toBeVisible()
+  await expect(others.locator(`a${own}`)).toHaveCount(0)
+  await expect(page.getByLabel('Search battles')).toHaveCount(0)
+  await followLink(page.getByRole('link', { name: 'All your games', exact: true }), /\/battles\?view=mine$/)
+  await expect(page.getByLabel('Search battles').first()).toBeVisible()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(page.locator(`[data-battle-shelf="In progress"] a${own}`)).toBeVisible()
@@ -74,6 +84,21 @@ test("a signed-in player's battles page lists their own, their friends' or every
   await expect(scoreboard(host)).toContainText('wins by concession')
   await visitor.goto('/battles')
   await expect(watchedByVisitor).toBeVisible()
+})
+
+test('a practice battle is ended from its card and keeps its place in the history', async ({ page }) => {
+  await signUp(page, uniqueName('Practice ender'))
+  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Practice list' })
+  const own = `a[href="${new URL(await practiceBattle(page, roster)).pathname}"]`
+  await startBattle(page)
+  await page.goto('/battles')
+  const card = page.locator('[data-battle-shelf="In progress"] article').filter({ has: page.locator(own) })
+  const choice = page.getByRole('menuitem', { name: 'End practice battle', exact: true })
+  await retryUntilVisible(choice, () => card.click({ button: 'right' }))
+  await choice.click()
+  await page.getByRole('alertdialog', { name: 'End practice battle?' }).getByRole('button', { name: 'End practice battle' }).click()
+  await expect(page.locator(`[data-battle-shelf="Last played"] ${own}`)).toBeVisible()
+  await expect(card).toHaveCount(0)
 })
 
 test('a visitor follows a battle still being set up without its controls', async ({ page }) => {

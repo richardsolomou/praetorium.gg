@@ -27,7 +27,7 @@ The undo arrow takes the cards back.
 
 ## Drafts
 
-A battle you haven't started is a draft. **Continue your draft** on [Battles](/battles) takes you back to it. Drafts are deleted after 14 days without a change.
+A battle you haven't started is a draft. [Battles](/battles) lists your drafts and what each still needs. Drafts are deleted after 14 days without a change.
 
 **See a sample** opens a game already under way, and nothing you do there is saved.
 

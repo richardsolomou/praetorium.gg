@@ -101,6 +101,7 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   await host.goto('/battles')
   const resume = host.locator('[data-draft-resume]')
   await expect(resume).toHaveAttribute('href', path)
+  await expect(resume).toContainText('Needs an opponent')
   await expect(host.locator(`[data-battle-shelf] a[href="${path}"]`)).toHaveCount(0)
   await followLink(resume, url)
 
