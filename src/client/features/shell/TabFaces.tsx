@@ -1,37 +1,24 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { playerColour, sideColour } from '../../../core/playerColours'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
-import { battlesFrom, battlesQuery, friendshipsQuery, meQuery, playerProfileQuery } from '../../queries'
+import { battlesFrom, battlesQuery, friendshipsQuery, meQuery } from '../../queries'
 import { useHydrated } from '../../useClientValue'
-import type { Battle } from '../battles/battle'
 
 const FACES = 3
 
-type Played = Pick<Battle, 'playerIds' | 'lastActivity'>
-
-/** Whoever was played last first, by the loaded battles, and by `latest` for a game further back than those go. */
-export function lastPlayedFirst<Friend extends { id: string }>(
-  friends: readonly Friend[],
-  battles: readonly Played[],
-  latest: ReadonlyMap<string, number | null>,
-) {
-  const at = ({ id }: Friend) => battles.find(({ playerIds }) => playerIds.includes(id))?.lastActivity ?? latest.get(id) ?? 0
-  return friends.toSorted((one, other) => at(other) - at(one))
-}
-
 /**
- * The friends the reader played last, then any others. `NavigationReads` asks for the friends and battles; the profile is
- * there once the Friends page has been read, which a phone does soon after it opens.
+ * Friends from the reader's latest battles first, then their others in no order of note: the battles already loaded for the
+ * navigation don't say who was played before them. `NavigationReads` asks for both reads.
  */
 export function useTabFaces() {
   const hydrated = useHydrated()
   const { data: me } = useQuery(meQuery())
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: false })
   const { data: feed } = useInfiniteQuery({ ...battlesQuery(), enabled: false })
-  const { data: profile } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: false })
   if (!hydrated || !me || !friendships) return []
-  const latest = new Map(profile?.facets.opponents.map((opponent) => [opponent.value, opponent.latest]))
-  return lastPlayedFirst(friendships.friends, battlesFrom(feed), latest).slice(0, FACES)
+  const battles = battlesFrom(feed)
+  const at = (id: string) => battles.find(({ playerIds }) => playerIds.includes(id))?.lastActivity ?? 0
+  return friendships.friends.toSorted((one, other) => at(other.id) - at(one.id)).slice(0, FACES)
 }
 
 /** Stands in the tab's icon, at its height, and narrow enough for the smallest phone's tab. */
