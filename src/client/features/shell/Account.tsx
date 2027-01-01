@@ -3,7 +3,7 @@ import { hasLocalChanges, stopLocalRuntime } from '../../offline/localRuntime'
 import { clearLocalState } from '../../offline/localStorage'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import { GraduationCap, CircleUserRound, LogIn, LogOut, ShieldCheck, Sparkles, UserRoundPen } from 'lucide-react'
+import { CircleUserRound, LogIn, LogOut, ShieldCheck, UserRoundPen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { posthog } from 'posthog-js'
@@ -18,7 +18,6 @@ import { meQuery } from '../../queries'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { errorMessage } from '../../queryClient'
 import { OPEN_SYNC_EVENT } from '../../offline/SyncStatus'
-import { useUnseenStory } from './seenStories'
 import { RAIL_BUTTON_CLASS, RailLabel, RailTooltip } from './RailRow'
 import {
   DropdownMenu,
@@ -28,7 +27,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  MenuSection,
 } from '../../components/Menu'
 import { nameColour } from '../../playerName'
 
@@ -78,19 +76,6 @@ function AccountMenuItems() {
   const path = useLocation({ select: (location) => location.pathname })
   const href = useLocation({ select: (location) => location.href })
   const { me, signOut } = useAccountControls()
-  const unseenStory = useUnseenStory()
-  const help = (
-    <MenuSection label="Praetorium">
-      <DropdownMenuItem render={<Link to="/docs" />}>
-        <GraduationCap /> Docs
-      </DropdownMenuItem>
-      <DropdownMenuItem render={<Link to="/whats-new" />}>
-        <Sparkles />
-        <span>What's new</span>
-        {unseenStory ? <span className="chip ml-auto border-parchment/30 text-parchment">New</span> : null}
-      </DropdownMenuItem>
-    </MenuSection>
-  )
 
   return (
     <>
@@ -132,19 +117,15 @@ function AccountMenuItems() {
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuGroup>
-          {help}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={signOut}>
             <LogOut /> Sign out
           </DropdownMenuItem>
         </>
       ) : (
-        <>
-          <DropdownMenuItem render={<Link to="/sign-in" search={{ next: path === '/sign-in' ? undefined : href }} />}>
-            <LogIn /> Sign in
-          </DropdownMenuItem>
-          {help}
-        </>
+        <DropdownMenuItem render={<Link to="/sign-in" search={{ next: path === '/sign-in' ? undefined : href }} />}>
+          <LogIn /> Sign in
+        </DropdownMenuItem>
       )}
     </>
   )

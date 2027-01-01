@@ -81,6 +81,11 @@ test('the mobile website uses application navigation below 860 pixels', async ({
     ])
   await screenshot(page, 'more-phone.png', { fullPage: true })
   await expect(page.locator('[data-web-app-footer]').getByRole('link', { name: "What's new" })).toBeHidden()
+  // What More lists stays out of the account menu.
+  await mobileHeader.getByRole('button', { name: 'Account menu' }).click()
+  await expect(page.getByRole('menuitem')).toHaveText(['Sign in'])
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
   await mobileHeader.getByRole('button', { name: 'Search Praetorium' }).click()
   await expect(page.getByPlaceholder('Search everything…')).toHaveCount(1)
   await page.keyboard.press('Escape')

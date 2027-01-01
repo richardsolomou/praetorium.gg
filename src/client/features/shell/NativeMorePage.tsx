@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import {
   ArrowUpRight,
@@ -16,14 +15,11 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
-import { meQuery } from '../../queries'
 import { PageContent } from '../../components/Page'
-import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { openFeedback, openReplies, useSupportTickets } from '../feedback/support'
 import { useUnseenStory } from './seenStories'
 import { UnseenDot, unseenLabel } from './WhatsNew'
 import { COMMUNITY_LINKS, COMMUNITY_PAGES } from './CommunityLinks'
-import { nameColour } from '../../playerName'
 
 type MoreLink = { Icon: LucideIcon; label: string; to: LinkProps['to'] }
 type Tool = MoreLink & { description: string }
@@ -114,7 +110,6 @@ function Tools() {
 }
 
 export function NativeMorePage() {
-  const { data: me } = useQuery(meQuery())
   const unseenStory = useUnseenStory()
   const { tickets } = useSupportTickets()
 
@@ -122,21 +117,6 @@ export function NativeMorePage() {
     <main className="w-full">
       <h1 className="sr-only">More</h1>
       <PageContent className="grid content-start gap-6">
-        {me ? (
-          <Link
-            to="/profile"
-            className="phone-bleed flex items-center gap-3 border-y border-edge bleed-px-1 py-3 text-bone transition-colors hover:bg-raised"
-          >
-            <PlayerAvatar name={me.name} image={me.image} className="size-11 shrink-0 text-base" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium" style={nameColour(me)}>
-                {me.name}
-              </span>
-              <span className="block text-xs text-dim">Profile and account</span>
-            </span>
-            <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
-          </Link>
-        ) : null}
         <Tools />
         <div className="grid content-start gap-6 sm:grid-cols-2">
           <Group id="more-community-heading" title="Community">

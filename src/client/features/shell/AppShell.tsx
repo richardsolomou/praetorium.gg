@@ -238,10 +238,13 @@ const VISITOR_LINKS = [
 function SiteFooter() {
   return (
     <footer data-web-app-footer className="@container border-t border-edge px-4 py-4 text-xs text-faint">
-      {/* 60rem is the disclaimer and links' combined width; narrower, they stack so neither wraps beside the other. */}
-      <div className="flex flex-col-reverse items-center gap-1.5 text-center @min-[60rem]:flex-row @min-[60rem]:justify-between @min-[60rem]:gap-6 @min-[60rem]:text-left">
+      {/* 61rem is the disclaimer and links' combined width; narrower, they stack so neither wraps beside the other. */}
+      <div className="flex flex-col-reverse items-center gap-1.5 text-center @min-[61rem]:flex-row @min-[61rem]:justify-between @min-[61rem]:gap-6 @min-[61rem]:text-left">
         <p>Praetorium is an unofficial product, and is not in any way affiliated with or endorsed by Games Workshop.</p>
         <p className="flex flex-wrap justify-center gap-x-3 *:inline-flex *:min-h-6 *:items-center">
+          <Link to="/docs" data-listed-in-more className="transition-colors hover:text-bone">
+            Docs
+          </Link>
           <Link to="/apps" data-listed-in-more className="transition-colors hover:text-bone">
             Apps
           </Link>
