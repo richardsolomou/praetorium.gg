@@ -63,6 +63,8 @@ test('declining a browser-agent write leaves saved data unchanged; approving wri
   await page.setViewportSize(PHONE)
   await screenshot(page, 'webmcp-approval-phone.png')
   await dialog.getByRole('button', { name: 'Decline', exact: true }).click()
+  // Closing steps back through history, which cancels a reload asked for meanwhile.
+  await expect(dialog).toBeHidden()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Battles', exact: true })).toBeVisible()
   await expect(draft).toHaveCount(0)
