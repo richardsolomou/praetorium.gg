@@ -635,7 +635,7 @@ type PlayedNumber = {
   played: PlayedValue
   readDetail?: (value: unknown) => unknown
 }
-type PlayedNumbers = { numbers: readonly PlayedNumber[] } & (
+type PlayedNumbers = { numbers: readonly PlayedNumber[]; detailSchema?: z.ZodType } & (
   | { block: string; schema: z.ZodType<Record<string, unknown>> }
   | { block?: never; schema?: never }
 )
@@ -658,6 +658,24 @@ const woundRows: readonly [number, Record<string, number>][] = [
   [woundTarget(2, 3), { minExclusive: halfStrength, maxExclusive: 1 }],
   [woundTarget(1, 2), { maxInclusive: halfStrength }],
 ]
+
+// A changed comparator changes a boundary even when the number itself is the same.
+const woundTableDetail = z.object({
+  requiredResult: z
+    .array(z.object({ strengthToToughnessRatio: z.record(z.string(), z.unknown()).optional() }))
+    .refine((rows) =>
+      rows.every(({ strengthToToughnessRatio }, index) => {
+        const ratio = woundRows[index]?.[1]
+        return ratio !== undefined && Object.keys(strengthToToughnessRatio ?? {}).every((operator) => Object.hasOwn(ratio, operator))
+      }),
+    )
+    .optional(),
+})
+
+// The release spells the group size in the key, so a new group size needs a reader update.
+const blastDetail = z
+  .looseObject({ perFive: z.record(z.string(), z.unknown()).optional() })
+  .refine((detail) => Object.keys(detail).every((key) => key === 'perFive' || !key.startsWith('per')), { path: ['perFive'] })
 
 const characteristicBound = (name: string, modifier: number) =>
   Number.parseInt(adjustedCharacteristic({ name, value: '2' }, modifier, []).value, 10)
@@ -700,6 +718,7 @@ const PLAYED_NUMBERS = new Map<string, PlayedNumbers>([
   [
     'wound-rolls',
     {
+      detailSchema: woundTableDetail,
       numbers: [
         ...naturalRolls('critical-wound'),
         ...woundRows.flatMap(([atLeast, ratio], row) => [
@@ -741,12 +760,13 @@ const PLAYED_NUMBERS = new Map<string, PlayedNumbers>([
   [
     'blast',
     {
+      detailSchema: blastDetail,
       numbers: [
         // The divisor is encoded in the field name. The record has no separate number here.
         {
           detail: ['perFive'],
           played: GROUPED_ATTACK_DICE.perModels,
-          readDetail: (value) => (value && typeof value === 'object' && !Array.isArray(value) ? 5 : null),
+          readDetail: () => 5,
         },
         ...detailChecks(['perFive', 'base'], { addDice: UNNUMBERED_BLAST_DICE }),
         ...detailChecks([], { rounding: GROUPED_ATTACK_DICE.rounding }),
@@ -782,9 +802,16 @@ const PLAYED_NUMBERS = new Map<string, PlayedNumbers>([
   ['event-companion.generating-command-points.teams', bonusCp('extraCPCap')],
 ])
 
-function refuseUnplayedNumbers(rule: string, fields: Record<string, unknown>, { block, schema, numbers }: PlayedNumbers) {
+function refuseUnplayedNumbers(rule: string, fields: Record<string, unknown>, { block, schema, detailSchema, numbers }: PlayedNumbers) {
   const typed = block && fields[block] !== undefined ? schema.safeParse(fields[block]) : undefined
   if (typed && !typed.success) throw new Error(`${rule} gives a ${block} this build cannot read`)
+  if (detailSchema && fields.detail !== undefined) {
+    const detail = detailSchema.safeParse(fields.detail)
+    if (!detail.success) {
+      const location = ['detail', ...(detail.error.issues[0]?.path ?? [])].join('.')
+      throw new Error(`${rule} gives a ${location} this build cannot read`)
+    }
+  }
   for (const number of numbers) {
     const fromBlock = typed?.success && number.field !== undefined
     const named = fromBlock ? `${block}.${number.field}` : `detail.${number.detail.join('.')}`

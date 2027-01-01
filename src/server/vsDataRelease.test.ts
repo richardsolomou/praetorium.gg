@@ -2017,6 +2017,11 @@ it('refuses release values that differ from the combat engine or the extra CP ca
     expect(() => check(id, changed)).toThrow(`${id} gives detail.${field}`)
   }
   expect(() => check('wound-rolls', {})).not.toThrow()
+  expect(() => check('wound-rolls', { requiredResult: [{ strengthToToughnessRatio: {} }] })).not.toThrow()
+  expect(() => check('wound-rolls', { requiredResult: [{ strengthToToughnessRatio: { minExclusive: 2 } }] })).toThrow(
+    'gives a detail.requiredResult this build cannot read',
+  )
+  expect(() => check('blast', { perTen: blast('down').perFive, rounding: 'down' })).toThrow('gives a detail.perFive this build cannot read')
   expect(() => check('wound-rolls', { requiredResult: [{ atLeast: '2+' }] })).toThrow(
     'gives a detail.requiredResult.0.atLeast this build cannot read',
   )
