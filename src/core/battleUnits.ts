@@ -285,6 +285,13 @@ export function movedReserveError(
   redeployed = false,
   transportKey?: string,
 ): Refusal | null {
+  // Redeploy abilities can explicitly send a deployed unit into Strategic Reserves after formations were declared.
+  if (
+    formation === 'strategic-reserves' &&
+    !redeploysToReserves(state, attached, formation) &&
+    attached.some((unit) => unit.startingReservesExcluded)
+  )
+    return refuse('starting-reserves-excluded', 'this unit cannot start in Strategic Reserves')
   const keys = new Set(attached.map((unit) => unit.key))
   const changed = player.units.map((unit) => (keys.has(unit.key) ? changedFormation(unit, formation, redeployed, transportKey) : unit))
   return strategicReserveSideError(state, player, changed)

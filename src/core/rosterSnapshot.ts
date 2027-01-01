@@ -79,6 +79,7 @@ type PricedRoster = {
     prebattleRules: readonly ('infiltrators' | 'scouts')[]
     grantPicks?: readonly GrantPick[]
     strategicReserveExempt?: boolean
+    startingReservesExcluded?: true
     arrivesEarly?: boolean
     embarksWithBodyguard?: boolean
     embarkedSpace?: number
@@ -248,6 +249,7 @@ export function frozenUnits(
       prebattleRules: [...unit.prebattleRules],
       ...(unit.grantPicks?.length ? { grantPicks: unit.grantPicks.map((pick) => ({ ...pick })) } : {}),
       ...(unit.strategicReserveExempt ? { strategicReserveExempt: true } : {}),
+      ...(unit.startingReservesExcluded ? { startingReservesExcluded: true } : {}),
       ...(unit.arrivesEarly ? { arrivesEarly: true } : {}),
       ...(unit.embarksWithBodyguard ? { embarksWithBodyguard: true } : {}),
       ...(unit.embarkedSpace ? { embarkedSpace: unit.embarkedSpace } : {}),

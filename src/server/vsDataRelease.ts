@@ -38,6 +38,7 @@ import { adjustedCharacteristic } from '../core/combatRules'
 import {
   EFFECT_BLOCKS,
   readCoreStratagems,
+  selectors,
   triggeredBattleShockBlock,
   untriggeringBattleShockBlock,
   type VsDataEffectsFile,
@@ -126,6 +127,7 @@ const factsSchema = z.object({
 })
 const battleRound = z.int().min(1).max(BATTLE_ROUNDS)
 const excludedRoundsSchema = z.object({ restrictions: z.object({ notInBattleRound: z.array(battleRound).max(BATTLE_ROUNDS) }) })
+const startingReservesDetailSchema = z.object({ select: z.object({ excludeKeywords: selectors }) })
 const minimumRoundSchema = z.object({ restrictions: z.array(z.object({ fromBattleRound: battleRound })) })
 const reserveDepartureRoundSchema = z.object({ trigger: z.object({ earliestBattleRound: battleRound }) })
 const effectFactsSchema = z.object({
@@ -634,6 +636,12 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(fields.detail))
+    if (key === 'core-rule:placing-units-in-strategic-reserves') {
+      const exclusions = startingReservesDetailSchema.safeParse(fields.detail).data?.select.excludeKeywords
+      // The rule uses the plural for the FORTIFICATION keyword on datasheets.
+      if (exclusions)
+        blocks.startingReserveExclusions = exclusions.map((keyword) => (keyword === 'FORTIFICATIONS' ? 'FORTIFICATION' : keyword))
+    }
     if (blocks.reserves && typeof blocks.reserves === 'object' && 'enters' in blocks.reserves)
       blocks.reserveDepartureFromRound = reserveDepartureRoundSchema.safeParse(fields.detail).data?.trigger.earliestBattleRound ?? null
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
@@ -681,8 +689,8 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     // Offline readers from before the model links validate the embarking block as a closed object.
     const embarking = vsDataEffectBlocksSchema.shape.embarking.safeParse(blocks.embarking).data
     if (embarking && 'with' in embarking && embarking.with === 'own-unit' && embarking.modelIds) {
-      const { modelIds, ...selectors } = embarking
-      blocks.embarking = selectors
+      const { modelIds, ...legacyEmbarking } = embarking
+      blocks.embarking = legacyEmbarking
       blocks.embarkingModelIds = modelIds
     }
     const coreStratagems = readCoreStratagems(blocks.coreStratagems)

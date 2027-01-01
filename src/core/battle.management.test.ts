@@ -10,7 +10,7 @@ import {
   unitFormationRefusal,
   validate,
 } from './battle'
-import { unitsArriving } from './battleUnits'
+import { plannedPlacements, unitsArriving } from './battleUnits'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import {
@@ -31,6 +31,8 @@ import {
   text,
 } from './battle.fixtures'
 import { guestSeatId } from './newBattle'
+import { commandSchema } from './commands'
+import { sameLoggedCommand } from './offlineBattle'
 
 type SetFormation = Extract<Command, { kind: 'set-unit-formation' }>
 
@@ -570,6 +572,36 @@ describe('battle management', () => {
     ])('%s', (_, command, refusal) => {
       expect(unitFormationRefusal(view, view.players[0]!, command)?.message ?? null).toBe(refusal)
     })
+  })
+
+  it('refuses starting Strategic Reserves for an excluded unit and replays its recorded placements', () => {
+    const army = builtRoster('Defenders', ['Aegis Defence Line', 'Infantry'])
+    Object.assign(army.roster.built.units[0]!, {
+      startingReservesExcluded: true,
+      plannedStart: { formation: 'strategic-reserves' },
+    })
+    const attach: [string, Command] = [ALICE, commandSchema.parse(army)]
+    const reserve = move('u0', 'strategic-reserves')
+    const setup = fold(attach)
+    const player = setup.players[0]!
+    const message = 'this unit cannot start in Strategic Reserves'
+
+    expect(validate(setup, ALICE, reserve)).toBe(message)
+    expect(validate(setup, ALICE, { kind: 'deploy-unit', unitKey: 'u0', deployed: false })).toBe(message)
+    expect(validate(setup, ALICE, move('u1', 'strategic-reserves'))).toBeNull()
+    expect(plannedPlacements(setup, player)).toMatchObject({
+      placements: [],
+      refused: [{ unitKey: 'u0', refusal: { message } }],
+    })
+    expect(importedCommandRefusal(setup, ALICE, reserve)).toBeNull()
+    expect(fold(attach, [ALICE, reserve]).players[0]?.units[0]?.formation).toBe('strategic-reserves')
+    const oldAttach = structuredClone(army)
+    delete oldAttach.roster.built.units[0]!.startingReservesExcluded
+    expect(sameLoggedCommand(oldAttach, attach[1])).toBe(true)
+    expect(sameLoggedCommand(attach[1], oldAttach)).toBe(true)
+    const rolled = fold(attach, [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }])
+    expect(validate(rolled, ALICE, reserve)).toBeNull()
+    expect(validate(fold(...started(attach[1])), ALICE, reserve)).toBeNull()
   })
 
   it('shares the 2v1 reserve allowance across allied armies', () => {

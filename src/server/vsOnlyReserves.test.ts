@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { startRows } from '../client/features/rosters/builder/startModel'
+import { startRows, startedList } from '../client/features/rosters/builder/startModel'
 import type { RosterPick, VsPick } from '../core/roster'
 import { frozenUnits } from '../core/rosterSnapshot'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
@@ -257,6 +257,22 @@ describe('the units that may arrive from reserves in round 1', () => {
   it('marks the units a Detachment rule names', () => {
     expect(early({ fromRound: 1, to: 'friendly', recipientKeywords: ['TACTICUS'] }, 'detachment')).toEqual([undefined, true])
   })
+})
+
+it('freezes the typed exclusion on a matching unit and keeps its existing reserve plan visible', () => {
+  const loaded = catalogueWith([], { keywords: ['CHARACTER', 'GRAVIS', 'CAPTAIN', 'FORTIFICATION'] })
+  loaded.vsRoster!.facts = {
+    ...loaded.vsRoster!.facts,
+    'core-rule:placing-units-in-strategic-reserves': { startingReserveExclusions: ['FORTIFICATION'] },
+  }
+  const { picks, units } = pricedList(loaded, [{ ...captainHolding(), startsIn: 'strategic-reserves' }, squad])
+  const frozen = frozenUnits(picks, units, [])
+  expect(frozen.map((unit) => unit.startingReservesExcluded)).toEqual([true, undefined])
+  expect(startRows(frozen).rows.find((row) => row.card === 0)).toMatchObject({
+    value: 'strategic-reserves',
+    problem: 'this unit cannot start in Strategic Reserves',
+  })
+  expect(startedList(frozen).dropped).toEqual([])
 })
 
 it('projects a typed transport permission into the list and copies it into the battle', () => {

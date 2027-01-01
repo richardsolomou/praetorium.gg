@@ -99,11 +99,14 @@ export function startedList(submitted: readonly SubmittedUnit[], cardOf: CardOf 
           : []
       }),
     ),
-    dropped: refused.map(({ unitKey, start }) => {
-      const unit = units.find((candidate) => candidate.key === unitKey)!
-      const tag = tagOf(units, start)
-      return { card: card(unit), name: named(units, unit), place: tag?.name ?? (tag ? tag.label.toLocaleLowerCase() : 'its transport') }
-    }),
+    // Keep imported or saved reserve plans visible for the player to change.
+    dropped: refused
+      .filter(({ refusal }) => refusal.code !== 'starting-reserves-excluded')
+      .map(({ unitKey, start }) => {
+        const unit = units.find((candidate) => candidate.key === unitKey)!
+        const tag = tagOf(units, start)
+        return { card: card(unit), name: named(units, unit), place: tag?.name ?? (tag ? tag.label.toLocaleLowerCase() : 'its transport') }
+      }),
   }
 }
 

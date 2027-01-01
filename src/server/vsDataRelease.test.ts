@@ -2245,6 +2245,9 @@ it('compacts core rules that print the CP, Fixed Missions, New Orders, tactical 
     'gives tacticalDraw.draw 3; battles play 2',
   )
   expect(ruled(reserves, { ...share(60), reservesLimit: { percent: 50 } })).toBeUndefined()
+  const exclusions = { detail: { select: { excludeKeywords: ['FORTIFICATIONS', 'TEST KEYWORD'] } } }
+  expect(textFactsOfVsData(ruled(reserves, exclusions)).startingReserveExclusions).toEqual(['FORTIFICATION', 'TEST KEYWORD'])
+  expect(ruled('deploy-armies', exclusions)).toBeUndefined()
   expect(() => ruled(reserves, { ...share(50), reservesLimit: { percent: 60 } })).toThrow('gives reservesLimit.percent 60; battles play 50')
   expect(ruled(arriving, { ...rounds(1, 4), reservesArrival: { fromRound: 2, destroyedAfterRound: 3 } })).toBeUndefined()
   expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 1, destroyedAfterRound: 3 } })).toThrow(

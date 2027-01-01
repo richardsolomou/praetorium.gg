@@ -606,6 +606,7 @@ const wireCommands = z.discriminatedUnion('kind', [
                   .optional(),
                 grantPicks: z.array(grantPickSchema).max(10).optional(),
                 strategicReserveExempt: z.boolean().optional(),
+                startingReservesExcluded: z.literal(true).optional(),
                 arrivesEarly: z.boolean().optional(),
                 embarksWithBodyguard: z.boolean().optional(),
                 embarkedSpace: z.number().int().positive().max(1_000).optional(),

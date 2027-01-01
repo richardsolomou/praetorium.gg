@@ -100,6 +100,8 @@ export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
   reserveExemption?: true
+  /** Keywords the core rule excludes when declaring starting Strategic Reserves. */
+  startingReserveExclusions?: string[]
   /** Units the rule puts into reserves during the battle, and when; a Stratagem does as it is used. */
   departure?: UnitReach & { timings: ReminderTiming[]; samePhase?: true; fromRound?: number | null }
   /** Units the rule lets arrive from reserves, from a battle round or, with `timings`, outside their player's own Movement phase. */

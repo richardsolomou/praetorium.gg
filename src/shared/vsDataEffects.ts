@@ -523,6 +523,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
+  const startingReserveExclusions = selectors.safeParse(blocks.startingReserveExclusions).data
   // An enabling model can be a card target without moving. Keep each target's restrictions
   // and require the keywords the effect states for the models that actually move.
   const movedKeywords = (reserves?.enters ?? reserves?.arrives)?.recipientKeywords?.map(lower)
@@ -672,6 +673,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     ...weaponGrantFactsOf(blockOf(blocks, 'weaponAbilities') ?? []),
     ...(reserves?.exemptUnits ? { reserveSelectors: reserves.exemptUnits } : {}),
     ...(reserves?.exempt ? { reserveExemption: true } : {}),
+    ...(startingReserveExclusions ? { startingReserveExclusions } : {}),
     ...(reserves?.enters
       ? {
           departure: {
@@ -813,6 +815,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'embarking',
   'reserveSelectors',
   'reserveExemption',
+  'startingReserveExclusions',
   'departure',
   'arrival',
   'reserveUnread',

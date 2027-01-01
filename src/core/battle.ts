@@ -349,6 +349,8 @@ export type SubmittedUnit = {
   grantPicks?: GrantPick[]
   /** Its points don't count towards the starting reserve limit. */
   strategicReserveExempt?: boolean
+  /** The core setup rule excludes its keywords. Absent on armies fielded before this was frozen. */
+  startingReservesExcluded?: true
   /** A rule may bring it in from reserves in round 1; absent from older logs. */
   arrivesEarly?: boolean
   transport?: boolean
@@ -795,6 +797,7 @@ export type RefusalCode =
   | 'draw-limit'
   | 'draw-unreviewed'
   | 'formation-unsupported'
+  | 'starting-reserves-excluded'
   | 'grant-unavailable'
   | 'grant-limit'
   | 'mission-selection-invalid'
@@ -1278,7 +1281,7 @@ export function validate(state: BattleState, by: PlayerId, command: Command, org
   return commandRefusal(state, by, command, organizer, queued)?.message ?? null
 }
 
-/** Prompts another tracker recorded the game without; skipping them changes no total the fold reaches. */
+/** Setup and scoring gates another tracker may have recorded the game without. */
 const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
   'settlement-owed',
   'cards-owed',
@@ -1288,6 +1291,7 @@ const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
   'draw-limit',
   'cp-gain-limit',
   'faction-only-army',
+  'starting-reserves-excluded',
 ])
 
 /**

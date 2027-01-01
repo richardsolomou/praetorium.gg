@@ -87,6 +87,28 @@ const button = (name: string, within: ParentNode = host) =>
 const press = (name: string, within?: ParentNode) => act(async () => button(name, within)!.click())
 const choice = (label: string) => host.querySelector(`fieldset[aria-label="${label}"]`)
 
+it('explains an excluded saved reserve plan once and offers the unit for redeployment after the roll', async () => {
+  const defenders = builtRoster('Defenders', ['Aegis Defence Line', 'Infantry'])
+  Object.assign(defenders.roster.built.units[0]!, {
+    startingReservesExcluded: true,
+    plannedStart: { formation: 'strategic-reserves' },
+  })
+  const show = (...commands: Command[]) => {
+    const view = viewOf([defenders, ...commands])
+    return mount(
+      <ReservesStep view={view} sides={sides(view)} busy={false} send={() => {}} problem={null} sentFrom={null} onSent={() => {}} />,
+    )
+  }
+  await show()
+  expect(button('Hold back: Aegis Defence Line')).toBeUndefined()
+  expect(button('Hold back: Infantry')?.disabled).toBe(false)
+  expect(host.textContent?.match(/this unit cannot start in Strategic Reserves/g)).toHaveLength(1)
+
+  await show({ kind: 'set-first-turn', firstPlayerId: ALICE })
+  expect(button('Hold back: Aegis Defence Line')?.disabled).toBe(false)
+  expect(host.textContent).not.toContain('this unit cannot start in Strategic Reserves')
+})
+
 it('waits for the unit’s abilities, then sends the transport and the half that keeps the Cherub, and opens a change on both', async () => {
   let answer: (read: unknown) => void = () => {}
   service.combatantDatasheetsRead.mockReturnValue(new Promise((resolve) => (answer = resolve)))
