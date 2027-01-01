@@ -3,6 +3,7 @@ import { unitsIn } from '../shared/cataloguePicker'
 import { combatUnitsFor } from '../shared/combatUnits'
 import { factionIndexFor } from '../shared/factionReferences'
 import { pickerUnitsFor } from '../shared/pickerUnits'
+import { importRosterFile } from '../shared/rosterFiles'
 import { calculateRosterPrice } from '../shared/pricing'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { isReferenceDatasheet } from '../shared/catalogueIndex'
@@ -178,6 +179,26 @@ describe('the picker entries for Legends units', () => {
 
   it("offers Aeldari's Legends units as its own though VS Data files them under a second Aeldari faction", () => {
     expect(offeredIn('34a5-8c7e-f468-82d1').find(({ name }) => name === 'Hornet [Legends]')?.alliedFaction).toBeNull()
+  })
+
+  it("imports an Aeldari Legends unit from an older text that names Aeldari's own book as its ally", () => {
+    const file = [
+      'Skiffs (75 Points)',
+      '',
+      'Aeldari',
+      'Strike Force (2,000 Points)',
+      '',
+      'ALLIED UNITS',
+      '',
+      'Hornet [Legends] (75 Points)',
+      '  • Allied from: Aeldari',
+      '  • 1x Hornet',
+      '',
+      'Exported with Praetorium.gg v1.0.0',
+      '',
+    ].join('\n')
+    const imported = importRosterFile({ file }, legends, undefined, null)
+    expect(imported.units.map(({ entryId }) => entryId)).toEqual(['2f74-b5a1-d291-5623'])
   })
 })
 
