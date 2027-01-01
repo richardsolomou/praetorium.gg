@@ -196,10 +196,15 @@ function vsOwnViews(
     })
   // The weapon its Enhancement improves changes last, as the simulator fields it; `available` keeps
   // its printed line, since the Enhancement improves only one of those it carries.
-  const { sheet: selected, carriers } = withWeaponUpgrade(loaded, vs.unit.enhancement, {
-    sheet: granted(read.selected),
-    carriers: read.carriers,
-  })
+  const { sheet: selected, carriers } = withWeaponUpgrade(
+    loaded,
+    vs.unit.enhancement,
+    {
+      sheet: granted(read.selected),
+      carriers: read.carriers,
+    },
+    vs.unit,
+  )
   return {
     // Placed on its lines before the shown sheet split them, as for a Shas'ui with one Shield Drone
     // and a Shas'vre with two.

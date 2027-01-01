@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 import { withEnhancementWeapons } from './rosterCombatRules'
 
 describe('the weapon an Enhancement gives a VS pick', () => {
@@ -25,6 +26,36 @@ describe('the weapon an Enhancement gives a VS pick', () => {
     }
     const { carriers } = withEnhancementWeapons(recording('book.thief', 'The Thief of Secrets'), bearer, armed)
     expect(carriers[0]!.weapons).toHaveLength(1)
+  })
+
+  it('arms the only eligible Character by model ID, even when it is listed after the other carrier', () => {
+    const unit = 'dark-angels.ravenwing-command-squad'
+    const ancient = `${unit}.ravenwing-ancient`
+    const champion = `${unit}.ravenwing-champion`
+    const enhancement = pick.vs.enhancement
+    const construction = releaseOf({
+      unit: { [unit]: record('Ravenwing Command Squad', { keywords: ['MOUNTED'], factionKeywords: ['ADEPTUS ASTARTES'] }) },
+      model: {
+        [ancient]: record('Ravenwing Ancient', { unit, wargear: {} }),
+        [champion]: record('Ravenwing Champion', { unit, wargear: {}, keywords: ['CHARACTER'] }),
+      },
+      enhancement: {
+        [enhancement]: record("Imperium's Sword", { eligibility: { anyOf: [{ factionKeywords: ['ADEPTUS ASTARTES'] }] } }),
+      },
+    })
+    const catalogue = {
+      vsRoster: { construction, facts: { [`ability:${enhancement}`]: { givenWeapon: { weapon: "Imperium's Sword", profile } } } },
+      keywords: [],
+    } as never
+    const armed = {
+      sheet: { profiles: [] } as never,
+      carriers: [
+        { name: 'Ravenwing Ancient', model: ancient, models: 1, weapons: [] },
+        { name: 'Ravenwing Champion', model: champion, models: 1, weapons: [] },
+      ],
+    }
+    const { carriers } = withEnhancementWeapons(catalogue, pick, armed, { unit, models: { [ancient]: 1, [champion]: 1 } })
+    expect(carriers.map((carrier) => carrier.weapons.map(({ profileIds }) => profileIds))).toEqual([[], [[`given:${enhancement}`]]])
   })
 
   it('is given at its record’s profile to a bearer VS Data does not arm with it', () => {
