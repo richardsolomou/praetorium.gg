@@ -119,7 +119,7 @@ function NewGame({
 }) {
   const openedOn = friend ? friendValue(friend.id) : group ? groupValue(group.token) : null
   const [picked, setPicked] = useState(openedOn)
-  const { played, unplayed } = usePlayedWith()
+  const { played, unplayed, playedAt, loading } = usePlayedWith()
   const { data: me } = useQuery(meQuery())
   const groupsRead = useQuery(groupsQuery())
   const { data: friendships } = useQuery(friendshipsQuery())
@@ -148,7 +148,12 @@ function NewGame({
   const name = groups.find((candidate) => candidate.token === token)?.name ?? 'This group'
 
   const alone = useOpenBattle({ friendId, roster, source })
-  const together = useGroupBattle(token ?? '', me?.id ?? null, roster?.id)
+  const together = useGroupBattle({
+    token: token ?? '',
+    viewerId: me?.id ?? null,
+    rosterId: roster?.id,
+    playedAt: loading ? null : playedAt,
+  })
   const hidden = useHiddenListGame(token ?? '', onClose)
   const league = useRoundsGame({ token: token ?? '', name, kind, onClose, onPage: token !== null && token === group?.token })
   const setups = { battle: token ? together : alone, hidden, 'round-robin': league, 'last-list': league }
@@ -481,11 +486,25 @@ function useHiddenListGame(token: string, onClose: () => void): Setup {
   }
 }
 
-function useGroupBattle(token: string, viewerId: string | null, rosterId?: string): Setup {
+function useGroupBattle({
+  token,
+  viewerId,
+  rosterId,
+  playedAt,
+}: {
+  token: string
+  viewerId: string | null
+  rosterId?: string
+  /** Null while it loads. The first opponent starts out picked, so none show until their order is known. */
+  playedAt: ((id: string) => number | null) | null
+}): Setup {
   const { data: group, error: unread } = useQuery({ ...groupQuery(token), enabled: token !== '' })
   const play = usePlayGroupGame(token)
   const referee = useRefereeGroupGame(token)
-  const opponents = (group?.members ?? []).filter((member) => member.status === 'accepted' && member.userId !== viewerId)
+  const opponents = (group?.members ?? [])
+    .filter((member) => member.status === 'accepted' && member.userId !== viewerId)
+    .map((member) => ({ ...member, playedAt: playedAt?.(member.userId) ?? 0 }))
+    .toSorted((one, other) => other.playedAt - one.playedAt)
   // Refereeing seats two people besides the reader.
   const canReferee = opponents.length >= 2
   const [wantsReferee, setRefereeing] = useState(false)
@@ -500,7 +519,7 @@ function useGroupBattle(token: string, viewerId: string | null, rosterId?: strin
   const [role, setRole] = useState<SoloPairRole>('solo')
   const [picked, setPicked] = useState<Record<string, string>>({})
   const seats = refereeing ? refereedSeats(shape) : seatsFor(shape, role)
-  // A duel starts against the first member, as most groups have only a few.
+  // A duel starts against whoever was played last.
   const seatedIn = (seat: Seat) =>
     opponents.find((member) => member.userId === picked[seat.id])?.userId ??
     (shape === '1v1' && !refereeing ? (opponents[0]?.userId ?? null) : null)
@@ -563,7 +582,7 @@ function useGroupBattle(token: string, viewerId: string | null, rosterId?: strin
             ),
           }
         : undefined,
-    ready: Boolean(group) && seats.every(seatedIn),
+    ready: Boolean(group && playedAt) && seats.every(seatedIn),
     pending,
     start: () => {
       advanceOnboarding('battle', 'battle-kind', 'battle-setup-size')
@@ -573,7 +592,7 @@ function useGroupBattle(token: string, viewerId: string | null, rosterId?: strin
     action: battleAction(pending),
     fields: unread ? (
       <Problem error={unread} />
-    ) : !group ? null : (
+    ) : !group || !playedAt ? null : (
       <>
         {opponents.length ? (
           <>

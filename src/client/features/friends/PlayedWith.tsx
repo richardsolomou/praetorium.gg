@@ -62,7 +62,7 @@ export function usePlayedWith() {
   const signedIn = Boolean(me)
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: signedIn })
   const { data: groups = [] } = useQuery({ ...groupsQuery(), enabled: signedIn })
-  const { data: profile } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn })
+  const { data: profile, isLoading: profileLoading } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn })
   const feed = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
   // In this order the first of them are the ones the Battles page reads, so the two share that read.
   const mine = groups.filter((group) => group.ownMember?.status === 'accepted').toSorted(byLatestGame)
@@ -73,7 +73,7 @@ export function usePlayedWith() {
   const unread = useUnreadFriendPaths(signedIn)
   const { date } = useDateFormatting()
   const [since] = useState(() => Date.now() - ABANDONED_AFTER)
-  if (!me) return { played: [], unplayed: [] }
+  if (!me) return { played: [], unplayed: [], playedAt: () => null, loading: false }
   const battles = battlesFrom(feed.data)
   // Only the whole feed can show a friend was never played: the profile reads just the latest battles.
   const wholeFeed = feed.isSuccess && !feed.hasNextPage
@@ -81,6 +81,13 @@ export function usePlayedWith() {
   const summary = new Map(summaries.flatMap(({ data }) => data ?? []).map((entry) => [entry.token, entry]))
   const records = new Map(profile?.record.opponents.map((opponent) => [opponent.id, opponent]))
   const latest = new Map(profile?.facets.opponents.map((facet) => [facet.value, facet.latest]))
+  const playedTogether = (id: string) => {
+    const together = battles.filter((battle) => battle.playerIds.includes(id))
+    const going = together.filter((battle) => underWay(battle, since))
+    const active = going.find((battle) => battle.status === 'playing') ?? going[0]
+    const last = active ?? together[0]
+    return { active, last, at: last?.lastActivity ?? latest.get(id) ?? null }
+  }
   const isUnread = (path: string) => unread.some((opened) => opened === path || opened.startsWith(`${path}/`))
 
   const groupRows = mine.map((group): Row => {
@@ -105,13 +112,9 @@ export function usePlayedWith() {
     }
   })
   const friendRows = friends.map((friend): Row => {
-    const together = battles.filter((battle) => battle.playerIds.includes(friend.id))
-    const going = together.filter((battle) => underWay(battle, since))
-    const active = going.find((battle) => battle.status === 'playing') ?? going[0]
-    const last = active ?? together[0]
+    const { active, last, at } = playedTogether(friend.id)
     const record = records.get(friend.id)
     const said = last ? battleLine(last, me.id, friend.id) : null
-    const at = last?.lastActivity ?? latest.get(friend.id) ?? null
     return {
       key: friend.id,
       people: [friend],
@@ -133,6 +136,10 @@ export function usePlayedWith() {
       .filter((row) => row.at !== null || row.waiting)
       .toSorted((one, other) => (other.at ?? Infinity) - (one.at ?? Infinity) || 0),
     unplayed: rows.filter((row) => row.at === null && !row.waiting),
+    /** When the reader last played somebody, friend or not. */
+    playedAt: (id: string) => playedTogether(id).at,
+    /** Whether a first read that the order rests on is still under way; one that failed is not. */
+    loading: feed.isLoading || profileLoading,
   }
 }
 

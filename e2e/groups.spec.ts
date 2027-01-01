@@ -523,6 +523,23 @@ test('New battle keeps each kind’s settings and holds a failed start', async (
   await page.waitForURL(/\/battles\/[^/]+$/)
 })
 
+test('whoever was played last in a group is the opponent New battle picks', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
+  const dialog = await openNewBattle(page)
+  const opponents = dialog.getByRole('group', { name: 'Opponent' }).getByRole('button')
+  const played = await opponents.last().textContent()
+  expect(await opponents.first().textContent()).not.toBe(played)
+  await opponents.last().click()
+  await dialog.getByRole('button', { name: 'Open battle' }).click()
+  await page.waitForURL(/\/battles\/[^/]+$/)
+
+  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
+  await openNewBattle(page)
+  await expect(opponents.first()).toHaveText(played!)
+  await expect(opponents.first()).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('Back on a phone closes only the dialog on top', async ({ page }) => {
   await signInAsPreview(page)
   await page.setViewportSize(PHONE)
