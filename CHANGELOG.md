@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.9.1 (2027-01-01)
+
+### Patch Changes
+
+- f44def3: [battles] New battle opens ready for a game, with group games listed below and extra settings folded away.
+
 ## 1.9.0 (2027-01-01)
 
 ### Minor Changes
