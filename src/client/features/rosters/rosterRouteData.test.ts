@@ -1,7 +1,7 @@
 import { QueryClient, onlineManager } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as functions from '../../../server/functions'
-import { priceQuery, rosterAccessQuery, rosterBootstrapQuery } from '../../queries'
+import { battleQuery, factionQuery, priceQuery, rosterAccessQuery, rosterBootstrapQuery, sealedEventRosterQuery } from '../../queries'
 import { loadRoster } from './rosterRouteData'
 
 const bootstrap = (name: string, updatedAt = 0, editable = false) =>
@@ -176,4 +176,19 @@ it("opens a copy an older app left on the device as one, so the builder's saves 
   await load(client)
   const access = client.getQueryData(rosterAccessQuery('army').queryKey)
   expect(access?.olderCopy).toBe(true)
+})
+
+it.each([
+  ['a battle', { battle: 'token' }],
+  ['a sealed event', { sealedEvent: 'league', event: 'round' }],
+])('sends a list opened from %s with its faction, which the device may already hold', async (_source, deps) => {
+  const client = newClient()
+  const roster = { id: 'army', name: 'Fielded army', text: '', built: { catalogueId: 'necrons', detachmentIds: [], units: [] } }
+  const view = { players: [{ id: 'player', roster, units: [] }] }
+  client.setQueryData(battleQuery('token').queryKey, { kind: 'battle', view } as never)
+  client.setQueryData(sealedEventRosterQuery('league', 'round', 'army').queryKey, roster as never)
+  const necrons = { id: 'necrons', displayName: 'Necrons' }
+  vi.spyOn(functions, 'faction').mockResolvedValue(necrons as never)
+  await loadRoster(client, 'army', deps)
+  expect(client.getQueryData(factionQuery('necrons').queryKey)).toEqual(necrons)
 })
