@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.11.8 (2027-01-01)
+
+### Patch Changes
+
+- 9dec6ef: [battles] Track each unit's limits when it uses its own rule for Fire Overwatch or Heroic Intervention.
+
 ## 1.11.7 (2027-01-01)
 
 ### Patch Changes
