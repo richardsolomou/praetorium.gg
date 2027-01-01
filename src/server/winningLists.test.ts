@@ -286,7 +286,7 @@ it('compares with the figures an earlier revision measured, and with the lists m
   await store.prepare()
   await store.list(reimported)
 
-  expect(await store.comparison('x', 2000)).toMatchObject({ lists: 11, waiting: 1, spreads: { units: { min: 0, max: 9 } } })
+  expect(await store.comparison('x', 2000)).toMatchObject({ lists: 11, waiting: 1, standIn: true, spreads: { units: { min: 0, max: 9 } } })
 })
 
 it('keeps lists no longer legal when asked for them', () => {

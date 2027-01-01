@@ -26,7 +26,7 @@ afterEach(() => vi.useRealTimers())
 const spread = { min: 1, low: 2, high: 3, max: 4 }
 const spreads = { units: spread, models: spread, wounds: spread, objectiveControl: spread }
 
-it('recovers from a failed read, then compares with the lists measured so far until all are', async () => {
+it('recovers from a failed read, then compares with the lists measured so far until every list has its own figures', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const picks = [{ entryId: 'squad' }]
   const list = { catalogueId: 'cat', detachmentIds: [], picks, pickIndices: [0], inactivePicks: [] }
@@ -81,8 +81,13 @@ it('recovers from a failed read, then compares with the lists measured so far un
     expect(text()).toContain('From 10 of 12 published top finishes for Orks at 2000 pts so far')
     expect(compared()).toBe(true)
 
-    await answer({ lists: 12, waiting: 0, spreads })
+    await answer({ lists: 12, waiting: 0, standIn: true, spreads })
     expect(text()).toContain('From 12 published top finishes for Orks at 2000 pts, legal today')
+
+    // An earlier snapshot's figures give way to the fresh ones while the dialog stays open.
+    const measured = { ...spreads, units: { ...spread, low: 7, high: 8, max: 9 } }
+    await step(() => (server.comparison = { lists: 12, waiting: 0, standIn: false, spreads: measured }), 16_000)
+    expect(text()).toContain('7–8')
   } finally {
     await act(async () => root.unmount())
     client.clear()

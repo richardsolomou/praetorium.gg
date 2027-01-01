@@ -668,17 +668,18 @@ export function winningListsStore(
     },
     /**
      * Null until the first import finishes; `spreads` is null where too few lists can be compared, and covers the lists
-     * measured so far while others are `waiting`.
+     * measured so far while others are `waiting`; `standIn` while any of them has an earlier revision's or release's figures.
      */
     comparison: async (catalogueId: string, battleSize: number) => {
       read()
       if (!shown?.complete) return null
       const lists = matchingLists(shown.topFinishes, catalogueId, { battleSize })
-      if (lists.length < COMPARED_LISTS_MIN) return { lists: lists.length, waiting: 0, spreads: null }
+      if (lists.length < COMPARED_LISTS_MIN) return { lists: lists.length, waiting: 0, standIn: false, spreads: null }
       const known = await measured.read(lists.map(({ id }) => id))
       const waiting = lists.filter(({ id }) => !known.has(id)).length
       const figures = lists.flatMap(({ id }) => known.get(id) ?? [])
-      return { lists: figures.length + waiting, waiting, spreads: listSpreads(figures) }
+      const standIn = lists.some(({ id }) => known.has(id) && measured.isDue(id))
+      return { lists: figures.length + waiting, waiting, standIn, spreads: listSpreads(figures) }
     },
     unitLists: (catalogueId: string, entryId: string) => {
       read()

@@ -101,6 +101,8 @@ export function listMeasurer({
       start()
       return under.lists
     },
+    /** Whether a list's figures, or another revision's or release's in their place, are still to be measured. */
+    isDue: (id: string) => awaited.has(id) || later.has(id),
     /** Measures lists before anybody asks for them. */
     ahead: async (ids: readonly string[]) => {
       const under = current()
