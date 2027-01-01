@@ -19,14 +19,15 @@ import type { BattleClock } from '../../../core/battleClock'
 import type { ReportEntry } from '../../../core/battleReport'
 import { playsStratagem } from '../../../core/sideStratagems'
 import type { ReservesMove } from '../../../core/battleStratagems'
-import { unitsArriving, unitsFromReserves, unitsMovedByStratagem } from '../../../core/battleUnits'
+import { stratagemReservePicker, unitsArriving, unitsFromReserves } from '../../../core/battleUnits'
+import type { ReserveSelection } from '../../../core/battleReserveSelection'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
 import { movesFromReserves, movesToReserves, phaseName, type RosterReminder } from '../../../core/reminders'
 import { useWatchBattle } from './useWatchBattle'
 import { BattleMenu } from './BattleMenu'
 import { type MissedActionDraft, MissedActionDialog } from './MissedActionDialog'
 import { ReminderDialog } from './ReminderDialog'
-import { arrivalAdvice, UnitMovesDialog } from './UnitMovesDialog'
+import { arrivalAdvice, stratagemMoveAdvice, UnitMovesDialog } from './UnitMovesDialog'
 import { CpGainDialog, cpGainDismissalKey } from './CpGainDialog'
 import { reminderSummarySource } from './reminderSummaries'
 import type { WhenDrawn } from '../../../contracts/missions'
@@ -729,7 +730,8 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                 ...(playedArmies > 1 ? [moveAsk.army.playerName] : []),
                 moveAsk.stratagem ?? `Round ${view.round} · ${phaseName(view.phase)} phase`,
               ].join(' · ')}
-              advice={moveAsk.stratagem ? 'Tick the units it moved.' : arrivalAdvice(view.round, moveAsk.units)}
+              advice={moveAsk.stratagem ? stratagemMoveAdvice(moveAsk.selection) : arrivalAdvice(view.round, moveAsk.units)}
+              allows={moveAsk.allows}
               pending={pending}
               moving={movingUnits}
               onMove={(unitKeys) =>
@@ -758,6 +760,8 @@ type UnitMoveAsk = {
   units: readonly UnitState[]
   /** The Stratagem used, by its name. */
   stratagem?: string
+  selection?: ReserveSelection
+  allows?: ReturnType<typeof stratagemReservePicker>['allows']
 }
 
 /**
@@ -766,7 +770,7 @@ type UnitMoveAsk = {
  */
 function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | undefined): UnitMoveAsk[] {
   const used = table.flatMap((side) =>
-    side.stratagems.flatMap(({ key, name, detachment, sharedWith, reserves, reserveTargets, lastUse }) =>
+    side.stratagems.flatMap(({ key, name, detachment, sharedWith, reserves, reserveTargets, reserveSelection, lastUse }) =>
       reserves && lastUse !== undefined
         ? side.armies
             // An ally's Detachment never moves the other ally's units.
@@ -776,7 +780,8 @@ function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | u
               scope: 'battle' as const,
               direction: reserves,
               army,
-              units: unitsMovedByStratagem(army.units, { reserves, reserveTargets }),
+              ...stratagemReservePicker(army.units, { reserves, reserveTargets, reserveSelection }),
+              selection: reserveSelection,
               stratagem: name,
             }))
         : [],

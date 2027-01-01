@@ -245,6 +245,11 @@ describe('the units that may arrive from reserves in round 1', () => {
     ['the unit that holds a rule for itself', { fromRound: 1, to: 'unit' }, [true, undefined]],
     ['every unit a rule names', { fromRound: 1, to: 'friendly', recipientKeywords: ['TACTICUS'] }, [undefined, true]],
     ['none for a rule that starts in round 2', { fromRound: 2, to: 'unit' }, [undefined, undefined]],
+    [
+      'none for a conditional grant',
+      { fromRound: 1, to: 'friendly', recipientKeywords: ['TACTICUS'], conditional: true },
+      [undefined, undefined],
+    ],
   ])('marks %s', (_, arrives, expected) => {
     expect(early(arrives)).toEqual(expected)
   })

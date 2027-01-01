@@ -461,6 +461,21 @@ const timedStratagemEffectSchema = z.object({
   kind: z.enum(['core-stratagem', 'stratagem']),
   effect: z.object({ duration: z.enum(['end-of-phase', 'end-of-turn']) }),
 })
+const stratagemDetailEffectsSchema = z.object({
+  effect: z.unknown().optional(),
+  effects: z.unknown().optional(),
+  target: z
+    .object({ side: z.literal('friendly') })
+    .optional()
+    .catch(undefined),
+})
+const stratagemEffectListSchema = z
+  .array(z.object({ kind: z.string().optional(), duration: z.unknown().optional(), effect: z.unknown().optional() }))
+  .min(1)
+const effectDurationSchema = z
+  .enum(['phase', 'end-of-phase', 'turn', 'end-of-turn'])
+  .transform((value) => (value === 'phase' || value === 'end-of-phase' ? 'phase' : 'turn'))
+const effectWithDurationSchema = z.object({ duration: effectDurationSchema })
 const targetSideSchema = z.enum(['friendly', 'enemy'])
 const targetAlternativeSchema = z.object({ side: targetSideSchema.optional() })
 
@@ -499,6 +514,30 @@ function compactSnapShooting(
   }
 }
 
+function stratagemCombatDuration(detail: unknown, hasStratagemTarget: boolean, knowsTargetSide: boolean) {
+  const stated = hasStratagemTarget ? stratagemDetailEffectsSchema.safeParse(detail).data : undefined
+  if (stated?.effects === undefined) {
+    const single = timedStratagemEffectSchema.safeParse(detail).data?.effect.duration
+    return effectDurationSchema.safeParse(single).data
+  }
+  // Focus fire treats a lasting effect with no target side as a defence of the selected unit.
+  if (!knowsTargetSide && !stated.target) return undefined
+  const effects = stratagemEffectListSchema.safeParse(stated.effects).data
+  if (!effects) return undefined
+  const durations = effects.map((effect) => {
+    const own = effectWithDurationSchema.safeParse(effect).data?.duration
+    // An extension carries the repeated effect inside it, as Bastion of Faith does for its second unit.
+    if (effect.kind !== 'extend-to-second-unit') return own
+    const repeated = effectWithDurationSchema.safeParse(effect.effect).data?.duration
+    return effect.duration === undefined || repeated === own ? repeated : undefined
+  })
+  const common = durations[0]
+  // A card-wide duration applies to every combat choice. Without a per-choice link, even an untimed effect prevents that promotion.
+  if (!common || !durations.every((value) => value === common)) return undefined
+  if (stated.effect !== undefined && effectWithDurationSchema.safeParse(stated.effect).data?.duration !== common) return undefined
+  return common
+}
+
 function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown) {
   const parsed = target?.oneOf
     ? z.array(targetAlternativeSchema).min(1).safeParse(target.oneOf).data
@@ -506,10 +545,10 @@ function combatTimingOf(target: Record<string, unknown> | undefined, detail: unk
   const sides = parsed?.map(({ side }) => side) ?? []
   // A choice that may select an enemy cannot be assumed to cover attacks from every enemy.
   const side = sides.includes('enemy') ? 'enemy' : sides.length && sides.every((value) => value === 'friendly') ? 'friendly' : undefined
-  const end = timedStratagemEffectSchema.safeParse(detail).data?.effect.duration
+  const duration = stratagemCombatDuration(detail, target !== undefined, side !== undefined)
   return {
     ...(side ? { target: side } : {}),
-    ...(end ? { duration: end === 'end-of-phase' ? 'phase' : 'turn' } : {}),
+    ...(duration ? { duration } : {}),
   }
 }
 function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[]) {

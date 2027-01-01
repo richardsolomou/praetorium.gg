@@ -1,5 +1,17 @@
 # praetorium
 
+## 1.10.5 (2027-01-01)
+
+### Patch Changes
+
+- b3259b3: [simulator] Apply lasting defensive Stratagems like Bastion of Faith across multiple attackers in focus fire.
+
+## 1.10.4 (2027-01-01)
+
+### Patch Changes
+
+- 824fa4c: [app] The Friends tab on a phone now sits just before More, so More is last again.
+
 ## 1.10.3 (2027-01-01)
 
 ### Patch Changes

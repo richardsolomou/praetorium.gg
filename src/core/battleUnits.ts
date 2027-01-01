@@ -5,6 +5,7 @@ import { refuse, sidePlayers } from './battlePrimitives'
 import { matchesKeywordSelector } from './keywords'
 import { combatTargetAdmits } from './combatRules'
 import type { Stratagem } from './battleStratagems'
+import { reserveSelectionAllows, type ReserveSelection } from './battleReserveSelection'
 import { withoutFactionPrefix } from './name'
 import type { RosterReminder } from './reminders'
 import type { PlannedStart } from './startingPlan'
@@ -544,10 +545,33 @@ export function unitsMovedByStratagem<T extends UnitState>(
   { reserves, reserveTargets }: Pick<Stratagem, 'reserves' | 'reserveTargets'>,
 ): T[] {
   if (!reserves) return []
-  const hosts = reserves === 'to-reserves' ? unitsOnTable(units) : unitsInReserves(units)
+  const hosts = stratagemHosts(units, reserves)
   if (reserveTargets === undefined) return hosts // Frozen pools before target filters asked about all standing hosts.
   return hosts.filter((host) => {
-    const keywords = attachedUnits(units, host.key).flatMap((unit) => (unit.destroyed ? [] : (unit.keywords ?? [])))
+    const keywords = standingKeywords(units, host.key)
     return reserveTargets.some((target) => combatTargetAdmits(target, keywords))
   })
+}
+
+const stratagemHosts = <T extends UnitState>(units: readonly T[], reserves: Stratagem['reserves']) =>
+  reserves === 'to-reserves' ? unitsOnTable(units) : unitsInReserves(units)
+
+const standingKeywords = <T extends UnitState>(units: readonly T[], key: string) =>
+  attachedUnits(units, key).flatMap((unit) => (unit.destroyed ? [] : (unit.keywords ?? [])))
+
+export function stratagemReservePicker<T extends UnitState>(
+  army: readonly T[],
+  stratagem: Pick<Stratagem, 'reserves' | 'reserveTargets'> & { reserveSelection?: ReserveSelection },
+) {
+  const units = unitsMovedByStratagem(army, stratagem)
+  const { reserveSelection, reserves } = stratagem
+  if (!reserveSelection || !reserves) return { units } // Older frozen pools only know the candidates.
+  const moving = new Set(units.map(({ key }) => key))
+  const candidates = stratagemHosts(army, reserves).map(({ key }) => ({
+    key,
+    moves: moving.has(key),
+    keywords: standingKeywords(army, key),
+  }))
+  const allows = (picked: readonly string[], complete: boolean) => reserveSelectionAllows(reserveSelection, candidates, picked, complete)
+  return { units: units.filter(({ key }) => allows([key], false)), allows }
 }

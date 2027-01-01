@@ -12,7 +12,9 @@ import { reduceBattle, type Command, type Secondary } from '../../../core/battle
 import { battleClock } from '../../../core/battleClock'
 import { ALICE, BOB, builtRoster, CAROL, log, NAMES, turns } from '../../../core/battle.fixtures'
 import { battleView } from '../../../core/battleView'
+import { stratagemSchema } from '../../../core/commands'
 import type { MissionAward } from '../../../core/scoring'
+import { textFactsOfVsData } from '../../../shared/vsDataEffects'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
 import { writeStoredValue } from '../../storedValue'
 import { battleMatchupIds } from './battlefieldLayout'
@@ -624,6 +626,39 @@ it('asks which units a Stratagem moved even once its phase has passed', async ()
   // The unit it moved can come back in this Movement phase, so that is the next question.
   await settles(() => expect(opened()).toContain('Tick the units arriving this turn.'))
 }, 15_000)
+
+it('limits a reserve Stratagem to one target and lets the player change the pick', async () => {
+  const { reserveTargets, reserveSelection } = textFactsOfVsData({
+    reserves: { enters: { to: 'unit' } },
+    stratagemTarget: { count: 1, conditions: ['not-in-engagement-range'] },
+  })
+  const stratagem = stratagemSchema.parse({
+    key: 'reserve-move',
+    name: 'Reserve move',
+    cp: 0,
+    limit: 'phase',
+    reserves: 'to-reserves',
+    reserveTargets,
+    reserveSelection,
+  })
+  const start = waitingBattle({ stratagems: [stratagem] }).filter(([, command]) => command.kind !== 'set-unit-formation')
+  const used: Entries = [...start, [ALICE, { kind: 'use-stratagem', key: stratagem.key }]]
+  const { sent, press, settles } = await renderBattle(used)
+  await settles(() => {
+    expect(ticks()).toHaveLength(2)
+    expect(opened()).toContain('Choose units outside Engagement Range.')
+  })
+  await act(async () => ticks()[0]!.click())
+  expect(ticks()[1]?.disabled).toBe(true)
+  await act(async () => ticks()[0]!.click())
+  expect(ticks()[1]?.disabled).toBe(false)
+  await act(async () => ticks()[1]!.click())
+  expect(ticks()[0]?.disabled).toBe(true)
+  await press('Move 1 to reserves')
+  expect(sent.filter(({ kind }) => kind === 'set-unit-formation')).toEqual([
+    { kind: 'set-unit-formation', playerId: ALICE, unitKey: 'u1', formation: 'strategic-reserves' },
+  ])
+})
 
 it('asks again about a Stratagem undone and used again', async () => {
   const stratagems = [{ key: 'angelic-descent', name: 'Angelic Descent', cp: 0, limit: 'phase' as const, reserves: 'to-reserves' as const }]
