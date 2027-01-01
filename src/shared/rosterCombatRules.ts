@@ -175,11 +175,31 @@ function stratagemChoicePicksOf(
  * A core Feel No Pain, which no record states (`FEEL_NO_PAIN_FACTS`), is listed for the defender by
  * its typed ability or its name, starred or not.
  */
-const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'name' | 'core' | 'grantLocalId'>) =>
+type SheetAbility = Datasheet['abilities'][number]
+const wordedFeelNoPain = (ability: SheetAbility) =>
   ability.kind === 'core' &&
   !ability.grantLocalId &&
   !ability.core?.models &&
-  (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
+  (ability.conditionalFeelNoPain ||
+    (ability.core ? ability.core.ability === 'feel-no-pain' : /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name))))
+
+function calculatesFeelNoPain(ability: SheetAbility, rules: readonly CombatRule[]) {
+  const { conditionalFeelNoPain: grant, grantSources } = ability
+  if (!grant || !grantSources?.length) return false
+  return grantSources.every(({ record, pickIndex }) => {
+    const key = `ability:${record}`
+    const effects = rules
+      .filter((rule) => (rule.choiceRuleRecord ?? `ability:${rule.vsDataId}`) === key && rule.ownerPick === pickIndex)
+      .flatMap((rule) => combatRuleChoices(rule).flatMap((choice) => choice.effects.filter(({ role }) => role === 'defender')))
+    return grant.against?.length
+      ? grant.against.every((against) =>
+          effects.some(
+            (effect) => (against === 'psychic-attacks' ? effect.psychicFeelNoPain : effect.mortalFeelNoPain) === grant.threshold,
+          ),
+        )
+      : effects.some(({ feelNoPain }) => feelNoPain === grant.threshold)
+  })
+}
 
 /**
  * As a second Order: each allowance from the unit's or its leaders' own records, matched to the
@@ -961,6 +981,7 @@ function rosterCombatRules(
   const selectedPick = data.picks[data.pickIndex!]!
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const candidates: CombatRule[] = []
+  const conditionalDefences = new Map<string, SheetAbility>()
   const { attached, others, unitKeywords } = neighbours
   const supportKeywords: CombatRuleJudge['supportKeywords'][number][] = [{ keywords: sheet.keywords }]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
@@ -1080,13 +1101,14 @@ function rosterCombatRules(
       ability.core?.ability ??
       (ability.kind === 'core' && ability.id.startsWith('core-ability:') ? ability.id.slice('core-ability:'.length) : undefined)
     const typedCore = !record && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
-    const namedRecord = !record && !ability.description && !typedCore ? namedRecordOf(ability) : undefined
+    const namedRecord = !record && !ability.description && !typedCore && !ability.conditionalFeelNoPain ? namedRecordOf(ability) : undefined
     const choiceRecord = record ?? namedRecord
     const coreRecord = typedCore ? `${CORE_RECORD}${core}` : choiceRecord
     const vsFacts = record ? (facts ?? {}) : (typedCore ?? (namedRecord ? vsRecordFactsOf(loaded, namedRecord) : undefined))
     // VS Data's shared Feel No Pain record names the rule but states no combat.
     const named = ability.description || vsFacts?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
     if (!ability.description && !vsFacts && !named) continue
+    if (named && ability.conditionalFeelNoPain) conditionalDefences.set(`unit:${ability.id}`, ability)
     const grants = named ? [] : (vsFacts?.abilityGrants?.grants ?? [])
     add(
       {
@@ -1183,9 +1205,13 @@ function rosterCombatRules(
     }
   }
   if (rules) addListedRules(loaded, rules, { data, sheet, neighbours, candidates, add })
+  const read = candidates.filter((rule) => {
+    const chip = conditionalDefences.get(rule.id)
+    return !chip || !calculatesFeelNoPain(chip, candidates)
+  })
   // A freeze keeps every unit's judged copy, as a read keeps one by its ID only once the fallen
   // units' copies are left out (`frozenCombatants`).
-  return sourcePicks ? candidates : [...byId(candidates).values()]
+  return sourcePicks ? read : [...byId(read).values()]
 }
 
 /** Adds the army, Detachment and Stratagem rules the unit can use, after its own and its neighbours'. */

@@ -70,7 +70,9 @@ type GrantIdentity = z.infer<typeof compactGrantIdentitiesSchema>[number]
 function grantOf(grant: z.infer<typeof grantSchema>, identity?: GrantIdentity): WrittenAbilityGrant {
   const local = !grant.record && !grant.core ? identity?.localId : undefined
   const qualifiers = {
-    ...(grant.against ? { condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` } : {}),
+    ...(grant.against
+      ? { against: grant.against, condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` }
+      : {}),
     ...(grant.conditional ? { conditional: true as const } : {}),
     ...(grant.option ? { option: grant.option } : {}),
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),

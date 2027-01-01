@@ -1,6 +1,6 @@
 import { normalizeRuleReference, ruleReferenceMatches } from '../core/ruleReference'
 import { escapeRegExp } from '../core/text'
-import type { AbilityGrantStatement } from '../core/textFacts'
+import type { AbilityGrantAgainst, AbilityGrantStatement } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
 
 export const grantLocalKey = (source: string, { localId, optionRule }: { localId?: string; optionRule?: string }) =>
@@ -10,6 +10,7 @@ type AbilityGrant = {
   name: string
   recipient: 'bearer' | 'leader' | 'unit' | 'models'
   models?: string
+  against?: AbilityGrantAgainst[]
   condition?: string
   conditional?: true
   option?: string
@@ -52,7 +53,7 @@ export function parseAbilityGrants(
     explicitDeployment = false,
     limits: Pick<
       AbilityGrant,
-      'condition' | 'conditional' | 'option' | 'record' | 'localId' | 'optionRule' | 'statedIn' | 'keyword' | 'core'
+      'against' | 'condition' | 'conditional' | 'option' | 'record' | 'localId' | 'optionRule' | 'statedIn' | 'keyword' | 'core'
     > = {},
   ): AbilityGrant[] => {
     // A typed identity describes one ability, including an inline grant with no record of its own.
@@ -105,6 +106,7 @@ export function parseAbilityGrants(
       }
       if (written.linked && !allowUnlinkedDeployment && (written.localId || !linked(written.written))) return []
       return grant(written.written, written.recipient, written.explicit, {
+        ...(written.against ? { against: written.against } : {}),
         ...(written.condition ? { condition: written.condition } : {}),
         ...(written.conditional ? { conditional: written.conditional } : {}),
         ...(written.option ? { option: written.option } : {}),
