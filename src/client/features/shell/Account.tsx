@@ -13,6 +13,7 @@ import { reconcileAppAccount } from '../../offline/appSnapshot'
 import { setNativeAccountMenuOpen } from '../../nativeBridge'
 import { forgetThisDevice } from '../../pushNotifications'
 import { forgetThisBrowser } from '../../webPush'
+import { forgetAdminListSearch } from '../admin/adminSearch'
 import { clearWatchBattle } from '../battle/watchFollowing'
 import { meQuery } from '../../queries'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
@@ -50,6 +51,8 @@ function useAccountControls() {
       const owner = me?.id
       // Forgotten while the session still exists, since the server only lets an account remove its own device.
       await Promise.all([forgetThisDevice(), forgetThisBrowser()])
+      // Before the request, as the page can close while it is on its way, and again after it, as the list can still be sorted meanwhile.
+      forgetAdminListSearch()
       // Kept alive, so leaving or closing the page right after the press still signs the player out.
       const result = await authClient.signOut({ fetchOptions: { keepalive: true } })
       if (result.error) throw new Error('Sign-out failed. Your saved work is still on this device. Try again.')
@@ -58,6 +61,7 @@ function useAccountControls() {
       if (owner && unsynced === false)
         await clearLocalState(owner).catch((error: unknown) => posthog.captureException(error, { operation: 'sign_out_local_work' }))
       forgetDeviceFilterPreferences()
+      forgetAdminListSearch()
       reconcileAppAccount(queryClient, null)
       queryClient.setQueryData(meQuery().queryKey, null)
       await clearSavedApp().catch((error: unknown) => posthog.captureException(error, { operation: 'sign_out_saved_data' }))

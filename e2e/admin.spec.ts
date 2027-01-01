@@ -90,6 +90,8 @@ test('an administrator finds a player, views the app as them and deletes their a
   await page.getByRole('button', { name: 'Exit' }).click()
   await expect(page).toHaveURL('/admin')
   await page.waitForLoadState('networkidle')
+  // Nothing in the address names the search, so it comes back from the device.
+  await expect(page.getByLabel('Search players')).toHaveValue(supportEmail)
 
   await page.getByLabel('Search players').fill(supportEmail)
   await expect(players).toHaveCount(1)
@@ -99,4 +101,10 @@ test('an administrator finds a player, views the app as them and deletes their a
   await expect(page.getByText('No players match this search.')).toBeVisible()
   await supportPage.reload()
   await expect(supportPage.getByRole('button', { name: `Account menu for ${supportName}` })).toHaveCount(0)
+
+  // The kept search is a player's email, so it must not outlive the administrator's session.
+  const kept = () => page.evaluate(() => localStorage.getItem('praetorium:admin-players'))
+  expect(await kept()).toContain(supportEmail)
+  await signOut(page)
+  await expect.poll(kept).toBeNull()
 })
