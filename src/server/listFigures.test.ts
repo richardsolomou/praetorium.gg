@@ -7,7 +7,7 @@ it('measures in the background once, leaving out a list that fails and standing 
   let start = () => {}
   const started = new Promise<void>((resolve) => (start = resolve))
   const measured: string[] = []
-  const read = listMeasurer({
+  const { read } = listMeasurer({
     revision: () => 'revision',
     kept: async (id) => (id === 'new' || id === 'broken' ? undefined : { figures: figures(1), current: id === 'kept' }),
     measure: async (id) => {
@@ -27,4 +27,30 @@ it('measures in the background once, leaving out a list that fails and standing 
     expect(Object.fromEntries(await read(ids))).toEqual({ kept: figures(1), stale: figures(2), new: figures(2), broken: null }),
   )
   expect(measured.toSorted()).toEqual(['broken', 'new', 'stale'])
+})
+
+it('measures lists ahead of any reader, and first the ones a reader has nothing to show for', async () => {
+  const release: (() => void)[] = []
+  const measured: string[] = []
+  const { read, ahead } = listMeasurer({
+    revision: () => 'revision',
+    kept: async () => undefined,
+    measure: async (id) => {
+      measured.push(id)
+      await new Promise<void>((resolve) => release.push(resolve))
+      return figures(1)
+    },
+    pause: async () => undefined,
+    onError: () => undefined,
+  })
+  const finish = async (count: number) => {
+    await vi.waitFor(() => expect(release).toHaveLength(count))
+    release[count - 1]!()
+  }
+
+  await ahead(['first', 'second', 'opened'])
+  expect((await read(['opened'])).has('opened')).toBe(false)
+  for (const count of [1, 2, 3]) await finish(count)
+
+  expect(measured).toEqual(['first', 'opened', 'second'])
 })

@@ -112,10 +112,11 @@ const importedSchema = z.object({
   release: z.string(),
   verdict: verdictSchema,
   draft: saveRosterSchema.nullable(),
-  /** By the release that measured it, as another may count otherwise. */
+  /** By the release and revision that measured it, as another may count otherwise; no revision means this import's. */
   measured: z
     .object({
       release: z.string(),
+      revision: z.string().optional(),
       figures: z.object({ units: z.number(), models: z.number(), wounds: z.number(), objectiveControl: z.number() }).nullable(),
     })
     .optional()
@@ -324,7 +325,10 @@ async function importWinningList(text: string) {
 
 async function importAndKeep(directory: string, id: string, text: string, revision: string): Promise<Imported> {
   const imported = await importWinningList(text)
-  const kept = { revision, release, verdict: imported?.verdict ?? null, draft: imported?.draft ?? null }
+  const before = await readJson(importedFile(directory, id), importedSchema)
+  // Figures an earlier revision measured stand in until the list is measured again.
+  const measured = before?.measured && { ...before.measured, revision: before.measured.revision ?? before.revision }
+  const kept = { revision, release, verdict: imported?.verdict ?? null, draft: imported?.draft ?? null, ...(measured ? { measured } : {}) }
   await fs.mkdir(path.dirname(importedFile(directory, id)), { recursive: true })
   await writeWhole(importedFile(directory, id), JSON.stringify(kept))
   return kept
@@ -460,6 +464,17 @@ const factionLists = (lists: readonly WinningList[], catalogueId: string, includ
     (list) => isTopFinish(list.record, list.event.players) && (includeNoLongerLegal || !list.problem) && listFamilyId(list) === family,
   )
 }
+
+/** Every list a roster's comparison can read: legal top finishes, where their faction and battle size have enough. */
+const comparedLists = (lists: readonly WinningList[]) =>
+  [
+    ...groupBy(
+      lists.filter((list) => isTopFinish(list.record, list.event.players) && !list.problem),
+      (list) => `${listFamilyId(list)}|${list.limit}`,
+    ).values(),
+  ]
+    .filter((alike) => alike.length >= COMPARED_LISTS_MIN)
+    .flat()
 
 /** Counts a list once however many copies it takes. */
 export function unitCounts(lists: readonly WinningList[], catalogueId: string, battleSize?: number) {
@@ -602,7 +617,9 @@ export function winningListsStore(
       // After a restart, the last finished lists stand in while a new revision or schema is checked, rather than a partial set.
       await loadFinished()
       const found = await importableLists(directory, revision, partial)
-      if (found) shown = { ...(await namePlacings(found)), revision, version: reading, complete: true, current: true }
+      if (!found) return
+      shown = { ...(await namePlacings(found)), revision, version: reading, complete: true, current: true }
+      void measured.ahead(comparedLists(shown.topFinishes).map(({ id }) => id)).catch(onError)
     })()
       .catch(onError)
       .finally(() => {
@@ -620,19 +637,19 @@ export function winningListsStore(
     revision: () => catalogue()?.revision,
     kept: async (id, revision) => {
       const held = await importOf(id)
-      return held?.revision === revision && held.measured
-        ? { figures: held.measured.figures, current: held.measured.release === release }
-        : undefined
+      if (!held?.measured) return undefined
+      const { figures, release: measuredBy, revision: measuredUnder = held.revision } = held.measured
+      return { figures, current: held.revision === revision && measuredUnder === revision && measuredBy === release }
     },
     measure: async (id, revision) => {
       let held = await importOf(id)
       if (held?.revision !== revision)
         held = await importAndKeep(directory, id, await fs.readFile(listFile(directory, id), 'utf8'), revision)
       const figures = held.draft && held.verdict && !held.verdict.problem ? await measureList(held.draft) : null
-      await writeWhole(importedFile(directory, id), JSON.stringify({ ...held, measured: { release, figures } }))
+      await writeWhole(importedFile(directory, id), JSON.stringify({ ...held, measured: { release, revision, figures } }))
       return figures
     },
-    // Somebody is waiting for these, so a list that ran into a one-off load doesn't hold the rest back for as long again.
+    // Capped, so a list that ran into a one-off load doesn't hold the rest back for as long again.
     pause: (took) => sleep(Math.min(PAUSE_PER_IMPORT * took, MEASURE_PAUSE_MAX_MS)),
     onError,
   })
@@ -650,19 +667,18 @@ export function winningListsStore(
       return shown?.complete ? unitCounts(shown.topFinishes, catalogueId, battleSize) : null
     },
     /**
-     * Null where too few lists can be compared or until the first import finishes; no list still `waiting` to be
-     * measured is in the answer until all are.
+     * Null until the first import finishes; `spreads` is null where too few lists can be compared, and covers the lists
+     * measured so far while others are `waiting`.
      */
     comparison: async (catalogueId: string, battleSize: number) => {
       read()
       if (!shown?.complete) return null
       const lists = matchingLists(shown.topFinishes, catalogueId, { battleSize })
       if (lists.length < COMPARED_LISTS_MIN) return { lists: lists.length, waiting: 0, spreads: null }
-      const known = await measured(lists.map(({ id }) => id))
+      const known = await measured.read(lists.map(({ id }) => id))
       const waiting = lists.filter(({ id }) => !known.has(id)).length
-      if (waiting) return { lists: lists.length, waiting, spreads: null }
       const figures = lists.flatMap(({ id }) => known.get(id) ?? [])
-      return { lists: figures.length, waiting: 0, spreads: listSpreads(figures) }
+      return { lists: figures.length + waiting, waiting, spreads: listSpreads(figures) }
     },
     unitLists: (catalogueId: string, entryId: string) => {
       read()

@@ -215,7 +215,7 @@ export const tournamentListComparisonQuery = (catalogueId: string, battleSize: n
     queryKey: ['tournament-list-comparison', catalogueId, battleSize],
     queryFn: () => tournamentListComparison({ data: { catalogueId, battleSize } }),
     staleTime: SSR_STALE_TIME,
-    // The first reader of a faction after a release waits while its lists are measured in the background.
+    // Lists still being measured in the background join the answer as they are done.
     refetchInterval: ({ state: { data } }) => (data === null ? 15_000 : data?.waiting ? 2000 : false),
   })
 
