@@ -843,9 +843,12 @@ test('King of the Colosseum keeps one detachment and its caps, a waived restrict
   await expect(chosen('Take and Hold')).toBeVisible()
 })
 
-test('the rail folds automatically in the roster workspace until a choice that differs is made', async ({ page }) => {
-  await openBuilder(page)
+test('the rail folds automatically on a roster, not on the page that starts one, until a choice that differs is made', async ({ page }) => {
   const html = page.locator('html')
+  await page.goto('/rosters/new')
+  await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
+  await expect(html).not.toHaveAttribute('data-rail')
+  await openBuilder(page)
   const rail = page.locator('aside[data-web-app-chrome]')
   const toggle = (name: 'Expand' | 'Collapse') => rail.getByRole('button', { name: `${name} navigation`, exact: true }).click()
   const factions = () => rail.getByRole('link', { name: 'Factions', exact: true }).click()

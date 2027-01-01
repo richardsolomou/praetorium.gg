@@ -172,10 +172,10 @@ export async function buildFaction(page: Page, faction: string) {
     if (!BUILDER_URL.test(page.url())) await choice.click({ timeout: 5_000 })
     await page.waitForURL(BUILDER_URL, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
-  await expect(page.locator('[data-slot="roster-setup-bar"]').getByRole('combobox', { name: 'Faction' })).toBeVisible()
+  await expect(page.locator('[data-slot="roster-setup-bar"]').getByRole('button', { name: /^Faction: / })).toBeVisible()
 }
 
-type SetupPart = 'Detachments' | 'Force disposition' | 'Battle size'
+type SetupPart = 'Faction' | 'Detachments' | 'Force disposition' | 'Battle size'
 
 /** Opens one of the pickers on a roster's bar. */
 export async function openSetupPart(page: Page, part: SetupPart) {
@@ -186,6 +186,13 @@ export async function openSetupPart(page: Page, part: SetupPart) {
     if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click()
   })
   return picker
+}
+
+/** Presses another faction, which then asks for its detachments. */
+export async function pressFaction(page: Page, name: string) {
+  const picker = await openSetupPart(page, 'Faction')
+  await picker.getByRole('button', { name: `Select ${name}`, exact: true }).click()
+  await expect(picker).toBeHidden()
 }
 
 /** Presses each detachment in turn, giving back one already taken, and finishes with Done; a costly change then opens its review. */

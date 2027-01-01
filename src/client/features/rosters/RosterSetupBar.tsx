@@ -33,7 +33,7 @@ import {
 } from '../../components/SetupPicker'
 import { factionQuery } from '../../queries'
 import { countLabel } from '../../text'
-import { DETACHMENT_REFERENCE_ID, DetachmentsField, detachmentChoice, FactionSelect } from './ArmyChoiceFields'
+import { DETACHMENT_REFERENCE_ID, DetachmentsField, detachmentChoice, FactionRows } from './ArmyChoiceFields'
 import { undoToast } from './builder/offerUndo'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { OptionalRulesDialog } from './OptionalRulesDialog'
@@ -52,7 +52,7 @@ import {
 import { SetupReviewDialog } from './SetupReviewDialog'
 
 /** The picker a player has open on the bar, with the setup it would save. */
-export type SetupPartDraft = { part: 'detachments' | 'disposition' | 'size'; setup: RosterSetup }
+export type SetupPartDraft = { part: 'faction' | 'detachments' | 'disposition' | 'size'; setup: RosterSetup }
 
 const UNDO_TOAST = 'roster-setup-undo'
 const CHOOSE_DETACHMENTS = 'Choose detachments'
@@ -176,38 +176,19 @@ export function RosterSetupBar({
 
   return (
     <div data-slot="roster-setup-bar" className={BAR}>
-      <FactionSelect
-        open
-        ariaLabel="Faction"
-        align="start"
-        // Open while a save or check runs: it only opens the detachments, whose Done waits for both.
-        factionOptions={factions}
-        faction={faction}
-        catalogueId={setup.catalogueId}
-        className={cn(SETUP_PART, 'h-auto w-auto border-0 bg-transparent hover:bg-raised data-popup-open:bg-raised')}
-        trigger={
-          <span className="flex min-w-0 items-center gap-1.5">
-            <FactionLabel faction={faction} />
-            <SetupChevron />
-          </span>
-        }
-        header={
-          <FactionReferenceLink
-            to="/factions/$catalogueId"
-            params={{ catalogueId: faction.slug }}
-            className="flex min-h-9 items-center gap-1.5 border-b border-edge px-2.5 text-xs text-info hover:underline"
-          >
-            <BookOpen className="size-3.5" aria-hidden /> {faction.displayName} rules
-          </FactionReferenceLink>
-        }
-        onChange={(catalogueId) => {
-          if (currentCatalogueFamilyId(catalogueId) === currentCatalogueFamilyId(setup.catalogueId)) return
-          show({
-            part: 'detachments',
-            setup: { ...setup, catalogueId, detachmentIds: [], disposition: null, borrowedDetachmentId: null },
-          })
-        }}
-      />
+      <SetupPicker {...opener('faction')} label="Faction" value={faction.displayName} shown={<FactionLabel faction={faction} />} wide>
+        <FactionRows
+          factionOptions={factions}
+          catalogueId={setup.catalogueId}
+          onChange={(catalogueId) => {
+            if (currentCatalogueFamilyId(catalogueId) === currentCatalogueFamilyId(setup.catalogueId)) return show(null)
+            show({
+              part: 'detachments',
+              setup: { ...setup, catalogueId, detachmentIds: [], disposition: null, borrowedDetachmentId: null },
+            })
+          }}
+        />
+      </SetupPicker>
 
       <SetupPicker
         {...opener('detachments')}

@@ -1,5 +1,5 @@
 import { BookOpen } from 'lucide-react'
-import { type ComponentProps, useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -9,13 +9,16 @@ import { detachmentLimit, detachmentPointBudget, detachmentPointsError, enforces
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { matchesSearch } from '../../text'
 import { SearchField } from '../../components/SearchField'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { FactionLabel } from '../../components/FactionMark'
+import { FactionReferenceLink } from '../../components/FactionReferenceLink'
+import { centreSelected, SearchableSelect, searchGroups } from '../../components/SearchableSelect'
 import { Problem } from '../../components/Problem'
 import { type DetachmentRefusal, detachmentRefusal, dispositionTag } from '../../components/rosterSetup'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import { favouriteDetachmentsFirst, useFavouriteDetachments } from '../../favouriteDetachments'
 import { DetachmentReference } from '../reference/factions/DetachmentReference'
 import { FavouriteDetachmentToggle } from '../reference/factions/FavouriteDetachmentToggle'
+import { FavouriteFactionToggle } from '../reference/factions/FavouriteFactionToggle'
 import { factionSelectGroups } from './builder/factions'
 import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
 
@@ -51,55 +54,135 @@ export function detachmentChoice(faction: RosterSetupFaction | null | undefined,
   }
 }
 
-type FactionSelectProps = {
-  id?: string
+type FactionChoice = {
   open: boolean
-  disabled?: boolean
   factionOptions: readonly RosterSetupFactionOption[]
-  faction: RosterSetupFaction | null
   catalogueId: string
   onChange: (catalogueId: string) => void
 }
 
-/** The faction a list plays, favourites first, read by its current rules version. */
-export function FactionField(props: FactionSelectProps & { id: string }) {
+/** The factions on offer under their headings, favourites first, and the one a list plays by its current rules version. */
+function useFactionGroups({ open, factionOptions, catalogueId }: Omit<FactionChoice, 'onChange'>) {
+  const { favourites } = useFavouriteFactions(open)
+  const offered = factionOptions.filter((entry) => entry.isDefault !== false)
+  return {
+    groups: factionSelectGroups(offered, favourites),
+    chosenId: offered.find((entry) => currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(catalogueId))?.id ?? catalogueId,
+  }
+}
+
+/** The faction a list plays, as a field of a form. */
+export function FactionField({
+  id,
+  disabled,
+  faction,
+  onChange,
+  ...choice
+}: FactionChoice & { id: string; disabled?: boolean; faction: RosterSetupFaction | null }) {
+  const { groups, chosenId } = useFactionGroups(choice)
   return (
     <>
-      <Label className="eyebrow block" htmlFor={props.id}>
+      <Label className="eyebrow block" htmlFor={id}>
         Faction
       </Label>
-      <FactionSelect {...props} className="mt-1 h-auto min-h-11 py-2" />
+      <SearchableSelect
+        id={id}
+        disabled={disabled}
+        groups={groups}
+        selectedFaction={faction ?? undefined}
+        value={chosenId}
+        onValueChange={onChange}
+        placeholder="Pick a faction"
+        searchPlaceholder="Search factions…"
+        className="mt-1 h-auto min-h-11 py-2"
+      />
     </>
   )
 }
 
-export function FactionSelect({
-  open,
-  factionOptions,
-  faction,
-  catalogueId,
-  onChange,
-  ...select
-}: FactionSelectProps & Pick<ComponentProps<typeof SearchableSelect>, 'ariaLabel' | 'align' | 'className' | 'header' | 'trigger'>) {
-  const { favourites } = useFavouriteFactions(open)
-  const groups = factionSelectGroups(
-    factionOptions.filter((entry) => entry.isDefault !== false),
-    favourites,
-  )
+/**
+ * The factions as rows to press, each with its reference, laid out as the detachments beside it on a roster's bar. It opens
+ * at the faction the list plays, so the search stays above what scrolls.
+ */
+export function FactionRows({ onChange, ...choice }: Omit<FactionChoice, 'open'>) {
+  const [query, setQuery] = useState('')
+  const { groups, chosenId } = useFactionGroups({ ...choice, open: true })
+  const shown = searchGroups(groups, query)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // A popover takes its height from its place on the page, a frame after it mounts.
+    const frame = requestAnimationFrame(() => centreSelected(list.current))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   return (
-    <SearchableSelect
-      {...select}
-      groups={groups}
-      selectedFaction={faction ?? undefined}
-      value={
-        factionOptions.find(
-          (entry) => entry.isDefault !== false && currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(catalogueId),
-        )?.id ?? catalogueId
-      }
-      onValueChange={onChange}
-      placeholder="Pick a faction"
-      searchPlaceholder="Search factions…"
-    />
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const first = shown[0]?.items[0]
+        if (query.trim() && first) onChange(first.value)
+      }}
+    >
+      <div className="shrink-0 p-(--gutter) pb-0">
+        <p className="rubric">Faction</p>
+        <SearchField
+          className="mt-2"
+          value={query}
+          onChange={(next) => {
+            setQuery(next)
+            list.current?.scrollTo({ top: 0 })
+          }}
+          placeholder="Find a faction"
+          label="Find a faction"
+          clearLabel="Empty the faction filter"
+          inputClassName="h-11"
+        />
+      </div>
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto p-(--gutter) pt-0">
+        {shown.map((group) => (
+          <fieldset key={group.label} className="mt-3 min-w-0">
+            <legend className="eyebrow">{group.label}</legend>
+            <div className="phone-bleed mt-1.5 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
+              {group.items.map(({ value, label, faction }) => {
+                const chosen = value === chosenId
+                const name = faction?.displayName ?? label
+                return (
+                  <div
+                    key={value}
+                    data-selected={chosen || undefined}
+                    className={`flex items-center gap-1 border-b border-edge pr-1 transition-colors max-sm:bleed-px-0 ${chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Select ${name}`}
+                      aria-pressed={chosen}
+                      onClick={() => onChange(value)}
+                      className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-2 text-left text-sm font-medium text-bone"
+                    >
+                      <ChoiceMark chosen={chosen} />
+                      {faction ? <FactionLabel faction={faction} /> : <span className="truncate">{label}</span>}
+                    </button>
+                    {faction ? (
+                      <FactionReferenceLink
+                        to="/factions/$catalogueId"
+                        params={{ catalogueId: faction.slug }}
+                        aria-label={`${name} rules`}
+                        title="Faction rules"
+                        className="grid size-7 shrink-0 place-items-center rounded-md text-faint hover:text-bone"
+                      >
+                        <BookOpen className="size-4" aria-hidden />
+                      </FactionReferenceLink>
+                    ) : null}
+                    <FavouriteFactionToggle catalogueId={value} name={name} />
+                  </div>
+                )
+              })}
+            </div>
+          </fieldset>
+        ))}
+        {shown.length ? null : <p className="mt-2 text-sm text-dim">No factions match this search.</p>}
+      </div>
+    </form>
   )
 }
 
