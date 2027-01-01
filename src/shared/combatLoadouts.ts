@@ -1,3 +1,4 @@
+import { vsActingAbilities } from '../core/vsDataRoster'
 import { canonicalJson } from '../core/text'
 import { toBase64 } from '../core/base64'
 import { type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
@@ -13,7 +14,7 @@ import { foughtCombatant, rosterProjectionCache } from './rosterCombatRules'
 import type { LoadedRules } from './rules'
 import { nextTask } from './nextTask'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsDataFiring } from './vsCarrierProfiles'
+import { fieldedWeaponModes, vsDataFiring } from './vsCarrierProfiles'
 import { pickBookOf, VS_ONLY_ENTRY } from './vsDataPoints'
 import { withCustomLines } from './customLines'
 
@@ -114,7 +115,10 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
   const lines = withCustomLines(loaded.vsProfiles, pick.custom)
   const firingOf = (built: BuiltUnit) => vsDataFiring(lines, data.catalogueId, linesEntry, built.vs.carriers, loaded.vsRoster?.facts)
   const weapons = firingOf(base).weapons
-  const carriersOf = (built: BuiltUnit) => firingOf(built).carriers
+  const carriersOf = (built: BuiltUnit) => {
+    const fired = firingOf(built)
+    return fieldedWeaponModes(weapons, fired.carriers, vsActingAbilities(definitions, built.vs.unit))
+  }
   const carriers = carriersOf(base)
   const option = (group: string, entry: string, step: LoadoutOption['step'], candidate: RosterPick | null): LoadoutOption[] => {
     if (!candidate) return [{ group, entry, step, carriers }]

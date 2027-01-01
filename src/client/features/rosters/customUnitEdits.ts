@@ -223,6 +223,16 @@ const MARKED_UNIT_STATS: Partial<Record<DatasheetCharacteristicKind, UnitStat>> 
   'invulnerable-save': 'invulnerable',
 }
 
+/** Per figure, an existing edit to a variant takes precedence over one to its ordinary line. */
+export function customWeaponLine(
+  profile: Pick<Datasheet['profiles'][number], 'id' | 'baseProfile'>,
+  custom: CustomUnit,
+  stat: WeaponStat,
+): string {
+  const own = upgradedFrom(profile.id) ?? profile.id
+  return custom.weapons?.[own]?.[stat] === undefined ? (profile.baseProfile ?? own) : own
+}
+
 const MARKED_WEAPON_STATS: Partial<Record<DatasheetCharacteristicKind, WeaponStat>> = { ...WEAPON_STAT_OF, keywords: 'keywords' }
 
 /** A weapon's abilities marked as changed from the printed ones, where the customisation adds or takes away any. */
@@ -257,7 +267,10 @@ export function markedCustomFigures<S extends Pick<Datasheet, 'profiles'>>(
       const line = unitLineOf(profile.id)
       // The copy of a weapon an Enhancement improves changes with its printed line, as the customisation names it.
       const weapon = upgradedFrom(profile.id) ?? profile.id
-      const changed = line ? kindsOf(MARKED_UNIT_STATS, custom.units?.[line]) : kindsOf(MARKED_WEAPON_STATS, custom.weapons?.[weapon])
+      const inherited = profile.baseProfile ? custom.weapons?.[profile.baseProfile] : undefined
+      const changed = line
+        ? kindsOf(MARKED_UNIT_STATS, custom.units?.[line])
+        : kindsOf(MARKED_WEAPON_STATS, { ...inherited, ...custom.weapons?.[weapon] })
       const base = printedOf.get(profile.id)
       if (!changed.size || !base) return profile
       const printedKeywords = base.values.find((each) => datasheetCharacteristicKindOf(each) === 'keywords')

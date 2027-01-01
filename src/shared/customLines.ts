@@ -1,6 +1,8 @@
-import { remember } from '../core/collections'
+import { byId, remember } from '../core/collections'
 import { type CustomUnit, isCustomPick } from '../core/customUnits'
-import type { VsProfilesIndex, VsStatValues } from './vsDataProfiles'
+import { splitWeaponKeywords } from '../core/ruleReference'
+import { withGrantedKeyword } from '../core/combatRules'
+import type { VsProfilesIndex, VsStatValues, WeaponLine } from './vsDataProfiles'
 
 type Lines = VsProfilesIndex['lines'][string]
 type UnitStats = NonNullable<CustomUnit['units']>[string]
@@ -31,11 +33,24 @@ const weaponValues = (stats: WeaponStats, melee: boolean): VsStatValues => ({
   ...(stats.keywords === undefined ? {} : { keywords: stats.keywords.join(', ') }),
 })
 
+/** An ability variant carries a base edit with the keywords the catalogue added to that base. */
+function inheritedWeaponValues(line: WeaponLine, base: WeaponLine, stats: WeaponStats): VsStatValues {
+  const values = weaponValues(stats, line.melee)
+  if (stats.keywords === undefined) return values
+
+  const ordinaryKeywords = new Set(splitWeaponKeywords(base.values.keywords))
+  const granted = splitWeaponKeywords(line.values.keywords).filter((keyword) => !ordinaryKeywords.has(keyword))
+  const keywords = granted.reduce((held, grant) => withGrantedKeyword(held, grant) ?? held, stats.keywords)
+  return { ...values, keywords: keywords.join(', ') }
+}
+
 function customised(lines: Lines, custom: CustomUnit): Lines | null {
   const units = custom.units ?? {}
   const weapons = custom.weapons ?? {}
   if (!lines.unit.some((line) => Object.hasOwn(units, line.id)) && !lines.weapons.some((line) => Object.hasOwn(weapons, line.id)))
     return null
+  const byProfile = byId(lines.weapons)
+  const editsOf = (id: string) => (Object.hasOwn(weapons, id) ? weapons[id] : undefined)
   return {
     ...lines,
     unit: lines.unit.map((line) => {
@@ -46,9 +61,16 @@ function customised(lines: Lines, custom: CustomUnit): Lines | null {
       const saves = stats.invulnerable === undefined ? line.saves : stats.invulnerable === null ? [] : [{ roll: stats.invulnerable }]
       return { ...line, values: { ...line.values, ...unitValues(stats) }, saves }
     }),
-    weapons: lines.weapons.map((line) =>
-      Object.hasOwn(weapons, line.id) ? { ...line, values: { ...line.values, ...weaponValues(weapons[line.id]!, line.melee) } } : line,
-    ),
+    weapons: lines.weapons.map((line) => {
+      const own = editsOf(line.id)
+      const base = line.baseProfile ? byProfile.get(line.baseProfile) : undefined
+      const inherited = base && editsOf(base.id)
+      if (!own && !inherited) return line
+
+      const before = inherited && base ? inheritedWeaponValues(line, base, inherited) : {}
+      const after = own ? weaponValues(own, line.melee) : {}
+      return { ...line, values: { ...line.values, ...before, ...after } }
+    }),
   }
 }
 

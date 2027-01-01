@@ -2,6 +2,7 @@ import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
 import type { Attachment, AttachmentIndex, VsAttachment } from '../core/attach'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
+import { heldWeaponAbilities } from '../core/weaponModes'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
@@ -16,7 +17,7 @@ import { ownReferenceRoute, type LoadedCatalogue } from './catalogueIndex'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
 import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
-import { vsSplitLineOf, vsWeaponLines } from './vsCarrierProfiles'
+import { fieldedWeaponModes, vsSplitLineOf, vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
 import { vsArmyOf } from './vsDataPicks'
 import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
@@ -408,8 +409,9 @@ export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entr
   const available = withCustomSaves(vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], true), custom, lines ?? [])
   if (!selected || !available) return null
   const held = vsWeaponLines(index, catalogueId, vsEntry, vs.carriers, release.vsRoster?.facts)
-  const carriers = held?.carriers ?? vs.carriers
   const weapons = held?.weapons ?? []
+  const abilities = heldWeaponAbilities(selected.abilities)
+  const carriers = fieldedWeaponModes(weapons, held?.carriers ?? vs.carriers, abilities)
   return {
     carriers: lines?.length ? vsOnlyCarriers(lines, carriers) : carriers,
     selected: loadoutSheet(selected, weapons, carriers),

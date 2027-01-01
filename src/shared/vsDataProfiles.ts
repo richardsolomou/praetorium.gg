@@ -30,6 +30,8 @@ export type WeaponLine = {
   /** Its wargear's name, only where `name` does not say it, as Leader's cult weapons for Leader's bio-weapons. */
   equipmentName?: string
   onlyAgainst?: string[]
+  baseProfile?: string
+  withAbilities?: string[]
   /** VS Data types a gap for its targets, as for the Indomitors' Hunter Melta Rifle, so a fight cannot read it. */
   unknownTargets?: true
   /** Only for a keyword that is a variant, as `WeaponProfileData.keywordRules`. */
@@ -233,6 +235,7 @@ export function vsProfilesIndex(
         ...(data.wargear ? { wargear: data.wargear } : {}),
         ...(namesWargear ? {} : { equipmentName: wargear }),
         ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
+        ...(data.baseProfile && data.withAbilities?.length ? { baseProfile: data.baseProfile, withAbilities: data.withAbilities } : {}),
         ...(data.gaps?.some((gap) => gap.field === 'onlyAgainst') ? { unknownTargets: true as const } : {}),
         ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
       }
