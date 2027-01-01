@@ -9,6 +9,7 @@ import {
   effectModels,
   withBearerEffects,
   type ActiveCombatRule,
+  type AppliedDefenceSource,
   type CombatRuleEffect,
 } from './combatRules'
 import { datasheetCharacteristicKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
@@ -23,7 +24,7 @@ export type CombatMember = Omit<CombatAttacker, 'companions'> & {
   allocationRequired?: boolean
   bodyguard?: boolean
   /** The members whose shared defences the roster already counts in this member's characteristics. */
-  appliedDefenceSources?: readonly string[]
+  appliedDefenceSources?: readonly AppliedDefenceSource[]
   companions?: readonly CombatMember[]
 }
 
@@ -31,8 +32,13 @@ export function combatUnitSequenceError(unit: CombatMember, groups?: CombatInput
   const members = [unit, ...(unit.companions ?? [])]
   if (members.length < 2) return undefined
   const named = (source: string) => members.filter((member) => member.sheet.name === source).length
-  const last = (groups ?? combatUnitTarget(unit).target?.groups)?.at(-1)?.unit
-  if (members.some((member) => member.appliedDefenceSources?.some((source) => source !== last || named(source) !== 1)))
+  const last = (groups ?? combatUnitTarget(unit).target?.groups)?.at(-1)
+  const protectsLast = (source: AppliedDefenceSource) => {
+    if (typeof source !== 'string' && last?.actor !== undefined) return source.actor === last.actor
+    const name = typeof source === 'string' ? source : source.unit
+    return name === last?.unit && named(name) === 1
+  }
+  if (members.some((member) => member.appliedDefenceSources?.some((source) => !protectsLast(source))))
     return 'Combined attacks cannot yet remove a shared defensive ability already counted in a characteristic when its source is destroyed. Use the phase estimates.'
   if (
     members.some((member) =>
@@ -50,9 +56,10 @@ export function combatUnitSequenceError(unit: CombatMember, groups?: CombatInput
 }
 
 /** Leaves out grants limited to models with a keyword the group lacks. */
-function grantedFeelNoPain(grants: readonly { unit: string; value: number; models?: string }[], keywords: readonly string[]) {
+type DefenceGrant = { unit: string; value: number; models?: string; actor?: number; record?: string }
+function grantedFeelNoPain(grants: readonly DefenceGrant[], keywords: readonly string[]) {
   const reaching = grants.filter((grant) => !grant.models || keywords.includes(grant.models))
-  return reaching.length ? { feelNoPainSources: reaching.map(({ unit, value }) => ({ unit, value })) } : {}
+  return reaching.length ? { feelNoPainSources: reaching.map(({ models: _models, ...source }) => source) } : {}
 }
 
 export function combatUnitKeywords(unit: CombatAttacker) {
@@ -72,17 +79,30 @@ export function combatUnitTarget(
     return { target: null, labels: [], members: [], error: "Choose the defender's surviving models." }
   const built = members.map((member, place) => {
     let ambiguous = false
-    const grants = member.sheet.abilities.flatMap((ability) => {
+    const shared = new Set<string>()
+    const grants = member.sheet.abilities.flatMap<DefenceGrant>((ability) => {
       // VS Data's typed roll where the granted row holds one, else its name's (`feelNoPainRoll`).
-      const value = ability.source ? feelNoPainRoll(ability) : null
+      const value = ability.source || ability.grantSources?.length ? feelNoPainRoll(ability) : null
       if (value === null) return []
+      const actor = member.sheet.combatPickIndex
+      if (actor !== undefined && ability.grantSources?.length) {
+        if (ability.grantSources.some(({ pickIndex }) => pickIndex === actor)) return []
+        shared.add(ability.id)
+        return ability.grantSources.flatMap(({ record, pickIndex }) => {
+          if (pickIndex === undefined) return []
+          const owner = members.find(({ sheet }) => sheet.combatPickIndex === pickIndex)
+          return owner ? [{ unit: owner.sheet.name, actor: pickIndex, record, value, models: ability.models }] : []
+        })
+      }
+      // Old freezes retained only the name printed on the chip.
       const owners = members.filter((source) => source !== member && source.sheet.abilities.some((rule) => rule.name === ability.source))
       if (owners.length > 1 || owners.some((owner) => members.filter((candidate) => candidate.sheet.name === owner.sheet.name).length > 1))
         ambiguous = true
-      return owners.map((source) => ({ id: ability.id, unit: source.sheet.name, value, models: ability.models }))
+      if (owners.length) shared.add(ability.id)
+      return owners.map((source) => ({ unit: source.sheet.name, value, models: ability.models }))
     })
-    const sheet = grants.length
-      ? { ...member.sheet, abilities: member.sheet.abilities.filter((ability) => !grants.some((grant) => grant.id === ability.id)) }
+    const sheet = shared.size
+      ? { ...member.sheet, abilities: member.sheet.abilities.filter((ability) => !shared.has(ability.id)) }
       : member.sheet
     const limited = limitedDefences(member)
     const splitKeywords = [...grants.flatMap((grant) => (grant.models ? [grant.models] : [])), ...limited.marks.keys()]
@@ -120,6 +140,7 @@ export function combatUnitTarget(
       psychicFeelNoPain: (group.psychicFeelNoPain !== undefined ? group.psychicFeelNoPain : part.target!.psychicFeelNoPain) ?? null,
       mortalFeelNoPain: (group.mortalFeelNoPain !== undefined ? group.mortalFeelNoPain : part.target!.mortalFeelNoPain) ?? null,
       unit: members[index]!.sheet.name,
+      actor: members[index]!.sheet.combatPickIndex,
       ...grantedFeelNoPain(part.grants, part.keywords[at] ?? []),
       damageReduction: group.damageReduction ?? part.target!.damageReduction ?? 0,
       damageDivisor: group.damageDivisor ?? part.target!.damageDivisor ?? 1,

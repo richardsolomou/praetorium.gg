@@ -602,7 +602,7 @@ export function foughtCombatant(
   )
   const described = describeDatasheetAbilities(loaded, selectedPick.catalogueId ?? data.catalogueId, fielded.sheet, rules)
   if (!described) return null
-  const sheet = withVsKeywords(loaded, data, context, data.pickIndex, described)
+  const sheet = { ...withVsKeywords(loaded, data, context, data.pickIndex, described), combatPickIndex: data.pickIndex }
   const neighbours = rosterNeighbours(loaded, data, context, sheet)
   const members = [data.pickIndex, ...attachedUnit(data.picks, data.pickIndex)].filter((index) => !data.inactivePicks?.includes(index))
   // `unloaded` marks a member whose datasheet is missing, which no estimate can stand in for,
@@ -645,7 +645,7 @@ export function foughtCombatant(
       )
       const read = describeDatasheetAbilities(loaded, pick.catalogueId ?? data.catalogueId, member.sheet, rules)
       if (!read) return unavailable()
-      const selected = withVsKeywords(loaded, data, context, pickIndex, read)
+      const selected = { ...withVsKeywords(loaded, data, context, pickIndex, read), combatPickIndex: pickIndex }
       const prefix = attachedProfilePrefix(pickIndex)
       const carriers = member.carriers
       return [

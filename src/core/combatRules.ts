@@ -1,4 +1,4 @@
-import { legacyOptionLabelMatches, sameChoiceOption, type ChoiceOption, type MenuOption } from './choiceOption'
+import { sameChoiceOption, type ChoiceOption, type MenuOption } from './choiceOption'
 import { type ChoiceRule, combatChoiceRule, exactChoiceName, sameChoiceRule } from './choiceRule'
 import { choiceAllowance, type BattleChoiceAllowance } from './choiceAllowances'
 import { splitWeaponKeywords } from './ruleReference'
@@ -28,7 +28,7 @@ import {
   combatKeywordKind,
   combatKeywordPhraseMatches,
   weaponKeywordOccurrences,
-  withWeaponKeywordLabels,
+  withWeaponKeywordOccurrences,
 } from './combatKeywords'
 import type { StratagemLimit } from './battleStratagems'
 
@@ -109,7 +109,7 @@ export type CombatRule = {
   battlePick?: BattlePick
 }
 /** Named options of one rule a unit has together, with what they give it. */
-export type BattlePick = { options: string[]; effects: CombatRuleEffect[] }
+export type BattlePick = { options: string[]; selections?: ChoiceOption[]; effects: CombatRuleEffect[] }
 /** The choice standing for its `battlePick`, beside 0 for off and its own choices from 1; no link or saved matchup holds it. */
 export const BATTLE_PICK = -1
 
@@ -260,8 +260,8 @@ export type CombatRuleEffect = {
   unitStat?: { kind: 'movement' | 'leadership' | 'objective-control' | 'toughness' | 'wounds'; add?: number; set?: number }
   /** The named ability the effect gives the unit, as Stealth, which a datasheet lists beside what it changes. */
   ability?: string
-  /** The core ability its cover comes from, by VS Data ID (`givesStealth`). */
-  coverFrom?: { kind: 'core-ability'; id: string }
+  /** The core ability its cover comes from, or null for ordinary cover in a sourced reading. */
+  coverFrom?: { kind: 'core-ability'; id: string } | null
   /** Options of the unit's other rules this makes active together, as an enhancement that makes two Doctrina Imperatives active. */
   activates?: string[]
   activatesOptions?: (MenuOption & { sourceLabel?: string })[]
@@ -369,10 +369,10 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
       wanted.map((option) => named.find((choice) => sameChoiceOption(choice, option, combatTextKey)) ?? option),
       (option) => option.optionId ?? combatTextKey(option.label),
     )
-    const missing =
-      pick && together.filter((choice) => !pick.options.some((option) => legacyOptionLabelMatches(choice, option, combatTextKey)))
+    const held = pick?.selections ?? pick?.options.map((label) => ({ label }))
+    const missing = held && together.filter((choice) => !held.some((option) => sameChoiceOption(choice, option, combatTextKey)))
     // The options another active rule keeps on join a battle's pick, as Adept of the Codex keeps Tactical Doctrine.
-    const picked = pick && (missing?.length ? battlePickOf(rule, [...pick.options, ...missing.map(({ label }) => label)]) : pick)
+    const picked = missing?.length ? battlePickOf(rule, [...held!, ...missing]) : pick
     const joined = together.length && !pick ? effectsTogether(options, at, together) : undefined
     const effects = picked?.effects ?? joined ?? options[at]?.effects
     const usedIn = options[at]?.usedIn
@@ -430,6 +430,7 @@ function effectsTogether(
 
 /** A shared defence the roster already counts in this unit's characteristics, so no estimate can remove it. */
 export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scope === 'attached' && Boolean(rule.appliedDefences?.length)
+export type AppliedDefenceSource = string | { unit: string; actor: number; record: string }
 
 /**
  * A rule that changes no roll but shows what it gives, as Combat Doctrines' [ASSAULT], leaves nothing uncalculated; one whose options all
@@ -481,7 +482,11 @@ export function combatRuleSelections(rules: readonly CombatRule[], selections: R
     rules: all,
     choices,
     active: (subset: readonly CombatRule[]) => activeCombatRules(subset, choices),
-    appliedDefenceSources: (subset: readonly CombatRule[]) => subset.filter(combatRuleHasAppliedSharedDefence).map((rule) => rule.source),
+    appliedDefenceSources: (subset: readonly CombatRule[]): AppliedDefenceSource[] =>
+      subset.filter(combatRuleHasAppliedSharedDefence).map((rule) => {
+        const { ruleRecord } = combatChoiceRule(rule)
+        return rule.ownerPick !== undefined && ruleRecord ? { unit: rule.source, actor: rule.ownerPick, record: ruleRecord } : rule.source
+      }),
   }
 }
 
@@ -689,15 +694,21 @@ export function standingReading(rule: CombatRule, readings: readonly CombatRuleC
 }
 
 /** Null where none of them holds on its own: a condition the battle doesn't record, as a charge, stays the player's to switch on. */
-export function battlePickOf(rule: CombatRule, options: readonly string[]): BattlePick | null {
+export function battlePickOf(rule: CombatRule, options: readonly (string | ChoiceOption)[]): BattlePick | null {
   const readings = shownRuleChoices(rule).map(reachingCarriers)
-  const picked = options.flatMap((option) => {
-    const named = readings.filter((choice) => choice.option && legacyOptionLabelMatches(combatChoiceOption(choice), option, combatTextKey))
+  const picked = options.flatMap((saved) => {
+    const option = typeof saved === 'string' ? { label: saved } : saved
+    const named = readings.filter((choice) => choice.option && sameChoiceOption(combatChoiceOption(choice), option, combatTextKey))
     const read = standingReading(rule, named)
-    return read ? [{ option, effects: read.effects }] : []
+    return read ? [{ option: option.optionId ? combatChoiceOption(read) : option, effects: read.effects }] : []
   })
   if (!picked.length) return null
-  return { options: picked.map(({ option }) => option), effects: picked.flatMap(({ effects }) => effects) }
+  const selections = picked.map(({ option }) => option)
+  return {
+    options: selections.map(({ label }) => label),
+    ...(selections.some(({ optionId }) => optionId) ? { selections } : {}),
+    effects: picked.flatMap(({ effects }) => effects),
+  }
 }
 
 export function combatChoiceOption(
@@ -728,13 +739,14 @@ export function activatedMenuOptions(
   ])
 }
 
-export type RecordedCombatPick = ChoiceRule & { options: readonly string[] }
+export type RecordedCombatPick = ChoiceRule & { options: readonly string[]; selections?: readonly ChoiceOption[] }
 
 /** Loads the options on which each rule starts (`battlePickOf`). */
 export function withBattlePicks(rules: readonly CombatRule[], picks: readonly RecordedCombatPick[] | undefined): CombatRule[] {
   return rules.map((rule) => {
     const target = combatChoiceRule(rule)
-    const options = rule.scope === 'stratagem' ? undefined : picks?.find((pick) => sameChoiceRule(pick, target, exactChoiceName))?.options
+    const pick = rule.scope === 'stratagem' ? undefined : picks?.find((saved) => sameChoiceRule(saved, target, exactChoiceName))
+    const options = pick?.selections ?? pick?.options
     const battlePick = options?.length ? battlePickOf(rule, options) : null
     return battlePick ? { ...rule, battlePick } : rule
   })
@@ -863,26 +875,32 @@ export function combatRuleDefault(rule: CombatRule) {
 
 /** The held keywords with the granted one, or null where one of them already does as much. */
 export function withGrantedKeyword(held: readonly string[], keyword: string): string[] | null {
-  return withGrantedOccurrence(
-    held.map((label) => ({ label, ability: combatKeyword(label) })),
-    keyword,
+  return (
+    withGrantedOccurrence(
+      held.map((label, index) => ({ label, ability: combatKeyword(label), index, mechanic: undefined })),
+      keyword,
+    )?.map(({ label }) => label) ?? null
   )
 }
 
-function withGrantedOccurrence(held: ReturnType<typeof weaponKeywordOccurrences>, keyword: string): string[] | null {
+type KeywordOccurrence = ReturnType<typeof weaponKeywordOccurrences>[number]
+function withGrantedOccurrence(
+  held: readonly Pick<KeywordOccurrence, 'label' | 'ability' | 'mechanic' | 'index'>[],
+  keyword: string,
+): { label: string; mechanic?: KeywordOccurrence['mechanic'] }[] | null {
   if (held.some(({ label }) => combatTextKey(label) === combatTextKey(keyword))) return null
   const numbered = combatKeyword(keyword)
-  if (numbered?.amount === undefined || numbered.target) return [...held.map(({ label }) => label), keyword]
+  if (numbered?.amount === undefined || numbered.target) return [...held, { label: keyword }]
   const [low, high] = amountBounds(numbered.amount)
-  const outdone = new Set<string>()
-  for (const { label, ability: previous } of held) {
+  const outdone = new Set<number>()
+  for (const { index, ability: previous } of held) {
     if (previous?.kind !== numbered.kind || previous.amount === undefined) continue
     const [minimum, maximum] = amountBounds(previous.amount)
     // One held for some targets alone never makes a grant for every target needless, but one it outdoes is gone.
     if (!previous.target && minimum >= high) return null
-    if (low >= maximum) outdone.add(label)
+    if (low >= maximum) outdone.add(index)
   }
-  return [...held.flatMap(({ label }) => (outdone.has(label) ? [] : [label])), keyword]
+  return [...held.filter(({ index }) => !outdone.has(index)), { label: keyword }]
 }
 
 export function combatRuleProfiles(
@@ -1005,7 +1023,7 @@ export function combatRuleProfiles(
             const granted = withGrantedOccurrence(weaponKeywordOccurrences(existing), keyword)
             if (!granted) continue
             const next = {
-              ...withWeaponKeywordLabels(existing ?? { name: 'Keywords', value: '' }, granted),
+              ...withWeaponKeywordOccurrences(existing ?? { name: 'Keywords', value: '' }, granted),
               baseValue: existing?.baseValue ?? existing?.value ?? '',
               modifiers: [...new Set([...(existing?.modifiers ?? []), rule.name])],
             }
@@ -1072,20 +1090,20 @@ const sameTarget = (left: KeywordTarget, right: KeywordTarget) => {
 /** A baked-in grant can add Anti 3+ to a profile that already has Anti 2+ against the same targets. */
 function withoutWeakerAnti(value: Characteristic): Characteristic {
   const keywords = weaponKeywordOccurrences(value)
-  const anti = keywords.flatMap(({ label: written, ability }) => {
+  const anti = keywords.flatMap(({ index, ability }) => {
     return ability?.kind === 'anti' && ability.target && ability.critical !== undefined
-      ? [{ written, target: ability.target, critical: ability.critical }]
+      ? [{ index, target: ability.target, critical: ability.critical }]
       : []
   })
   const weaker = new Set(
     anti
       .filter((ability) => anti.some((other) => other.critical < ability.critical && sameTarget(other.target, ability.target)))
-      .map(({ written }) => written),
+      .map(({ index }) => index),
   )
   return weaker.size
-    ? withWeaponKeywordLabels(
+    ? withWeaponKeywordOccurrences(
         value,
-        keywords.flatMap(({ label }) => (weaker.has(label) ? [] : [label])),
+        keywords.filter(({ index }) => !weaker.has(index)),
       )
     : value
 }
@@ -1118,10 +1136,7 @@ function withoutKeywords(value: Characteristic, lost: readonly { kind: string; s
   if (kept.length === held.length) return value
   const sources = lost.filter((loss) => held.some((keyword) => kindOf(keyword) === loss.kind)).map((loss) => loss.source)
   return {
-    ...withWeaponKeywordLabels(
-      value,
-      kept.map(({ label }) => label),
-    ),
+    ...withWeaponKeywordOccurrences(value, kept),
     ...(!kept.length ? { value: '-' } : {}),
     baseValue: value.baseValue ?? value.value,
     modifiers: [...new Set([...(value.modifiers ?? []), ...sources])],
@@ -1229,7 +1244,7 @@ const namedStealth = (effect: CombatRuleEffect, rule: CoverRule) => STEALTH.test
 export function givesStealth(effect: CombatRuleEffect, rule: CoverRule) {
   if (!effect.options?.cover) return false
   const from = effect.coverFrom?.id ?? rule.coreAbility
-  return from === undefined ? namedStealth(effect, rule) : from === 'stealth'
+  return from === undefined ? effect.coverFrom === undefined && namedStealth(effect, rule) : from === 'stealth'
 }
 
 export function combatRuleOptions(

@@ -22,6 +22,7 @@ import {
   combatRuleWeapons,
   withModelAttacks,
   withCombatChoiceAllowances,
+  withBattlePicks,
   type ActiveCombatRule,
   type CombatRule,
   type CombatRuleChoice,
@@ -55,6 +56,21 @@ const defender = (group: Partial<CombatTargetGroup> = {}): CombatInput['target']
   feelNoPain: null,
 })
 const inPlay = (...effects: ActiveCombatRule['effects']): ActiveCombatRule[] => [{ name: 'Rule', effects }]
+
+it('starts on a recorded option by its ID after the menu label changes', () => {
+  const ruleRecord = 'ability:example.protections'
+  const effect = { ...rangedDefence, options: { hitModifier: -1 } }
+  const rule = ruleFixture({
+    name: 'Protections',
+    choiceRuleRecord: ruleRecord,
+    reading: recorded([{ label: 'New label', option: 'New label', optionId: 'ward', effects: [effect] }]),
+  })
+  const [picked] = withBattlePicks(
+    [rule],
+    [{ rule: rule.name, ruleRecord, options: ['Old label'], selections: [{ label: 'Old label', optionId: 'ward', ruleRecord }] }],
+  )
+  expect(picked?.battlePick).toMatchObject({ options: ['New label'], effects: [effect] })
+})
 
 const weapons = (): Datasheet =>
   datasheetFixture({

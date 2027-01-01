@@ -78,8 +78,11 @@ const targetGroupSchema = z.object({
   bodyguard: z.boolean().optional(),
   character: z.boolean().optional(),
   unit: z.string().max(400).optional(),
+  actor: z.int().nonnegative().optional(),
   feelNoPainSources: z
-    .array(z.object({ unit: z.string().max(400), value: rollTarget }))
+    .array(
+      z.object({ unit: z.string().max(400), value: rollTarget, actor: z.int().nonnegative().optional(), record: z.string().optional() }),
+    )
     .max(8)
     .optional(),
   /**
@@ -1506,8 +1509,11 @@ function workOf(input: CombatInput, layout: Allocation) {
  * Whether a unit sharing its Feel No Pain can fall while a model it protects still stands; one allocated last, as a Character leading the
  * unit, protects the rest for as long as they stand.
  */
+const protects = (owner: CombatTargetGroup, source: { unit: string; actor?: number }) =>
+  source.actor === undefined ? owner.unit === source.unit : owner.actor === source.actor
+
 const sharedProtectionEnds = (groups: CombatInput['target']['groups']) =>
-  groups.some((group, at) => group.feelNoPainSources?.some((source) => groups.findLastIndex((owner) => owner.unit === source.unit) < at))
+  groups.some((group, at) => group.feelNoPainSources?.some((source) => groups.findLastIndex((owner) => protects(owner, source)) < at))
 
 function checkedCombat(scenario: CombatInput) {
   const parsed = combatSchema.parse(scenario)
@@ -1521,7 +1527,7 @@ function checkedCombat(scenario: CombatInput) {
   }
   if (
     input.target.groups.some((group) =>
-      group.feelNoPainSources?.some((source) => !input.target.groups.some((owner) => owner.unit === source.unit)),
+      group.feelNoPainSources?.some((source) => !input.target.groups.some((owner) => protects(owner, source))),
     )
   )
     throw new Error('The source of a shared Feel No Pain ability is missing from the target.')
@@ -1913,9 +1919,14 @@ function resolveSequence(
         const input = withTurnUses(variant < 0 ? base : variants[variant]!.input, left)
         const varies = input.weapons.some((weapon) => weapon.blast || weapon.cleave)
         const models = Math.max(0, attackModels - (varies ? layout.killed[at]! : 0))
-        const sources = [...new Set(input.target.groups.flatMap((group) => group.feelNoPainSources?.map((source) => source.unit) ?? []))]
-        const alive = sources.filter(standing)
-        const key = JSON.stringify([entry, variant, models, alive])
+        const sources = input.target.groups.flatMap((group) => group.feelNoPainSources ?? [])
+        const sourceKey = (source: (typeof sources)[number]) => source.actor ?? source.unit
+        const alive = new Set(
+          sources
+            .filter((source) => base.target.groups.some((group, index) => index >= layout.group[at]! && protects(group, source)))
+            .map(sourceKey),
+        )
+        const key = JSON.stringify([entry, variant, models, [...alive]])
         const part = byModels.get(key) ?? {
           models,
           left,
@@ -1927,7 +1938,7 @@ function resolveSequence(
                   groups: input.target.groups.map((group) => {
                     const feelNoPain = Math.min(
                       (group.feelNoPain === undefined ? input.target.feelNoPain : group.feelNoPain) ?? 7,
-                      ...(group.feelNoPainSources ?? []).filter((source) => alive.includes(source.unit)).map((source) => source.value),
+                      ...(group.feelNoPainSources ?? []).filter((source) => alive.has(sourceKey(source))).map((source) => source.value),
                     )
                     return { ...group, feelNoPain: feelNoPain === 7 ? null : feelNoPain, feelNoPainSources: [] }
                   }),
