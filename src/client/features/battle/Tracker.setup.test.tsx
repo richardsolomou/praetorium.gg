@@ -217,14 +217,14 @@ it('lets a battle start by hand when an army’s rules don’t load, and deals i
   expect(button('Start battle')?.disabled).toBe(true)
 })
 
-it('records a missed unit-rule Stratagem at the cost paid on the board', async () => {
+it('records live and missed unit-rule Stratagems at the cost paid on the board', async () => {
   const fire = 'core.fire-overwatch'
   const record = 'ability:test.inescapable-death'
   const army = builtRoster('Ours', ['Hexmark Destroyer'])
   army.roster.built.units[0]!.stratagemRules = [
     { key: fire, record, ability: 'Inescapable Death', cp: { set: 0 }, limit: 'turn', armyLimit: true, otherUses: 'ignored' },
   ]
-  const { sent, press, settles, page } = await renderBattle([
+  const { sent, adds, press, settles, page } = await renderBattle([
     [ALICE, configure],
     [ALICE, army],
     [BOB, builtRoster('Theirs', ['Plague Marines'])],
@@ -241,14 +241,29 @@ it('records a missed unit-rule Stratagem at the cost paid on the board', async (
     ...turns(1, BOB),
     [ALICE, { kind: 'adjust-cp', delta: 1 }],
     [ALICE, { kind: 'use-stratagem', key: fire }],
-    ...turns(1, BOB),
   ])
-  const click = async (selector: string, label?: string) => {
+  const find = async (selector: string, label?: string) => {
     const target = () =>
       [...document.querySelectorAll<HTMLElement>(selector)].find((element) => label === undefined || element.textContent?.includes(label))
     await settles(() => expect(target()).toBeDefined())
-    await act(async () => target()!.click())
+    return target()!
   }
+  const click = async (selector: string, label?: string) => {
+    const element = await find(selector, label)
+    await act(async () => element.click())
+  }
+  await click('[aria-label="Fire Overwatch options"]')
+  const otherCosts = await find('[role="menuitem"]', 'Other CP costs')
+  await act(async () => {
+    otherCosts.focus()
+    otherCosts.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  })
+  await click('[role="menuitem"]:not([aria-disabled="true"])', 'Use for 1 CP')
+  const attributed = { kind: 'use-stratagem', key: fire, playerId: ALICE, cp: 1, ruleUse: { record, unitKey: 'u0' } }
+  expect(sent.at(-1)).toEqual(attributed)
+
+  // The live use wasn't saved. Move to Shooting and record it at the earlier moment instead.
+  await adds(...turns(1, BOB))
   await click('[aria-label="Battle options"]')
   await click('[role="menuitem"]', 'Record a missed action')
   await click('#missed-stratagem')
@@ -266,12 +281,8 @@ it('records a missed unit-rule Stratagem at the cost paid on the board', async (
   await click('[aria-label="More command points"]')
   await press('Record missed action')
   expect(sent.at(-1)).toEqual({
-    kind: 'use-stratagem',
-    key: fire,
-    playerId: ALICE,
-    cp: 1,
+    ...attributed,
     missed: { round: 1, phase: 'movement', turn: BOB },
-    ruleUse: { record, unitKey: 'u0' },
   })
 })
 
