@@ -404,7 +404,7 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * Effect blocks by `kind:id`, naming rules by their printed names, which is how Praetorium finds them; a record in the
  * unversioned format has no typed blocks.
  */
-const COMPANION_FIELDS = ['optionIdentity', 'combatMetadata', 'weaponUpgradeTargets'] as const
+const COMPANION_FIELDS = ['optionIdentity', 'combatMetadata', 'combatAttackerScopes', 'weaponUpgradeTargets'] as const
 const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award', 'combatDurationDefaults', ...COMPANION_FIELDS])
 const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival', 'effectDurationDefault'])
 const keywordSchema = z.string().min(1)
@@ -544,7 +544,7 @@ function stratagemCombatDuration(detail: unknown, hasStratagemTarget: boolean, k
   return common
 }
 
-function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown, hasEffectTiming: boolean) {
+function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown, hasAddressedEffects: boolean) {
   const parsed = target?.oneOf
     ? z.array(targetAlternativeSchema).min(1).safeParse(target.oneOf).data
     : z.array(targetAlternativeSchema).safeParse([target]).data
@@ -555,7 +555,7 @@ function combatTimingOf(target: Record<string, unknown> | undefined, detail: unk
   return {
     ...(side ? { target: side } : {}),
     // A card can name a friendly unit here and leave the affected enemy in the untyped part of its target.
-    ...(hasEffectTiming && parsed?.some(({ more }) => more) ? { targetIncomplete: true } : {}),
+    ...(hasAddressedEffects && parsed?.some(({ more }) => more) ? { targetIncomplete: true } : {}),
     ...(duration ? { duration } : {}),
   }
 }
@@ -651,7 +651,8 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
     else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (blocks.combat || blocks.stratagemTarget) {
-      const timing = combatTimingOf(target, fields.detail, fields.combatMetadata !== undefined)
+      const hasAddressedEffects = fields.combatMetadata !== undefined || fields.combatAttackerScopes !== undefined
+      const timing = combatTimingOf(target, fields.detail, hasAddressedEffects)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
     if (key === 'core-ability:damaged' && vsDataReleaseAtLeast(release, 17)) {

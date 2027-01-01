@@ -50,6 +50,23 @@ export type CompactOptionIdentity = z.infer<typeof compactOptionIdentitySchema>
 const duration = z.enum(['phase', 'turn', 'attacks', 'next-command-phase', 'next-own-command-phase', 'next-own-turn', 'battle', 'attack'])
 const address = { reading: z.int().nonnegative(), branch: z.enum(['shown', 'fallback']).optional(), choice: z.int().nonnegative() }
 const index = z.int().nonnegative()
+const attackerScope = z.union([
+  z.enum([
+    'all-attackers',
+    'triggering-enemy',
+    'selected-enemy',
+    'one-attack',
+    'attacker-condition',
+    'model-condition',
+    'attack-condition',
+  ]),
+  z.strictObject({ unresolved: text }),
+])
+export const combatAttackerScopesSchema = z
+  .array(z.union([z.strictObject({ ...address, index, attackerScope }), z.strictObject({ extraAttack: index, attackerScope })]))
+  .min(1)
+export type CombatAttackerScopes = z.infer<typeof combatAttackerScopesSchema>
+
 export const combatMetadataSchema = z
   .array(
     z.strictObject({

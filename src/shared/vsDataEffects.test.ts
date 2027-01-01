@@ -76,6 +76,27 @@ it('reads a Stratagem’s Fight phase placement', () => {
   expect(Object.keys(facts.combat!.readings)).toEqual(['stratagem:1:0:melee'])
 })
 
+it('keeps attacker scope on its addressed effect across the combat projection', () => {
+  const block = always({ role: 'defender', attacks: ['melee'], invulnerable: 4 }, { role: 'defender', attacks: ['melee'], feelNoPain: 5 })
+  const combatAttackerScopes = [
+    { reading: 0, choice: 0, index: 0, attackerScope: 'triggering-enemy' },
+    { reading: 0, choice: 0, index: 1, attackerScope: 'all-attackers' },
+  ]
+  const facts = textFactsOfVsData({ ...block, combatAttackerScopes })
+  const effects = facts.combat!.leaves[0]!.compiled!.choices[0]!.effects
+  expect(effects.map((effect) => effect.allAttackers)).toEqual([undefined, true])
+})
+
+it('reads fight-on-death scope from the typed extra attack without changing its duration', () => {
+  const facts = textFactsOfVsData({
+    extraAttacks: [{ kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'after-attacker', lasts: 'phase' }],
+    stratagemTarget: { side: 'friendly', entity: 'unit', count: 1 },
+    combatAttackerScopes: [{ extraAttack: 0, attackerScope: 'all-attackers' }],
+  })
+  expect(firstEffect(facts)).toMatchObject({ allAttackers: true, afterDestroyed: { when: 'after-attacker' } })
+  expect(facts.stratagemCombat?.duration).toBe('phase')
+})
+
 const leadership = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'leadership', set: 6 } }
 
 it('reads a characteristic a rule always sets on its own unit', () => {

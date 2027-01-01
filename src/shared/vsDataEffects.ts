@@ -1,6 +1,7 @@
 import type { ChoiceRule } from '../core/choiceRule'
 import {
   combatOptionIdentities,
+  combatAttackerScopesSchema,
   compactCombatMetadataSchema,
   compactOptionIdentitySchema,
   identifiedOptionLabel,
@@ -543,6 +544,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     .min(1)
     .safeParse(blocks.weaponUpgradeTargets).data
   const combatMetadata = compactCombatMetadataSchema.safeParse(blocks.combatMetadata).data
+  const attackerScopes = combatAttackerScopesSchema.safeParse(blocks.combatAttackerScopes).data
+  const extraAttackScope = attackerScopes?.find((scope) => 'extraAttack' in scope && scope.extraAttack === 0)?.attackerScope
   const damagedHitModifier = z.int().negative().safeParse(blocks.damagedHitModifier).data
   const restores = blockOf(blocks, 'restores')
   const printedCoreStratagems = [blocks.coreStratagems, blocks.extendedCoreStratagems].filter(Array.isArray).flat()
@@ -573,7 +576,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     : targeting && !extraAttacks
       ? targetingCombatOf(targeting)
       : extraAttacks && !targeting
-        ? extraAttacksCombatOf(extraAttacks, stratagemTarget)
+        ? extraAttacksCombatOf(extraAttacks, stratagemTarget, extraAttackScope === 'all-attackers')
         : null
   const stratagemCombat = stratagemCombatSchema.safeParse(blocks.stratagemCombat).data
   // These durations belong to the particular effect that supplies the combat reading.
@@ -789,7 +792,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
         : combat
           ? isUnresolvedBlock(blocks.combatMetadata)
             ? UNREAD_COMBAT
-            : combatOptionIdentities(combatOf(combat, combatMetadata), optionIdentity)
+            : combatOptionIdentities(combatOf(combat, combatMetadata, attackerScopes), optionIdentity)
           : unreadCombat
             ? UNREAD_COMBAT
             : statedCombat,

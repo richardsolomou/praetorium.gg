@@ -1212,9 +1212,20 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+it('preserves the incomplete target of a scoped Stratagem without addressed durations', () => {
+  const effects = effectsOf({
+    combatAttackerScopes: [{ extraAttack: 0, attackerScope: 'all-attackers' }],
+    extraAttacks: [{ kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'after-attacker', lasts: 'phase' }],
+    stratagem: { target: { side: 'friendly', entity: 'unit', count: 1, more: true } },
+  })
+  expect(effects.stratagemCombat).toEqual({ target: 'friendly', targetIncomplete: true })
+  expect(textFactsOfVsData(effects).stratagemCombat).toEqual({ target: 'friendly', targetIncomplete: true, duration: 'phase' })
+})
+
 describe('compacting a Stratagem with a linked duration default', () => {
   const rule = { kind: 'core-rule', id: 'units-and-models.persisting-rules-effects' }
   const unresolved = { unresolved: 'The card gives no endpoint.' }
+  const scopes = [{ reading: 0, choice: 0, index: 0, attackerScope: 'all-attackers' }]
   const card = {
     ...record,
     references: [rule],
@@ -1232,6 +1243,7 @@ describe('compacting a Stratagem with a linked duration default', () => {
             ],
           },
         ],
+        combatAttackerScopes: scopes,
         combatDurationDefaults: {
           rule,
           effects: [
@@ -1246,7 +1258,9 @@ describe('compacting a Stratagem with a linked duration default', () => {
 
   it('uses the phase for a listed unresolved endpoint and keeps unlisted and explicit durations', () => {
     const core = { ...record, ...rule, data: stating({ effectDurationDefault: { preferTriggerPeriod: true, otherwise: 'phase' } }) }
-    expect(metadataOf([card, core])).toEqual([
+    const compact = compacted([card, core]).effects[`ability:${card.id}`]
+    expect(compact.combatAttackerScopes).toEqual(scopes)
+    expect(compact.combatMetadata).toEqual([
       {
         reading: 0,
         choice: 0,
