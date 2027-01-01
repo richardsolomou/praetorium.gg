@@ -84,41 +84,74 @@ export function UnitRange({
   )
 }
 
-/** A circle measured from its middle, held there or by its label, as a large base can cover the middle. */
-export function RangeCircle({
-  circle,
-  current,
-  label,
-  turn,
-  labelSize,
-  onPress,
-}: {
-  circle: PlannedCircle
-  current: boolean
-  label: Point
-  turn: number
-  labelSize: number
-  /** Absent where the board itself takes every press. */
-  onPress: ((event: PointerEvent) => void) | undefined
-}) {
-  const held = useRef<SVGGElement>(null)
-  useEffect(() => holdTouch(held.current), [])
+/** A circle measured from its middle, and what holds it. */
+export function RangeCircle({ current, ...held }: Parameters<typeof CircleHandle>[0] & { current: boolean }) {
+  const { x, y, range } = held.circle
   return (
     <g data-circle>
       <circle
-        cx={circle.x}
-        cy={circle.y}
-        r={circle.range - LINE / 2}
+        cx={x}
+        cy={y}
+        r={range - LINE / 2}
         className="pointer-events-none fill-bone/14 stroke-bone"
         strokeWidth={current ? LINE * 2 : LINE}
       />
-      <g ref={held} className="cursor-grab" style={{ touchAction: 'none' }} onPointerDown={onPress}>
-        <title>{`${circle.range}" circle`}</title>
-        <circle cx={circle.x} cy={circle.y} r="1.3" fill="transparent" />
-        <circle cx={label.x} cy={label.y} r="1.3" fill="transparent" />
-        <path d={`M${circle.x - 0.8} ${circle.y}h1.6M${circle.x} ${circle.y - 0.8}v1.6`} className="stroke-bone" strokeWidth=".2" />
-        <RangeLabel at={label} turn={turn} size={labelSize} range={circle.range} />
-      </g>
+      <CircleHandle {...held} />
+    </g>
+  )
+}
+
+/** Holds a circle by its middle or by its label, as a large base can cover the middle. */
+export function CircleHandle({
+  circle,
+  label,
+  turn,
+  labelSize,
+  toBoard,
+  onPick,
+  onMove,
+}: {
+  circle: PlannedCircle
+  label: Point
+  turn: number
+  labelSize: number
+  toBoard: (event: PointerEvent) => Point
+  /** Absent where the board itself takes every press. */
+  onPick: (() => void) | undefined
+  onMove: (delta: Point) => void
+}) {
+  const element = useRef<SVGGElement>(null)
+  useEffect(() => holdTouch(element.current), [])
+  const last = useRef<Point | null>(null)
+  const end = () => {
+    last.current = null
+  }
+  return (
+    <g
+      ref={element}
+      className="cursor-grab"
+      style={{ touchAction: 'none' }}
+      onPointerDown={(event) => {
+        if (!onPick) return
+        event.stopPropagation()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        last.current = toBoard(event)
+        onPick()
+      }}
+      onPointerMove={(event) => {
+        if (!last.current) return
+        const point = toBoard(event)
+        onMove({ x: point.x - last.current.x, y: point.y - last.current.y })
+        last.current = point
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+    >
+      <title>{`${circle.range}" circle`}</title>
+      <circle cx={circle.x} cy={circle.y} r="1.3" fill="transparent" />
+      <circle cx={label.x} cy={label.y} r="1.3" fill="transparent" />
+      <path d={`M${circle.x - 0.8} ${circle.y}h1.6M${circle.x} ${circle.y - 0.8}v1.6`} className="stroke-bone" strokeWidth=".2" />
+      <RangeLabel at={label} turn={turn} size={labelSize} range={circle.range} />
     </g>
   )
 }

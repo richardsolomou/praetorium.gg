@@ -50,7 +50,7 @@ import {
   type Wall,
   whollyWithin,
 } from './deploymentPlanModel'
-import { circleLabel, holdTouch, type PlannedCircle, RangeCircle, UnitRange } from './PlannerRanges'
+import { CircleHandle, circleLabel, holdTouch, type PlannedCircle, RangeCircle, UnitRange } from './PlannerRanges'
 import { BoardZoom, type BoardTouch, type Press } from './BoardZoom'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
@@ -174,7 +174,6 @@ export function DeploymentPlanner({
   const [dragged, setDragged] = useState(false)
   const layerRef = useRef<SVGGElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
-  const circleDrag = useRef<{ at: number; last: Point } | null>(null)
   const beforeDrag = useRef<{ placed: Placed[]; circles: readonly PlannedCircle[]; selected: Selection | null; circleAt: number | null }>({
     placed: [],
     circles: NO_CIRCLES,
@@ -581,48 +580,17 @@ export function DeploymentPlanner({
     },
   }
   const marked = new Set([...clashing, ...scattered])
-  // The picked one lies over the models, so it can be dragged off one it was centred on.
-  const drawCircles = (picked: boolean) =>
-    circles.map((each, at) =>
-      (at === circleAt) === picked ? (
-        <RangeCircle
-          // oxlint-disable-next-line react/no-array-index-key -- A circle has no identity but its place in the plan.
-          key={at}
-          circle={each}
-          current={picked}
-          turn={turn}
-          labelSize={labelSize}
-          label={circleLabel(each, turn, boardSize)}
-          onPress={
-            header
-              ? undefined
-              : (event) => {
-                  event.stopPropagation()
-                  // Picking it draws it anew over the models, so the board holds the drag.
-                  event.currentTarget.closest('[data-planner]')?.setPointerCapture(event.pointerId)
-                  circleDrag.current = { at, last: boardPoint(layerRef.current, event) }
-                  selectCircle(at)
-                }
-          }
-        />
-      ) : null,
-    )
-  const endCircleDrag = () => {
-    circleDrag.current = null
-  }
+  const handleOf = (each: PlannedCircle, at: number) => ({
+    circle: each,
+    label: circleLabel(each, turn, boardSize),
+    turn,
+    labelSize,
+    toBoard: (event: { clientX: number; clientY: number }) => boardPoint(layerRef.current, event),
+    onPick: header ? undefined : () => selectCircle(at),
+    onMove: (delta: Point) => moveCircle(at, delta),
+  })
   const layer = (
-    <g
-      data-planner
-      onPointerMove={(event) => {
-        const held = circleDrag.current
-        if (!held) return
-        const point = boardPoint(layerRef.current, event)
-        moveCircle(held.at, { x: point.x - held.last.x, y: point.y - held.last.y })
-        held.last = point
-      }}
-      onPointerUp={endCircleDrag}
-      onPointerCancel={endCircleDrag}
-    >
+    <>
       {/* Mounted only while the shade is on, so turning it off forgets the shade and turning it on never shows an old one. */}
       {sightOf && geometry && selection ? (
         <LiveSight geometry={geometry} board={boardSize} selection={selection} viewers={sightOf} />
@@ -630,7 +598,10 @@ export function DeploymentPlanner({
       {groupsDown.map(({ group, models, range: reach }) =>
         reach ? <UnitRange key={group.pick} models={models} range={reach} turn={turn} labelSize={labelSize} /> : null,
       )}
-      {drawCircles(false)}
+      {circles.map((each, at) => (
+        // oxlint-disable-next-line react/no-array-index-key -- A circle has no identity but its place in the plan.
+        <RangeCircle key={at} current={at === circleAt} {...handleOf(each, at)} />
+      ))}
       <PlannerLayer
         placed={placed}
         numbers={boardNumbers}
@@ -651,8 +622,10 @@ export function DeploymentPlanner({
         }
         onMove={move}
       />
-      {drawCircles(true)}
-    </g>
+      {/* A second hold on the picked one, over the models, so it can be dragged off one it was centred on. The first stays, as it may
+          be what a drag holds. */}
+      {circle && circleAt !== null ? <CircleHandle {...handleOf(circle, circleAt)} /> : null}
+    </>
   )
   const changeSide = (next: string) => {
     undoable('Side changed, board cleared')

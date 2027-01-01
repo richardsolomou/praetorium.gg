@@ -197,11 +197,14 @@ it('drags a circle that isn’t picked in one go, and leaves it once let go', as
   await render(new Map(), { side: 'attacker', units: [], circles })
   const pointer = (on: Element, type: string, x: number, y: number) =>
     act(async () => void on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y })))
-  const board = document.querySelector('[data-planner]')!
-  await pointer(document.querySelectorAll('[data-circle] > g')[1]!, 'pointerdown', 30, 30)
-  await pointer(board, 'pointermove', 34, 27)
-  await pointer(board, 'pointerup', 34, 27)
-  await pointer(board, 'pointermove', 50, 40)
+  const handles = document.querySelectorAll('[data-circle] > g')
+  await pointer(handles[1]!, 'pointerdown', 30, 30)
+  // Another finger elsewhere on the board moves nothing of it.
+  await pointer(handles[0]!, 'pointermove', 50, 40)
+  await pointer(handles[1]!, 'pointermove', 34, 27)
+  await pointer(handles[1]!, 'pointerup', 34, 27)
+  await pointer(handles[1]!, 'pointermove', 50, 40)
+  expect(handles[1]!.isConnected).toBe(true)
   expect(plan.circles).toEqual([circles[0], { x: 34, y: 27, range: 8 }])
 })
 
