@@ -417,10 +417,11 @@ export function standingWargear(unit: UnitState, sought?: number, lost: readonly
   const marks = own.length ? own : pressed
   return {
     ...(half ? { half } : {}),
-    fallen: (carries) =>
-      kit.some((pieces) =>
-        pieces.some((piece) => carries(piece.name, piece.record) && holders(piece).every((at) => standing[at]!.alive === 0)),
-      ),
+    fallen: (carries, combined) => {
+      const matching = kit.flatMap((pieces) => pieces.filter(({ name, record }) => carries(name, record)))
+      const fell = (piece: ReturnType<typeof recordedPieces>[number]) => holders(piece).every((at) => standing[at]!.alive === 0)
+      return combined ? matching.length > 0 && matching.every(fell) : matching.some(fell)
+    },
     sought: (carries) => marks.some(({ name, record }) => carries(name, record)),
     left: (carries) => {
       const held = kit.flatMap((pieces, at) =>

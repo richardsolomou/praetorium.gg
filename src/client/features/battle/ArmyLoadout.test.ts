@@ -160,23 +160,30 @@ describe('wargear in a battle with casualties', () => {
 })
 
 describe('a unit card in a battle with casualties', () => {
-  it('counts and highlights the model line using its wargear record after the label changes', () => {
-    const record = { id: 'adeptus-mechanicus.skitarii-vanguard.radium-carbine', count: 2 }
+  it('keeps a combined weapon row standing when one of its records still has a bearer', () => {
+    const record = { id: 'adeptus-mechanicus.skitarii-vanguard.radium-carbine', count: 1 }
+    const alternate = { id: 'alternate-carbine', count: 1 }
     const vanguard = {
       ...unit,
       models: 2,
-      wargear: [{ name: 'Radium carbine', count: 2, records: [record] }],
-      modelLines: [{ name: 'Skitarii Vanguard', models: 2, wargear: [{ name: 'Renamed', count: 2, records: [record] }] }],
-      lines: [{ alive: 1, damage: 0 }],
+      wargear: [{ name: 'Radium carbine', count: 2, records: [record, alternate] }],
+      modelLines: [
+        { name: 'Fallen Vanguard', models: 1, wargear: [{ name: 'Radium carbine', count: 1, records: [alternate] }] },
+        { name: 'Skitarii Vanguard', models: 1, wargear: [{ name: 'Renamed', count: 1, records: [record] }] },
+      ],
+      lines: [
+        { alive: 0, damage: 0 },
+        { alive: 1, damage: 0 },
+      ],
     } as UnitState
     expect(standingWargearCounts(vanguard).map(({ name, count }) => ({ name, count }))).toEqual([{ name: 'Radium carbine', count: 1 }])
     const named = { name: 'Radium carbine', type: 'Ranged Weapons', values: [] }
     const profiles = weaponTotals([
-      { ...named, id: 'alternate-profile', wargear: 'alternate-carbine' },
+      { ...named, id: 'alternate-profile', wargear: alternate.id },
       { ...named, id: 'carbine-profile', wargear: record.id },
     ])
     expect(profiles).toHaveLength(1)
-    expect(standingMark(standingWargear(vanguard, 0)!)(profiles)).toEqual({ fallen: false, sought: true, left: 1 })
+    expect(standingMark(standingWargear(vanguard, 1)!)(profiles)).toEqual({ fallen: false, sought: true, left: 1 })
   })
 
   it('leaves out wargear no model still standing carries', () => {

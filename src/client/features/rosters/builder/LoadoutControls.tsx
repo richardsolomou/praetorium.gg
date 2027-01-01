@@ -179,7 +179,8 @@ export function WargearRow({
   const base = printed.find(improvedOf)
   const improvement = base && `${count > 1 ? `1 of ${count} improved` : 'Improved'} by ${upgradedBy(improvedOf(base)!.name, base.name)}`
   const carries: CarriesWargear = (piece, record) => rowCarries({ name, pieces, wargearIds }, piece, record)
-  const fallen = standing?.fallen(carries)
+  const combined = Boolean(wargearIds && wargearIds.length > 1 && (!pieces || pieces.length <= 1))
+  const fallen = standing?.fallen(carries, combined)
   const compact = useCompactLoadout()
   const kinds = [
     ...(matching.some((profile) => profile.type === 'Ranged Weapons') ? ['Ranged'] : []),
@@ -309,8 +310,8 @@ export type StandingWargear = {
     lines?: readonly Pick<ModelLine, 'models' | 'wargear'>[] | undefined
     absent: (carries: (piece: string) => boolean) => boolean
   }
-  /** Whether a piece the row carries is held by no model still standing. */
-  fallen: (carries: CarriesWargear) => boolean
+  /** Whether a piece the row carries has fallen. A combined weapon row falls when all of its records have fallen. */
+  fallen: (carries: CarriesWargear, combined?: boolean) => boolean
   sought: (carries: CarriesWargear) => boolean
   /** How many of a piece the row carries the models still standing hold, where the battle knows who holds it. */
   left: (carries: CarriesWargear) => number | undefined
@@ -321,7 +322,8 @@ export const standingMark =
   (standing: StandingWargear): WeaponMark =>
   (profiles) => {
     const carries: CarriesWargear = (piece, record) => profilesCarry(profiles, piece, record)
-    return { fallen: standing.fallen(carries), sought: standing.sought(carries), left: standing.left(carries) }
+    const combined = profiles.some((profile) => (profile.wargearIds?.length ?? 0) > 1)
+    return { fallen: standing.fallen(carries, combined), sought: standing.sought(carries), left: standing.left(carries) }
   }
 
 export function LoadoutLoading() {
