@@ -18,7 +18,7 @@ import {
   type CombatPhase,
   type DiceExpression,
 } from './combat'
-import { ACTIVATED_CONDITION, choiceConditions, combatTextKey, type CombatChoiceCondition } from './combatRuleText'
+import { ACTIVATED_CONDITION, battleOptionLabel, choiceConditions, combatTextKey, type CombatChoiceCondition } from './combatRuleText'
 import { publishedFacts } from './sourceText'
 import { datasheetCharacteristicKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from './combatLoadout'
@@ -700,7 +700,9 @@ export function battlePickOf(rule: CombatRule, options: readonly (string | Choic
     const option = typeof saved === 'string' ? { label: saved } : saved
     const named = readings.filter((choice) => choice.option && sameChoiceOption(combatChoiceOption(choice), option, combatTextKey))
     const read = standingReading(rule, named)
-    return read ? [{ option: option.optionId ? combatChoiceOption(read) : option, effects: read.effects }] : []
+    if (!read) return []
+    const resolved = option.optionId ? combatChoiceOption(read) : option
+    return [{ option: { ...resolved, label: option.optionId ? battleOptionLabel(resolved.label) : resolved.label }, effects: read.effects }]
   })
   if (!picked.length) return null
   const selections = picked.map(({ option }) => option)

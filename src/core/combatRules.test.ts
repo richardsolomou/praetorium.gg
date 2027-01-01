@@ -63,13 +63,13 @@ it('starts on a recorded option by its ID after the menu label changes', () => {
   const rule = ruleFixture('', {
     name: 'Protections',
     choiceRuleRecord: ruleRecord,
-    reading: recorded([{ label: 'New label', option: 'New label', optionId: 'ward', effects: [effect] }]),
+    reading: recorded([{ label: 'NEW LABEL', option: 'NEW LABEL', optionId: 'ward', effects: [effect] }]),
   })
   const [picked] = withBattlePicks(
     [rule],
     [{ rule: rule.name, ruleRecord, options: ['Old label'], selections: [{ label: 'Old label', optionId: 'ward', ruleRecord }] }],
   )
-  expect(picked?.battlePick).toMatchObject({ options: ['New label'], effects: [effect] })
+  expect(picked?.battlePick).toMatchObject({ options: ['New Label'], effects: [effect] })
 })
 
 const weapons = (): Datasheet =>

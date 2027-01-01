@@ -47,6 +47,8 @@ export const unshouted = (printed: string) =>
         .replaceAll(/(?<=\s)(And|Of|The|To|In|On|For)(?=\s)/g, (word) => word.toLowerCase())
     : printed
 
+export const battleOptionLabel = (option: string) => option.split(' and ').map(unshouted).join(' and ')
+
 /** Settled by the list's attachments. */
 export const LEADING_CONDITION = 'While leading a unit'
 /** Stands for words the reader keeps to itself, as it does a clause quoting the rule. */

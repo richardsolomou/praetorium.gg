@@ -10,7 +10,6 @@ import {
   combatKeywordKind,
   combatKeywordPhraseMatches,
   weaponKeywordOccurrences,
-  withWeaponKeywordLabels,
   withWeaponKeywordOccurrences,
 } from '../core/combatKeywords'
 import { countBy, remember, uniqueBy } from '../core/collections'
@@ -1738,12 +1737,14 @@ function addGrantedWeaponAbilities(
       },
     ]
   }
-  const printed = new Set(splitWeaponKeywords(keywords.value).map((keyword) => keyword.toLowerCase()))
+  const held = uniqueBy(weaponKeywordOccurrences(keywords), ({ index, label, mechanic }) => (mechanic ? index : label))
+  const printed = new Set(held.map(({ label }) => label.toLowerCase()))
   const additions = granted.filter((ability) => !printed.has(ability.keyword.toLowerCase()))
   if (!additions.length) return values
   const changed = {
-    ...withWeaponKeywordLabels(keywords, [
-      ...new Set([...splitWeaponKeywords(keywords.value), ...additions.map((ability) => ability.keyword)]),
+    ...withWeaponKeywordOccurrences(keywords, [
+      ...held,
+      ...uniqueBy(additions, ({ keyword }) => keyword).map(({ keyword: label }) => ({ label })),
     ]),
     baseValue: keywords.baseValue ?? keywords.value,
     modifiers: [...new Set([...(keywords.modifiers ?? []), ...additions.map((ability) => ability.source)])],
