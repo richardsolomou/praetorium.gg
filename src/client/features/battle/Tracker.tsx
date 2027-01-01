@@ -470,7 +470,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                    * `mb-0` because the column spaces its children with a bottom margin, which on a fixed
                    * box sits between it and the edge it is pinned to.
                    */
-                  className={TURN_BAR}
+                  className={`${TURN_BAR}${promptMinimized ? ' max-lg:[@media(max-height:480px)]:hidden' : ''}`}
                 />
               )}
 
