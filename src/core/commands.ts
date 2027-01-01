@@ -58,6 +58,10 @@ const storedWaivedRules = z.preprocess(
 /** VS Data's IDs run past 64 characters. */
 const ruleId = z.string().min(1).max(128)
 const vsId = z.string().min(1).max(256)
+/** A unit only VS Data defines is named `vs:` and its VS Data ID, which can run longer than a catalogue ID. */
+const entryId = vsId
+/** A fielded unit's key holds its pick's place and its `entryId`. */
+const unitKey = z.string().min(1).max(300)
 const carriedRecords = z
   .array(
     z.object({
@@ -150,7 +154,7 @@ export const kindLinesSchema = z
   )
   .min(1)
   .max(MODEL_LINES_MAX)
-export { id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
+export { entryId as entryIdSchema, id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
 export const detachmentIdSchema = z.string().min(1).max(128)
 
 /** The stored list returns the same shape (`savedCustom`). */
@@ -197,8 +201,7 @@ const grantPickSchema = z.object({
   limited: z.literal(true).optional(),
 })
 export const rosterPickSchema = z.object({
-  // A unit only VS Data defines is named `vs:` and its VS Data ID, which can run longer than a catalogue ID.
-  entryId: vsId.describe('Unit id from list_units or get_unit_options.'),
+  entryId: entryId.describe('Unit id from list_units or get_unit_options.'),
   catalogueId: id.optional().describe("The unit's own catalogue when it differs from the roster's; usually omitted."),
   models: z.number().int().min(1).max(60).optional().describe('Unit size; defaults to the minimum.'),
   choices: z
@@ -268,11 +271,11 @@ export const rosterPickSchema = z.object({
     .describe('The unit as it was last built before VS Data, for a unit to reselect; keep it as read, never set it.'),
 })
 export const plannedStartSchema = z.discriminatedUnion('formation', [
-  z.object({ formation: z.literal('embarked'), transportKey: id }),
+  z.object({ formation: z.literal('embarked'), transportKey: unitKey }),
   z.object({ formation: z.enum(RESERVE_STARTS) }),
 ])
 /** By the sealed list's own unit keys; as many as a frozen army holds. */
-export const entryPlanSchema = z.record(id, plannedStartSchema).refine(atMost(200))
+export const entryPlanSchema = z.record(unitKey, plannedStartSchema).refine(atMost(200))
 const phase = z.enum(PHASES)
 const missed = z.object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), phase, turn: id }).optional()
 export const missionAwardSchema = z.object({
@@ -299,7 +302,7 @@ const secondary = z.object({
   awards: z.array(missionAwardSchema).max(20).optional(),
   selection: z.enum(MISSION_SELECTION_KINDS).optional(),
 })
-const missionUnit = z.object({ playerId: id, unitKey: id, rosterSeq: z.number().int().positive() })
+const missionUnit = z.object({ playerId: id, unitKey, rosterSeq: z.number().int().positive() })
 const missionObjective = z.object({ key: z.string().trim().min(1).max(128), name: z.string().trim().min(1).max(80) })
 const missionMarker = missionObjective.extend({ playerId: id, seq: z.number().int().positive().optional() })
 const missionSelection = z.discriminatedUnion('kind', [
@@ -469,7 +472,7 @@ const wireCommands = z.discriminatedUnion('kind', [
     kind: z.literal('set-setup-checked'),
     step: z.number().int().min(0).max(SETUP_STEP_MAX),
     checked: z.boolean(),
-    tick: z.object({ part: z.enum(DEPLOY_STEPS), unit: z.object({ playerId: id, key: id }).optional() }).optional(),
+    tick: z.object({ part: z.enum(DEPLOY_STEPS), unit: z.object({ playerId: id, key: unitKey }).optional() }).optional(),
   }),
   z.object({ kind: z.literal('set-attacker'), attackerId: id }),
   z.object({ kind: z.literal('set-first-turn'), firstPlayerId: id }),
@@ -533,7 +536,7 @@ const wireCommands = z.discriminatedUnion('kind', [
           units: z
             .array(
               z.object({
-                key: id,
+                key: unitKey,
                 name: name,
                 nickname: z.string().max(UNIT_NICKNAME_MAX_LENGTH).optional(),
                 note: z.string().max(UNIT_NOTE_MAX_LENGTH).optional(),
@@ -555,7 +558,7 @@ const wireCommands = z.discriminatedUnion('kind', [
                   .min(2)
                   .max(MODEL_LINES_MAX)
                   .optional(),
-                entryId: id.optional(),
+                entryId: entryId.optional(),
                 group: z.enum(UNIT_GROUPS).optional(),
                 warlord: z.boolean().optional(),
                 warlordEligible: z.boolean().optional(),
@@ -576,7 +579,7 @@ const wireCommands = z.discriminatedUnion('kind', [
                   )
                   .max(20)
                   .optional(),
-                attachedTo: id.optional(),
+                attachedTo: unitKey.optional(),
                 joinRole: z.enum(JOIN_ROLES).optional(),
                 alliedFaction: name.nullable().optional(),
                 allegiance: name.optional(),
@@ -620,7 +623,7 @@ const wireCommands = z.discriminatedUnion('kind', [
                   })
                   .optional(),
                 keywords: z.array(z.string().max(100)).max(60).optional(),
-                startsEmbarkedIn: id.optional(),
+                startsEmbarkedIn: unitKey.optional(),
                 plannedStart: plannedStartSchema.optional(),
                 cpGains: z
                   .array(
@@ -643,7 +646,7 @@ const wireCommands = z.discriminatedUnion('kind', [
         .optional(),
     }),
   }),
-  z.object({ kind: z.literal('set-unit'), unitKey: id, destroyed: z.boolean(), playerId: id.optional() }),
+  z.object({ kind: z.literal('set-unit'), unitKey, destroyed: z.boolean(), playerId: id.optional() }),
   z.object({
     kind: z.literal('set-prep'),
     ...battlePrep.shape,
@@ -652,19 +655,19 @@ const wireCommands = z.discriminatedUnion('kind', [
     // side's cards alone.
     deals: battlePrep.extend({ playerId: id }).optional(),
   }),
-  z.object({ kind: z.literal('deploy-unit'), unitKey: id, deployed: z.boolean(), playerId: id.optional() }),
+  z.object({ kind: z.literal('deploy-unit'), unitKey, deployed: z.boolean(), playerId: id.optional() }),
   z.object({
     kind: z.literal('set-unit-formation'),
-    unitKey: id,
+    unitKey,
     formation: z.enum(UNIT_FORMATIONS),
-    transportKey: id.optional(),
+    transportKey: unitKey.optional(),
     playerId: id.optional(),
   }),
   // Only this command's own placements reach the log, so a device never sent the plan behind it folds the same battle.
   z.object({
     kind: z.literal('use-starting-plan'),
     placements: z
-      .array(plannedStartSchema.and(z.object({ unitKey: id })))
+      .array(plannedStartSchema.and(z.object({ unitKey })))
       .min(1)
       .max(200),
     playerId: id.optional(),
@@ -672,19 +675,19 @@ const wireCommands = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('split-unit'),
     // The original unit's key, which the half in the transport keeps; null puts the halves back together.
-    unitKey: id,
+    unitKey,
     split: z
       .object({
-        transportKey: id,
+        transportKey: unitKey,
         // By the original's model lines in order, or one count for a unit without lines.
         models: z.array(z.number().int().min(0).max(100)).min(1).max(MODEL_LINES_MAX),
-        joined: z.array(id).max(20),
+        joined: z.array(unitKey).max(20),
         keeps: z.union([z.literal(1), z.literal(2)]).optional(),
       })
       .nullable(),
     playerId: id.optional(),
   }),
-  z.object({ kind: z.literal('pick-unit-grant'), unitKey: id, rule: name, picked: z.boolean(), playerId: id.optional() }),
+  z.object({ kind: z.literal('pick-unit-grant'), unitKey, rule: name, picked: z.boolean(), playerId: id.optional() }),
   z.object({ kind: z.literal('set-painted'), painted: z.boolean(), playerId: id.optional() }),
   z.object({
     kind: z.literal('use-army-choice'),
@@ -702,14 +705,14 @@ const wireCommands = z.discriminatedUnion('kind', [
       .optional(),
     // An earlier moment the use is recorded at instead, or the corrected use moves to.
     missed,
-    unitKey: id.optional(),
+    unitKey: unitKey.optional(),
     // The ability or Stratagem giving a unit's pick, so two givers' picks in one round stay apart; a reader before it keeps
     // only the unit's newest pick that round.
     source: name.optional(),
     playerId: id.optional(),
   }),
-  z.object({ kind: z.literal('wound-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
-  z.object({ kind: z.literal('damage-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
+  z.object({ kind: z.literal('wound-unit'), unitKey, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
+  z.object({ kind: z.literal('damage-unit'), unitKey, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
   z.object({ kind: z.literal('set-deployment'), patternId: ruleId.nullable() }),
   z.object({ kind: z.literal('set-battlefield'), patternId: ruleId, terrainLayoutId: ruleId }),
   z.object({ kind: z.literal('fix-battlefield'), patternId: ruleId, terrainLayoutId: ruleId }),

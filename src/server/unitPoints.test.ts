@@ -4,6 +4,8 @@ import { priceOf } from '../shared/catalogueUnit'
 import { vsRosterData } from '../shared/vsDataLegality'
 import native from '../shared/vsNativeUnits.json' with { type: 'json' }
 import { record } from '../core/vsRecord.fixtures'
+import { VS_UPGRADE } from '../core/unitChoices'
+import { vsDataUnitPoints } from '../shared/unitPoints'
 
 const loaded = bookOf({
   selectionEntries: [
@@ -27,6 +29,22 @@ const loaded = bookOf({
 })
 const single = (cost: number) => ({ faction: 'test', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: cost }] }] })
 loaded.vsPoints = { books: {}, factions: {}, units: { lion: single(415), ally: single(100) }, detachments: {} }
+
+it('prices a detachment upgrade by its key in the field-manual fallback', () => {
+  const choice = (key: string, name: string, cost: number) => ({
+    key,
+    name,
+    chosen: key,
+    optional: true,
+    carried: false,
+    room: 1,
+    uniform: false,
+    owner: null,
+    options: [{ id: key, name, points: cost, count: 1, min: 0, max: 1 }],
+  })
+  const unit = { size: { models: 1 }, choices: [choice('weapon', 'Upgrade', 20), choice(VS_UPGRADE, 'Special training', 10)] }
+  expect(vsDataUnitPoints({ ...loaded, vsRoster: undefined }, 'cat', 'lion', [], [], unit, 1)).toBe(425)
+})
 
 it('lists a datasheet the builder adds by VS Data at what its first pick costs, its printed wargear included', () => {
   const tank = 'astra-militarum.leman-russ-battle-tank'

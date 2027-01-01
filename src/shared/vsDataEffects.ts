@@ -229,6 +229,21 @@ function overwatchHitsOf(entries: z.infer<typeof coreStratagemsSchema>): Overwat
 
 type BlockRead<Name extends (typeof EFFECT_BLOCKS)[number]> = ReturnType<typeof blockOf<Name>>
 
+type ReminderRelease = { release: string; record: string }
+
+/** These records still need an alert until a release supplies their typed reminder. */
+const UNTYPED_REMINDERS = new Set([
+  'ability:deathwatch.deathwatch-terminator-squad.terminatus-assault',
+  'ability:adeptus-custodes.shadowkeepers.favoured-katah-kaptaris',
+])
+
+function infersReminder(source: ReminderRelease | undefined) {
+  if (!source || UNTYPED_REMINDERS.has(source.record)) return true
+  const version = /(?:^|-)v?(\d+)\.(\d+)\.\d+$/.exec(source.release)
+  // Old snapshots and derived facts may predate release information.
+  return !version || Number(version[1]) < 1 || (Number(version[1]) === 1 && Number(version[2]) < 14)
+}
+
 /** Older releases without a reminder block still offer the alerts they used to suggest. */
 const legacyReminderTimings = (blocks: Readonly<Record<string, unknown>>, movement: NonNullable<BlockRead<'movement'>>) => {
   const battleShock = blockOf(blocks, 'battleShock')
@@ -473,7 +488,7 @@ const reachOf = ({ to, recipientKeywords }: { to: 'unit' | 'friendly'; recipient
 /**
  * A block held back as unresolved states nothing, so what it would cover reads as not calculated.
  */
-export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): TextFacts {
+export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, source?: ReminderRelease): TextFacts {
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
@@ -526,7 +541,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       )
     : reminder
       ? boundaries
-      : legacyReminderTimings(blocks, movement)
+      : infersReminder(source)
+        ? legacyReminderTimings(blocks, movement)
+        : []
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
   const optionIdentity = compactOptionIdentitySchema.safeParse(blocks.optionIdentity).data

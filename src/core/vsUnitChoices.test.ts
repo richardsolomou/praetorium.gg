@@ -222,6 +222,39 @@ describe('vsModelKinds', () => {
     const trooper = vsModelKinds(definitions, armed).find((kind) => kind.name === 'Trooper')
     expect(trooper?.fixed).toEqual([{ name: 'Rifle', wargearIds: ['host.rifle'], count: 3 }])
   })
+
+  // A Strike Team's support turret, and the Grenadier Squad's lasgun option at no Grenadiers.
+  it('draws every freely counted kind, the unit’s own wargear on the first, and no option a kind at zero carries', () => {
+    expect(vsModelKinds(definitions, vsFirstFielding(definitions, 'host.band'))).toEqual([
+      {
+        name: 'Archer',
+        fixed: [{ name: 'Amulet', wargearIds: ['host.amulet'], count: 1 }],
+        members: [{ id: 'host.band.archer', choiceKey: VS_MODELS, baseCount: 4 }],
+        rows: [],
+      },
+      { name: 'Spear', fixed: [], members: [{ id: 'host.band.spear', choiceKey: VS_MODELS, baseCount: 0 }], rows: [] },
+    ])
+  })
+
+  // A Tesseract Vault's four tesla spheres, a Termite's pair of combi-bolters, and Skorpekh Destroyers' Plasmacyte.
+  it('counts each piece a model or a choice holds, and gives the one kind of model an option no model carries', () => {
+    const relic = { choiceKey: 'host.primarch.relic' }
+    expect(vsModelKinds(definitions, vsFirstFielding(definitions, 'host.primarch'))).toEqual([
+      {
+        name: 'Primarch',
+        fixed: [
+          { name: 'Pistol', wargearIds: ['host.pistol'] },
+          { name: 'Sword', wargearIds: ['host.sword'], each: { 'host.primarch.primarch': 2 } },
+          { name: 'Flamer', wargearIds: ['host.flamer'], each: { 'host.primarch.primarch': 2 } },
+        ],
+        members: [{ id: 'host.primarch.primarch', choiceKey: null, baseCount: 1 }],
+        rows: [
+          { ...relic, optionId: 'host.orb', name: 'Orb', wargearIds: ['host.orb'] },
+          { ...relic, optionId: 'host.flamers', name: '2× Flamer', wargearIds: ['host.flamer'], pieces: ['Flamer'], each: { Flamer: 2 } },
+        ],
+      },
+    ])
+  })
 })
 
 describe('vsUnitRecords', () => {
@@ -254,6 +287,21 @@ describe('vsWithSpread', () => {
       [option]: { 'host.devourer': 9, 'host.spike': 1 },
     })
   })
+
+  // Termagants holding a spike rifle switch from devourers to spinefists.
+  it('moves every carrier but the substitute’s to the main choice pressed', () => {
+    const current = { 'host.devourer': 9, 'host.spike': 1 }
+    const held = vsWithChoice(definitions, brood, option, current)
+    expect(vsWithSpread(definitions, held, option, current, { 'host.spinefist': 1 }).options).toEqual({
+      [option]: { 'host.spinefist': 9, 'host.spike': 1 },
+    })
+  })
+
+  it('keeps the substitute when the main choice is put down', () => {
+    const current = { 'host.devourer': 9, 'host.spike': 1 }
+    const held = vsWithChoice(definitions, brood, option, current)
+    expect(vsWithSpread(definitions, held, option, current, { 'host.devourer': 0 }).options).toEqual({ [option]: { 'host.spike': 1 } })
+  })
 })
 
 describe('uniform options tied together', () => {
@@ -262,6 +310,25 @@ describe('uniform options tied together', () => {
     expect(vsWithSpread(definitions, veterans, 'host.veterans.veteran-pistol', {}, { 'host.sword': 2 }).options).toEqual({
       'host.veterans.veteran-pistol': { 'host.sword': 2 },
       'host.veterans.sergeant-pistol': { 'host.sword': 1 },
+    })
+  })
+
+  // A Yaegir Theyn's bolt revolver arms every Yaegir without a magna-coil rifle or an APM launcher.
+  it('arm the rest of a tied option’s carriers beside the substitutes it holds', () => {
+    const veterans = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.veterans'), 'host.veterans.veteran-pistol', {
+      'host.spike': 1,
+    })
+    expect(vsWithSpread(definitions, veterans, 'host.veterans.sergeant-pistol', {}, { 'host.sword': 1 }).options).toEqual({
+      'host.veterans.veteran-pistol': { 'host.spike': 1, 'host.sword': 1 },
+      'host.veterans.sergeant-pistol': { 'host.sword': 1 },
+    })
+  })
+
+  // A Vanguard Veteran's plasma pistol is not its Sergeant's.
+  it('leave each other alone when only a substitute is taken', () => {
+    const veterans = vsFirstFielding(definitions, 'host.veterans')
+    expect(vsWithSpread(definitions, veterans, 'host.veterans.veteran-pistol', {}, { 'host.spike': 1 }).options).toEqual({
+      'host.veterans.veteran-pistol': { 'host.spike': 1 },
     })
   })
 })

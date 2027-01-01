@@ -1,5 +1,6 @@
 import { legacyOptionLabelMatches, sameChoiceOption, type ChoiceOption, type MenuOption } from './choiceOption'
 import { type ChoiceRule, combatChoiceRule, exactChoiceName, sameChoiceRule } from './choiceRule'
+import { choiceAllowance, type BattleChoiceAllowance } from './choiceAllowances'
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
 import { plainQuotes } from './text'
@@ -66,10 +67,15 @@ export type CombatRule = {
   summaryVsDataId?: string
   /** The core ability the rule is, by VS Data ID, as `stealth`; no key of combat, and missing from a battle frozen before it. */
   coreAbility?: string
+  /** The pick that brings the ability. Army-wide rules have no one owner. */
+  ownerPick?: number
+  sharedByMember?: true
   /** The unit's own option menu record, when its combat key uses a different ID. */
   choiceRuleRecord?: string
   /** Menus this rule's named activations can reach, from its typed picks. */
   choiceTargets?: ChoiceRule[]
+  /** The number and companion option the unit's own rules allow for this menu. */
+  choiceAllowance?: { limit: number; also?: string }
   /** A player's own ability (`customAbilityRules`), by its writer and place, which no namesake stands for. */
   customAbility?: string
   /**
@@ -278,6 +284,10 @@ export type ActiveCombatRule = {
   customAbility?: string
   source?: string
   appliedAs?: readonly string[]
+  choiceRuleRecord?: string
+  ownerPick?: number
+  /** A copy the rule’s owner shares with another member of its Attached unit. */
+  sharedByMember?: true
   heldBy?: string
   /** One of the unit's own abilities, a change of which the catalogue may credit to the unit's name (`combatRuleProfiles`). */
   own?: true
@@ -288,11 +298,20 @@ export type ActiveCombatRule = {
   usedIn?: UsedIn
 }
 
-/**
- * Whether the catalogue already counts this rule in a characteristic, however either spells its case or quotes, as "Storm shield" for a
- * Storm Shield.
- */
-export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appliedAs'>, modifiers: readonly string[] | undefined) => {
+/** Whether the catalogue already counts this rule in a characteristic. */
+export function combatRuleProjected(
+  rule: Pick<ActiveCombatRule, 'name' | 'appliedAs' | 'vsDataId' | 'choiceRuleRecord' | 'customAbility'>,
+  value: Pick<Characteristic, 'modifiers' | 'modifierRecords'> | undefined,
+) {
+  if (!value) return false
+  if (value.modifierRecords) {
+    const { ruleRecord } = combatChoiceRule(rule)
+    if (ruleRecord || rule.customAbility) return Boolean(ruleRecord && value.modifierRecords.includes(ruleRecord))
+  }
+  return legacyModifierCredit(rule, value.modifiers)
+}
+
+function legacyModifierCredit(rule: Pick<ActiveCombatRule, 'name' | 'appliedAs'>, modifiers: readonly string[] | undefined) {
   const names = new Set([rule.name, ...(rule.appliedAs ?? [])].map(creditKey))
   return Boolean(modifiers?.some((source) => names.has(creditKey(source))))
 }
@@ -337,10 +356,13 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
         return effects
           ? [
               [
-                activeKey(rule),
+                ruleApplicationKey(rule),
                 {
                   name: rule.name,
                   ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+                  ...(rule.choiceRuleRecord ? { choiceRuleRecord: rule.choiceRuleRecord } : {}),
+                  ...(rule.ownerPick !== undefined ? { ownerPick: rule.ownerPick } : {}),
+                  ...(rule.sharedByMember ? { sharedByMember: true as const } : {}),
                   ...(rule.coreAbility ? { coreAbility: rule.coreAbility } : {}),
                   ...(rule.customAbility ? { customAbility: rule.customAbility } : {}),
                   source: rule.source,
@@ -424,7 +446,15 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
 /** The player's choice by rule id, or its default. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {
   const all = uniqueBy(rules, combatRuleKey)
-  const choices = Object.fromEntries(all.map((rule) => [combatRuleKey(rule), selections[rule.id] ?? combatRuleDefault(rule)]))
+  const choices = Object.fromEntries(
+    all.map((rule) => {
+      const selected = selections[rule.id]
+      return [
+        combatRuleKey(rule),
+        selected === undefined ? combatRuleDefault(rule) : combatRuleChoiceUnavailable(rule, selected) ? 0 : selected,
+      ]
+    }),
+  )
   return {
     rules: all,
     choices,
@@ -495,26 +525,50 @@ export function combatTargetAdmits(target: CombatTarget | null, keywords: readon
 const compiledRule = (rule: CombatRule) => rule.reading?.compiled
 const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? []
 
-// The simulator's choices, whose numbers saved links keep: combinations of options applied together follow the single ones, smaller first
-// and past VS Data's count since other rules allow more. A one-phase choice reaching both phases is used in the fight under its own
-// number and in shooting under one after them all, keeping outside its phase what the rule's other choices also apply.
-export const combatRuleChoices = (
-  rule: CombatRule,
-): (Pick<CombatRuleChoice, 'label' | 'effects' | 'option' | 'optionId' | 'optionAliases' | 'woundsRemaining' | 'lasts'> & {
+type ListedChoice = Pick<CombatRuleChoice, 'label' | 'effects' | 'option' | 'optionId' | 'optionAliases' | 'woundsRemaining' | 'lasts'> & {
   usedIn?: UsedIn
-})[] => {
+}
+
+export function withCombatChoiceAllowances(rules: CombatRule[], allowances: readonly BattleChoiceAllowance[]) {
+  if (!allowances.length) return rules
+  return rules.map((rule) => {
+    const base = rule.reading?.picks ?? 1
+    const options = shownRuleChoices(rule).map(combatChoiceOption)
+    if (options.length < 2) return rule
+    const extent = choiceAllowance(combatChoiceRule(rule), options, base, allowances)
+    return extent.limit > base || extent.also ? { ...rule, choiceAllowance: extent } : rule
+  })
+}
+
+export const combatRulePickLimit = (rule: CombatRule) => rule.choiceAllowance?.limit ?? rule.reading?.picks ?? 1
+const offersCombinations = (rule: CombatRule) => Boolean(rule.reading?.picks || combatRulePickLimit(rule) > 1)
+
+/** Saved numbers are the singles followed by combinations, grouped in order of increasing size. */
+export function combatRuleChoices(rule: CombatRule): ListedChoice[] {
   const compiled = ruleChoices(rule, compiledRule(rule)).map(reachingCarriers)
-  if (rule.reading?.picks) {
-    const choices = compiled.map(listedChoice)
-    return optionPicks(choices.length).map((picked) =>
-      picked.length === 1
-        ? choices[picked[0]!]!
-        : {
-            label: picked.map((at) => choices[at]!.label).join(' and '),
-            effects: picked.flatMap((at) => choices[at]!.effects),
-          },
-    )
-  }
+  const choices = singleChoices(rule, compiled)
+  const also = rule.choiceAllowance?.also
+  const bonus = also === undefined ? -1 : compiled.findIndex((choice) => combatChoiceOption(choice).label === also)
+  if (!offersCombinations(rule) && bonus < 0) return choices
+  return optionPicks(choices.length, combatRulePickLimit(rule)).map((picked) => {
+    const sources = bonus < 0 || picked.includes(bonus) ? picked : [...picked, bonus]
+    const effects = sources.flatMap((at) => choices[at]!.effects)
+    return picked.length === 1
+      ? { ...choices[picked[0]!]!, effects }
+      : { label: picked.map((at) => choices[at]!.label).join(' and '), effects }
+  })
+}
+
+/** A number beyond the legal menu stays unavailable even if another build or an earlier simulator offered it. */
+export function combatRuleChoiceUnavailable(rule: CombatRule, choice: number) {
+  if (choice <= 0 || rule.included) return false
+  const count = combatRuleChoices(rule).length
+  return (count > 0 || offersCombinations(rule)) && choice > count
+}
+
+// A one-phase choice reaching both phases has its Fight use at its original number and its Shooting use after the singles.
+function singleChoices(rule: CombatRule, compiled: CombatRuleChoice[]): ListedChoice[] {
+  if (rule.reading?.picks) return compiled.map(listedChoice)
   const splits = (choice: CombatRuleChoice) =>
     choice.lasts === 'phase' && COMBAT_PHASES.every((phase) => choice.effects.some((effect) => effect.phases.includes(phase)))
   if (!compiled.some(splits)) return compiled.map(listedChoice)
@@ -561,19 +615,21 @@ const usedInLabel = (label: string, phase: CombatPhase) =>
 
 /** By their place among the first choices, for a rule whose player applies several options together; null for any other. */
 export const combatRuleOptionPicks = (rule: CombatRule) =>
-  rule.reading?.picks ? optionPicks(ruleChoices(rule, compiledRule(rule)).length) : null
+  offersCombinations(rule)
+    ? optionPicks(singleChoices(rule, ruleChoices(rule, compiledRule(rule))).length, combatRulePickLimit(rule))
+    : null
 
 /** Each option alone, then every combination of two or more, the smaller first and each in their order. */
-function optionPicks(count: number) {
+function optionPicks(count: number, limit: number) {
   const picks = Array.from({ length: count }, (_, at) => [at])
   const extend = (size: number, from: number, picked: readonly number[]) => {
     if (picked.length === size) {
       picks.push([...picked])
       return
     }
-    for (let at = from; at < count; at++) extend(size, at + 1, [...picked, at])
+    for (let at = from; at <= count - (size - picked.length); at++) extend(size, at + 1, [...picked, at])
   }
-  for (let size = 2; size <= count; size++) extend(size, 0, [])
+  for (let size = 2; size <= Math.min(count, limit); size++) extend(size, 0, [])
   return picks
 }
 
@@ -790,7 +846,7 @@ export function combatRuleProfiles(
   // The catalogue credits the unit's name, not the ability, as Ezekiel for the Book of Salvation, so the unit's own rules read as already
   // applied only as far as the printed change goes, and a second ability's bonus still applies.
   const unitCredited = (value: Characteristic | undefined): value is Characteristic & { baseValue: string } =>
-    value?.baseValue !== undefined && Boolean(value.modifiers?.some((source) => creditKey(source) === creditKey(sheet.name)))
+    value?.baseValue !== undefined && !value.modifierRecords && legacyModifierCredit({ name: sheet.name }, value.modifiers)
   return {
     ...sheet,
     profiles: sheet.profiles.map((profile) => {
@@ -822,7 +878,7 @@ export function combatRuleProfiles(
           if (added === undefined || effect.characteristic!.unitScaled || effectRole !== role || !reaches(effect, effectRole, keywords))
             continue
           const original = originalOf(effect.characteristic!.kind)
-          if (!unitCredited(original) || !combatRuleProjected(rule, original.modifiers)) continue
+          if (!unitCredited(original) || !combatRuleProjected(rule, original)) continue
           const kind = effect.characteristic!.kind
           const left = unitChange.has(kind) ? unitChange.get(kind) : printedChange(original)
           unitChange.set(kind, left === undefined ? undefined : left - added)
@@ -868,11 +924,7 @@ export function combatRuleProfiles(
           if (effect.characteristic) {
             const modifier = effect.characteristic
             const original = originalOf(modifier.kind)
-            if (
-              modifier.unitScaled ||
-              effectRole !== role ||
-              !(combatRuleProjected(rule, original?.modifiers) || spendsUnitCredit(rule, modifier))
-            ) {
+            if (modifier.unitScaled || effectRole !== role || !(combatRuleProjected(rule, original) || spendsUnitCredit(rule, modifier))) {
               const adjustment = adjustments.get(modifier.kind) ?? { positive: 0, negative: 0, exclusive: 0, dice: [], sources: [] }
               const add = modifier.add ?? 0
               if (modifier.set !== undefined) adjustment.set = modifier.set
@@ -893,7 +945,7 @@ export function combatRuleProfiles(
             // The catalogue may print a granted keyword in its own words, so one it credits to this rule counts by kind.
             if (
               effectRole === role &&
-              ((combatRuleProjected(rule, printed?.modifiers) &&
+              ((combatRuleProjected(rule, printed) &&
                 splitWeaponKeywords(printed?.value).some((value) => combatKeywordKind(value) === combatKeywordKind(keyword))) ||
                 unitAddedKeyword(rule, effect, printed))
             )
@@ -1277,7 +1329,7 @@ const weaponDefenceKey = ({ weapon, excludedWeapons, requiresWeaponKeyword, lack
   ])
 
 const weaponDefencesOf = (rules: readonly ActiveCombatRule[], holds: (effect: CombatRuleEffect) => boolean): CombatWeaponDefence[] =>
-  uniqueBy(rules, (rule) => rule.name).flatMap((rule) =>
+  uniqueBy(rules, (rule) => combatChoiceRule(rule).ruleRecord ?? rule.name).flatMap((rule) =>
     rule.effects.flatMap((effect) => {
       const defence = holds(effect) && weaponDefenceOf(effect)
       return defence ? [{ key: weaponDefenceKey(effect), ...defence }] : []
@@ -1389,7 +1441,7 @@ export function combatRuleMortalSources(
   models: number,
   toughness: number | null = null,
 ) {
-  return [...new Map(rules.map((rule) => [rule.name, rule])).values()].flatMap((rule) =>
+  return [...new Map(rules.map((rule) => [ruleApplicationKey(rule), rule])).values()].flatMap((rule) =>
     rule.effects.flatMap((effect) => {
       const mortals = effect.mortalWounds
       if (
@@ -1415,6 +1467,9 @@ export function combatRuleMortalSources(
   )
 }
 
+const ruleApplicationKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId' | 'choiceRuleRecord' | 'customAbility'>) =>
+  rule.customAbility ? activeKey(rule) : (combatChoiceRule(rule).ruleRecord ?? activeKey(rule))
+
 function mortalPool(rule: ActiveCombatRule, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
   const { timing, limit, psychic, sacrifice, perModel, withAttacks } = mortals
   const once = !perModel && !withAttacks
@@ -1424,8 +1479,8 @@ function mortalPool(rule: ActiveCombatRule, weapon: string | undefined, mortals:
     .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
     .toSorted(([left], [right]) => left! - right!)
   // Two units' own rules of one name, rolled once for each, are two rolls, while a rule one of them shares keeps its source.
-  const source = once ? rule.source : undefined
-  return `${rule.name}\0${JSON.stringify({ source, weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
+  const source = once ? (rule.ownerPick ?? rule.source) : undefined
+  return `${ruleApplicationKey(rule)}\0${JSON.stringify({ source, weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
 }
 
 type RuledMember = { sheet: Datasheet; rules?: readonly ActiveCombatRule[] }
@@ -1434,10 +1489,13 @@ type RuledMember = { sheet: Datasheet; rules?: readonly ActiveCombatRule[] }
 export function withBearerEffects<Unit extends RuledMember & { companions?: readonly RuledMember[] }>(unit: Unit): Unit {
   if (!unit.companions?.length) return unit
   const names = new Set([unit, ...unit.companions].map((member) => member.sheet.name))
+  const legacySharedBearer = (rule: ActiveCombatRule, sheet: Datasheet) =>
+    rule.source && rule.source !== sheet.name && names.has(rule.source)
   const own = <Member extends RuledMember>(member: Member): Member => ({
     ...member,
     rules: member.rules?.map((rule) =>
-      rule.source && rule.source !== member.sheet.name && names.has(rule.source) && rule.effects.some((effect) => effect.bearerOnly)
+      (rule.ownerPick === undefined ? legacySharedBearer(rule, member.sheet) : rule.sharedByMember) &&
+      rule.effects.some((effect) => effect.bearerOnly)
         ? { ...rule, effects: rule.effects.filter((effect) => !effect.bearerOnly) }
         : rule,
     ),

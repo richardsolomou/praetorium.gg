@@ -1,7 +1,7 @@
 import { attachmentHost, standingAttachments } from '../core/attachedUnits'
 import { byId, groupBy } from '../core/collections'
 import { combatTextKey } from '../core/combatRuleText'
-import type { CombatRule } from '../core/combatRules'
+import { withCombatChoiceAllowances, type CombatRule } from '../core/combatRules'
 import type { FrozenCombat } from '../core/commands'
 import type { Datasheet } from '../core/datasheet'
 import { datasheetCharacteristicKind, defendingSheet } from '../core/datasheetStructure'
@@ -326,9 +326,14 @@ export function frozenCombatants(
     const stored = frozen.units[key]
     if (typeof stored !== 'string') return undefined
     const combatant = structuredClone(projectionAt(stored))
+    // Older freezes already kept the unit's allowances for its datasheet.
+    const applyAllowances = <T extends { rules: CombatRule[] }>(member: T): T => ({
+      ...member,
+      rules: withCombatChoiceAllowances(member.rules, combatant.battleChoiceAllowances ?? []),
+    })
     return {
-      ...withFrozenWoundsRead(withoutFallen(combatant, inactivePicks)),
-      companions: combatant.companions.map((member) => withFrozenWoundsRead(withoutFallen(member, inactivePicks))),
+      ...applyAllowances(withFrozenWoundsRead(withoutFallen(combatant, inactivePicks))),
+      companions: combatant.companions.map((member) => applyAllowances(withFrozenWoundsRead(withoutFallen(member, inactivePicks)))),
     }
   })
   return read.every((combatant) => combatant !== undefined) ? read : null

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { combatSchema, rerollRank, type CombatInput, type CombatWeapon, type DiceExpression } from './combat'
+import { ATTACK_ROLL, BEST_SAVE, combatSchema, rerollRank, type CombatInput, type CombatWeapon, type DiceExpression } from './combat'
 
 const step = z.int().min(-10).max(10)
 const roll = z.int().min(2).max(6)
@@ -94,8 +94,8 @@ export function adjustCombatWeapon(weapon: CombatWeapon, adjustment: WeaponAdjus
     attacks: plus(weapon.attacks, adjustment.attacks ?? 0),
     ap: between(weapon.ap - (adjustment.ap ?? 0), -10, 0),
     damage: plus(weapon.damage, adjustment.damage ?? 0),
-    ...(adjustment.criticalHit ? { criticalHit: Math.min(weapon.criticalHit ?? 6, adjustment.criticalHit) } : {}),
-    criticalWound: Math.min(weapon.criticalWound, adjustment.criticalWound ?? 6),
+    ...(adjustment.criticalHit ? { criticalHit: Math.min(weapon.criticalHit ?? ATTACK_ROLL.criticalOn, adjustment.criticalHit) } : {}),
+    criticalWound: Math.min(weapon.criticalWound, adjustment.criticalWound ?? ATTACK_ROLL.criticalOn),
     sustained: adjustment.sustained && average(adjustment.sustained) > average(weapon.sustained) ? adjustment.sustained : weapon.sustained,
     lethal: weapon.lethal || Boolean(adjustment.lethal),
     devastating: weapon.devastating || Boolean(adjustment.devastating),
@@ -111,7 +111,7 @@ export function adjustCombatTarget(target: CombatInput['target'], adjustment: Ta
     groups: target.groups.map((group) => ({
       ...group,
       toughness: Math.max(1, group.toughness + (adjustment.toughness ?? 0)),
-      save: between(group.save - (adjustment.save ?? 0), 2, 7),
+      save: between(group.save - (adjustment.save ?? 0), BEST_SAVE, 7),
       invulnerable: extra && (group.invulnerable === null || extra < group.invulnerable) ? extra : group.invulnerable,
       ...(adjustment.damageReduction && group.damageReduction !== undefined ? { damageReduction: group.damageReduction + 1 } : {}),
       ...(adjustment.halveDamage && group.damageDivisor !== undefined ? { damageDivisor: Math.max(group.damageDivisor, 2) } : {}),

@@ -1,5 +1,28 @@
 # praetorium
 
+## 1.8.11 (2027-01-01)
+
+### Patch Changes
+
+- 689ed7b: [simulator] Imperium’s Sword goes to the Ravenwing Champion in the Ravenwing Command Squad.
+- 35d209b: [battles] Attached units open the correct rule from phase reminders when two abilities share a name.
+- a0256ad: [simulator] Death Company squads and leaders keep both Black Rage rules when their re-rolls differ.
+
+## 1.8.10 (2027-01-01)
+
+### Patch Changes
+
+- 4d6b8e4: [rosters] List Aeldari's own Legends and Crucible units with the rest of the army instead of under Allied units.
+- 4d6b8e4: [rosters] Fix the loadouts of Captain on Bike [Legends] and two Custodian Guard Sodality units, which never finished loading in the roster editor.
+- 266a18d: [battles] Let a roster with the Custodian Guard Sodality units with Adrasite or Pyrithite Spears [Legends] join a battle.
+- aa611e5: [rosters] Keep the words of a long unit name whole at the top of the roster editor on narrow phones.
+
+## 1.8.9 (2027-01-01)
+
+### Patch Changes
+
+- 36490fb: [simulator] Buffs respect each unit’s pick limit, including extra choices granted by its abilities.
+
 ## 1.8.8 (2027-01-01)
 
 ### Patch Changes
