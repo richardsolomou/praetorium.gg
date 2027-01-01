@@ -233,7 +233,7 @@ export const enhancementBearer = ({ nonCharacters, epicHeroes, anyOf }: Enhancem
 
 export const enhancementTakenBy = (bearer: string) => `Taken by ${bearer}.`
 
-/** The part of an Enhancement's eligibility that a single model's keywords can answer. */
+/** Match one model's keywords and any equipment the Enhancement requires it to carry. */
 export function enhancementModelAdmits(
   definitions: VsDataDefinitions,
   enhancement: Definition<'enhancement'>,
@@ -243,6 +243,11 @@ export function enhancementModelAdmits(
 ): boolean {
   const { eligibility } = enhancement.data
   const bearer = enhancementBearer(eligibility)
+  const required = eligibility.requiredWargearIds
+  if (required && !(picked.size !== undefined && !picked.models)) {
+    const equipment = model && carried(definitions, picked, model.id)
+    if (!equipment || !required.some((id) => (equipment.get(id) ?? 0) > 0)) return false
+  }
   const held = upper(
     model ? withKeywordChanges(definitions, beforeEnhancement(picked), [...keywords, ...(model.data.keywords ?? [])]) : keywords,
   )
@@ -277,10 +282,17 @@ export function enhancementAdmits(
   if (!(bearers.length ? bearers : [undefined]).some((model) => enhancementModelAdmits(definitions, enhancement, picked, keywords, model)))
     return false
   // A unit read by its size alone has no wargear read, so what it carries is the catalogue's to check.
-  if (sizeOnly) return true
-  const carrying = carried(definitions, picked)
-  const names = new Set([...carrying].filter(([, n]) => n > 0).map(([id]) => (definitions.get('wargear', id)?.name ?? id).toLowerCase()))
-  return (eligibility.requiredWargear ?? []).every((name) => names.has(name.toLowerCase()))
+  if (sizeOnly || eligibility.requiredWargearIds) return true
+  return legacyRequiredWargearAdmits(definitions, picked, eligibility.requiredWargear)
+}
+
+/** Construction data saved before the join kept the requirement as names on the whole unit. */
+function legacyRequiredWargearAdmits(definitions: VsDataDefinitions, picked: VsRosterUnit, required: readonly string[] = []): boolean {
+  if (!required.length) return true
+  const names = new Set(
+    [...carried(definitions, picked)].filter(([, n]) => n > 0).map(([id]) => (definitions.get('wargear', id)?.name ?? id).toLowerCase()),
+  )
+  return required.every((name) => names.has(name.toLowerCase()))
 }
 
 /**
