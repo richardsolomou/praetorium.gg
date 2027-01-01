@@ -864,7 +864,7 @@ const leaderGrantsAt = (loaded: LoadedCatalogue, context: DatasheetContext, at: 
         () => vsKeywordNamesAt(loaded, context, at),
         (place) => vsReferencesAt(loaded, context, place),
         removed,
-        context.pickAtSelection,
+        context.forCombat ? context.pickAtSelection : undefined,
       )
     : []
 
@@ -1065,7 +1065,8 @@ function grantedAbilitiesInAttachedUnit(
         description: null,
         kind: 'core' as const,
         ...(core ? { core } : {}),
-        ...(conditionalFeelNoPain ? { conditionalFeelNoPain, grantSources } : {}),
+        ...(conditionalFeelNoPain ? { conditionalFeelNoPain } : {}),
+        ...(conditionalFeelNoPain && grantSources.length ? { grantSources } : {}),
         ...(local ? { grantLocalId: local } : {}),
         ...(text ? { grantStatedIn: text } : {}),
         ...(models ? { models } : {}),
