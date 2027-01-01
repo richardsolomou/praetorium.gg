@@ -254,7 +254,7 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
     return (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) => {
       if (!grantedOutright(grant)) return []
       const partly = grant.recipient === 'bearer' && !grant.keyword && !borneByEveryModel(share)
-      if (partly && !heldPerModel(grant.written)) return []
+      if (partly && !heldPerModel(grant.written, grant.core)) return []
       return [
         {
           id: `granted:${vsAbilityId(ability)}:${abilityKey(grant.written)}`,
@@ -537,7 +537,7 @@ function abilitiesFromDetachments(
       description: null,
       kind: 'core' as const,
       ...(core ? { core } : {}),
-      ...(record ? { grantRecord: record } : {}),
+      ...(record ? { grantRecord: record, grantApplicability: stated || models ? ('limited' as const) : ('unit' as const) } : {}),
       ...(statedBy ? { grantStatedIn: statedBy } : {}),
       ...(record && vsFactionAbilities(loaded).has(record) ? { factionAbility: true as const } : {}),
       ...(models ? { models } : {}),
@@ -869,18 +869,27 @@ function unheldGrants(granted: Datasheet['abilities'], held: Datasheet['abilitie
 }
 
 function grantHolder(held: Datasheet['abilities']) {
-  // By its whole name, so a sheet's Protocol (Alpha) leaves a grant of Protocol (Beta) standing.
+  type Ability = Datasheet['abilities'][number]
   const named = (name: string) => name.normalize('NFKC').replaceAll(/\s+/g, ' ').trim().toLowerCase()
-  const key = (ability: Datasheet['abilities'][number]) =>
-    JSON.stringify([named(ability.name), ability.models?.toLowerCase() ?? '', ability.condition ?? ''])
-  const outright = new Map<string, Datasheet['abilities'][number]>()
-  const same = new Map<string, Datasheet['abilities'][number]>()
-  for (const ability of held) {
-    if (!ability.models && !ability.condition && !ability.name.trim().endsWith('*') && !outright.has(named(ability.name)))
-      outright.set(named(ability.name), ability)
-    if (!same.has(key(ability))) same.set(key(ability), ability)
+  const same = (ability: Ability, grant: Ability) => {
+    const record = ability.vsDataId ?? ability.grantRecord
+    const granted = grant.vsDataId ?? grant.grantRecord
+    if (record && granted) return record === granted
+    if (ability.core && grant.core) return JSON.stringify(ability.core) === JSON.stringify(grant.core)
+    return named(ability.name) === named(grant.name)
   }
-  return (grant: Datasheet['abilities'][number]) => outright.get(named(grant.name)) ?? same.get(key(grant))
+  const outright = (ability: Ability) =>
+    ability.grantApplicability
+      ? ability.grantApplicability === 'unit'
+      : !ability.models && !ability.condition && !ability.name.trim().endsWith('*')
+  return (grant: Ability) =>
+    held.find((ability) => outright(ability) && same(ability, grant)) ??
+    held.find(
+      (ability) =>
+        same(ability, grant) &&
+        (ability.models ?? '').toLowerCase() === (grant.models ?? '').toLowerCase() &&
+        (ability.condition ?? '') === (grant.condition ?? ''),
+    )
 }
 
 function grantedAbilitiesInAttachedUnit(
@@ -929,7 +938,7 @@ function grantedAbilitiesInAttachedUnit(
       // from any model, and one that holds model by model, as Deadly Demise.
       const held = grant.recipient === 'bearer' && !grant.keyword ? share() : undefined
       const bearers = held && !borneByEveryModel(held) ? onBearers(held) : undefined
-      if (bearers && !heldPerModel(grant.name)) continue
+      if (bearers && !heldPerModel(grant.name, grant.core)) continue
       if (grant.recipient === 'leader' && (origin !== 'companion' || !character)) continue
       if (grant.recipient === 'models' && (origin !== 'companion' || !selectedKeywords.has(grant.models!.toLowerCase()))) continue
       const name = (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name
@@ -1007,6 +1016,7 @@ function grantedAbilitiesInAttachedUnit(
       kind: 'core' as const,
       ...(core ? { core } : {}),
       ...(text ? { grantStatedIn: text } : {}),
+      ...(stated || models ? { grantApplicability: 'limited' as const } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
       ...(keyword ? { keyword } : {}),

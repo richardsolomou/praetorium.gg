@@ -259,7 +259,8 @@ export function vsProfilesIndex(
       lines[unit] = found
       // A Legends or Crucible datasheet's battles read the lines it prints, which keep the
       // catalogue's for a profile no line stands for, as a Legends variant VS Data prints as one.
-      if (kind || definition?.data.legends) battleFromDatasheet[entryId] = true
+      // A frozen alias has no classification of its own beyond its saved name.
+      if (definition?.data.legends || definition?.data.crucible || kind) battleFromDatasheet[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
   }
   // A datasheet no name of this rules version stands for reads as the unit its own version's key

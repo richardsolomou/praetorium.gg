@@ -22,7 +22,7 @@ import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
 import { vsArmyOf } from './vsDataPicks'
 import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
-import { vsRosterDefinitions } from './vsDataLegality'
+import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { unitColumns, unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 import { coreAbilityName as coreName, isPlainCore } from '../core/coreAbilityName'
 import type { CustomUnit } from '../core/customUnits'
@@ -179,6 +179,10 @@ export function vsReferenceUnitSheet(loaded: LoadedCatalogue, catalogueId: strin
   return vsUnitSheet(loaded, catalogueId, entryId, unit, { unit: unit.id }, lines, true)
 }
 
+/** Older releases may name the bracket but supply no typed combat condition. */
+const legacyDamaged = (id: string, names: Readonly<Record<string, string>>) =>
+  id.endsWith('.damaged') || /^damaged\b/i.test(names[id] ?? id)
+
 /**
  * With `offered`, every ability the wargear it is offered brings, rather than the pick's; `lines`
  * may be none.
@@ -203,8 +207,7 @@ function vsUnitSheet(
   const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
   const wounds = unit.data.coreAbilities?.flatMap((typed) => (typed.ability === 'damaged' ? [typed.wounds] : []))[0]
   const damaged = wounds === undefined ? undefined : `Damaged: 1-${wounds} Wounds Remaining`
-  // By its ID or by a name VS Data may already give a bracket in any spelling.
-  const isDamaged = (id: string) => id.endsWith('.damaged') || /^damaged\b/i.test(names[id] ?? id)
+  const isDamaged = (id: string) => (typedDamage ? id === typedDamage : legacyDamaged(id, names))
   const nameOf = (id: string) => (damaged && isDamaged(id) ? damaged : (names[id] ?? id))
   const ability = (id: string, kind: AbilityKind): Datasheet['abilities'][number] => ({
     id: vsAbilityId(id),
@@ -217,13 +220,27 @@ function vsUnitSheet(
   const held = [...new Set([...vsHeldAbilities(definitions, picked), ...(offered ? carried : [])])].filter(
     (id) => id !== picked.enhancement,
   )
+  const damageRecords = damaged
+    ? held.filter((id) =>
+        vsRecordFactsOf(loaded, `ability:${id}`)?.combat?.leaves.some((leaf) =>
+          [...(leaf.compiled?.choices ?? []), ...(leaf.shown?.choices ?? [])].some(({ woundsRemaining }) => woundsRemaining?.only),
+        ),
+      )
+    : []
+  const typedDamage = damageRecords.length === 1 ? damageRecords[0] : undefined
   // A core ability a record of the unit's own also stands for, as a Ministorum Priest's Support, is
   // read by that record (`heldKind`).
   const recorded = new Set(held.map((id) => (names[id] ?? id).toLowerCase()))
   const typedCore = new Set<string>()
+  const heldCore = new Set<string>()
   const core = (unit.data.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
     const name = !typed.models && coreName(typed)
+    const record = `core.${typed.ability}`
     if (name) typedCore.add(name.toLowerCase())
+    if (name && held.includes(record)) {
+      heldCore.add(record)
+      return []
+    }
     // The typed ability goes with its row, so combat reads its values rather than the name (`feelNoPainRoll`).
     return name && !recorded.has(name.toLowerCase())
       ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core', core: typed }]
@@ -232,7 +249,7 @@ function vsUnitSheet(
   // A record standing for a core ability the unit types prints among those, since one printed with
   // the unit's own would be left out beside the attachments that name the units it joins.
   const heldKind = (id: string): AbilityKind =>
-    carried.has(id) ? 'wargear' : typedCore.has(nameOf(id).toLowerCase()) ? 'core' : 'datasheet'
+    carried.has(id) ? 'wargear' : heldCore.has(id) || typedCore.has(nameOf(id).toLowerCase()) ? 'core' : 'datasheet'
   // These print among its faction abilities, or its core ones where one is a core ability, as
   // Super-heavy Walker; the unit's own typing or record wins, so one typed for some models doesn't
   // become the whole unit's.

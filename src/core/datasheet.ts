@@ -81,6 +81,8 @@ export type Datasheet = {
      * chip, as its grant can hold for some models or under a condition alone.
      */
     grantRecord?: string
+    /** Whether the generated chip grants its linked rule to the entire unit without a further condition. */
+    grantApplicability?: 'unit' | 'limited'
     /**
      * The record whose summary states a chip's ability where it has none of its own, or its own where a unit's or leader's
      * rule grants it; read for text and a suggested alert timing, never a CP gain, as the facts are the granting rule's.
