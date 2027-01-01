@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
-import type { RosterTextExport } from './RosterExportDialog'
+import type { RosterExportFormat, RosterTextExport } from './RosterExportDialog'
 import type { RosterExchangeCode } from './RosterExchangeDialog'
 import { encodeRosterExchange } from '../../../core/rosterExchange'
 import type { RosterVisibility } from '../../../core/savedRoster'
@@ -100,10 +100,10 @@ export function useRosterActions(
   })
 
   const take = useMutation({
-    mutationFn: async ({ roster: summary, title }: { roster: SavedRoster; title: string }) => {
+    mutationFn: async ({ roster: summary, title, opensOn }: { roster: SavedRoster; title: string; opensOn?: RosterExportFormat }) => {
       const roster = await load(summary)
       const input = exportInput(roster, roster.name || title)
-      return { ...(await exportRoster({ data: input })), input }
+      return { ...(await exportRoster({ data: input })), input, opensOn }
     },
     onSuccess: (exported) => setExportText(exported),
   })

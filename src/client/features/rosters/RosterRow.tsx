@@ -2,9 +2,10 @@ import { Link } from '@tanstack/react-router'
 import {
   Archive,
   ArchiveRestore,
-  Download,
   Copy,
+  Dices,
   EllipsisVertical,
+  FileText,
   GitBranchPlus,
   HandHelping,
   ListChecks,
@@ -19,6 +20,7 @@ import {
 import type { ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { VisibilityTag } from './VisibilityTag'
 import { TRACKER_HINT, useFirstBattle } from '../battles/firstBattle'
 import type { RosterActions, SavedRoster } from './rosterLibrary'
@@ -295,14 +297,19 @@ function RosterActionItems({
           )}
         </Item>
       </MenuSection>
-      <MenuSection label="Share">
+      <MenuSection label="Share and export">
         <Item opens onClick={onShare}>
           <Share2 /> Share…
           <VisibilityTag visibility={roster.visibility} />
         </Item>
-        <Item opens disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title })}>
-          <Download /> Export
+        <Item opens disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title, opensOn: 'readable' })}>
+          <FileText /> Export as text
         </Item>
+        {isPatrolList(roster) ? null : (
+          <Item opens disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title, opensOn: 'ros' })}>
+            <Dices /> Export to Tabletop Simulator
+          </Item>
+        )}
         <Item opens onClick={orAccount('lend', onLend)}>
           <HandHelping /> Lend to a friend
         </Item>

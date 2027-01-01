@@ -258,14 +258,15 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Tags…',
     'Lock roster',
     /Share…\s*Public/,
-    'Export',
+    'Export as text',
+    'Export to Tabletop Simulator',
     'Lend to a friend',
     'Create variant',
     'Duplicate',
     'Archive',
     'Delete',
   ])
-  await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Edit/, /^Share/, /^Copy/])
+  await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Edit/, /^Share and export/, /^Copy/])
   await expect(menu.getByRole('separator')).toHaveCount(2)
   await screenshot(page, `library-menu.png`)
   await page.keyboard.press('Escape')

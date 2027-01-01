@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] A roster's menu now says what you can export it as: text, or straight to Tabletop Simulator.
+[rosters] Roster menus now say what you can export a list as: text, or straight to Tabletop Simulator.
