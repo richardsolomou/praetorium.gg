@@ -63,7 +63,7 @@ export function battleDetachmentData(
   const moves = [...ids].flatMap((id) => {
     const facts = vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`)
     const direction = stratagemReserves(facts)
-    return direction ? [{ id, direction, targets: facts?.reserveTargets ?? [] }] : []
+    return direction ? [{ id, direction, targets: facts?.reserveTargets }] : []
   })
   return {
     options: Object.fromEntries(options.map((option) => [option.id, option.name])),
@@ -93,7 +93,7 @@ export function battleDetachmentData(
       [...ids].map((id) => [id, rulesNamed(loaded, vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`)?.references ?? [])]),
     ),
     reserves: Object.fromEntries(moves.map(({ id, direction }) => [id, direction])),
-    reserveTargets: Object.fromEntries(moves.map(({ id, targets }) => [id, targets])),
+    reserveTargets: Object.fromEntries(moves.flatMap(({ id, targets }) => (targets === undefined ? [] : [[id, targets]]))),
     dataslate: rules.dataslate,
   }
 }

@@ -558,7 +558,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : [],
   )
   const { weaponChanges, statChanges } = combat ? shownChangesOf(combat) : { weaponChanges: [], statChanges: [] }
-  const departureFromRound = z.int().min(1).max(5).safeParse(blocks.reserveDepartureFromRound).data
+  const departureFromRound = z.int().min(1).max(5).nullable().safeParse(blocks.reserveDepartureFromRound).data
   return {
     ...(grants?.abilities || grants?.keywords || shown.length
       ? { abilityGrants: statementOf([...(grants?.abilities ?? []), ...shown], grants?.keywords) }
@@ -579,9 +579,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? {
           departure: {
             ...reachOf(reserves.enters),
-            timings: (reserves.enters.when ?? []).map((when) =>
-              departureFromRound === undefined ? reserveMomentOf(when) : { ...reserveMomentOf(when), fromRound: departureFromRound },
-            ),
+            timings: (reserves.enters.when ?? []).map(reserveMomentOf),
+            ...(departureFromRound === undefined ? {} : { fromRound: departureFromRound }),
             ...(reserves.enters.returns === 'same-phase' ? { samePhase: true as const } : {}),
           },
         }

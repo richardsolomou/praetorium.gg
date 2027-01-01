@@ -99,7 +99,7 @@ export type TextFacts = {
   reserveSelectors?: string[]
   reserveExemption?: true
   /** Units the rule puts into reserves during the battle, and when; a Stratagem does as it is used. */
-  departure?: UnitReach & { timings: ReminderTiming[]; samePhase?: true }
+  departure?: UnitReach & { timings: ReminderTiming[]; samePhase?: true; fromRound?: number | null }
   /** Units the rule lets arrive from reserves, from a battle round or, with `timings`, outside their player's own Movement phase. */
   arrival?: UnitReach & { fromRound?: number; timings?: ReminderTiming[]; conditional?: true }
   reserveTargets?: CombatTarget[]

@@ -281,8 +281,14 @@ export function reminderDue(timing: ReminderTiming, moment: ReminderTiming, roun
 type ReservesFacts = Pick<TextFacts, 'departure' | 'arrival'> | undefined
 
 /** A departure needs recording unless the rule puts the units back in the same phase. */
-export const reserveTimings = (facts: ReservesFacts): ReminderTiming[] =>
-  !facts?.departure || facts.departure.samePhase ? [] : facts.departure.timings
+export function reserveTimings(facts: ReservesFacts): ReminderTiming[] {
+  const departure = facts?.departure
+  if (!departure || departure.samePhase) return []
+  const { timings, fromRound } = departure
+  // Snapshots before the round reading couldn't distinguish Prescient Redeployment from a round-one move.
+  if (fromRound === undefined) return timings.filter(({ phase, turn }) => phase !== 'movement' || turn === 'opponent-turn')
+  return fromRound === null ? timings : timings.map((timing) => ({ ...timing, fromRound }))
+}
 
 /** An ability can give units a window outside their usual arrival. A conditional window needs a trigger the tracker can observe. */
 export function arrivalTimings(facts: ReservesFacts): ReminderTiming[] {

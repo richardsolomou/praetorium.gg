@@ -521,15 +521,15 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
-    if (blocks.reserves) {
-      const minimum = reserveDepartureRoundSchema.safeParse(facts.data.fields.detail).data?.trigger.earliestBattleRound
-      if (minimum !== undefined) blocks.reserveDepartureFromRound = minimum
-    }
+    if (blocks.reserves && typeof blocks.reserves === 'object' && 'enters' in blocks.reserves)
+      blocks.reserveDepartureFromRound =
+        reserveDepartureRoundSchema.safeParse(facts.data.fields.detail).data?.trigger.earliestBattleRound ?? null
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
     // Reserve prompts need the card's target even when it also carries a combat block.
     const target = targetedSchema.safeParse(facts.data.fields.stratagem).data?.target
-    if (acts && (!blocks.combat || blocks.reserves) && target && !('unresolved' in target) && target.side !== 'enemy')
-      blocks.stratagemTarget = target
+    if (acts && blocks.reserves && facts.data.fields.stratagem !== undefined)
+      blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
+    else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (blocks.combat || blocks.stratagemTarget) {
       const timing = combatTimingOf(target, facts.data.fields.detail)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
