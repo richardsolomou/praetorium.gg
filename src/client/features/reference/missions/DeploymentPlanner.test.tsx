@@ -308,14 +308,21 @@ it('unpicks a unit on a click on empty board, but not on one that ends a drag', 
   await pickRow('Intercessors')
   const picked = () => document.querySelector('button[aria-label="Deselect"]') !== null
   const svg = document.querySelector('[data-base]')!.closest('svg')!
-  const click = (x: number) =>
+  const at = (clientX: number) => ({ bubbles: true, pointerId: 1, pointerType: 'mouse', clientX, clientY: 40 })
+  /** Presses, moves through each place, and lets go at the last, where the browser clicks. */
+  const press = (...through: number[]) =>
     act(async () => {
-      svg.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: 50, clientY: 40 }))
-      svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: 40 }))
+      svg.dispatchEvent(new PointerEvent('pointerdown', at(50)))
+      for (const x of through) svg.dispatchEvent(new PointerEvent('pointermove', at(x)))
+      svg.dispatchEvent(new PointerEvent('pointerup', at(through.at(-1)!)))
+      svg.dispatchEvent(new MouseEvent('click', at(through.at(-1)!)))
     })
-  await click(80)
+  await press(65, 80)
   expect(picked()).toBe(true)
-  await click(51)
+  // Back where it started, but the board was moved on the way.
+  await press(80, 51)
+  expect(picked()).toBe(true)
+  await press(51)
   expect(picked()).toBe(false)
 })
 
