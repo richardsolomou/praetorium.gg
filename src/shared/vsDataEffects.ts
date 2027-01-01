@@ -28,6 +28,7 @@ import {
   type keywordGrantSchema,
   type cpGainSchema,
   type coreStratagemsSchema,
+  embarkingModelIdsSchema,
   vsDataEffectBlocksSchema,
   EFFECT_BLOCKS,
 } from './vsDataEffectBlocks'
@@ -496,7 +497,12 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const grants = blockOf(blocks, 'grants')
   const removes = blockOf(blocks, 'removes')
   const reserves = blockOf(blocks, 'reserves')
-  const embarking = blockOf(blocks, 'embarking')
+  const printedEmbarking = blockOf(blocks, 'embarking')
+  const embarkingModelIds = embarkingModelIdsSchema.safeParse(blocks.embarkingModelIds).data
+  const embarking =
+    printedEmbarking && 'with' in printedEmbarking && printedEmbarking.with === 'own-unit' && embarkingModelIds
+      ? { ...printedEmbarking, modelIds: embarkingModelIds }
+      : printedEmbarking
   const invulnerableSave = blockOf(blocks, 'invulnerableSave')
   const reminder = blockOf(blocks, 'reminder')
   const givenWeapon = blockOf(blocks, 'givenWeapon')

@@ -572,6 +572,13 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       )
       if (Object.keys(optionRuleRecords).length) blocks.optionRuleRecords = optionRuleRecords
     }
+    // Offline readers from before the model links validate the embarking block as a closed object.
+    const embarking = vsDataEffectBlocksSchema.shape.embarking.safeParse(blocks.embarking).data
+    if (embarking && 'with' in embarking && embarking.with === 'own-unit' && embarking.modelIds) {
+      const { modelIds, ...selectors } = embarking
+      blocks.embarking = selectors
+      blocks.embarkingModelIds = modelIds
+    }
     if (blocks.combat) blocks.combat = withWargearNames(blocks.combat, (id) => names.get(vsDataKey({ kind: 'wargear', id })))
     // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types; a test for the unit
     // the When names needs the event, its `after`, that names it.

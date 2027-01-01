@@ -370,12 +370,13 @@ const weaponAbilitiesSchema = z
  * The existing with-unit fields freeze only positive space.
  */
 const embarkingSpace = { space: z.int().min(1).optional() }
+export const embarkingModelIdsSchema = z.array(z.string().min(1)).min(1)
 const embarkingSchema = z.union([
   z.strictObject({ with: z.literal('attached-unit'), ...embarkingSpace }),
   z.strictObject({
     with: z.literal('own-unit'),
     models: selectors,
-    modelIds: z.array(z.string().min(1)).min(1).optional(),
+    modelIds: embarkingModelIdsSchema.optional(),
     ...embarkingSpace,
   }),
   z.strictObject({ as: selectors, within: selectors, space: z.int().nonnegative().optional() }),

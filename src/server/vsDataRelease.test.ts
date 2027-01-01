@@ -102,6 +102,14 @@ it('keeps transport keyword permissions and typed ability removals in a compact 
   expect(facts.abilityRemovals).toEqual(abilities.map(({ ability, core, to }) => ({ ability, core, recipient: to })))
 })
 
+it('keeps model identity beside the embarking block for older readers', () => {
+  const selector = { with: 'own-unit', models: ['HEAVY TROOPER'], space: 2 }
+  const embarking = { ...selector, modelIds: ['synthetic.squad.heavy-trooper'] }
+  const compact = effectsOf({ embarking })
+  expect(compact.embarking).toEqual(selector)
+  expect(textFactsOfVsData(compact).embarking).toEqual(embarking)
+})
+
 it('keeps the affected reserve models separate from the targets that enable their move', () => {
   const trooper = { count: 1, side: 'friendly', entity: 'model', keywords: ['TROOPER'] }
   const commander = { count: 1, side: 'friendly', entity: 'model', keywords: ['COMMANDER'] }
