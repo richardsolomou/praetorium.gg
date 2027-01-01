@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.11.9 (2027-01-01)
+
+### Patch Changes
+
+- 444c55b: [battles] Prevent Fortifications from starting in Strategic Reserves.
+
 ## 1.11.8 (2027-01-01)
 
 ### Patch Changes
