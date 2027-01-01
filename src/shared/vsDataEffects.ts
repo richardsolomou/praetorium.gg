@@ -725,6 +725,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'modelReturns',
   'coreStratagemChanges',
+  'coreStratagemUses',
   'armyState',
   'enemyEffects',
   'overwatchHits',
