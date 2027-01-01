@@ -3,7 +3,15 @@ import { canonicalJson } from '../core/text'
 import { toBase64 } from '../core/base64'
 import { type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
 import { type BuiltUnit, type RosterPick, type VsPick } from '../core/roster'
-import { isUnitCompositionChoice, type UnitChoice, VS_ALLEGIANCE, VS_MODELS, vsWithSpread } from '../core/unitChoices'
+import {
+  isLegacyUnitCompositionChoice,
+  type UnitChoice,
+  VS_ALLEGIANCE,
+  VS_ENHANCEMENT,
+  VS_MODELS,
+  VS_UPGRADE,
+  vsWithSpread,
+} from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -30,18 +38,13 @@ type LoadoutRequest = {
   walk?: { seed: number; steps: number }
 }
 
-/** Enhancements and detachment upgrades are army decisions, not a unit's weapon choice. */
-const ARMY_CHOICE = /enhancement|upgrade/i
+const VS_NON_WEAPON_CHOICES = new Set([VS_MODELS, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_UPGRADE])
+/** Older catalogue groups carry only their printed choice kind. */
+const isLegacyWeaponChoice = (choice: UnitChoice) => !isLegacyUnitCompositionChoice(choice) && !/enhancement|upgrade/i.test(choice.name)
 // A VS pick's model counts set its size, which a loadout keeps, while a catalogue unit's `models`
 // choice is its loadout's spread of models.
 const weaponChoices = (choices: UnitChoice[], vs = false) =>
-  choices.filter(
-    (choice) =>
-      choice.options.length &&
-      !isUnitCompositionChoice(choice) &&
-      !ARMY_CHOICE.test(choice.name) &&
-      !(vs && (choice.key === VS_MODELS || choice.key === VS_ALLEGIANCE)),
-  )
+  choices.filter((choice) => choice.options.length && (vs ? !VS_NON_WEAPON_CHOICES.has(choice.key) : isLegacyWeaponChoice(choice)))
 /**
  * An optional group offering only one free piece, as an icon, displaces nothing, unlike a group of
  * alternatives or a VS Data option that replaces wargear, as a Wraithguard's D-scythes.
