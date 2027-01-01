@@ -24,8 +24,7 @@ const ability = (id: string, name: string, kind: Ability['kind'], more: Partial<
   ...more,
 })
 const abilities = [
-  ability('core-ability:leader', 'Commander', 'core'),
-  ability('core-ability:firing-deck', 'Gun Ports', 'core'),
+  ability('core-ability:leader', 'Leader', 'core'),
   ability('core-ability:stealth', 'Stealth', 'core'),
   ability('granted:fnp', 'Feel No Pain 5+', 'core', { source: 'Medic' }),
   ability('faction', 'Oath of Moment', 'faction', { vsDataId: 'marines.oath' }),
@@ -54,7 +53,8 @@ const press = async (name: string) => {
 it('takes the unit’s own and core abilities away and puts them back, and offers nothing for the rest', async () => {
   let stored: CustomUnit = {}
   const printed = [
-    ...abilities,
+    ...abilities.map((row) => (row.id === 'core-ability:leader' ? { ...row, name: 'Commander' } : row)),
+    ability('core-ability:firing-deck', 'Gun Ports', 'core'),
     ability('support', 'Cohort', 'datasheet', { vsDataId: 'marines.squad.support' }),
     ability('namesake', 'Firing Deck 2', 'datasheet', { vsDataId: 'marines.squad.range-drill' }),
   ]
@@ -70,9 +70,9 @@ it('takes the unit’s own and core abilities away and puts them back, and offer
   expect(buttons().filter((name) => name?.startsWith('Remove '))).toEqual([
     'Remove Stealth',
     'Remove Bolter Drill',
+    'Remove Firing Deck 2',
     'Remove Marks',
     'Remove Mark A',
-    'Remove Firing Deck 2',
   ])
   await press('Remove Stealth')
   await press('Remove Marks')
