@@ -181,9 +181,11 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     expect(sheet.abilities.find((ability) => ability.name === 'Feel No Pain 5+')).toMatchObject({ kind: 'core', core: typed })
   })
 
-  it('uses the unit’s typed core slots and the Support record even when the titles disagree', () => {
+  it('uses typed core slots, Support and Firing Deck even when the titles disagree', () => {
     const namesake = `${squad}.namesake`
     const support = `${squad}.support`
+    const transportNamesake = `${squad}.transport-namesake`
+    const sharedNamesake = `${squad}.shared-namesake`
     const source = loaded.vsRoster!
     const unit = source.construction.definitions.unit![squad]!
     const links = source.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
@@ -200,13 +202,24 @@ describe('the simulator on a rules version with no catalogue tree', () => {
               ...source.construction.definitions.unit,
               [squad]: record(unit.name, {
                 ...unit.data,
-                abilities: [namesake, support],
+                abilities: [namesake, support, transportNamesake, sharedNamesake],
                 coreAbilities: [{ ability: 'infiltrators' }, { ability: 'support' }],
               }),
             },
+            'transport-profile': { [squad]: record(unit.name, { unit: squad, firingDeck: 2 }) },
           },
         },
-        abilities: { ...links, names: { ...links.names, [namesake]: 'Infiltrators', [support]: 'Renamed Support' } },
+        abilities: {
+          ...links,
+          unitRules: { [squad]: ['shared.super-heavy-walker'] },
+          names: {
+            ...links.names,
+            [namesake]: 'Infiltrators',
+            [support]: 'Renamed Support',
+            [transportNamesake]: 'Firing Deck 2',
+            [sharedNamesake]: 'Super-Heavy Walker',
+          },
+        },
         facts: { ...source.facts, [`ability:${support}`]: { attachment: { kind: 'support' as const, names: ['Scout Squad'] } } },
       },
     }
@@ -214,6 +227,8 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     const sheet = vsReferenceUnitSheet(current, list.catalogueId, intercessorSquad.entryId, typing)!
     expect(sheet.abilities.filter(({ kind }) => kind === 'core')).toMatchObject([
       { core: { ability: 'infiltrators' } },
+      { id: 'core-ability:firing-deck' },
+      { id: 'core-ability:super-heavy-walker' },
       { vsDataId: support, core: { ability: 'support' } },
     ])
     expect(sheet.abilities.find(({ vsDataId }) => vsDataId === namesake)?.kind).toBe('datasheet')
