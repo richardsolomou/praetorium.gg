@@ -462,7 +462,7 @@ function PlannedBoard({
   useEffect(() => {
     if (!rosterId || !saves || !edit || hidden || !drawn) return
     const placed = plan.units.filter((unit) => unit.pick < lineup.length)
-    const placements = { units: placed, ...(plan.circles && { circles: plan.circles }), lineup }
+    const placements = { units: placed, circles: plan.circles ?? [], lineup }
     autosave.save({ rosterId, layoutId, layoutFingerprint: drawn, side: plan.side, placements }, edit)
   }, [autosave, rosterId, saves, edit, hidden, drawn, lineup, layoutId, plan])
   useEffect(() => autosave.flush, [autosave])
