@@ -650,9 +650,10 @@ function divide(unit: LoadoutUnit): { models: Map<LoadoutModel, Stood>; loose: L
   const stood = new Map(unit.models.flatMap((model) => (standingFor(model) ? [[model, standingFor(model)!] as const] : [])))
   const modelled = new Set(unit.models.flatMap((model) => model.rows.map((row) => row.choiceKey)))
   const carded = new Set([...stood.values()].map((found) => found.option.id))
+  const hasVsChoices = 'vs' in unit && Boolean(unit.vs)
   const loose = unit.choices.filter(
     (choice) =>
-      !(!unit.vs && unit.size.options?.length && isLegacyUnitCompositionChoice(choice)) &&
+      !(!hasVsChoices && unit.size.options?.length && isLegacyUnitCompositionChoice(choice)) &&
       !modelled.has(choice.key) &&
       !choice.options.every((option) => carded.has(option.id)),
   )
