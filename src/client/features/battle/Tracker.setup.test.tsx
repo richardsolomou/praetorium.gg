@@ -201,6 +201,24 @@ async function renderBattle(
   }
 }
 
+it('explains an excluded saved reserve plan once and offers the unit for redeployment after the roll', async () => {
+  const army = builtRoster('Defenders', ['Aegis Defence Line', 'Infantry'])
+  Object.assign(army.roster.built.units[0]!, {
+    startingReservesExcluded: true,
+    plannedStart: { formation: 'strategic-reserves' },
+  })
+  const { page, adds, settles } = await renderBattle([armies[0]!, [ALICE, army], armies[2]!])
+  const hold = (name: string) => document.querySelector<HTMLButtonElement>(`[aria-label="Hold back: ${name}"]`)
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-setup-row="reserves"] button:not([aria-pressed])')!.click())
+  await settles(() => expect(hold('Infantry')?.disabled).toBe(false))
+  expect(hold('Aegis Defence Line')).toBeNull()
+  expect(page().match(/this unit cannot start in Strategic Reserves/g)).toHaveLength(1)
+
+  await adds([ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }])
+  await settles(() => expect(hold('Aegis Defence Line')?.disabled).toBe(false))
+  expect(page()).not.toContain('this unit cannot start in Strategic Reserves')
+})
+
 it('lets a battle start by hand when an army’s rules don’t load, and deals its cards once they do', async () => {
   service.detachmentRules.mockRejectedValue(new Error('down'))
   const { sent, button, open, press, settles, page } = await renderBattle(armies)

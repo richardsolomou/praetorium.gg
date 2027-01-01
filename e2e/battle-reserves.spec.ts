@@ -7,7 +7,6 @@ import {
   openSetup,
   playTurn,
   retryUntilVisible,
-  sealableRoster,
   signUp,
   startBattle,
   takeTheTurn,
@@ -16,35 +15,6 @@ import {
   practiceBattle,
   playerPanel,
 } from './account'
-
-test('a saved Fortification plan opens and infantry can still start in Strategic Reserves', async ({ page }) => {
-  await signUp(page, uniqueName('Starting reserves'))
-  const roster = await seededRoster(page, {
-    faction: 'Astra Militarum',
-    detachment: 'Combined Arms',
-    limit: 1000,
-    picks: [
-      {
-        entryId: '2c5d-9f8f-b19d-53be',
-        vs: { models: { 'astra-militarum.aegis-defence-line.aegis-defence-line': 1 }, options: {} },
-        startsIn: 'strategic-reserves',
-      },
-    ],
-  })
-  await addUnit(page, 'Cadian Shock Troops')
-  await addUnit(page, 'Cadian Castellan')
-  const opponentRoster = 'Infantry opponent'
-  await sealableRoster(page, opponentRoster, { limit: 1000, extraUnit: 'Immortals' })
-  await practiceBattle(page, roster, { opponentRoster })
-  await chooseBattlefield(page)
-  const reserves = await openSetup(page, 'reserves')
-  const army = reserves.locator('article').first()
-  await expect(army.getByText(/your plan puts it in strategic reserves/i)).toHaveCount(1)
-  await expect(army.locator('[data-reserve-unit="Aegis Defence Line"]')).toBeVisible()
-  await expect(army.getByRole('button', { name: 'Hold back: Aegis Defence Line', exact: true })).toHaveCount(0)
-  await army.getByRole('button', { name: 'Hold back: Cadian Shock Troops', exact: true }).click()
-  await expect(army.getByRole('button', { name: 'Deploy: Cadian Shock Troops', exact: true })).toBeVisible()
-})
 
 test('units in reserves can be simulated, and arrive from the prompt in round 2', async ({ page }) => {
   test.setTimeout(180_000)
