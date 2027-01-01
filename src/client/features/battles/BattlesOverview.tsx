@@ -16,9 +16,8 @@ import { NoBattles } from './NoBattles'
 import { MoreForBattles } from './MoreForBattles'
 import { TitledShelf, useBattleEndings } from './MyBattleShelves'
 import { NewBattleButton } from './NewBattleButton'
-import { useMyBattles } from './useMyBattles'
+import { FINISHED_SHOWN, useMyBattles } from './useMyBattles'
 
-const FINISHED_SHOWN = 3
 const OTHERS_SHOWN = 4
 /** How many cards In progress draws before a phone first paints the page: enough to fill its screen. */
 const FIRST_PAINT_CARDS = 3

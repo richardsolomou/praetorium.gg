@@ -11,16 +11,16 @@ import { useHomeBattles } from './useHomeBattles'
 const NOW = Date.now()
 const battle = (token: string, status: Battle['status']) => ({ token, status, lastActivity: NOW }) as unknown as Battle
 
-// The service: a first page of games set up since, and the finished one only a filtered read reaches.
+// The service: a first page of games set up since the last one played, and the one before only a filtered read reaches.
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   myBattles: async ({ data }: { data: { filter?: { status?: { in: string[] } } } }) =>
     data.filter?.status?.in.includes('finished')
-      ? { battles: [battle('played', 'finished')], nextCursor: null }
-      : { battles: [battle('one', 'setup'), battle('two', 'setup')], nextCursor: { at: 1, id: 'two' } },
+      ? { battles: [battle('last', 'finished'), battle('before', 'finished')], nextCursor: null }
+      : { battles: [battle('one', 'setup'), battle('last', 'finished'), battle('two', 'setup')], nextCursor: { at: 1, id: 'two' } },
 }))
 
-it('finds the last game played behind a page of unfinished ones', async () => {
+it('finds the last games played behind a page of unfinished ones', async () => {
   const container = document.createElement('div')
   const root = createRoot(container)
   function LastPlayed() {
@@ -35,6 +35,6 @@ it('finds the last game played behind a page of unfinished ones', async () => {
       </QueryClientProvider>,
     ),
   )
-  await vi.waitFor(() => act(async () => expect(container.textContent).toBe('played')))
+  await vi.waitFor(() => act(async () => expect(container.textContent).toBe('last,before')))
   await act(async () => root.unmount())
 })
