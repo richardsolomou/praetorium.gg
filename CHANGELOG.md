@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.10.8 (2027-01-01)
+
+### Patch Changes
+
+- c48cebc: [battles] Record a Stratagem through a unit's rule when it allows an extra use or changes the CP cost.
+
 ## 1.10.7 (2027-01-01)
 
 ### Patch Changes
