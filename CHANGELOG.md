@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.18.2 (2027-01-02)
+
+### Patch Changes
+
+- 2e3ce9a: [rosters] Exporting a roster shows progress on the export you picked, without greying out the other one.
+
 ## 1.18.1 (2027-01-02)
 
 ### Patch Changes
