@@ -25,6 +25,7 @@ export const Route = createFileRoute('/api/previews/datasheets/$catalogueId/$slu
             datasheetPageBySlug(
               canonical.datasheets.filter(isFull).filter((one) => one.catalogueId === faction.id),
               params.slug,
+              faction.listedAs,
             )
           return sheet
             ? { card: datasheetPreview(sheet, faction.displayName, (await previewFactions())(faction)).card, maxAge: REFERENCE_SECONDS }

@@ -8,6 +8,7 @@ import { isFull, type ServingCatalogue } from './referenceLookups'
 import { remember } from '../core/collections'
 import { type AbilitySearchFields, searchDatasheetEntries, type DatasheetSearchFields, withAbilityFields } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
+import type { ListedEntries } from '../core/listedUnits'
 import { armyKeywords, withArmyRuleKeywords } from '../core/armyRuleKeywords'
 import { withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
 import { listedAsIn } from '../shared/vsDataOffers'
@@ -20,12 +21,13 @@ type ReferenceSources = {
   rules: () => LoadedRules | null
 }
 
-export function referenceDatasheetBySlug(sources: ReferenceSources, data: { catalogueId: string; slug: string }) {
+/** `listedAs` is the book's (`listedAsIn`), which the compiled reference doesn't keep. */
+export function referenceDatasheetBySlug(sources: ReferenceSources, data: { catalogueId: string; slug: string }, listedAs?: ListedEntries) {
   const canonical = sources.canonicalCatalogue()
   if (canonical) {
     // The combined reference keeps lookups only under the IDs of a version that loads on demand, read from its own reference.
     const army = canonical.datasheets.filter(isFull).filter((sheet) => sheet.catalogueId === data.catalogueId)
-    const page = datasheetPageBySlug(army, data.slug)
+    const page = datasheetPageBySlug(army, data.slug, listedAs)
     return page && withArmyRuleKeywords(page, armyKeywords(army))
   }
   const loaded = sources.catalogue()

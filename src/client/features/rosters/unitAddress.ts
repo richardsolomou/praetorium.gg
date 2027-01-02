@@ -20,7 +20,9 @@ export function unitAddressing(units: readonly { id: string; slug: string; name?
   const slugById = new Map(units.map((unit) => [unit.id, unit.slug]))
   // The tree slugged a datasheet it held no entry for, as a unit only VS Data defines, by its entry ID.
   const byIdSlug = new Map(units.map((unit) => [routeSlug(unit.id), unit.id]))
-  const idsOf = (slug: string) => (idsBySlug.get(slug) ?? [datasheetPageBySlug(units, slug)?.id ?? byIdSlug.get(slug) ?? slug]).map(rowOf)
+  const listedAs = Object.fromEntries(units.flatMap((unit) => (unit.listedAs ? [[unit.id, unit.listedAs] as const] : [])))
+  const idsOf = (slug: string) =>
+    (idsBySlug.get(slug) ?? [datasheetPageBySlug(units, slug, listedAs)?.id ?? byIdSlug.get(slug) ?? slug]).map(rowOf)
   const idOf = (slug: string) => idsOf(slug)[0]!
   const slugOf = (id: string) => slugById.get(id) ?? id
 

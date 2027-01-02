@@ -33,7 +33,14 @@ import { mfmCopyLabel } from '../shared/mfm'
 import type { VsAttachment } from '../core/attach'
 import { CRUCIBLE_UNITS_PER_ROSTER } from '../core/vsDataRoster'
 import { terrainMatchupIds } from '../contracts/terrainReference'
-import { datasheetRoute, publishedRevisions, referenceDocument, type ReferenceCorpus, versionRecords } from './referenceCorpus'
+import {
+  datasheetRoute,
+  listedEntriesAt,
+  publishedRevisions,
+  referenceDocument,
+  type ReferenceCorpus,
+  versionRecords,
+} from './referenceCorpus'
 import type { LoadedRules } from '../shared/rules'
 
 export type ReferenceFaction = { id: string; slug: string; name: string; datasheets: number; detachments: number }
@@ -507,7 +514,7 @@ function datasheetRecord(corpus: ReferenceCorpus, id: string) {
     const route = datasheetRoute(sheet)
     return route.catalogueId === catalogueId ? [{ id: sheet.id, slug: route.slug, name: sheet.name, sheet }] : []
   })
-  const page = datasheetPageBySlug(pages, slug)
+  const page = datasheetPageBySlug(pages, slug, listedEntriesAt(corpus, catalogueId ?? ''))
   const document = page && corpus.byId.get(`datasheet:${catalogueId}:${page.slug}`)
   return document ? { document, data: datasheetWithSummaries(corpus.summaries, page.sheet) } : null
 }

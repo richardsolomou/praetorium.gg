@@ -293,15 +293,16 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
           catalogue: canonical ? null : await instance.catalogueFor(data.catalogueId),
           rules: canonical ? null : await instance.rulesFor(data.catalogueId),
         }))
+        const listedAs = (await instance.factionFor(data.catalogueId))?.listedAs
         const sheet = await withServerSpan('datasheet_by_slug.lookup', async () =>
-          referenceDatasheetBySlug({ catalogue: () => catalogue, rules: () => rules, canonicalCatalogue: () => canonical }, data),
+          referenceDatasheetBySlug({ catalogue: () => catalogue, rules: () => rules, canonicalCatalogue: () => canonical }, data, listedAs),
         )
         if (!sheet) return null
         // Sent with the sheet, so the page renders each summary on the server; an answer saved without them, as an
         // offline download, reads every unit of its rules version instead.
         const finder = ruleSummaryFinder(await servedVsDataSummaries())
         // A unit printed under several entry IDs keeps a page at each, and search engines file them all under its listed one.
-        const listed = (await instance.factionFor(data.catalogueId))?.listedAs?.[sheet.id]
+        const listed = listedAs?.[sheet.id]
         const listedSlug =
           listed && canonical?.datasheets.find((one) => one.catalogueId === sheet.catalogueId && one.id === listed)?.referenceRoute?.slug
         return { ...sheet, abilitySummaries: abilitySummariesById(finder, sheet), ...(listedSlug ? { listedSlug } : {}) }
