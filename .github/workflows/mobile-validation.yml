@@ -85,6 +85,12 @@ jobs:
         run: bash scripts/checkExpoPrecompiledLinks.sh
       - name: Generate the iOS project
         run: pnpm --dir mobile exec expo prebuild --clean --platform ios --no-install
+      # Not Xcode's compilation cache: it saves two minutes, but at over 500 MB for every push it would evict other lanes' caches.
+      - name: Restore the CocoaPods downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: cocoapods-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install iOS dependencies
         working-directory: mobile/ios
         run: bundle exec pod install
