@@ -37,6 +37,7 @@ type Props = {
   savedRow?: string
   edit: ReturnType<typeof pickEditor>
   onEdit?: () => void
+  ahead?: boolean
   reminders?: ReturnType<typeof useReminderEditor>['controls']
   onBases: (bases: PickBases | null) => void
   hiddenAttachmentSources?: ReadonlySet<DatasheetSource>
@@ -68,6 +69,7 @@ export const SelectedLoadout = memo(function SelectedLoadout({
   savedRow,
   edit,
   onEdit,
+  ahead,
   reminders,
   onBases,
   hiddenAttachmentSources,
@@ -96,6 +98,7 @@ export const SelectedLoadout = memo(function SelectedLoadout({
       controlsDisabled={controlsDisabled}
       showOptions={building}
       onEdit={onEdit}
+      ahead={ahead}
       persistedRoster={savedRow === undefined ? undefined : { id: savedRow }}
       fielded={fielded}
       unavailable={frozenUnit ? <FieldedUnit unit={frozenUnit} /> : undefined}

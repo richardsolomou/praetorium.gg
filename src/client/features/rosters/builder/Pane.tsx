@@ -1,6 +1,16 @@
 import { ChevronLeft, X } from 'lucide-react'
-import type { CSSProperties, ReactNode } from 'react'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode, Ref } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from '../../../components/Drawer'
 import { afterPaint } from '../../../afterPaint'
@@ -9,9 +19,15 @@ import { useMediaQuery } from '../../../useMediaQuery'
 import { plainDashes } from '../../../../core/text'
 import { LOADOUT_INLINE } from './useRosterPanes'
 
+/** Shows the pane at the press, ahead of the redraw of the whole roster that sets `open`. */
+export type PaneHandle = { show: () => void }
+
 type Props = {
   variant: 'picker' | 'loadout'
+  handle?: Ref<PaneHandle>
   open: boolean
+  /** Whether `onClose` always leaves the pane closed, so a press on its close button can hide it at once. */
+  closes?: boolean
   title: string
   ariaLabel?: string
   backLabel?: string
@@ -73,11 +89,13 @@ function makeBackgroundInert(pane: HTMLElement, keepTabs: boolean) {
 
 export function Pane({
   variant,
-  open,
+  handle,
+  open: settledOpen,
+  closes = true,
   title,
   ariaLabel,
   backLabel,
-  onClose,
+  onClose: close,
   actions,
   tools,
   children,
@@ -85,9 +103,18 @@ export function Pane({
   threeColumn = true,
   customising = false,
 }: Props) {
+  const [pressedOpen, setPressedOpen] = useState<boolean | null>(null)
+  if (pressedOpen === settledOpen) setPressedOpen(null)
+  const open = pressedOpen ?? settledOpen
+  useImperativeHandle(handle, () => ({ show: () => setPressedOpen(true) }), [])
+  const onClose = useCallback(() => {
+    if (closes) setPressedOpen(false)
+    close()
+  }, [close, closes])
   const pane = useRef<HTMLElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement>(null)
+  const covering = useRef(false)
   const compactLoadout = !useMediaQuery(LOADOUT_INLINE, true) && variant === 'loadout'
   /* Compact, the loadout is a screen, not a dialog: keeping `aria-modal` and a focus trap would hide tabs a thumb can reach. */
   const screen = useCompactChrome() && compactLoadout
@@ -109,6 +136,7 @@ export function Pane({
     const paneElement = pane.current
     const closeElement = closeButton.current
     if (!open || !compactLoadout || !paneElement) return
+    covering.current = true
     const active = document.activeElement
     if (active instanceof HTMLElement && !paneElement.contains(active)) returnFocus.current = active
     const focusTarget = returnFocus.current
@@ -140,9 +168,14 @@ export function Pane({
     if (!screen) document.addEventListener('keydown', containFocus)
     return () => {
       closed = true
+      covering.current = false
       document.removeEventListener('keydown', containFocus)
-      restoreBackground?.()
-      if (focusTarget?.isConnected) focusTarget.focus()
+      // The page looks the same inert or not, so it is painted before both restyle it.
+      void afterPaint().then(() => {
+        restoreBackground?.()
+        // A pane covering the roster again has taken the focus, or is about to.
+        if (focusTarget?.isConnected && !covering.current) focusTarget.focus()
+      })
     }
   }, [compactLoadout, open, screen])
 
@@ -203,9 +236,12 @@ export function Pane({
     </>
   )
 
+  // What is drawn ahead behind the roster follows its changes after the roster itself.
+  const later = useDeferredValue(body)
+
   if (drawer) {
     return (
-      <Drawer history={false} open={open} onOpenChange={(next) => !next && onClose()} swipeDirection="left" showSwipeHandle>
+      <Drawer keep history={false} open={open} onOpenChange={(next) => !next && onClose()} swipeDirection="left" showSwipeHandle>
         <DrawerContent
           className="border-edge bg-panel p-0 text-bone"
           style={{ '--drawer-content-width': 'min(32rem, calc(100vw - 1rem))' } as CSSProperties}
@@ -228,7 +264,7 @@ export function Pane({
       role={open && compactLoadout && !screen ? 'dialog' : undefined}
       aria-modal={(open && compactLoadout && !screen) || undefined}
     >
-      {body}
+      {open || !compactLoadout ? body : later}
     </aside>
   )
 }

@@ -183,6 +183,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onRetryPrice,
   showReadiness,
   reminderCounts,
+  onPress,
   onSelect,
   onRemove,
   onDuplicate,
@@ -223,6 +224,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onRetryPrice: () => void
   showReadiness: boolean
   reminderCounts: ReadonlyMap<number, number>
+  /** Told as a press on a unit begins, which may yet become a scroll. */
+  onPress?: (index: number) => void
   onSelect: (index: number) => void
   onRemove: (index: number) => void
   onDuplicate: (index: number) => void
@@ -321,6 +324,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           points={members.reduce((total, member) => total + member.unit.points, 0)}
           start={startOf(members[0]!.index)}
           selected={selected}
+          onPress={onPress}
           onSelect={loadoutAvailable ? onSelect : undefined}
         />
       </MarkedRow>
@@ -371,6 +375,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           joined={arrangement === 'attached' ? unitRoleRows(joined) : joined}
           start={inUnit ? undefined : startOf(index)}
           selected={selected === index}
+          onPress={onPress && (() => onPress(index))}
           onSelect={loadoutAvailable ? () => onSelect(index) : undefined}
           // A reader of a fielded list may still save its loadout or report the unit; both read the recorded picks.
           {...rosterUnitMenu(index, menuFor(card))}
@@ -410,6 +415,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           }
           selected={selected === index}
           alertCount={editable ? reminderCounts.get(index) : undefined}
+          onPress={onPress}
           onSelect={onSelect}
           {...menuFor(card)}
           onDetach={onDetach}

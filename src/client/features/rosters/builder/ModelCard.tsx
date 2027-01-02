@@ -128,6 +128,7 @@ export function ModelCard({
           <PoolStepper
             name={model.name}
             count={stands.option.count}
+            range={stands.option}
             editable={editable}
             disabled={controlsDisabled}
             blocked={increaseBlocked(stands.choice, stands.option)}
@@ -185,6 +186,10 @@ export function ModelCard({
           const spent = spend(row)
           const pooled = press(spent)
           const full = displayed >= count && !addsModelRow && !exceedsModelCount
+          const sum = (of: (option: (typeof sources)[number]['option']) => number) =>
+            sources.reduce((total, source) => total + of(source.option), 0)
+          const most = sum((candidate) => candidate.max)
+          const range = { min: sum((candidate) => candidate.min), max: addsModelRow || exceedsModelCount ? most : Math.min(count, most) }
           const answer: [string, string] | undefined = replacement
             ? [replacement.key, '']
             : addDirect && !pooled
@@ -268,6 +273,7 @@ export function ModelCard({
                   <PoolStepper
                     name={entry.name}
                     count={displayed}
+                    range={range}
                     editable={editable}
                     disabled={controlsDisabled}
                     onAdd={add}

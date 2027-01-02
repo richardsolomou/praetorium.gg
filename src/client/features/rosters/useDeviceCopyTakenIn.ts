@@ -9,7 +9,12 @@ import { localWorkQuery } from '../../offline/reads'
  */
 export function useDeviceCopyTakenIn(id: string | undefined, updatedAt: number | undefined) {
   const [takenIn, setTakenIn] = useState(!id)
-  const { data: work, isPending } = useQuery({ ...localWorkQuery(), enabled: !takenIn })
+  const { data: work, isPending } = useQuery({
+    ...localWorkQuery(),
+    enabled: !takenIn,
+    // Every save writes to this work, which no longer matters here once the copy is in.
+    notifyOnChangeProps: takenIn ? [] : undefined,
+  })
   const held = work?.documents[`roster:${id}`]?.data as { updatedAt?: number } | null | undefined
   const caughtUp = !isPending && (held?.updatedAt ?? 0) <= (updatedAt ?? 0)
   useEffect(() => {

@@ -1,5 +1,17 @@
 # praetorium
 
+## 1.16.7 (2027-01-02)
+
+### Patch Changes
+
+- 7675617: [rosters] Open units and the unit picker, and change model and wargear counts, with less waiting on a phone.
+
+## 1.16.6 (2027-01-02)
+
+### Patch Changes
+
+- e201401: [app] The Android app now opens without a connection, instead of showing an empty screen.
+
 ## 1.16.5 (2027-01-02)
 
 ### Patch Changes

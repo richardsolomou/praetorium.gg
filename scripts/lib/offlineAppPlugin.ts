@@ -75,11 +75,14 @@ export function offlineAppPlugin(): Plugin {
           rolldownOptions: { output: { codeSplitting: false } },
         },
       })
-      const script = await readFile(path.resolve(outDir, 'offline-app.js'))
+      const bundled = path.resolve(outDir, 'offline-app.js')
+      // Android's web view takes a page only up to its first NUL, which dependencies write raw inside untagged templates.
+      const script = (await readFile(bundled, 'utf8')).replaceAll('\0', '\\x00')
+      await writeFile(bundled, script)
       const styles = await readFile(path.resolve(outDir, css.fileName))
       const revision = createHash('sha256').update(script).update(styles).digest('hex')
       const scriptPath = `/assets/offline-app-${revision}.js`
-      await rename(path.join(outDir, 'offline-app.js'), path.join(outDir, scriptPath))
+      await rename(bundled, path.join(outDir, scriptPath))
       await writeFile(
         path.resolve(outDir, 'offline-app-version.json'),
         JSON.stringify({ revision, css: '/' + css.fileName, script: scriptPath }),

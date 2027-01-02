@@ -24,9 +24,31 @@ export async function readAppSnapshot(): Promise<AppSnapshot | null> {
   return parseAppSnapshot(saved!.snapshot)
 }
 
+/** What this page last saved in the shell; the snapshot injected into a page can be older than the stored one. */
+let held: AppSnapshot | null = null
+
+/** Answers are replaced rather than mutated, so comparing them by identity is enough. */
+const holdsSame = (next: AppSnapshot | null) =>
+  held !== null &&
+  next !== null &&
+  held.owner === next.owner &&
+  held.queries.length === next.queries.length &&
+  held.queries.every(({ key, data, updatedAt }, at) => {
+    const query = next.queries[at]!
+    return (
+      data === query.data &&
+      updatedAt === query.updatedAt &&
+      key.length === query.key.length &&
+      key.every((part, index) => part === query.key[index])
+    )
+  })
+
 export async function writeAppSnapshot(snapshot: AppSnapshot | null, reset = false): Promise<void> {
   if (supportsNativeAppSnapshot()) {
+    if (holdsSame(snapshot)) return
+    held = null
     if (!(await requestNativeAppSnapshot(snapshot))) throw new Error('Application data could not be saved')
+    held = snapshot
     window.PraetoriumAppSnapshot = snapshot ?? undefined
     return
   }

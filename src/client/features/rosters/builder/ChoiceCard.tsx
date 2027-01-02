@@ -195,6 +195,7 @@ export function ChoiceCard({
             <PoolStepper
               name={option.name}
               count={option.count}
+              range={option}
               editable={editable}
               disabled={controlsDisabled}
               onAdd={add}
@@ -419,6 +420,7 @@ export function ChoiceCard({
                 <PoolStepper
                   name={option.name}
                   count={option.count}
+                  range={option}
                   editable={editable}
                   disabled={controlsDisabled}
                   onAdd={press(choice, oneMore(choice, option))}
@@ -517,6 +519,7 @@ export function ChoiceCard({
             <PoolStepper
               name={option.name}
               count={count}
+              range={own(held ?? offered)}
               editable={editable}
               disabled={controlsDisabled}
               onAdd={press(offered.choice, oneMore(offered.choice, own(offered)))}
