@@ -1272,6 +1272,10 @@ test('a phone keeps the opened result open while another unit loads', async ({ p
   await page.goto('/simulator')
   await matchup(page)
   await openCombatBreakdown(page)
+  // Scrolled clear of the opened result, as a player would; Playwright counts a picker behind it as in view.
+  await page
+    .getByRole('combobox', { name: 'Defender unit', exact: true })
+    .evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 120))
   await chooseCatalogueUnit(page, 'Defender', 'Necrons', 'Necron Warriors')
   await expect(page.getByLabel('Defender models', { exact: true })).toHaveText('10')
   await expect(page.getByRole('region', { name: 'Combined estimate' })).toHaveAttribute('aria-busy', 'false')
