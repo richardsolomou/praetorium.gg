@@ -12,7 +12,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { UnavailableSelection } from '../../../core/rosterSelections'
 import { requestNativeHaptic } from '../../nativeBridge'
 import { useHeightVariable } from '../../useHeightVariable'
+import { NEEDS_DETACHMENTS } from '../../../shared/vsDataLegality'
 import { advanceOnboarding } from '../onboarding/onboarding'
+import { CHOOSE_DETACHMENTS } from './RosterSetupBar'
 
 type RosterError = {
   entryId: string
@@ -44,6 +46,7 @@ type Props = {
   waivedRules: readonly string[]
   /** Drops saved selections the editor cannot show, so they cannot be cleared there. */
   onResetOptions?: (unavailable: readonly UnavailableSelection[]) => void
+  onChooseDetachments: () => void
   unhandled: readonly string[]
   frozen: boolean
   sealedEventWarning?: ReactNode
@@ -68,6 +71,7 @@ export function RosterBuilderFooter({
   errors,
   waivedRules,
   onResetOptions,
+  onChooseDetachments,
   unhandled,
   frozen,
   sealedEventWarning,
@@ -226,6 +230,11 @@ export function RosterBuilderFooter({
               {editable && onResetOptions && error.unavailable?.length ? (
                 <Button variant="outline" size="xs" onClick={() => onResetOptions(error.unavailable ?? [])}>
                   Reset options
+                </Button>
+              ) : null}
+              {editable && error.message === NEEDS_DETACHMENTS ? (
+                <Button variant="outline" size="xs" onClick={onChooseDetachments}>
+                  {CHOOSE_DETACHMENTS}
                 </Button>
               ) : null}
             </li>

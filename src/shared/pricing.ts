@@ -77,6 +77,7 @@ import {
   type CheckedUnit,
   vsDataCheck,
   isUnnamedWarlordError,
+  NEEDS_DETACHMENTS,
   vsDataPlaces,
   vsDataWithoutDetachments,
   SAVED_CHOICE_UNAVAILABLE,
@@ -1147,7 +1148,7 @@ function calculatePointsRoster(
       ? [
           ...vsData.filter(
             (error) =>
-              !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments') &&
+              !(isKotcLimit(data.limit) && error.message === NEEDS_DETACHMENTS) &&
               !(isUnnamedWarlordError(error) && !enforces(data.waivedRules, isKotcLimit(data.limit) ? 'kotc-warlord' : 'warlord')),
           ),
           ...waivable(vsDataUnofferedAllies(loaded, data.catalogueId, picked)),

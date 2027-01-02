@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.18.5 (2027-01-02)
+
+### Patch Changes
+
+- 8730fe0: [rosters] A roster that needs a Detachment now has a button to choose one.
+
 ## 1.18.4 (2027-01-02)
 
 ### Patch Changes

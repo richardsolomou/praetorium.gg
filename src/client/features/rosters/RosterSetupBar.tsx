@@ -57,7 +57,7 @@ import { SetupReviewDialog } from './SetupReviewDialog'
 export type SetupPartDraft = { part: 'faction' | 'detachments' | 'disposition' | 'size'; setup: RosterSetup }
 
 const UNDO_TOAST = 'roster-setup-undo'
-const CHOOSE_DETACHMENTS = 'Choose detachments'
+export const CHOOSE_DETACHMENTS = 'Choose detachments'
 /** One line that a phone swipes and a wider screen wraps. */
 const BAR = 'flex items-center gap-x-1 text-xs text-dim max-sm:shrink-0 max-sm:*:shrink-0 sm:-ml-1.5 sm:min-w-0 sm:flex-wrap'
 /**
@@ -335,7 +335,15 @@ export function RosterSetupBar({
  * The same facts while reading, as links to their rules. Each takes the box its picker has in Edit, with a dot where the
  * chevron was, so switching modes moves nothing.
  */
-export function RosterReadBar({ setup, faction }: { setup: RosterSetup; faction: RosterSetupFaction }) {
+export function RosterReadBar({
+  setup,
+  faction,
+  onChooseDetachments,
+}: {
+  setup: RosterSetup
+  faction: RosterSetupFaction
+  onChooseDetachments: () => void
+}) {
   const { selected } = detachmentChoice(faction, setup)
   const { chosenDisposition, shownDispositions, choosesDisposition } = shownDisposition(faction, setup)
   return (
@@ -373,13 +381,9 @@ export function RosterReadBar({ setup, faction }: { setup: RosterSetup; faction:
           {selected.length ? null : faction.withoutDetachments ? (
             <span className="text-dim">No detachment</span>
           ) : (
-            // As wide as the prompt Edit has here, so what follows stays put.
-            <span className="grid text-dim *:[grid-area:1/1]">
-              <span className="invisible font-semibold" aria-hidden>
-                {CHOOSE_DETACHMENTS}
-              </span>
-              <span>No detachment</span>
-            </span>
+            <button type="button" className="font-semibold text-parchment underline-offset-2 hover:underline" onClick={onChooseDetachments}>
+              {CHOOSE_DETACHMENTS}
+            </button>
           )}
         </span>
       </ReadPart>
