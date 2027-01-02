@@ -55,3 +55,21 @@ it('keeps a missing prepared datasheet authoritative', async () => {
   })
   expect(await invoke({ data: { catalogueId: 'cat', slug: 'missing' } })).toBeNull()
 })
+
+it('opens the page a unit’s lists show it by at the plain name its two pages share, and none where two units share it', async () => {
+  const sheet = (id: string, slug: string) => ({
+    catalogueId: 'cat',
+    id,
+    slug,
+    name: 'Unit',
+    abilities: [],
+    keywordRules: [],
+    referenceRoute: { catalogueId: 'cat', slug },
+  })
+  mocks.canonicalCatalogueFor.mockResolvedValue({
+    datasheets: [sheet('other', 'unit-other'), sheet('listed', 'unit-listed'), sheet('one', 'pair-one'), sheet('two', 'pair-two')],
+  })
+  mocks.factionFor.mockResolvedValue({ listedAs: { other: 'listed' } })
+  const opened = async (slug: string) => ((await invoke({ data: { catalogueId: 'cat', slug } })) as { id: string } | null)?.id ?? null
+  expect(await Promise.all(['unit', 'unit-listed', 'unit-other', 'pair'].map(opened))).toEqual(['listed', 'listed', 'other', null])
+})
