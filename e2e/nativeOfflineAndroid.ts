@@ -52,9 +52,6 @@ const maestro = (flow: string) =>
   )
 
 async function openOffline() {
-  // Before the server starts and slows the emulator: its launcher can stop responding, and Android's dialog about that stays
-  // over the app.
-  await shell('settings put global hide_error_dialogs 1')
   const ports = await localTestEnvironment('native-offline-android')
   const stack = startNativeStack(ports, { LOCAL_PUBLIC_URL: publicUrl })
   try {

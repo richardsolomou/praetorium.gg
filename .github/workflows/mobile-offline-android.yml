@@ -111,7 +111,10 @@ jobs:
           profile: pixel_7
           cores: 4
           ram-size: 4096M
-          script: node --import tsx e2e/nativeOfflineAndroid.ts open
+          # The image's launcher can stop responding on a slow runner, and Android's dialog about it would cover the app.
+          script: |
+            adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher
+            node --import tsx e2e/nativeOfflineAndroid.ts open
       - uses: actions/upload-artifact@v7
         if: always()
         with:
