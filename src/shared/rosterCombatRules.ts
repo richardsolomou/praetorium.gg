@@ -24,6 +24,7 @@ import { COMBAT_PHASES, LEGACY_SNAP_SHOOTING, type SnapShootingProfile } from '.
 import { matchesKeywordSelector } from '../core/keywords'
 import { grantLocalKey, titleCaseAbility } from './catalogueAbilityGrants'
 import { bearerOnlyIn, NO_READING, recordedCombatText, type CombatFacts } from '../core/combatReading'
+import { combatTextKey } from '../core/combatRuleText'
 import {
   type CombatRule,
   type CombatRuleJudge,
@@ -897,6 +898,27 @@ const ownRecordFacts = (facts: TextFacts | undefined): TextFacts =>
       ? { ...facts, combat: unstatedCombat(facts) }
       : facts
 
+const DAEMONIC_ALLEGIANCE_RULES = new Set([
+  'ability:chaos-daemons.daemon-prince-of-chaos.daemonic-allegiance',
+  'ability:chaos-daemons.daemon-prince-of-chaos-with-wings.daemonic-allegiance',
+  'ability:chaos-space-marines.heretic-astartes-daemon-prince.daemonic-allegiance',
+  'ability:chaos-space-marines.heretic-astartes-daemon-prince-with-wings.daemonic-allegiance',
+])
+
+function withAllegianceDefault(rule: CombatRule, allegiance: string | undefined): CombatRule {
+  const reading = rule.reading
+  const compiled = reading?.compiled
+  if (!allegiance || !reading || !compiled || !DAEMONIC_ALLEGIANCE_RULES.has(rule.choiceRuleRecord ?? '')) return rule
+  // The list resolves the allegiance by ID. The published combat alternatives name it as an option.
+  const chosen = compiled.choices.findIndex(
+    (choice) =>
+      choice.option !== undefined &&
+      combatTextKey(choice.option) === combatTextKey(allegiance) &&
+      choice.conditionParts?.every(({ kind }) => kind === 'option'),
+  )
+  return chosen < 0 ? rule : { ...rule, reading: { ...reading, compiled: { ...compiled, defaultChoice: chosen + 1 } } }
+}
+
 const targeted = new WeakMap<CombatTarget, CombatFacts>()
 /** The same object at each read, as a unit's rules are kept by it. */
 const forTarget = (combat: CombatFacts, target: CombatTarget) =>
@@ -984,7 +1006,12 @@ function rosterCombatRules(
   const conditionalDefences = new Map<string, SheetAbility>()
   const { attached, others, unitKeywords } = neighbours
   const supportKeywords: CombatRuleJudge['supportKeywords'][number][] = [{ keywords: sheet.keywords }]
-  const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
+  const selectedUnit = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)
+  const models = selectedUnit?.models
+  const build = selectedUnit?.vs
+  const allegiance = build?.unit.allegiance
+    ? vsDefinitionsOf(vsReleaseOf(loaded, build))?.get('allegiance', build.unit.allegiance)?.name
+    : undefined
   // A choice of the unit's own rules can need some wargear, which each line's carried pieces
   // settle.
   const vsCarriers = context.vsUnits[data.pickIndex!]?.carriers
@@ -1033,7 +1060,8 @@ function rosterCombatRules(
       rule.choiceRuleRecord &&
       (recorded?.judging.reachesAttached || recorded?.judging.recipient) &&
       bearerOnlyIn(recorded)
-    return namedForItsRange(ownBearer ? { ...judged, ownBearer: true } : judged)
+    const read = ownBearer ? { ...judged, ownBearer: true as const } : judged
+    return namedForItsRange(judge.origin === 'own' ? withAllegianceDefault(read, allegiance) : read)
   }
   let listed: ReturnType<Projection['judged']['get']>
   const add = (...read: RuleRead) => {

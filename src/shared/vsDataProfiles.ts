@@ -2,7 +2,7 @@ import type { DatasheetCharacteristicKind } from '../core/datasheet'
 import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
 import { vsDataReleaseAtLeast } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
-import { wargearKey } from '../core/wargearNames'
+import { combatWeaponNameKey } from '../core/combatRuleText'
 import { same } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
 import { datasheetOf, idsIn, inBook, isVsOnlyEntry, retiredUnitKeys, VS_ONLY_ENTRY } from './vsDataPoints'
@@ -28,7 +28,7 @@ export type WeaponLine = {
   id: string
   name: string
   wargear?: string
-  /** Its wargear's name, only where `name` does not say it, as Leader's cult weapons for Leader's bio-weapons. */
+  /** Its wargear's name for a group of modes, or a single line named differently from its equipment. */
   equipmentName?: string
   onlyAgainst?: string[]
   /** Current unrestricted profiles carry this so their display name never becomes a restriction. */
@@ -231,11 +231,14 @@ export function vsProfilesIndex(
       const values = vsWeaponValues(data, glossary)
       const wargear = data.wargear ? named('wargear', data.wargear) : undefined
       const count = data.wargear ? (modes.get(phased(data)) ?? 1) : 1
+      const multipleProfiles = data.wargear !== undefined && (profiles.get(data.wargear) ?? 1) > 1
       // VS Data names a mode alone, and a weapon's one profile in each phase by the phase, so
       // they take the weapon's name, a mode's as the marked `➤ Weapon - mode` that mode grouping
       // and rules naming the weapon read.
-      const printed = !wargear ? name : count > 1 ? weaponModeName(wargear, name) : (profiles.get(data.wargear!) ?? 1) > 1 ? wargear : name
-      const namesWargear = !wargear || [false, true].some((unmarked) => wargearKey(printed, unmarked) === wargearKey(wargear))
+      const printed = !wargear ? name : count > 1 ? weaponModeName(wargear, name) : multipleProfiles ? wargear : name
+      // The displayed group uses this owner, so even a mode already named for the equipment needs it.
+      const equipmentName =
+        wargear && (multipleProfiles || combatWeaponNameKey(printed) !== combatWeaponNameKey(wargear)) ? wargear : undefined
       const unknownTargets = data.gaps?.some((gap) => gap.field === 'onlyAgainst')
       return {
         keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
@@ -244,7 +247,7 @@ export function vsProfilesIndex(
         id,
         name: printed,
         ...(data.wargear ? { wargear: data.wargear } : {}),
-        ...(namesWargear ? {} : { equipmentName: wargear }),
+        ...(equipmentName ? { equipmentName } : {}),
         ...(data.onlyAgainst?.length
           ? { onlyAgainst: data.onlyAgainst }
           : typedTargets && !unknownTargets
