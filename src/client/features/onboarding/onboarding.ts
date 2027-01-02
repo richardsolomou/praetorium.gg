@@ -161,7 +161,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/simulator',
     title: 'Read the odds',
     description:
-      'Chance to destroy means removing the whole target unit. Average wounds and models lost describe expected damage. Breakdown separates shooting, melee, and shooting followed by melee.',
+      'Chance to destroy means removing the whole target unit. Wounds and models lost are averages. The breakdown separates shooting, melee, and shooting followed by melee.',
     placement: 'top',
     next: 'simulator-loadout',
     nextLabel: 'Next',
@@ -184,7 +184,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/simulator',
     title: 'Optimize the loadout',
     description:
-      'The wand searches the whole unit’s legal wargear for the best chance to destroy this defender. Its arrow optimizes for ranged or melee only.',
+      'Optimize searches the whole unit’s legal wargear for the best chance to destroy this defender. Its arrow optimizes for ranged or melee only.',
     placement: 'bottom-end',
     final: true,
   },

@@ -27,6 +27,7 @@ import { CompareRostersContext, type CompareRosters } from './SideUnitPicker'
 import { MatchupSidePicker, parseUnitChoice, SINGLE_UNIT, type UnitSources } from './MatchupSidePicker'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { benchmarkRosters, defaultBenchmarkTargets, parseBenchmarkTargets, type BenchmarkTarget } from './benchmarks'
+import { countLabel } from '../../text'
 import { Problem } from '../../components/Problem'
 import { ProgressBar } from '../../components/ProgressBar'
 import { friendSealedEventLabel, friendSealedEventSource, OwnerAvatars, type RosterOwner, useSimulatorRosters } from './rosterOwners'
@@ -291,6 +292,7 @@ export function RosterCombatComparison({
       add(side ? 'defender' : 'attacker', option.id)
     },
     benchmarks: (side) => add(side ? 'defender' : 'attacker', BENCHMARKS),
+    targets: targetsLoaded && catalogue.data ? targets : [],
   }
   const remove = (side: 'attacker' | 'defender', id: string) =>
     select(
@@ -341,6 +343,7 @@ export function RosterCombatComparison({
   ]
   const [restoredFor, setRestoredFor] = useState<typeof restoreInputs | null>(null)
   const [restoration, setRestoration] = useState(0)
+  const [editingTargets, setEditingTargets] = useState(false)
   if (!restoredFor || restoreInputs.some((value, index) => !Object.is(value, restoredFor[index]))) {
     setRestoredFor(restoreInputs)
     const restorable = !units.active && !waitingForAccount && ready && !(usingCatalogue && !catalogue.data) && !waitingForBenchmarks
@@ -439,7 +442,19 @@ export function RosterCombatComparison({
     <section aria-label="Roster comparison" className="min-w-0 space-y-3 border-y border-edge py-3">
       <div className="space-y-2 border-b border-edge pb-3">
         {sides}
-        {usingBenchmarks ? (
+        <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-dim">
+            {usingBenchmarks ? `${countLabel(targets.length, 'target')} · ` : ''}
+            {liveKey === undefined ? 'Full health' : 'Live models and wounds'} · Default conditions
+            <span className="hidden sm:inline">. Supported passive rules apply; cover, range bonuses and conditional buffs stay off.</span>
+          </p>
+          {usingBenchmarks ? (
+            <Button variant="outline" size="sm" aria-expanded={editingTargets} onClick={() => setEditingTargets(!editingTargets)}>
+              {editingTargets ? 'Done editing' : 'Edit targets'}
+            </Button>
+          ) : null}
+        </div>
+        {usingBenchmarks && editingTargets ? (
           <BenchmarkTargets
             targets={targets}
             index={catalogue.data ?? []}
@@ -469,7 +484,7 @@ export function RosterCombatComparison({
           </Button>
         </Problem>
       ) : null}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 empty:hidden">
         {!running && ready && (problem || (comparison && comparison.completed < total)) ? (
           <Button variant="outline" onClick={retry}>
             Retry
@@ -480,7 +495,8 @@ export function RosterCombatComparison({
             Cancel
           </Button>
         ) : null}
-        <output aria-live="polite" className="text-sm text-dim">
+        {/* A finished table says so itself; the count stays for a screen reader. */}
+        <output aria-live="polite" className={comparison && comparison.completed === total ? 'sr-only' : 'text-sm text-dim'}>
           {comparison
             ? `${comparison.completed} / ${total} matchups${running ? '…' : comparison.completed === total ? ' · Complete' : ' · Partial'}`
             : running
@@ -490,10 +506,6 @@ export function RosterCombatComparison({
       </div>
       {running ? <ProgressBar label="Matchups calculated" value={comparison?.completed} max={total} /> : null}
       {problem ? <Problem>{problem}</Problem> : null}
-      <p className="text-xs text-dim">
-        {liveKey === undefined ? 'Full health' : 'Live models and wounds'} · Default conditions
-        <span className="hidden sm:inline">. Supported passive rules apply; cover, range bonuses and conditional buffs stay off.</span>
-      </p>
       {!comparison && !running && !ready ? (
         <p className="border border-dashed border-edge p-4 text-center text-sm text-dim">
           Choose rosters for both sides. Add more than one roster to a side to fight a doubles or 2v1 game together.

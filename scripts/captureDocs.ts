@@ -71,7 +71,7 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
       440,
     )
     await shoot('compare-loadouts-calculation-uses', page.getByRole('region', { name: 'Applied modifiers', exact: true }))
-    await results.locator('details').evaluate((element) => ((element as HTMLDetailsElement).open = true))
+    await results.locator('[data-breakdown-toggle]').click()
     await expect(results.getByText('Combined', { exact: true }).first()).toBeVisible({ timeout: 20_000 })
     await shoot('compare-loadouts-breakdown', results, undefined, 450)
   },

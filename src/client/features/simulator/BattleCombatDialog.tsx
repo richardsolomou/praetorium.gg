@@ -22,11 +22,6 @@ export function BattleCombatDialog({
   onKeep?: (change: Partial<KeptSimulation>) => void
   onClose: () => void
 }) {
-  const [comparing, setComparing] = useState(selection.kept?.comparing ?? false)
-  const compare = (next: boolean) => {
-    setComparing(next)
-    onKeep?.({ comparing: next })
-  }
   const keep = useCallback((state: SessionState | null) => onKeep?.({ state }), [onKeep])
   const stored = storedBattleToken(view.token)
   const recorded = useBattleUnitPicks(view)
@@ -67,17 +62,17 @@ export function BattleCombatDialog({
     }
   })
   return (
-    <CombatDialog battle wide={comparing} onClose={onClose}>
+    <CombatDialog battle onClose={onClose}>
       <SimulatorBody
         entryPoint="battle"
         context={context}
         initial={initial}
-        startWithRosters={comparing}
+        startWithRosters={selection.kept?.comparing}
         onChange={keep}
         initialRosters={{ attacker: own.map(({ key }) => key), defender: others.map(({ key }) => key) }}
         sessionKey={`battle:${view.token}:${view.viewerId}:${selection.playerId}`}
         liveKey={JSON.stringify(armies.map(({ player, roster }) => [player.id, player.side, roster]))}
-        onComparingChange={compare}
+        onComparingChange={(comparing) => onKeep?.({ comparing })}
         ephemeral={!stored}
         inDialog
       />

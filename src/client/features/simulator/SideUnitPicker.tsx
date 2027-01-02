@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, type ReactNode, useContext, useState } from 'react'
 import { ChevronLeft, Crosshair, ScrollText } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { UnitPicker } from '../../components/UnitPicker'
 import { priceQuery } from '../../queries'
@@ -15,6 +16,7 @@ import { isPatrolList } from '../../../core/combatPatrol'
 import { PATROL_SIMULATOR_REFUSAL } from '../../../core/rosterUse'
 import { attachedUnitList } from '../../../core/attachedUnits'
 import type { combatUnits } from '../../functions'
+import type { BenchmarkTarget } from './benchmarks'
 
 /** A book's units as the simulator offers them, a unit only VS Data defines with the VS pick it is fielded by. */
 type CombatShelf = Awaited<ReturnType<typeof combatUnits>>[number]
@@ -37,6 +39,8 @@ export type RosterNavigation = {
 export type CompareRosters = {
   roster: (side: 0 | 1, option: RosterOption) => void
   benchmarks: (side: 0 | 1) => void
+  /** The player's benchmark units, which a side waiting for its unit offers one by one. */
+  targets: readonly BenchmarkTarget[]
 }
 export const CompareRostersContext = createContext<CompareRosters | null>(null)
 
@@ -52,6 +56,8 @@ export function SideUnitPicker({
   catalogue,
   factionIcon,
   loading,
+  empty = false,
+  offerTargets = false,
 }: {
   side: string
   combatant: Combatant
@@ -59,6 +65,9 @@ export function SideUnitPicker({
   catalogue: Pick<Parameters<typeof UnitPicker>[0], 'emptyText' | 'extraBooks' | 'selected'> & { index: CombatShelf[] }
   factionIcon: (catalogueId: string | undefined) => ReactNode
   loading: boolean
+  /** Writes the ways in under the picker, for a side with no unit yet. */
+  empty?: boolean
+  offerTargets?: boolean
 }) {
   const home: Level = combatant.roster ? { kind: 'roster', key: rosters?.current ?? '' } : { kind: 'units' }
   const [level, setLevel] = useState<Level | null>(null)
@@ -77,6 +86,63 @@ export function SideUnitPicker({
   }
   const rosterCount = rosters?.groups.reduce((total, group) => total + group.options.length, 0) ?? 0
   const levelKey = JSON.stringify(shown)
+  const selectUnit = (catalogueId: string, entryId: string) => {
+    settle()
+    const vs = catalogue.index.find((book) => book.catalogueId === catalogueId)?.units.find((unit) => unit.id === entryId)?.vs
+    if (combatant.roster) rosters?.replace({ catalogueId, pick: { entryId, catalogueId, ...(vs ? { vs } : {}) }, rules: {} })
+    else combatant.selectUnit(catalogueId, entryId, vs)
+  }
+  const waysIn = (picker: ReactNode) => {
+    if (!empty) return picker
+    const targets = offerTargets ? (compare?.targets ?? []) : []
+    return (
+      <div className="space-y-2.5">
+        {picker}
+        <div className="flex flex-wrap gap-2">
+          {rosters ? (
+            <Button variant="outline" className="flex-auto" onClick={() => go({ kind: 'rosters' })}>
+              <ScrollText className="text-info" aria-hidden />
+              From a roster
+            </Button>
+          ) : null}
+          {compare ? (
+            <Button variant="outline" className="flex-auto" onClick={() => compare.benchmarks(role)}>
+              <Crosshair className="text-info" aria-hidden />
+              {targets.length ? 'All targets' : 'Benchmark targets'}
+            </Button>
+          ) : null}
+        </div>
+        {targets.length ? (
+          <section aria-label="Benchmark units">
+            <h3 className="eyebrow mb-1.5">Benchmark units</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {targets.map((target) => (
+                <Button
+                  key={target.key}
+                  variant="outline"
+                  size="sm"
+                  className="max-w-full"
+                  onClick={() => {
+                    // A size set for the target comes with it; the rest of the side starts as any chosen unit does.
+                    if (target.models === undefined || !rosters) selectUnit(target.catalogueId, target.entryId)
+                    else
+                      rosters.replace({
+                        catalogueId: target.catalogueId,
+                        pick: { entryId: target.entryId, catalogueId: target.catalogueId, models: target.models },
+                        rules: {},
+                      })
+                  }}
+                >
+                  {factionIcon(target.catalogueId)}
+                  <span className="truncate">{target.name}</span>
+                </Button>
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </div>
+    )
+  }
   const shared = {
     ariaLabel: `${side} unit`,
     popupClassName: PICKER_POPUP,
@@ -89,7 +155,7 @@ export function SideUnitPicker({
   }
 
   if (shown.kind === 'units')
-    return (
+    return waysIn(
       <UnitPicker
         key={levelKey}
         {...shared}
@@ -117,17 +183,12 @@ export function SideUnitPicker({
             </>
           ) : undefined
         }
-        onUnitChange={(catalogueId, entryId) => {
-          settle()
-          const vs = catalogue.index.find((book) => book.catalogueId === catalogueId)?.units.find((unit) => unit.id === entryId)?.vs
-          if (combatant.roster) rosters?.replace({ catalogueId, pick: { entryId, catalogueId, ...(vs ? { vs } : {}) }, rules: {} })
-          else combatant.selectUnit(catalogueId, entryId, vs)
-        }}
-      />
+        onUnitChange={selectUnit}
+      />,
     )
 
   if (shown.kind === 'rosters' && rosters)
-    return (
+    return waysIn(
       <RosterPicker
         key={levelKey}
         {...shared}
@@ -143,7 +204,7 @@ export function SideUnitPicker({
         searchListed={new Set(rosters.groups.flatMap((group) => group.options.map(({ id }) => id)))}
         onFound={setFound}
         onValueChange={(key) => go({ kind: 'roster', key })}
-      />
+      />,
     )
 
   const current = shown.kind === 'roster' && shown.key === rosters?.current
@@ -151,7 +212,7 @@ export function SideUnitPicker({
   const rosterOption = [...(rosters?.groups.flatMap((group) => group.options) ?? []), ...(found ? [found] : [])].find(
     (option) => option.id === rosterKey,
   ) ?? { id: rosterKey, label: 'Roster' }
-  return (
+  return waysIn(
     <RosterUnits
       key={levelKey}
       {...shared}
@@ -182,7 +243,7 @@ export function SideUnitPicker({
         if (current || !rosters) combatant.selectRosterUnit(index)
         else if (shown.kind === 'roster') rosters.chooseRosterUnit(shown.key, index)
       }}
-    />
+    />,
   )
 }
 

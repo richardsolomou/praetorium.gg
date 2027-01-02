@@ -1,8 +1,10 @@
-import { type ComponentProps, memo, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ComponentProps, memo, type ReactNode, useId, useState } from 'react'
+import { ChevronUp } from 'lucide-react'
 import { PHASE_TITLES, PhaseIcon } from './CombatControls'
 import type { CombatBreakdown, CombatPhase, CombatResult } from '../../../core/combat'
 import type { CombatMatchupView } from './matchupModifiers'
 import type { AttackerShare } from './useFocusFire'
+import { cn } from '@/lib/utils'
 import { HoverTooltip } from '../../components/HoverTooltip'
 import { CombatEstimate } from './CombatEstimate'
 import {
@@ -32,7 +34,6 @@ export const CombatResults = memo(function CombatResults({
   updating,
   failed,
   inDialog,
-  selected,
   supported,
 }: {
   ranged?: CombatResult
@@ -51,209 +52,205 @@ export const CombatResults = memo(function CombatResults({
   updating: boolean
   failed: boolean
   inDialog: boolean
-  selected: boolean
   supported: boolean
 }) {
-  const summary = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState(inDialog ? 112 : 0)
-  useEffect(() => {
-    const element = summary.current
-    if (!element || !inDialog) return
-    const measure = () => setHeight(element.getBoundingClientRect().height)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [inDialog])
+  const [open, setOpen] = useState(false)
+  const breakdown = useId()
   const muted = updating || failed
   const uncapped = combined?.uncappedKills !== undefined
-  // On a phone the figures share one row with the Breakdown toggle and the rest waits behind it, since what stays pinned there
-  // is taken from a short screen's room to scroll.
-  const behind = inDialog ? 'max-[859px]:group-not-has-[details[open]]/results:hidden' : ''
+  // The bar takes one short line from a screen's room to scroll, and the rest waits behind its press. Beside the units all of it shows.
+  const behind = '@max-[56rem]/simulator:group-data-[open=false]/results:hidden'
   return (
-    <>
-      {inDialog ? <div data-results-space style={{ height }} aria-hidden /> : null}
-      {/* Pinned only once both units give it figures: an empty summary would sit over the pickers that fill it. */}
-      <div
-        ref={summary}
-        aria-label="Results summary"
-        data-onboarding="simulator-results"
-        data-results-summary
-        className={`group/results right-0 left-0 z-40 mx-auto rounded-lg border border-edge bg-panel shadow-lifted ${inDialog ? 'absolute bottom-0' : selected ? 'sticky bottom-16 w-full min-[860px]:bottom-0' : 'relative w-full'}`}
+    <div
+      aria-label="Results summary"
+      data-onboarding="simulator-results"
+      data-results-summary
+      data-open={open}
+      className={cn(
+        'group/results sticky z-40 mt-6 border-edge bg-panel shadow-lifted @min-[56rem]/simulator:z-10 @min-[56rem]/simulator:mt-3 @min-[56rem]/simulator:overflow-y-auto @min-[56rem]/simulator:overscroll-contain @min-[56rem]/simulator:rounded-xl @min-[56rem]/simulator:border @min-[56rem]/simulator:shadow-part',
+        inDialog
+          ? '-bottom-px -mx-4 border-t @min-[56rem]/simulator:top-0 @min-[56rem]/simulator:mx-0 @min-[56rem]/simulator:mb-4 @min-[56rem]/simulator:max-h-[calc(100dvh-11rem)]'
+          : 'bottom-16 rounded-lg border min-[860px]:bottom-0 @min-[56rem]/simulator:top-[calc(var(--app-header)+1rem)] @min-[56rem]/simulator:max-h-[calc(100dvh-var(--app-header)-2rem)]',
+      )}
+    >
+      <section
+        aria-label="Combined estimate"
+        aria-busy={updating && !failed}
+        className="relative px-3 py-2.5 pr-12 sm:px-4 sm:pr-14 @min-[56rem]/simulator:pr-4 @min-[56rem]/simulator:pb-0"
       >
-        <section
-          aria-label="Combined estimate"
-          aria-busy={updating && !failed}
-          className={`px-3 pt-2.5 sm:px-4 ${inDialog ? 'max-[859px]:pr-12 max-[859px]:pb-2.5' : ''}`}
+        <h2 className={cn('eyebrow mb-1.5', behind)}>Shooting + melee{attackers ? ` · ${attackers.length} units` : ''}</h2>
+        {/* Announced alone: the figures already grey while they are worked out, and a word beside them moved the bar. */}
+        {updating && !failed ? <output className="sr-only">Updating…</output> : null}
+        <div
+          data-result-numbers
+          className="grid grid-cols-[auto_auto_auto] items-end justify-between gap-x-2 sm:grid-cols-[1.3fr_1fr_1fr] @min-[56rem]/simulator:grid-cols-[auto_auto_auto]"
         >
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className={`eyebrow ${behind}`}>Shooting + melee{attackers ? ` · ${attackers.length} units` : ''}</h2>
-            {/* Announced alone: the figures already grey while they are worked out, and a word beside them moved the bar. */}
-            {selected && updating && !failed ? <output className="sr-only">Updating…</output> : null}
+          <div>
+            <HeadlineValue result={combined} metric="wipe" className={`text-2xl sm:text-3xl ${muted ? 'text-dim' : 'text-primary'}`} />
+            <p className="mt-1 text-xs text-dim">{supported ? 'chance to destroy' : alone ? 'Not calculated' : 'See Breakdown'}</p>
           </div>
-          <div
-            data-result-numbers
-            className="mt-1.5 grid grid-cols-[auto_auto_auto] items-start justify-between gap-x-2.5 sm:grid-cols-[1.3fr_1fr_1fr]"
-          >
-            <div>
-              <HeadlineValue result={combined} metric="wipe" className={`text-3xl ${muted ? 'text-dim' : 'text-primary'}`} />
-              <p className="mt-1 text-xs text-dim">
-                {!selected ? 'Select two units' : !supported ? (alone ? 'Not calculated' : 'See Breakdown') : 'chance to destroy'}
-              </p>
-            </div>
-            <div>
-              <HeadlineValue
-                result={combined}
-                metric={uncapped ? 'uncappedDamage' : 'meanDamage'}
-                className={`text-lg sm:text-2xl ${muted ? 'text-dim' : 'text-bone'}`}
-              />
-              {uncapped ? (
-                <div className="mt-1 flex">
-                  <HoverTooltip title="Avg. damage" body={UNCAPPED_DAMAGE_EXPLANATION} className="text-left text-xs text-dim">
-                    avg. damage
-                  </HoverTooltip>
-                </div>
-              ) : (
-                <p className="mt-1 text-xs text-dim">avg. wounds lost</p>
-              )}
-              {efficiency?.damage === undefined ? null : (
-                <PointsFigure className={behind} title="Wounds lost per 100 points" body={DAMAGE_PER_POINTS_EXPLANATION} muted={muted}>
-                  {efficiency.damage.toFixed(2)} {uncapped ? 'wounds ' : ''}per 100 pts
-                </PointsFigure>
-              )}
-            </div>
-            <div>
-              <HeadlineValue
-                result={combined}
-                metric={uncapped ? 'uncappedKills' : 'meanKills'}
-                className={`text-lg sm:text-2xl ${muted ? 'text-dim' : 'text-bone'}`}
-              />
-              {uncapped ? (
-                <div className="mt-1 flex">
-                  <HoverTooltip title="Uncapped kills" body={UNCAPPED_KILLS_EXPLANATION} className="text-left text-xs text-dim">
-                    uncapped kills
-                  </HoverTooltip>
-                </div>
-              ) : (
-                <p className="mt-1 text-xs text-dim">avg. models lost</p>
-              )}
-              {efficiency?.removed === undefined ? null : (
-                <PointsFigure className={behind} title="Enemy points removed" body={POINTS_REMOVED_EXPLANATION} muted={muted}>
-                  {efficiency.removed.toFixed(1)} pts lost
-                </PointsFigure>
-              )}
-            </div>
-          </div>
-          {refused ? <div className="mt-2 max-h-24 overflow-y-auto">{refused}</div> : null}
-        </section>
-        {without ? (
-          <CommandRerollChange
-            className={behind}
-            rows={[
-              [PHASE_TITLES.ranged, ranged, without.ranged],
-              [PHASE_TITLES.melee, melee, without.melee],
-              ['Shooting + melee', combined, without.combined],
-            ]}
-            muted={muted}
-          />
-        ) : null}
-        {fightsBack?.length ? (
-          <section aria-label="Fights back" className={`px-3 pt-2 text-xs sm:px-4 ${behind} ${muted ? 'text-faint' : 'text-dim'}`}>
-            <h3 className="font-semibold text-bone">Fights back if destroyed in melee</h3>
-            {fightsBack.map(({ rule, text }) => (
-              <p key={rule} className="readout mt-0.5">
-                {rule}: {text}
-              </p>
-            ))}
-          </section>
-        ) : null}
-        <details className="group/breakdown">
-          <summary
-            className={`flex cursor-pointer list-none items-center gap-1.5 px-3 text-xs text-dim outline-none min-h-11 sm:min-h-9 hover:text-bone focus-visible:ring-2 focus-visible:ring-primary sm:px-4 [&::-webkit-details-marker]:hidden ${inDialog ? 'max-[859px]:absolute max-[859px]:top-1.5 max-[859px]:right-1 max-[859px]:size-11 max-[859px]:justify-center max-[859px]:px-0' : ''}`}
-          >
-            <DisclosureChevron className="size-3.5" />
-            <span className={inDialog ? 'max-[859px]:sr-only' : undefined}>Breakdown</span>
-          </summary>
-          <div className="@container max-h-[45dvh] overflow-y-auto overscroll-contain border-t border-edge p-3 sm:p-4">
-            {attackers ? <AttackerShares attackers={attackers} muted={muted} /> : null}
-            {alone ? <h3 className="mb-1 text-sm font-semibold text-bone">{alone.name} on its own</h3> : null}
-            <p className="mb-3 text-xs text-dim">
-              Each phase alone starts at the target’s current health. Together, melee attacks what survives shooting.
-            </p>
-            <div className="space-y-2">
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2 px-2 text-xs text-dim @max-[17rem]:grid-cols-1">
-                <span className="@max-[17rem]:hidden" />
-                <div className="grid grid-cols-3 gap-2">
-                  <span>Wounds</span>
-                  <span>Models</span>
-                  <span>Destroyed</span>
-                </div>
+          <div>
+            <HeadlineValue
+              result={combined}
+              metric={uncapped ? 'uncappedDamage' : 'meanDamage'}
+              className={`text-lg sm:text-xl ${muted ? 'text-dim' : 'text-bone'}`}
+            />
+            {uncapped ? (
+              <div className="mt-1 flex">
+                <HoverTooltip title="Avg. damage" body={UNCAPPED_DAMAGE_EXPLANATION} className="text-left text-xs text-dim">
+                  avg. damage
+                </HoverTooltip>
               </div>
-              {(
-                [
-                  [PHASE_TITLES.ranged, ranged, 'ranged'],
-                  [PHASE_TITLES.melee, melee, 'melee'],
-                  ['Combined', alone ? alone.combined : combined, null],
-                ] as const
-              ).map(([title, result, phase]) => (
-                <section
-                  key={title}
-                  aria-label={title === 'Combined' ? 'Combined distributions' : `${title} estimate`}
-                  aria-busy={updating && !failed}
-                  className="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 border-t border-edge px-2 py-1.5 @max-[17rem]:grid-cols-1"
-                >
-                  <h3 className="text-xs font-medium">
-                    <span className="flex items-center gap-1">
-                      {phase ? <PhaseIcon phase={phase} className="size-3" /> : null}
-                      {title}
-                    </span>
-                    <span className="font-normal text-faint">{title === 'Combined' ? 'together' : 'alone'}</span>
-                  </h3>
-                  <div data-result-numbers className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { label: 'Wounds lost', metric: 'meanDamage', distribution: result?.damage },
-                        { label: 'Models lost', metric: 'meanKills', distribution: result?.kills },
-                        { label: 'Unit destroyed', metric: 'wipe', distribution: undefined },
-                      ] as const
-                    ).map(({ label, metric, distribution }) => (
-                      <div key={label} className="min-w-0">
-                        {distribution && result ? (
-                          <CombatEstimate
-                            label={`${title} · ${label}`}
-                            value={formatCombatValue(result, metric)}
-                            distribution={distribution}
-                            muted={muted}
-                          />
-                        ) : (
-                          <CombatValue
-                            result={result}
-                            metric={metric}
-                            className={`flex min-h-8 items-center text-sm sm:mt-1 sm:min-h-0 sm:text-xl ${muted ? 'text-dim' : 'text-primary'}`}
-                          />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-            {weapons && (hasSteps(ranged) || hasSteps(melee)) ? (
-              <>
-                <p className="mt-4 text-xs text-dim">
-                  Averages for each phase alone, in the order the weapons attack. The steps show how many attacks are left after each roll;
-                  damage is the wounds the target loses.
-                </p>
-                <div className="mt-3 grid gap-x-8 gap-y-4 @2xl:grid-cols-2">
-                  <WeaponSteps phase="ranged" breakdown={ranged?.breakdown} names={weapons.ranged} muted={muted} />
-                  <WeaponSteps phase="melee" breakdown={melee?.breakdown} names={weapons.melee} muted={muted} />
-                </div>
-              </>
-            ) : null}
+            ) : (
+              <p className="mt-1 text-xs text-dim">wounds lost</p>
+            )}
           </div>
-        </details>
+          <div>
+            <HeadlineValue
+              result={combined}
+              metric={uncapped ? 'uncappedKills' : 'meanKills'}
+              className={`text-lg sm:text-xl ${muted ? 'text-dim' : 'text-bone'}`}
+            />
+            {uncapped ? (
+              <div className="mt-1 flex">
+                <HoverTooltip title="Uncapped kills" body={UNCAPPED_KILLS_EXPLANATION} className="text-left text-xs text-dim">
+                  uncapped kills
+                </HoverTooltip>
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-dim">models lost</p>
+            )}
+          </div>
+        </div>
+        {efficiency?.damage === undefined && efficiency?.removed === undefined ? null : (
+          <div className={cn('mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1', behind)}>
+            {efficiency.damage === undefined ? null : (
+              <PointsFigure title="Wounds lost per 100 points" body={DAMAGE_PER_POINTS_EXPLANATION} muted={muted}>
+                {efficiency.damage.toFixed(2)} {uncapped ? 'wounds ' : ''}per 100 pts
+              </PointsFigure>
+            )}
+            {efficiency.removed === undefined ? null : (
+              <PointsFigure title="Enemy points removed" body={POINTS_REMOVED_EXPLANATION} muted={muted}>
+                {efficiency.removed.toFixed(1)} pts lost
+              </PointsFigure>
+            )}
+          </div>
+        )}
+        {refused ? <div className="mt-2 max-h-24 overflow-y-auto">{refused}</div> : null}
+        <button
+          type="button"
+          data-breakdown-toggle
+          aria-label="Breakdown"
+          aria-expanded={open}
+          aria-controls={breakdown}
+          onClick={() => setOpen(!open)}
+          className="absolute top-1.5 right-1 grid size-11 place-items-center rounded-lg text-dim outline-none hover:text-bone focus-visible:ring-2 focus-visible:ring-primary sm:right-2 @min-[56rem]/simulator:hidden"
+        >
+          <ChevronUp className={cn('size-5 transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+      </section>
+      {without ? (
+        <CommandRerollChange
+          className={behind}
+          rows={[
+            [PHASE_TITLES.ranged, ranged, without.ranged],
+            [PHASE_TITLES.melee, melee, without.melee],
+            ['Shooting + melee', combined, without.combined],
+          ]}
+          muted={muted}
+        />
+      ) : null}
+      {fightsBack?.length ? (
+        <section aria-label="Fights back" className={`px-3 pt-2 text-xs sm:px-4 ${behind} ${muted ? 'text-faint' : 'text-dim'}`}>
+          <h3 className="font-semibold text-bone">Fights back if destroyed in melee</h3>
+          {fightsBack.map(({ rule, text }) => (
+            <p key={rule} className="readout mt-0.5">
+              {rule}: {text}
+            </p>
+          ))}
+        </section>
+      ) : null}
+      <div
+        id={breakdown}
+        data-breakdown
+        className={cn(
+          '@container mt-2.5 max-h-[45dvh] overflow-y-auto overscroll-contain border-t border-edge p-3 sm:p-4 @min-[56rem]/simulator:max-h-none @min-[56rem]/simulator:overflow-visible',
+          behind,
+        )}
+      >
+        {attackers ? <AttackerShares attackers={attackers} muted={muted} /> : null}
+        {alone ? <h3 className="mb-1 text-sm font-semibold text-bone">{alone.name} on its own</h3> : null}
+        <div className="space-y-2">
+          <div className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-2 px-1 text-xs text-dim @max-[13rem]:grid-cols-1">
+            <span className="@max-[13rem]:hidden" />
+            <div className="grid grid-cols-3 gap-2">
+              <span>Wounds</span>
+              <span>Models</span>
+              <span>Destroyed</span>
+            </div>
+          </div>
+          {(
+            [
+              [PHASE_TITLES.ranged, ranged, 'ranged'],
+              [PHASE_TITLES.melee, melee, 'melee'],
+              ['Combined', alone ? alone.combined : combined, null],
+            ] as const
+          ).map(([title, result, phase]) => (
+            <section
+              key={title}
+              aria-label={title === 'Combined' ? 'Combined distributions' : `${title} estimate`}
+              aria-busy={updating && !failed}
+              className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-2 border-t border-edge px-1 py-1 @max-[13rem]:grid-cols-1"
+            >
+              <h3 className="text-xs font-medium">
+                <span className="flex items-center gap-1">
+                  {phase ? <PhaseIcon phase={phase} className="size-3" /> : null}
+                  {title}
+                </span>
+                <span className="font-normal text-faint">{title === 'Combined' ? 'together' : 'alone'}</span>
+              </h3>
+              <div data-result-numbers className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { label: 'Wounds lost', metric: 'meanDamage', distribution: result?.damage },
+                    { label: 'Models lost', metric: 'meanKills', distribution: result?.kills },
+                    { label: 'Unit destroyed', metric: 'wipe', distribution: undefined },
+                  ] as const
+                ).map(({ label, metric, distribution }) => (
+                  <div key={label} className="min-w-0">
+                    {distribution && result ? (
+                      <CombatEstimate
+                        label={`${title} · ${label}`}
+                        value={formatCombatValue(result, metric)}
+                        distribution={distribution}
+                        muted={muted}
+                      />
+                    ) : (
+                      <CombatValue
+                        result={result}
+                        metric={metric}
+                        className={`flex min-h-8 items-center text-base ${muted ? 'text-dim' : 'text-primary'}`}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+        <p className="mt-2 px-1 text-xs text-dim">
+          Each phase alone starts at the target’s current health. Together, melee attacks what survives shooting.
+        </p>
+        {weapons && (hasSteps(ranged) || hasSteps(melee)) ? (
+          <>
+            <div className="mt-4 grid gap-x-8 gap-y-4 @2xl:grid-cols-2">
+              <WeaponSteps phase="ranged" breakdown={ranged?.breakdown} names={weapons.ranged} muted={muted} />
+              <WeaponSteps phase="melee" breakdown={melee?.breakdown} names={weapons.melee} muted={muted} />
+            </div>
+          </>
+        ) : null}
       </div>
-    </>
+    </div>
   )
 })
 
@@ -285,65 +282,59 @@ function WeaponSteps({
   const mortals = breakdown?.mortalWounds ?? 0
   if (!rows.length && !mortals) return null
   const title = PHASE_TITLES[phase]
-  const damageCell = `figure pl-3 text-right align-middle text-lg leading-none ${muted ? 'text-dim' : 'text-bone'}`
+  const top = Math.max(mortals, ...rows.map(({ steps }) => steps.damage))
+  const figures = muted ? 'text-dim' : 'text-bone'
   return (
     <section aria-label={`${title} by weapon`}>
-      <h3 className="flex items-center gap-1 text-sm font-semibold text-bone">
-        <PhaseIcon phase={phase} className="size-3.5" />
-        {title} by weapon
-      </h3>
-      <table className="mt-1 w-full table-fixed text-left">
-        <thead className="text-xs text-dim">
-          <tr>
+      <div className="flex items-baseline justify-between gap-2 pb-1 text-xs text-dim">
+        <h3 className="flex items-center gap-1 text-sm font-semibold text-bone">
+          <PhaseIcon phase={phase} className="size-3.5" />
+          {title} by weapon
+        </h3>
+        <span>Wounds</span>
+      </div>
+      {rows.map(({ weapon, name, unit, steps }) => (
+        <details key={weapon} className={`border-t border-edge ${steps.attacks < 0.005 ? 'opacity-60' : ''}`}>
+          <summary className="cursor-pointer list-none py-1.5 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+            <span className="flex items-start gap-1.5 text-sm">
+              <DisclosureChevron className="mt-1 size-3" />
+              <span className="min-w-0 flex-1 break-words">
+                {name}
+                {unit ? <span className="text-faint"> · {unit}</span> : null}
+              </span>
+              <span className={`readout shrink-0 ${figures}`}>{steps.damage.toFixed(2)}</span>
+            </span>
+            <DamageBar share={top ? steps.damage / top : 0} />
+          </summary>
+          <dl className="grid grid-cols-4 gap-1 pb-2 pl-4.5">
             {STEPS.map(([step, label]) => (
-              <th key={step} scope="col" className="px-1.5 py-1 font-normal">
-                {label}
-              </th>
+              <div key={step}>
+                <dt className="text-xs text-dim">{label}</dt>
+                <dd className={`readout text-sm ${figures}`}>{steps[step].toFixed(2)}</dd>
+              </div>
             ))}
-            <th scope="col" className="py-1 text-right font-normal">
-              Damage
-            </th>
-          </tr>
-        </thead>
-        {rows.map(({ weapon, name, unit, steps }) => {
-          // Sustained Hits can score more hits than there were attacks.
-          const most = Math.max(...STEPS.map(([step]) => steps[step]))
-          return (
-            <tbody key={weapon} className={`border-t border-edge ${steps.attacks < 0.005 ? 'opacity-60' : ''}`}>
-              <tr>
-                <th scope="rowgroup" colSpan={STEPS.length} className="px-1.5 pt-1.5 text-xs font-medium break-words text-bone">
-                  {name}
-                  {unit ? <span className="font-normal text-faint"> · {unit}</span> : null}
-                </th>
-                <td rowSpan={2} className={damageCell}>
-                  {steps.damage.toFixed(2)}
-                </td>
-              </tr>
-              <tr className={`readout text-sm ${muted ? 'text-dim' : 'text-bone'}`}>
-                {STEPS.map(([step]) => (
-                  <td key={step} className="p-0">
-                    <span className="px-1.5">{steps[step].toFixed(2)}</span>
-                    <span aria-hidden className="flex h-4 items-end">
-                      <span className="w-full bg-runner-hi" style={{ height: most ? `${(steps[step] / most) * 100}%` : 0 }} />
-                    </span>
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          )
-        })}
-        {mortals ? (
-          <tbody className="border-t border-edge">
-            <tr>
-              <th scope="row" colSpan={STEPS.length} className="px-1.5 py-1.5 text-xs font-medium text-bone">
-                Mortal wounds from abilities
-              </th>
-              <td className={damageCell}>{mortals.toFixed(2)}</td>
-            </tr>
-          </tbody>
-        ) : null}
-      </table>
+          </dl>
+        </details>
+      ))}
+      {mortals ? (
+        <div className="border-t border-edge py-1.5">
+          <p className="flex items-start gap-1.5 pl-4.5 text-sm">
+            <span className="min-w-0 flex-1">Mortal wounds from abilities</span>
+            <span className={`readout shrink-0 ${figures}`}>{mortals.toFixed(2)}</span>
+          </p>
+          <DamageBar share={top ? mortals / top : 0} />
+        </div>
+      ) : null}
     </section>
+  )
+}
+
+/** Drawn from the figure written above it. */
+function DamageBar({ share }: { share: number }) {
+  return (
+    <span aria-hidden className="mt-1 ml-4.5 block h-1 rounded-sm bg-sunken">
+      <span className="block h-full rounded-sm bg-runner-hi" style={{ width: `${share * 100}%` }} />
+    </span>
   )
 }
 
@@ -363,7 +354,7 @@ function AttackerShares({ attackers, muted }: { attackers: readonly AttackerShar
               <th
                 key={label}
                 scope="col"
-                className={`w-14 py-1 pl-1.5 text-right font-normal sm:w-20 ${label === 'Models' ? '@max-[17rem]:hidden' : ''}`}
+                className={`w-14 py-1 pl-1.5 text-right font-normal sm:w-20 ${label === 'Models' ? '@max-[13rem]:hidden' : ''}`}
               >
                 {label}
               </th>
@@ -379,7 +370,7 @@ function AttackerShares({ attackers, muted }: { attackers: readonly AttackerShar
                 {at + 1}. {name}
               </th>
               <td className="pt-1.5 pl-1.5 text-right align-top">{damage.toFixed(2)}</td>
-              <td className="pt-1.5 pl-1.5 text-right align-top @max-[17rem]:hidden">{kills.toFixed(2)}</td>
+              <td className="pt-1.5 pl-1.5 text-right align-top @max-[13rem]:hidden">{kills.toFixed(2)}</td>
               <td className="pt-1.5 pl-1.5 text-right align-top font-semibold">
                 {total ? `${((damage / total) * 100).toFixed(0)}%` : '—'}
               </td>
@@ -409,25 +400,11 @@ function HeadlineValue({ className, ...value }: ComponentProps<typeof CombatValu
   )
 }
 
-function PointsFigure({
-  title,
-  body,
-  muted,
-  className,
-  children,
-}: {
-  title: string
-  body: string
-  muted: boolean
-  className: string
-  children: ReactNode
-}) {
+function PointsFigure({ title, body, muted, children }: { title: string; body: string; muted: boolean; children: ReactNode }) {
   return (
-    <div className={`mt-0.5 flex ${className}`}>
-      <HoverTooltip title={title} body={body} className={`text-left text-xs ${muted ? 'text-faint' : 'text-dim'}`}>
-        {children}
-      </HoverTooltip>
-    </div>
+    <HoverTooltip title={title} body={body} className={`text-left text-xs ${muted ? 'text-faint' : 'text-dim'}`}>
+      {children}
+    </HoverTooltip>
   )
 }
 

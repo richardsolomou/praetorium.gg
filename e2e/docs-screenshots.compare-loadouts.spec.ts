@@ -13,6 +13,9 @@ test('compare loadouts in the unit simulator', async ({ page }) => {
 
   const addMember = page.getByRole('combobox', { name: 'Attacker add attached unit', exact: true })
   await expect(attacker.locator('[data-combat-member="Lieutenant"]')).toBeVisible()
+  // The example's squad is full, so one place is freed for the button to fill.
+  await attacker.getByRole('button', { name: 'Remove attacker Lieutenant', exact: true }).click()
+  await expect(addMember).toBeEnabled()
   await page.evaluate(() => window.scrollTo(0, 0))
   await capture('compare-loadouts-add-member', attacker, addMember)
 
@@ -25,6 +28,7 @@ test('compare loadouts in the unit simulator', async ({ page }) => {
   await openCombatBreakdown(page)
   await combatSettled(page)
   const summary = page.locator('[data-results-summary]')
+  await summary.getByRole('region', { name: 'Shooting by weapon', exact: true }).locator('summary').first().click()
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await capture('compare-loadouts-weapons', summary.getByRole('region', { name: 'Shooting by weapon', exact: true }), undefined, {
     padded: true,

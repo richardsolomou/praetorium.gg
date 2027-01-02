@@ -10,7 +10,6 @@ import type { RosterCombatUnit } from './rosterCombat'
 import { bestRosterMatches, type CombatMetric, type RosterCombatSummary } from '../../../core/rosterCombatTable'
 import { combatUnitTarget } from '../../../core/combatUnit'
 import { countLabel } from '../../text'
-import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 const metrics = [
   ['meanDamage', 'Wounds lost'],
@@ -76,7 +75,6 @@ export function RosterCombatTable({
   const [phase, setPhase] = useState<keyof RosterCombatSummary>(eventPairing ? 'combined' : 'ranged')
   const [metric, setMetric] = useState<CombatMetric>('meanDamage')
   const [highlight, setHighlight] = useState(benchmarkTargets || eventPairing ? 'attackers' : 'targets')
-  const [optionsOpen, setOptionsOpen] = useState(false)
   // Pairings the player has crossed off, keyed by unit rather than position so a recalculation keeps them.
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const pairKey = (row: number, column: number) => `${unitKey(attackers[row]!)}|${unitKey(defenders[column]!)}`
@@ -117,54 +115,20 @@ export function RosterCombatTable({
             </TabsTrigger>
           ))}
         </TabsList>
-        <button
-          type="button"
-          aria-label="View options"
-          aria-expanded={optionsOpen}
-          onClick={() => setOptionsOpen(!optionsOpen)}
-          className="flex w-full items-center gap-2 rounded-lg border border-edge px-3 py-2 text-left text-xs focus-visible:ring-2 focus-visible:ring-primary sm:hidden"
-        >
-          <DisclosureChevron open={optionsOpen} />
-          {heading} · {highlight === 'targets' ? 'Best targets' : 'Best attackers'}
-        </button>
-        <div className={`${optionsOpen ? 'grid' : 'hidden sm:grid'} w-full grid-cols-2 gap-2 sm:ml-auto sm:w-[30rem]`}>
+        <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:w-[30rem]">
           <Choice label="Show" ariaLabel="Comparison metric" choices={metrics} value={metric} onChange={setMetric} />
           <Choice
             label="Highlight"
             ariaLabel="Highlight matchups"
             choices={[
-              ['targets', 'Best targets per attacker'],
-              ['attackers', 'Best attackers per target'],
+              ['targets', 'Best targets'],
+              ['attackers', 'Best attackers'],
             ]}
             value={highlight}
             onChange={setHighlight}
           />
         </div>
       </div>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-dim">
-        <span className="inline-flex items-center gap-1.5">
-          Less
-          <span aria-hidden className="flex">
-            {[8, 18, 28].map((shade) => (
-              <span key={shade} className="h-2.5 w-4" style={{ backgroundColor: shadeColor(shade) }} />
-            ))}
-          </span>
-          more {heading.toLowerCase()}
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-achieved">
-          <span aria-hidden className="h-2.5 w-6 bg-panel shadow-[inset_0_0_0_2px_var(--color-achieved)]" />
-          {highlight === 'targets' ? 'Best target per attacker' : 'Best attacker per target'}
-        </span>
-        <span className="hidden sm:inline">Select a result to adjust the matchup.</span>
-        <span className="sm:hidden">Swipe for more targets; tap a result to adjust.</span>
-        {marked.size ? (
-          <Button variant="ghost" size="xs" className="-my-1" onClick={() => setMarked(new Set())}>
-            Clear {countLabel(marked.size, 'mark')}
-          </Button>
-        ) : (
-          <span>Cross off a result with ✕ to see the next best.</span>
-        )}
-      </p>
       <TabsContent value={phase}>
         <section
           aria-label="All unit matchups"
@@ -325,6 +289,17 @@ export function RosterCombatTable({
           </table>
         </section>
       </TabsContent>
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-dim">
+        <span>
+          <span className="sm:hidden">Swipe for more targets. </span>Press a result to open that matchup, or ✕ to cross it off and see the
+          next best.
+        </span>
+        {marked.size ? (
+          <Button variant="ghost" size="xs" className="-my-1" onClick={() => setMarked(new Set())}>
+            Clear {countLabel(marked.size, 'mark')}
+          </Button>
+        ) : null}
+      </p>
     </Tabs>
   )
 }

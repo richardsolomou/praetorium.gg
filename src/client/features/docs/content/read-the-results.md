@@ -1,28 +1,28 @@
-The bar at the bottom updates with every change:
+The result updates with every change. It stands beside the units on a computer, and along the bottom on a phone:
 
 - **Chance to destroy:** how often the whole unit dies. Use this to judge a kill.
+- **Wounds lost** and **Models lost:** the averages.
 - **Avg. damage:** compares attackers, even when both would kill the target.
-- **Avg. models lost:** how many models usually fall.
 
 Tap **per 100 pts** or **pts lost** to see what each one counts.
 
 ## Compare phases
 
-Open **Breakdown** to see **Shooting** and **Melee** each on their own. **Combined** sends the survivors of shooting into melee.
+**Shooting** and **Melee** are each shown on their own. On a phone, press the arrow on the bar first. **Combined** sends the survivors of shooting into melee.
 
-![The results bar with Breakdown open, showing Shooting, Melee and Combined rows.](screenshot:compare-loadouts-breakdown 'Combined carries shooting survivors into melee')
+![The open results, showing Shooting, Melee and Combined rows.](screenshot:compare-loadouts-breakdown 'Combined carries shooting survivors into melee')
 
 Tap a figure to see the chance of doing at least that much.
 
 ## See where each weapon's attacks stop
 
-Further down **Breakdown**, each weapon has a row that shrinks at every roll. The biggest drop is the roll that stops most of its attacks.
+Each weapon has a bar for the wounds it takes off. Press the weapon to see how many attacks are left after each roll. The biggest drop is the roll that stops most of them.
 
-![Each shooting weapon followed from attacks to hits, wounds, unsaved wounds and damage.](screenshot:compare-loadouts-weapons 'Attacks still going after each roll')
+![Each shooting weapon with the wounds it takes off, one opened to its attacks, hits, wounds and unsaved wounds.](screenshot:compare-loadouts-weapons 'Attacks still going after each roll')
 
 ## Compare several attackers
 
-With more than one attacker, **Breakdown** starts with each unit's share of the damage. Order matters: later units meet a weaker target.
+With more than one attacker, the result also shows each unit's share of the damage. Order matters: later units meet a weaker target.
 
 ## Units that fight back
 

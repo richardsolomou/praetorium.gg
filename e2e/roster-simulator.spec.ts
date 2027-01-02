@@ -202,20 +202,25 @@ test('roster buffs apply conditional shooting bonuses and defensive stratagems',
     }),
   ).toBe(true)
   const summary = simulator.getByLabel('Results summary')
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 1000 })
-    await expect
-      .poll(() =>
-        summary.evaluate((element) => {
-          const dialog = element.closest('[role=dialog]')!
-          return Math.abs(element.getBoundingClientRect().bottom - dialog.getBoundingClientRect().bottom)
-        }),
-      )
-      .toBeLessThanOrEqual(1)
-    await closeCombatBreakdown(simulator)
-    await noOverflow(page)
-  }
-  expect(await summary.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(160)
+  const inputs = simulator.getByLabel('Combat matchup', { exact: true })
+  // Beside the units on a computer, and a line along the dialog's foot on a phone.
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await expect
+    .poll(async () => (await summary.boundingBox())!.x - ((await inputs.boundingBox())!.x + (await inputs.boundingBox())!.width))
+    .toBeGreaterThan(0)
+  await noOverflow(page)
+  await page.setViewportSize({ width: 390, height: 1000 })
+  await closeCombatBreakdown(simulator)
+  await expect
+    .poll(() =>
+      summary.evaluate((element) => {
+        const dialog = element.closest('[role=dialog]')!
+        return Math.abs(element.getBoundingClientRect().bottom - dialog.getBoundingClientRect().bottom)
+      }),
+    )
+    .toBeLessThanOrEqual(1)
+  await noOverflow(page)
+  expect(await summary.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(90)
   await simulator.locator('[data-simulator-scroll]').evaluate((element) => (element.scrollTop = element.scrollHeight))
   const footerTop = await summary.evaluate((element) => element.getBoundingClientRect().top)
   const modifiersBottom = await simulator

@@ -119,14 +119,9 @@ test('a full roster matrix batches projections and uses the server without brows
   }
 
   await page.setViewportSize(PHONE)
-  const options = dialog.getByRole('button', { name: 'View options', exact: true })
-  await expect(options).toHaveAttribute('aria-expanded', 'false')
-  await expect(dialog.getByRole('combobox', { name: 'Comparison metric' })).toBeHidden()
   await expect(dialog.getByRole('tab', { name: 'Shooting', exact: true })).toBeVisible()
-  await options.click()
   await chooseOption(page, 'Comparison metric', 'Models lost')
-  await options.click()
-  await expect(options).toContainText('Models lost · Best attackers')
+  await expect(dialog.getByRole('combobox', { name: 'Comparison metric' })).toContainText('Models lost')
   expect(calculations).toBe(before)
   const attackerSource = (await dialog.getByRole('group', { name: 'Attacking with' }).boundingBox())!
   const defenderSource = (await dialog.getByRole('group', { name: 'Defending with' }).boundingBox())!
