@@ -54,7 +54,7 @@ export function Section({
     >
       {/* Points come before the count in reading order and after it on screen, so the figure sits at the right edge. */}
       <div
-        className={`flex w-full items-baseline gap-2 ${list ? 'py-0.5' : `border-b border-parchment/60 pt-3 pb-1.5 ${bleed ? 'phone-bleed bleed-px-0 max-sm:w-auto' : ''}`}`}
+        className={`relative flex w-full items-baseline gap-2 ${list ? 'py-0.5' : `border-b border-parchment/60 pt-3 pb-1.5 ${bleed ? 'phone-bleed bleed-px-0 max-sm:w-auto' : ''}`}`}
       >
         <h2 className={list ? 'eyebrow text-dim' : 'font-display text-xl leading-tight font-bold text-bone'}>{title}</h2>
         {points === undefined ? null : (
@@ -73,7 +73,8 @@ export function Section({
               variant="ghost"
               size="icon-xs"
               aria-label={`Toggle ${title}`}
-              className="group -order-1 -ml-1.5 self-center bg-transparent hover:text-bone aria-expanded:bg-transparent"
+              // The whole heading presses it. A button that moves under the press would take its stretched area with it.
+              className="group -order-1 -ml-1.5 self-center bg-transparent hover:text-bone after:absolute after:inset-0 active:not-aria-[haspopup]:translate-none aria-expanded:bg-transparent"
             />
           }
         >
