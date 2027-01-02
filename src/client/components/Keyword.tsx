@@ -14,6 +14,8 @@ export type KeywordRule = { name: string; description: string; vsDataId?: string
 type KeywordRecord = { catalogueId: string; id: string }
 export const KEYWORD_TAG_CLASS =
   'chip inline-flex min-h-6 items-center justify-center border-parchment/50 bg-parchment/10 py-0.5 leading-none text-parchment'
+/** A keyword with no rule to open, so it doesn't look like the ones that have one. */
+const PLAIN_TAG_CLASS = 'chip inline-flex min-h-6 items-center justify-center border-edge py-0.5 leading-none text-dim'
 /** A chip for what something else in the list gives the unit, as a leader's ability does. */
 export const GRANTED_TAG_CLASS =
   'chip inline-flex min-h-6 items-center justify-center border-info/50 bg-info/10 py-0.5 leading-none !text-info hover:!text-bone'
@@ -71,7 +73,7 @@ export function Keyword({
   const rule = matchingRule(referenceName(name, condition), rules)
   if (!rule && !note && !condition && !summaryKey && !record)
     return (
-      <span className={className}>
+      <span className={className === KEYWORD_TAG_CLASS ? PLAIN_TAG_CLASS : className}>
         <MarkedWords text={label ?? name} start={start} end={end} />
       </span>
     )

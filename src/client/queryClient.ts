@@ -120,6 +120,7 @@ function reportQueryFailure(error: unknown, query: Pick<Query, 'queryKey'>) {
   if (typeof name === 'string' && SELF_REPORTED.has(name)) return
   const reason = isFetchNetworkFailure(error) ? 'network' : isTimeout(error) ? 'timeout' : 'error'
   if (reason === 'network' && typeof name === 'string' && UNREPORTED_WHEN_DISCONNECTED.has(name)) return
+  if (reason === 'timeout' && name === 'release') return
   if (failing.has(query)) return
   const captured = posthog.capture('query_load_failed', {
     query: queryEventName(query.queryKey),
