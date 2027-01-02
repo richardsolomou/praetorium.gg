@@ -5,6 +5,7 @@ import type { CombatBreakdown, CombatPhase, CombatResult } from '../../../core/c
 import type { CombatMatchupView } from './matchupModifiers'
 import type { AttackerShare } from './useFocusFire'
 import { cn } from '@/lib/utils'
+import { FillBar } from '../../components/FillBar'
 import { HoverTooltip } from '../../components/HoverTooltip'
 import { CombatEstimate } from './CombatEstimate'
 import {
@@ -291,7 +292,7 @@ function WeaponSteps({
           <PhaseIcon phase={phase} className="size-3.5" />
           {title} by weapon
         </h3>
-        <span>Wounds</span>
+        <span>Wounds lost</span>
       </div>
       {rows.map(({ weapon, name, unit, steps }) => (
         <details key={weapon} className={`border-t border-edge ${steps.attacks < 0.005 ? 'opacity-60' : ''}`}>
@@ -304,7 +305,7 @@ function WeaponSteps({
               </span>
               <span className={`readout shrink-0 ${figures}`}>{steps.damage.toFixed(2)}</span>
             </span>
-            <DamageBar share={top ? steps.damage / top : 0} />
+            <FillBar value={steps.damage} of={top} tone="bg-runner-hi" className="mt-1 ml-4.5 h-1 rounded-sm bg-sunken" />
           </summary>
           <dl className="grid grid-cols-4 gap-1 pb-2 pl-4.5">
             {STEPS.map(([step, label]) => (
@@ -322,19 +323,10 @@ function WeaponSteps({
             <span className="min-w-0 flex-1">Mortal wounds from abilities</span>
             <span className={`readout shrink-0 ${figures}`}>{mortals.toFixed(2)}</span>
           </p>
-          <DamageBar share={top ? mortals / top : 0} />
+          <FillBar value={mortals} of={top} tone="bg-runner-hi" className="mt-1 ml-4.5 h-1 rounded-sm bg-sunken" />
         </div>
       ) : null}
     </section>
-  )
-}
-
-/** Drawn from the figure written above it. */
-function DamageBar({ share }: { share: number }) {
-  return (
-    <span aria-hidden className="mt-1 ml-4.5 block h-1 rounded-sm bg-sunken">
-      <span className="block h-full rounded-sm bg-runner-hi" style={{ width: `${share * 100}%` }} />
-    </span>
   )
 }
 

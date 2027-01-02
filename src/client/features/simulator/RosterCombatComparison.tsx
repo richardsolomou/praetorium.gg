@@ -280,9 +280,9 @@ export function RosterCombatComparison({
     }
     if (units.active) {
       units.onActiveChange(false)
-      // A side left as the empty single unit waits for a choice as the attacker, and benchmarks defend.
+      // A side left as the empty single unit waits for a choice as the attacker, and benchmarks defend, never against themselves.
       if (attacker[0] === SINGLE_UNIT) attacker = []
-      if (defender[0] === SINGLE_UNIT) defender = [BENCHMARKS]
+      if (defender[0] === SINGLE_UNIT) defender = id === BENCHMARKS ? [] : [BENCHMARKS]
     }
     select(attacker, defender)
   }
@@ -292,7 +292,12 @@ export function RosterCombatComparison({
       add(side ? 'defender' : 'attacker', option.id)
     },
     benchmarks: (side) => add(side ? 'defender' : 'attacker', BENCHMARKS),
-    targets: targetsLoaded && catalogue.data ? targets : [],
+    // A saved target its book no longer lists has nothing to field.
+    targets: targetsLoaded
+      ? targets.filter((target) =>
+          catalogue.data?.some((book) => book.catalogueId === target.catalogueId && book.units.some((unit) => unit.id === target.entryId)),
+        )
+      : [],
   }
   const remove = (side: 'attacker' | 'defender', id: string) =>
     select(

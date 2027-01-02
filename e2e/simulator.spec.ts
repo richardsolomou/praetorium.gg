@@ -1267,6 +1267,18 @@ test('Optimize changes attached character equipment and preserves the whole unit
   })
 })
 
+test('a phone keeps the opened result open while another unit loads', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.goto('/simulator')
+  await matchup(page)
+  await openCombatBreakdown(page)
+  await chooseCatalogueUnit(page, 'Defender', 'Necrons', 'Necron Warriors')
+  await expect(page.getByLabel('Defender models', { exact: true })).toHaveText('10')
+  await expect(page.getByRole('region', { name: 'Combined estimate' })).toHaveAttribute('aria-busy', 'false')
+  await expect(page.locator('[data-breakdown-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('region', { name: 'Shooting estimate' })).toBeVisible()
+})
+
 test('a waiting defender fields a benchmark unit in one press, and Max fills a squad and empties it again', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.goto('/simulator')
@@ -1274,6 +1286,10 @@ test('a waiting defender fields a benchmark unit in one press, and Max fills a s
   const targets = defender.getByRole('region', { name: 'Benchmark units', exact: true })
   await expect(targets).toHaveCount(0)
   await chooseCatalogueUnit(page, 'Attacker', 'Necrons', 'Immortals')
+  await expect(targets).toBeVisible()
+  // What only a matchup uses waits for its second unit.
+  for (const region of ['Shooting results', 'Modifiers', 'Combined estimate'])
+    await expect(page.getByRole('region', { name: region, exact: true })).toHaveCount(0)
   await targets.getByRole('button', { name: 'Terminator Assault Squad', exact: true }).click()
   await expect(defender.getByRole('combobox', { name: 'Defender unit', exact: true })).toContainText('Terminator Assault Squad')
   await expect(targets).toHaveCount(0)
