@@ -60,9 +60,6 @@ import {
 
 const sidesOf = (state: Pick<SessionState, 'sides'> | null) => (state?.sides ?? []).flatMap((side) => side?.catalogueId ?? []).join(' ')
 
-/** How long the matchup stands still before its address follows it. */
-const SHARE_AFTER_MS = 300
-
 /** `shared` is the setup it opens with; each change after is reported through `onShare`. */
 export const CombatSimulator = memo(function CombatSimulator({
   shared,
@@ -88,18 +85,12 @@ export const CombatSimulator = memo(function CombatSimulator({
     // A whole new matchup mounts, so it renders after the tap's frame is painted.
     startTransition(() => setSession((current) => ({ key: current.key + 1, shared: value })))
   }
-  const sharing = useRef<number>(undefined)
-  useEffect(() => () => window.clearTimeout(sharing.current), [])
   const share = useCallback(
     (state: SessionState | null) => {
       setSides(sidesOf(state))
-      window.clearTimeout(sharing.current)
-      // Writing the address redraws what reads the router, so a run of presses writes it once, where it ends.
-      sharing.current = window.setTimeout(() => {
-        const linkable = state && linkableState(state)
-        const encoded = linkable && encodeSimulatorState(linkable)
-        onShare(encoded && simulatorLinkFits(encoded) ? encoded : undefined)
-      }, SHARE_AFTER_MS)
+      const linkable = state && linkableState(state)
+      const encoded = linkable && encodeSimulatorState(linkable)
+      onShare(encoded && simulatorLinkFits(encoded) ? encoded : undefined)
     },
     [onShare],
   )

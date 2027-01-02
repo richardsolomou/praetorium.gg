@@ -186,7 +186,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                   />
                 </ChipRow>
                 <ChipRow label="Re-rolls">
-                  <ChipFamily
+                  <ModifierFamily
                     value={adjustments[scope]?.hitReroll}
                     options={
                       scope !== 'all' && adjustments.all?.hitReroll ? ([...hitRerolls, ['none', 'No hit re-roll']] as const) : hitRerolls
@@ -195,7 +195,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                     ineffective={(option) => !modifierChoiceHasEffect(scope, 'attack', 'hitReroll', option)}
                     reason={(option) => noEffectReason(scope, 'attack', 'hitReroll', option)}
                   />
-                  <ChipFamily
+                  <ModifierFamily
                     value={adjustments[scope]?.woundReroll}
                     options={
                       scope !== 'all' && adjustments.all?.woundReroll
@@ -208,7 +208,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                   />
                 </ChipRow>
                 <ChipRow label="Command Re-roll">
-                  <ChipFamily
+                  <ModifierFamily
                     value={adjustments[scope]?.commandReroll}
                     options={commandRerolls}
                     onChange={(value) => changeCommandReroll(scope, value)}
@@ -252,7 +252,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                     reason={noEffect(scope, 'weapon', 'sustained', weapon.sustained)}
                   />
                   {grants.map(([field, name]) => (
-                    <ChipFamily
+                    <ModifierFamily
                       key={field}
                       value={weapon[field]}
                       options={
@@ -296,7 +296,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                       />
                     ) : null}
                     {scope === 'ranged' && plans.ranged?.weapons.some((entry) => entry.indirectFire) ? (
-                      <ChipFamily
+                      <ModifierFamily
                         value={adjustments.ranged?.indirectFire === 'direct' ? undefined : adjustments.ranged?.indirectFire}
                         options={
                           [
@@ -358,25 +358,25 @@ export const ManualModifiers = memo(function ManualModifiers({
               onChange={(value) => setAdjustments((current) => ({ ...current, feelNoPain: value ?? null }))}
               reason={noEffect('all', 'feelNoPain', 'feelNoPain', adjustments.feelNoPain ?? undefined)}
             />
-            <ChipFamily
+            <ModifierFamily
               value={adjustments.target?.saveReroll}
               options={saveRerolls}
               onChange={(value) => changeTarget('saveReroll', value)}
               ineffective={(option) => !modifierChoiceHasEffect('all', 'target', 'saveReroll', option)}
             />
-            <ChipFamily
+            <ModifierFamily
               value={adjustments.target?.commandReroll || legacySaveReroll || undefined}
               options={[[true, 'Command Re-roll: save']]}
               onChange={changeSaveCommandReroll}
               ineffective={(option) => !legacySaveReroll && !modifierChoiceHasEffect('all', 'target', 'commandReroll', option)}
             />
-            <ChipFamily
+            <ModifierFamily
               value={adjustments.target?.damageReduction}
               options={[[true, '−1 Damage']]}
               onChange={(value) => changeTarget('damageReduction', value)}
               ineffective={(option) => !modifierChoiceHasEffect('all', 'target', 'damageReduction', option)}
             />
-            <ChipFamily
+            <ModifierFamily
               value={adjustments.target?.halveDamage}
               options={[[true, 'Half damage']]}
               onChange={(value) => changeTarget('halveDamage', value)}
@@ -425,34 +425,33 @@ type FamilyProps<T> = {
   reasons: readonly (string | undefined)[]
 }
 
-/** Mutually exclusive choices; pressing the chosen one again returns to the unit's own value. */
-export function ChipFamily<T>({
-  ineffective,
-  reason,
-  ...props
-}: Omit<FamilyProps<T>, 'reasons'> & { ineffective: (option: T) => boolean; reason?: (option: T) => string }) {
-  return (
-    <FamilyChips
-      {...props}
-      reasons={props.options.map(([option]) =>
-        ineffective(option) ? (reason?.(option) ?? 'The current matchup resolves the same with or without this choice.') : undefined,
-      )}
-    />
+type ChoiceProps<T> = Omit<FamilyProps<T>, 'reasons'> & { ineffective: (option: T) => boolean; reason?: (option: T) => string }
+
+const reasonsFor = <T,>({ options, ineffective, reason }: ChoiceProps<T>) =>
+  options.map(([option]) =>
+    ineffective(option) ? (reason?.(option) ?? 'The current matchup resolves the same with or without this choice.') : undefined,
   )
+
+/** Mutually exclusive choices; pressing the chosen one again returns to the unit's own value. */
+export function ChipFamily<T>(props: ChoiceProps<T>) {
+  return <FamilyChips value={props.value} options={props.options} onChange={props.onChange} reasons={reasonsFor(props)} />
 }
 
-const FamilyChips = memo(function FamilyChips<T>({ value, options, onChange, reasons }: FamilyProps<T>) {
-  const [shown, change] = useInstant(value, onChange)
+function FamilyChips<T>({ value, options, onChange, reasons }: FamilyProps<T>) {
   return options.map(([option, label], at) => (
     <PressedChip
       key={label}
       label={label}
-      checked={shown === option}
-      onChange={(checked) => change(checked ? option : undefined)}
+      checked={value === option}
+      onChange={(checked) => onChange(checked ? option : undefined)}
       ineffectiveReason={reasons[at]}
     />
   ))
-}, showsTheSame) as <T>(props: FamilyProps<T>) => ReactNode
+}
+
+function ModifierFamily<T>(props: ChoiceProps<T>) {
+  return <InstantChips value={props.value} options={props.options} onChange={props.onChange} reasons={reasonsFor(props)} />
+}
 
 const CHANGED = {
   primary: { box: 'border-primary/60 bg-primary/10', name: 'text-primary' },
@@ -475,11 +474,10 @@ type StepProps<T> = {
 
 /** One ordered choice, stepped or picked directly; its name puts back the unit's own value. */
 export function StepModifier<T>({ name, label, options, value, onChange, reason, tone = 'primary', wide = false }: StepProps<T>) {
-  const [shown, change] = useInstant(value, onChange)
   const neutral = options.findIndex(([option]) => option === undefined)
-  const found = options.findIndex(([option]) => option === shown)
+  const found = options.findIndex(([option]) => option === value)
   const index = found < 0 ? neutral : found
-  const set = (next: number) => change(options[next]![0])
+  const set = (next: number) => onChange(options[next]![0])
   const changed = index !== neutral
   return (
     <span
@@ -492,7 +490,7 @@ export function StepModifier<T>({ name, label, options, value, onChange, reason,
           type="button"
           aria-label={`Reset ${label}`}
           disabled={!changed}
-          onClick={() => change(undefined)}
+          onClick={() => onChange(undefined)}
           className={`h-full rounded-l-md pr-0.5 pl-2.5 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-primary ${changed ? `${CHANGED[tone].name} hover:text-bone` : 'text-dim'}`}
         >
           {name}
@@ -515,8 +513,17 @@ export function StepModifier<T>({ name, label, options, value, onChange, reason,
   )
 }
 
-/** Every modifier here is written over the newest ones, so a control is drawn again only for what it shows, never for its handler. */
-const ModifierStep = memo(StepModifier, showsTheSame) as typeof StepModifier
+// Every modifier here is written over the newest ones, so its control is drawn again only for what it shows, never for its
+// handler. Elsewhere a handler may hold what it writes over, so the exported controls always take the newest.
+const ModifierStep = memo(function ModifierStep<T>(props: StepProps<T>) {
+  const [value, onChange] = useInstant(props.value, props.onChange)
+  return <StepModifier {...props} value={value} onChange={onChange} />
+}, showsTheSame) as typeof StepModifier
+
+const InstantChips = memo(function InstantChips<T>(props: FamilyProps<T>) {
+  const [value, onChange] = useInstant(props.value, props.onChange)
+  return <FamilyChips {...props} value={value} onChange={onChange} />
+}, showsTheSame) as typeof FamilyChips
 
 function showsTheSame(before: object, after: object) {
   const held = before as Record<string, unknown>
