@@ -7,6 +7,7 @@ import { ShelfLink } from '../../components/ShelfLink'
 import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
 import { battlesFrom, battlesQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../../queries'
 import { uniqueBy } from '../../../core/collections'
+import { usePreloadedPages } from '../../usePreloadedPages'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 import { BattleShelf } from './BattleShelf'
@@ -30,6 +31,7 @@ export function BattlesOverview() {
   const limit = useLightFirstPaint() ? FIRST_PAINT_CARDS : undefined
   const going = battles.filter((battle) => battle.status !== 'finished')
   const finished = battles.filter((battle) => battle.status === 'finished').slice(0, FINISHED_SHOWN)
+  usePreloadedPages([...going, ...finished].map(({ token }) => ({ battle: token })))
   const started = battles.length > 0 || drafts.length > 0
   const allMine = (
     <ShelfLink to="/battles" search={{ view: 'mine' }}>

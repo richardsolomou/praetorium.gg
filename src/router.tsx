@@ -21,6 +21,8 @@ export function getRouter() {
     // Read once per request on the server, so every page's metadata can print absolute links.
     context: { queryClient, origin: siteOrigin() },
     defaultPreload: 'intent',
+    // A page that is ready never waits for a spinner to have been seen long enough.
+    defaultPendingMinMs: 0,
     // A transition holds input until it ends, so it runs only between pages: never for a filter rewriting the address.
     // Nor going back, which a back swipe has already animated; fading after it flashes the page being left. Nor under a
     // frozen copy, which has already taken the page's place.
