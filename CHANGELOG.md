@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.16.3 (2027-01-02)
+
+### Patch Changes
+
+- 5eb9a0b: [app] Pages load far less code before they respond to taps, most of all battles, home and your rosters.
+
 ## 1.16.2 (2027-01-02)
 
 ### Patch Changes
