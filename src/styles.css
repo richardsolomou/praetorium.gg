@@ -1149,10 +1149,10 @@ html[data-native-app='true'] [data-battle-sticky-header] {
 }
 
 /*
- * The invisible layer a modal dialog dismisses on. A nested dialog draws no visible backdrop of its own, so without a
- * place in the stack this layer sits under the parent dialog and a press outside the nested one never reaches it.
+ * The invisible layer a modal dialog, menu, select or popover dismisses on. Without a place in the stack it sits under the
+ * header, the tab bar and a parent dialog, so a press there reaches what is beneath as well as closing it.
  */
-[data-base-ui-inert]:has(~ :is([data-slot='dialog-content'], [data-slot='alert-dialog-content'])) {
+[data-base-ui-inert] {
   z-index: 50;
 }
 
