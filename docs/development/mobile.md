@@ -39,7 +39,7 @@
 
 - Saved launches must preserve authentication, capabilities, cookies, and origin checks.
 - The shell stores only the saved application; its download's parts stay in the web view's Cache Storage, which hosted pages and the saved application share.
-- Android's web view takes the saved application's HTML only up to its first NUL, so the build escapes them in the offline script. Nothing in CI opens the saved application on Android: open it there, offline, after changing how it is built.
+- Android's web view takes the saved application's HTML only up to its first NUL, so the build escapes them in the offline script. `e2e/offline.spec.ts` refuses a saved page with one, and `mobile-offline-android.yml` opens the saved application offline on an emulator for a pull request that changes how it is built or the shell that opens it. A new file either depends on belongs in that workflow's paths. Run it locally with `just e2e-native-offline-android` and one running emulator whose image allows `adb root`.
 - An installed shell reads the saved sync queue back with the schema it shipped with, so it drops any field added since. The sync engine must not rely on a new field alone: an action that changes documents beside its own is also named in `src/client/offline/changedBeside.ts`.
 - Run `just e2e-native-offline-ios` after changing saved launch or storage, and test an upgrade with a previous build's reference download intact.
 

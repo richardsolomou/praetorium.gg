@@ -10,4 +10,7 @@ appId: gg.praetorium
 - extendedWaitUntil:
     visible: Find a faction
     timeout: 30000
+# The emulator draws in software, seconds after the page's text is already readable.
+- waitForAnimationToEnd
+- assertNotVisible: Build an army
 - takeScreenshot: native-offline-factions
