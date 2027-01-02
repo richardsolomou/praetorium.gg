@@ -20,7 +20,7 @@ import { vsOnlySearchFields } from '../shared/vsOnlySheet'
 import { vsUnitWargear } from '../core/vsDataRoster'
 import { factionsFor } from '../shared/factionReferences'
 import { detachmentReference } from '../shared/detachmentReference'
-import { gameReferencesFor } from '../shared/gameReferences'
+import { gameReferencesFor, missionPath, secondaryPath } from '../shared/gameReferences'
 import { summaryPlainText } from '../shared/ruleSummaries'
 import { ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
 import type { VsDataSummaries } from './vsDataSummaries'
@@ -285,7 +285,7 @@ function indexedMissions(rules: LoadedRules | null): IndexedResult[] {
           group: 'Missions',
           label: mission.name,
           detail: pack.name,
-          href: `/missions/${pack.id}`,
+          href: `${missionPath(pack.id, mission)}#mission-${mission.id}`,
         },
       })
     }
@@ -321,7 +321,7 @@ function indexedMissions(rules: LoadedRules | null): IndexedResult[] {
         group: 'Missions',
         label: mission.name,
         detail: 'Secondary mission',
-        href: `/missions/${firstPack.id}`,
+        href: secondaryPath(firstPack.id, mission),
       },
     })
   }

@@ -109,6 +109,22 @@ describe('global mission search', () => {
       expect.objectContaining({ label: 'Take and Hold', detail: 'Force disposition', href: '/force-dispositions/take-and-hold' }),
     ])
   })
+
+  it('links a primary and a secondary mission to their own cards, not their pack', async () => {
+    const rules = {
+      missions: new Map([['pack|attackers|defenders', { id: 'hold-the-line', name: 'Hold the Line', source: 'Test Pack' }]]),
+      primaries: [],
+      secondaries: [{ key: 'key-0', name: 'Behind the Line' }],
+      deployments: [],
+      ruleDocuments: [],
+      attribution: '',
+    } as unknown as LoadedRules
+    const results = await searchEverything('the line', { catalogue: null, rules, own: async () => null })
+    expect(Object.fromEntries(results.map((result) => [result.label, result.href]))).toEqual({
+      'Hold the Line': '/missions/test-pack/matchups/attackers/defenders#mission-hold-the-line',
+      'Behind the Line': '/missions/test-pack/secondaries/behind-the-line',
+    })
+  })
 })
 
 it('searches only the requested factions, without contaminating the complete cached index', () => {
