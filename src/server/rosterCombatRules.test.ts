@@ -22,8 +22,7 @@ import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import { record } from '../core/vsRecord.fixtures'
 
-const aura =
-  'While a friendly **ARMY** unit (excluding **MONSTER** and **TITANIC** units) is within 6" of this model, each time a model in that unit makes an attack, if that model has the **CULT** keyword or that enemy unit is the closest eligible target, that attack has the [SUSTAINED HITS 1] ability.'
+const aura = 'Nearby **ARMY** units with the **CULT** keyword have the [SUSTAINED HITS 1] ability.'
 const profile = (id: string, description: string) => ({
   id,
   name: id,
@@ -39,13 +38,7 @@ const book = bookOf({
       name: 'Source',
       type: 'model',
       categoryLinks: categories('Faction: Army', 'Infantry', 'Cult'),
-      profiles: [
-        profile('Support', aura),
-        profile(
-          'Protection',
-          'While this model is within 3" of one or more other friendly CULT units, this model has the Lone Operative ability.',
-        ),
-      ],
+      profiles: [profile('Support', aura), profile('Protection', 'This model has the Lone Operative ability near other CULT units.')],
     },
   ],
 })

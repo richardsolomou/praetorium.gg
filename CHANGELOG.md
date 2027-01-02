@@ -1,5 +1,23 @@
 # praetorium
 
+## 1.18.11 (2027-01-02)
+
+### Patch Changes
+
+- b263d1d: [rosters] Tap anywhere on a section heading to fold or open it.
+
+## 1.18.10 (2027-01-02)
+
+### Patch Changes
+
+- f49c06e: [reference] Each secondary mission's page now lists the others, so you can open another card from there.
+
+## 1.18.9 (2027-01-02)
+
+### Patch Changes
+
+- 619f865: [simulator] The unit list starts with the factions you have rosters for.
+
 ## 1.18.8 (2027-01-02)
 
 ### Patch Changes

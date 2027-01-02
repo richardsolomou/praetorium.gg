@@ -2,8 +2,8 @@ import { type FetchRetryOptions, fetchWithRetry } from './fetch'
 import { catalogueR2Client } from './r2Client'
 
 /**
- * Private because a snapshot carries its source files and their rules text; contributors without its credentials build
- * from the pinned sources instead, without the retired editions only this store holds.
+ * Private because the bucket also holds private sources; contributors without its credentials build from the pinned
+ * sources instead.
  */
 export const PRIVATE_CATALOGUE_BASE = 'r2://praetorium-catalogue/catalogue'
 

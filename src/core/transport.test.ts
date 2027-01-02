@@ -2,28 +2,61 @@ import { describe, expect, it } from 'vitest'
 import { casualtyRefusal, fieldedUnits, transportLoadOf } from './battleUnits'
 import { frozenUnits } from './rosterSnapshot'
 import { printedTransport } from './storedTransportText'
-import { type Passenger, printedTransportSchema, transportLoad, transportRule, vsTransport } from './transport'
+import { type Passenger, type PrintedTransport, printedTransportSchema, transportLoad, transportRule, vsTransport } from './transport'
 
-const RHINO =
-  'This model has a **transport capacity** of 12 **Adeptus Astartes Infantry** models. It cannot transport **Gravis/Jump Pack/Terminator** models.'
-const REDEEMER =
-  'This model has a **transport capacity** of 14 **Adeptus Astartes Infantry** models. It cannot transport **Jump Pack** models. Each **Gravis/Terminator** model takes up the space of 2 models.'
-const FALCON =
-  'This model has a transport capacity of 6 **AELDARI INFANTRY** models. Each **WRAITH CONSTRUCT** model takes the space of 2 models. It cannot transport **JUMP PACK** models or **YNNARI** models (excluding **ASURYANI**, **YVRAINE** and **THE VISARCH** models).'
-const GHOST_ARK = 'This model has a transport capacity of 10 **NECRON WARRIOR** models and 1 **NECRONS INFANTRY CHARACTER** model.'
-const STORMRAVEN =
-  'This model has a transport capacity of 12 Adeptus Astartes Infantry models. And 1 Dreadnought models. Each Jump Pack, Wulfen, Gravis, Terminator model takes up the space of 2 models. Each Centurion model takes up the space of 3 models.'
-const HIEROPHANT =
-  'This model has a transport capacity of 20 **TYRANIDS INFANTRY** models. Each model with a Wounds characteristic of more than 1 takes up the space of 3 models. This model cannot transport models that can **FLY**.'
-const TYRANNOCYTE =
-  'This model has a transport capacity of 20 **TYRANIDS INFANTRY** models, or 1 **TYRANIDS MONSTER** model with a Wounds characteristic of 12 or less. Each Infantry model with a Wounds characteristic of more than 1 takes up the space of 3 models.'
-const YNNARI_VENOM =
-  'This model has a transport capacity of 6 models from the following units: **THE VISARCH**, **YNNARI ARCHON**, **YNNARI INCUBI**, **YNNARI KABALITE WARRIORS**, **YNNARI SUCCUBUS**, **YNNARI WYCHES**, **YVRAINE**'
-const CHIMERA =
-  'This model has a transport capacity of 12 **ASTRA MILITARUM INFANTRY** models. Each **OGRYN** model takes up the space of 3 models. It cannot transport **ARTILLERY** models.'
-const NIGHT_SCYTHE = 'This model has a transport capacity of 1 **NECRONS INFANTRY** unit.'
-const BATTLEWAGON =
-  'This model has a transport capacity of 20 **ORKS INFANTRY** models. If this model is equipped with a supa-kannon, it has a transport capacity of 15 **ORKS INFANTRY** models.'
+const printed = (main: PrintedTransport['main'], rest: Partial<PrintedTransport> = {}): PrintedTransport => ({
+  main,
+  instead: null,
+  conditions: [],
+  pools: [],
+  alternatives: [],
+  excluded: [],
+  space: [],
+  ...rest,
+})
+const RHINO = printed({ capacity: 12, carries: 'Adeptus Astartes Infantry' }, { excluded: [{ keywords: 'Gravis, Jump Pack, Terminator' }] })
+const REDEEMER = printed(
+  { capacity: 14, carries: 'Adeptus Astartes Infantry' },
+  { excluded: [{ keywords: 'Jump Pack' }], space: [{ keywords: 'Gravis, Terminator', size: 2 }] },
+)
+const FALCON = printed(
+  { capacity: 6, carries: 'AELDARI INFANTRY' },
+  {
+    excluded: [{ keywords: 'JUMP PACK' }, { keywords: 'YNNARI', except: 'ASURYANI, YVRAINE and THE VISARCH' }],
+    space: [{ keywords: 'WRAITH CONSTRUCT', size: 2 }],
+  },
+)
+const GHOST_ARK = printed({ capacity: 10, carries: 'NECRON WARRIOR' }, { pools: [{ capacity: 1, carries: 'NECRONS INFANTRY CHARACTER' }] })
+const STORMRAVEN = printed(
+  { capacity: 12, carries: 'Adeptus Astartes Infantry' },
+  {
+    pools: [{ capacity: 1, carries: 'Dreadnought' }],
+    space: [
+      { keywords: 'Jump Pack, Wulfen, Gravis, Terminator', size: 2 },
+      { keywords: 'Centurion', size: 3 },
+    ],
+  },
+)
+const HIEROPHANT = printed(
+  { capacity: 20, carries: 'TYRANIDS INFANTRY' },
+  { excluded: [{ keywords: 'Fly' }], space: [{ moreWoundsThan: 1, size: 3 }] },
+)
+const TYRANNOCYTE = printed(
+  { capacity: 20, carries: 'TYRANIDS INFANTRY' },
+  {
+    instead: { capacity: 1, carries: 'TYRANIDS MONSTER', maxWounds: 12 },
+    space: [{ keywords: 'Infantry', moreWoundsThan: 1, size: 3 }],
+  },
+)
+const YNNARI_VENOM = printed({
+  capacity: 6,
+  carries: 'THE VISARCH, YNNARI ARCHON, YNNARI INCUBI, YNNARI KABALITE WARRIORS, YNNARI SUCCUBUS, YNNARI WYCHES, YVRAINE',
+})
+const CHIMERA = printed(
+  { capacity: 12, carries: 'ASTRA MILITARUM INFANTRY' },
+  { excluded: [{ keywords: 'ARTILLERY' }], space: [{ keywords: 'OGRYN', size: 3 }] },
+)
+const NIGHT_SCYTHE = printed({ capacity: 1, carries: 'NECRONS INFANTRY', units: true })
 
 const marines = (name: string, alive: number, ...extra: string[]): Passenger => ({
   name,
@@ -45,8 +78,7 @@ const INQUISITOR: Passenger = {
   alive: 1,
   keywords: ['Faction: Agents of the Imperium', 'Infantry', 'Character'],
 }
-const loadIn = (printed: string, passengers: Passenger[], wargear?: { name: string; count: number }[]) =>
-  transportLoad(transportRule(printedTransport(printed), wargear)!, passengers)
+const loadIn = (capacity: PrintedTransport, passengers: Passenger[]) => transportLoad(transportRule(capacity)!, passengers)
 const used = (load: ReturnType<typeof loadIn>) => (Array.isArray(load) ? load.map((pool) => pool.used) : load.message)
 
 describe('transport rules', () => {
@@ -73,41 +105,85 @@ describe('transport rules', () => {
     expect(transportLoad(rule, [{ ...passenger, keywords: ['Aeldari Infantry'] }])).toMatchObject({ code: 'transport-ineligible' })
   })
 
-  it.each([
-    ['a capacity of models', 'This model has a transport capacity of 12 **INFANTRY** models.', [12]],
-    ['a choice of keywords', 'This model has a transport capacity of 7 **TACTICUS** or **PHOBOS INFANTRY** models.', [7]],
-    ['bold markup around the term', RHINO, [12]],
-    ['a second allowance', GHOST_ARK, [10, 1]],
-    ['an allowance in its own sentence', STORMRAVEN, [12, 1]],
-  ])('reads %s', (_scenario, printed, capacities) => {
-    expect(transportRule(printedTransport(printed))?.loads[0]?.map((pool) => pool.capacity)).toEqual(capacities)
-  })
-
-  it.each([
-    [
-      'a capacity that changes in play',
-      'This model has a transport capacity of 12 INFANTRY models. While carrying a DREADNOUGHT, its transport capacity is reduced to 6 INFANTRY models.',
-    ],
-    [
-      'a space that does not say which allowance it fills',
-      'This model has a transport capacity of 45 Adeptus Astartes Infantry models. And 2 Dreadnought models. Each **Dreadnought** model take up the space of a number of models equal to their **W** characteristic.',
-    ],
-    ['a capacity without a wargear selection to decide it', BATTLEWAGON],
-  ])('does not read %s', (_scenario, printed) => {
-    expect(transportRule(printedTransport(printed))).toBeNull()
-  })
+  const wagon = printed({ capacity: 20, carries: 'CREW' }, { conditions: [{ wargear: 'big gun', capacity: 15, carries: 'CREW' }] })
 
   it.each([
     [[], 20],
-    [[{ name: 'supa-kannon', count: 1 }], 15],
-  ])('uses the Battlewagon capacity for its selected wargear', (wargear, capacity) => {
-    expect(transportRule(printedTransport(BATTLEWAGON), wargear)?.loads[0]?.[0]?.capacity).toBe(capacity)
+    [[{ name: 'big gun', count: 1 }], 15],
+  ])('uses the capacity for its selected wargear', (wargear, capacity) => {
+    expect(transportRule(wagon, wargear)?.loads[0]?.[0]?.capacity).toBe(capacity)
   })
 
-  it('ignores the sentences about splitting a unit to embark', () => {
-    const immolator =
-      'This model has a transport capacity of 6 **ADEPTA SORORITAS INFANTRY** models. It cannot transport **JUMP PACK** models or the **TRIUMPH OF SAINT KATHERINE**.\n\nAt the start of the Declare Battle Formations step, you can select one **Battle Sisters Squad** from your army. If you do, that unit is split into two units, each containing as equal a number of models as possible. One of these units must start the battle embarked within this TRANSPORT; the other can start the battle embarked within another TRANSPORT, or it can be deployed as a separate unit.’'
-    expect(transportRule(printedTransport(immolator))?.loads[0]?.[0]?.capacity).toBe(6)
+  it('does not read a capacity without a wargear selection to decide it', () => {
+    expect(transportRule(wagon)).toBeNull()
+  })
+})
+
+// The grammar older battle logs froze, on invented units.
+describe('a transport rule frozen as text', () => {
+  const CREW = 'This model has a transport capacity of 9 **CREW** models.'
+  const crew = { capacity: 9, carries: 'CREW' }
+
+  it.each([
+    ['a capacity of models', CREW, printed(crew)],
+    ['a capacity of units', 'This model has a transport capacity of 2 CREW units.', printed({ capacity: 2, carries: 'CREW', units: true })],
+    [
+      'a list of units',
+      'This model has a transport capacity of 9 models from the following units: RED CREW, BLUE CREW',
+      printed({ capacity: 9, carries: 'RED CREW, BLUE CREW' }),
+    ],
+    [
+      'a second allowance',
+      'This model has a transport capacity of 9 CREW models and 1 ROBOT model.',
+      printed(crew, { pools: [{ capacity: 1, carries: 'ROBOT' }] }),
+    ],
+    ['an allowance in its own sentence', `${CREW} And 1 ROBOT model.`, printed(crew, { pools: [{ capacity: 1, carries: 'ROBOT' }] })],
+    [
+      'another load with a Wounds limit',
+      'This model has a transport capacity of 9 CREW models, or 1 ROBOT model with a Wounds characteristic of 7 or less.',
+      printed(crew, { instead: { capacity: 1, carries: 'ROBOT', maxWounds: 7 } }),
+    ],
+    [
+      'a capacity some wargear changes',
+      `${CREW} If this model is equipped with a crane, it has a transport capacity of 4 CREW models.`,
+      printed(crew, { conditions: [{ wargear: 'crane', capacity: 4, carries: 'CREW' }] }),
+    ],
+    [
+      'the space a keyword takes',
+      `${CREW} Each ROBOT model takes up the space of 3 models.`,
+      printed(crew, { space: [{ keywords: 'ROBOT', size: 3 }] }),
+    ],
+    [
+      'the space Wounds take',
+      `${CREW} Each model with a Wounds characteristic of more than 2 takes the space of 3 models.`,
+      printed(crew, { space: [{ moreWoundsThan: 2, size: 3 }] }),
+    ],
+    [
+      'excluded keywords',
+      `${CREW} It cannot transport ROBOT/DRONE models or the BOSS.`,
+      printed(crew, { excluded: [{ keywords: 'ROBOT, DRONE' }, { keywords: 'BOSS' }] }),
+    ],
+    [
+      'an exclusion with exceptions',
+      `${CREW} It cannot transport DRONE models or ROBOT models (excluding TINY models).`,
+      printed(crew, { excluded: [{ keywords: 'DRONE' }, { keywords: 'ROBOT', except: 'TINY' }] }),
+    ],
+    ['excluded flyers', `${CREW} This model cannot transport models that can **FLY**.`, printed(crew, { excluded: [{ keywords: 'Fly' }] })],
+    ['a capacity beside how a unit splits', `${CREW}\n\nOne CREW unit can be split in half.`, printed(crew)],
+  ])('reads %s', (_scenario, text, expected) => {
+    expect(printedTransport(text)).toEqual(expected)
+  })
+
+  it.each([
+    ['a capacity that changes in play', `${CREW} While towing, it carries 4 CREW models.`],
+    ['a space that does not state its size', `${CREW} Each ROBOT model takes up as much space as its **W** characteristic.`],
+  ])('does not read %s', (_scenario, text) => {
+    expect(printedTransport(text)).toBeNull()
+  })
+
+  it('is what a battle without a typed capacity loads by', () => {
+    const passenger = { name: 'Crew', alive: 5, keywords: ['Crew'] }
+    expect(transportLoadOf({ transportRule: CREW }, [passenger])).toMatchObject([{ used: 5 }])
   })
 })
 
@@ -220,7 +296,7 @@ describe('transport loads', () => {
   })
 
   it('matches a keyword printed with a curly apostrophe', () => {
-    const devilfish = 'This model has a transport capacity of 12 **T’AU EMPIRE INFANTRY** models.'
+    const devilfish = printed({ capacity: 12, carries: 'T’AU EMPIRE INFANTRY' })
     expect(used(loadIn(devilfish, [{ name: 'Strike Team', alive: 10, keywords: ["Faction: T'au Empire", 'Infantry'] }]))).toEqual([10])
   })
 
@@ -235,8 +311,7 @@ describe('transport loads', () => {
   })
 
   it('counts the space an ability fixes over the space the transport prints', () => {
-    const valkyrie =
-      'This model has a transport capacity of 12 **ASTRA MILITARUM INFANTRY** models. Each **OGRYN** model takes up the space of 2 models.'
+    const valkyrie = printed({ capacity: 12, carries: 'ASTRA MILITARUM INFANTRY' }, { space: [{ keywords: 'OGRYN', size: 2 }] })
     const bodyguard = { name: 'Ogryn Bodyguard', alive: 1, keywords: ['Faction: Astra Militarum', 'Infantry', 'Ogryn'], space: 3 }
     expect(used(loadIn(valkyrie, [bodyguard]))).toEqual([3])
   })
@@ -261,8 +336,8 @@ describe('models that ride wherever the rest of their unit can', () => {
     lines: alive.map((count) => ({ alive: count })),
     embarksWithOwnUnit: { models: ['team.gravis'], keywords: rest, space: 2 },
   })
-  const loadOf = (printed: string, alive: number[], model?: string) => {
-    const load = transportLoadOf({ transportRule: printed }, [killTeam(alive, model)])
+  const loadOf = (transportCapacity: PrintedTransport, alive: number[], model?: string) => {
+    const load = transportLoadOf({ transportCapacity }, [killTeam(alive, model)])
     return Array.isArray(load) ? load.map((pool) => pool.used) : load.code
   }
 
@@ -272,7 +347,7 @@ describe('models that ride wherever the rest of their unit can', () => {
   })
 
   it('counts the unit once where the transport counts units', () => {
-    const shuttle = 'This model has a transport capacity of 1 **ADEPTUS ASTARTES INFANTRY** unit.'
+    const shuttle = printed({ capacity: 1, carries: 'ADEPTUS ASTARTES INFANTRY', units: true })
     expect(loadOf(shuttle, [4, 1])).toEqual([1])
   })
 
