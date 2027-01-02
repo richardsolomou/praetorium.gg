@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.18.8 (2027-01-02)
+
+### Patch Changes
+
+- 9e9f6c5: [reference] Choosing a mission in search now opens that mission instead of its mission pack.
+
 ## 1.18.7 (2027-01-02)
 
 ### Patch Changes
