@@ -548,6 +548,21 @@ it('keeps one Fight alert for both fight moves and places after-shooting in the 
   ])
 })
 
+it('opens an advance alert for a Command window and for selecting a unit to move', () => {
+  const facts = textFactsOfVsData({
+    reminder: {
+      events: [
+        { at: 'during-command-phase', turn: 'own' },
+        { at: 'unit-selected-to-move', turn: 'own' },
+      ],
+    },
+  })
+  expect(facts.reminder?.timings).toEqual([
+    { moment: 'phase-start', phase: 'command', turn: 'your-turn' },
+    { moment: 'phase-start', phase: 'movement', turn: 'your-turn' },
+  ])
+})
+
 it('reads a Stratagem on a destroyed model, its Deadly Demise picked or rolled around it, as not calculated', () => {
   const effect = (fields: object) => ({ role: 'attacker', attacks: ['ranged', 'melee'], ...fields })
   const around = { timing: 'outside-attacks', rolls: 1, to: 'around-destroyed', withinInches: 6 }

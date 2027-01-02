@@ -99,6 +99,24 @@ const attackWith = (phase: CombatPhase, rules: ActiveCombatRule[], sheet = weapo
   combatWeapons(combatRuleProfiles(sheet, rules, 'attacker', [], opposing), [], phase)[0]?.weapon
 const carried = (sheet: Datasheet, phase: CombatPhase) => combatWeapons(sheet, [], phase).map((entry) => ({ ...entry, count: 1 }))
 
+it('reaches either a linked weapon in all its modes or the one mode it names', () => {
+  const sheet = weapons()
+  const blade = sheet.profiles[1]!
+  sheet.profiles = [
+    { ...blade, id: 'strike', name: '➤ Arc blade - strike', equipmentName: 'Arc blade' },
+    { ...blade, id: 'sweep', name: '➤ Arc blade - sweep', equipmentName: 'Arc blade' },
+    { ...blade, id: 'other', name: 'Arc blade relic', equipmentName: 'Relic' },
+  ]
+  const attacks = (scope: Partial<CombatRuleEffect>) =>
+    combatRuleProfiles(sheet, inPlay({ ...meleeAttack, characteristic: { kind: 'attacks', add: 1 }, ...scope }), 'attacker').profiles.map(
+      (profile) => profile.values.find(({ name }) => name === 'A')?.value,
+    )
+  expect(attacks({ weapon: 'Arc blade' })).toEqual(['4', '4', '3'])
+  expect(attacks({ weapon: 'Arc blade – strike' })).toEqual(['4', '3', '3'])
+  expect(attacks({ excludedWeapons: ['Arc blade'] })).toEqual(['3', '3', '4'])
+  expect(attacks({ excludedWeapons: ['Arc blade - strike'] })).toEqual(['3', '4', '4'])
+})
+
 // A roster reads a VS Data rule's place from its record's judging (`recordedCombatText`), not its words.
 describe('judging a rule by its record', () => {
   const plusOne = recorded([{ label: 'Rule', effects: [{ ...rangedAttack, options: { hitModifier: 1 } }] }])
@@ -1087,6 +1105,13 @@ describe('a weapon ability the attacks lose', () => {
       modifiers: ['Curse'],
     }))
   it('prints a dash once the attacks lose their only ability', () => expect(lose('Lethal Hits', ['Curse', 'Lethal Hits'])?.value).toBe('-'))
+  it('uses the new occurrence when a weapon ability replaces its printed value', () => {
+    const sheet = weapons()
+    characteristic(sheet, 'Keywords').value = 'Heavy, Sustained Hits 1'
+    const replacement = inPlay({ ...rangedAttack, lostKeyword: 'Sustained Hits 1', keyword: 'Sustained Hits 3' })
+    expect(attackWith('ranged', replacement, sheet)?.sustained).toBe(3)
+    expect(characteristic(combatRuleProfiles(sheet, replacement, 'attacker'), 'Keywords').value).toBe('Heavy, Sustained Hits 3')
+  })
   it('leaves a weapon without the ability as printed', () =>
     expect(lose('Heavy', ['Curse', 'Lethal Hits'])).toEqual({ name: 'Keywords', value: 'Heavy' }))
 })

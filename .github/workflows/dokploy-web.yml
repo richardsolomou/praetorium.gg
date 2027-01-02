@@ -349,26 +349,28 @@ jobs:
         if: inputs.environment == 'production'
         run: |
           (node scripts/submitIndexNow.ts "$RUNNER_TEMP/sitemap-before.xml" https://praetorium.gg "$RUNNER_TEMP/sitemap-after.xml" > "$RUNNER_TEMP/index-now.log" 2>&1; echo $? > "$RUNNER_TEMP/index-now.status") > /dev/null 2>&1 &
-      # Only a replica of this release reads other releases' chunks from the bucket, so assets reach replicas once it serves.
-      - name: Route shared build assets to the replicas
-        run: node scripts/configureDokployNode.ts assets "$TARGET" "$RUNNER_TEMP/previous-assets" "$RUNNER_TEMP/current-assets"
-      # Catalogue discovery and the history baseline follow production, so a rollback also returns current.json to the snapshot it serves.
-      - name: Activate the catalogue snapshot production serves
-        if: inputs.environment == 'production'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_CATALOGUE_PUBLISH_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CATALOGUE_PUBLISH_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: us-east-1
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: python3 scripts/publishCatalogue.py activate "$(jq -r .pointer.id catalogue.json)"
-      - name: Tell search engines which pages changed
-        if: inputs.environment == 'production'
-        continue-on-error: true
-        timeout-minutes: 11
-        run: |
-          until [[ -s "$RUNNER_TEMP/index-now.status" ]]; do sleep 1; done
-          cat "$RUNNER_TEMP/index-now.log"
-          exit "$(cat "$RUNNER_TEMP/index-now.status")"
+      # None of these reads what another writes; the announcement waits for all of them.
+      - parallel:
+          # Only a replica of this release reads other releases' chunks from the bucket, so assets reach replicas once it serves.
+          - name: Route shared build assets to the replicas
+            run: node scripts/configureDokployNode.ts assets "$TARGET" "$RUNNER_TEMP/previous-assets" "$RUNNER_TEMP/current-assets"
+          # Catalogue discovery and the history baseline follow production, so a rollback also returns current.json to the snapshot it serves.
+          - name: Activate the catalogue snapshot production serves
+            if: inputs.environment == 'production'
+            env:
+              AWS_ACCESS_KEY_ID: ${{ secrets.R2_CATALOGUE_PUBLISH_ACCESS_KEY_ID }}
+              AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CATALOGUE_PUBLISH_SECRET_ACCESS_KEY }}
+              AWS_DEFAULT_REGION: us-east-1
+              CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+            run: python3 scripts/publishCatalogue.py activate "$(jq -r .pointer.id catalogue.json)"
+          - name: Tell search engines which pages changed
+            if: inputs.environment == 'production'
+            continue-on-error: true
+            timeout-minutes: 11
+            run: |
+              until [[ -s "$RUNNER_TEMP/index-now.status" ]]; do sleep 1; done
+              cat "$RUNNER_TEMP/index-now.log"
+              exit "$(cat "$RUNNER_TEMP/index-now.status")"
       - name: Retain sitemap comparison evidence
         if: always() && inputs.environment == 'production'
         uses: actions/upload-artifact@v7

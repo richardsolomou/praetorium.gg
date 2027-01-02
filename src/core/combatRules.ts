@@ -18,7 +18,14 @@ import {
   type CombatPhase,
   type DiceExpression,
 } from './combat'
-import { ACTIVATED_CONDITION, battleOptionLabel, choiceConditions, combatTextKey, type CombatChoiceCondition } from './combatRuleText'
+import {
+  ACTIVATED_CONDITION,
+  battleOptionLabel,
+  choiceConditions,
+  combatTextKey,
+  combatWeaponNameKey as weaponKey,
+  type CombatChoiceCondition,
+} from './combatRuleText'
 import { publishedFacts } from './sourceText'
 import { datasheetCharacteristicKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from './combatLoadout'
@@ -91,6 +98,7 @@ export type CombatRule = {
   /** Menus this rule's named activations can reach, from its typed picks. */
   choiceTargets?: ChoiceRule[]
   recordsUnitOption?: true
+  requiresOption?: MenuOption
   /** The number and companion option the unit's own rules allow for this menu. */
   choiceAllowance?: ReturnType<typeof choiceAllowance>
   /** A player's own ability (`customAbilityRules`), by its writer and place, which no namesake stands for. */
@@ -107,6 +115,8 @@ export type CombatRule = {
   sourcePicks?: number[]
   /** The options the battle recorded for the unit, which the simulator starts on (`withBattlePicks`). */
   battlePick?: BattlePick
+  /** The existing switch starts on because this unit recorded its prerequisite. */
+  battleDefault?: 1
 }
 /** Named options of one rule a unit has together, with what they give it. */
 export type BattlePick = { options: string[]; selections?: ChoiceOption[]; effects: CombatRuleEffect[] }
@@ -176,6 +186,8 @@ export type CombatRuleEffect = {
   weapon?: string
   /** By name. */
   excludedWeapons?: string[]
+  /** A model-restricted effect narrowed to a displayed profile name by withModelAttacks. */
+  weaponProfileOnly?: true
   requiresWeaponKeyword?: string
   /** The effect applies only to weapons without this ability. */
   lacksWeaponKeyword?: string
@@ -532,8 +544,6 @@ export function combatDamageStateSelections(
   )
 }
 
-const weaponKey = (value: string) => combatTextKey(value).replace(/^the /, '')
-
 /** Alternatives of keyword terms, and terms that rule a unit out; null where the words name no restriction. */
 export type CombatTarget = { excluded: string[]; allowed: string[][] }
 
@@ -746,6 +756,18 @@ export type RecordedCombatPick = ChoiceRule & { options: readonly string[]; sele
 /** Loads the options on which each rule starts (`battlePickOf`). */
 export function withBattlePicks(rules: readonly CombatRule[], picks: readonly RecordedCombatPick[] | undefined): CombatRule[] {
   return rules.map((rule) => {
+    const required = rule.requiresOption
+    // Only the typed selections read from the unit's battle log establish a prerequisite.
+    if (
+      required &&
+      combatRuleChoices(rule).length === 1 &&
+      picks?.some(
+        ({ ruleRecord, selections }) =>
+          ruleRecord === required.ruleRecord &&
+          selections?.some(({ ruleRecord: menu, optionId }) => menu === ruleRecord && optionId === required.optionId),
+      )
+    )
+      return { ...rule, battleDefault: 1 }
     const target = combatChoiceRule(rule)
     const pick = rule.scope === 'stratagem' ? undefined : picks?.find((saved) => sameChoiceRule(saved, target, exactChoiceName))
     const options = pick?.selections ?? pick?.options
@@ -870,6 +892,7 @@ export function combatRuleAppliesTo(rule: CombatRule, role: CombatRuleEffect['ro
 export function combatRuleDefault(rule: CombatRule) {
   if (rule.battlePick) return BATTLE_PICK
   if (rule.included) return 0
+  if (rule.battleDefault) return rule.battleDefault
   const compiled = compiledRule(rule)
   if (compiled) return compiled.defaultChoice
   return rule.reading?.legacyDefault ?? 0
@@ -941,7 +964,7 @@ export function combatRuleProfiles(
         !(effect.requiresWeaponKeyword && !weaponKinds.has(combatKeywordKind(effect.requiresWeaponKeyword))) &&
         !(effect.lacksWeaponKeyword && weaponKinds.has(combatKeywordKind(effect.lacksWeaponKeyword))) &&
         matchesEffectTarget(effect, keywords) &&
-        reachesWeapon(effect, profile.name)
+        reachesWeapon(effect, profile)
       const originalOf = (kind: DatasheetCharacteristicKind) =>
         profile.values.find((value) => datasheetCharacteristicKind(value.name) === kind)
       // What is left of each printed change for the unit's own rules to spend, once the rules credited by their own names take their
@@ -989,12 +1012,20 @@ export function combatRuleProfiles(
           return amountBounds(held.amount)[0] >= amountBounds(granted.amount)[1]
         })
       }
-      const lost: { kind: string; source: string }[] = []
+      const lost: KeywordLoss[] = []
       for (const { rule, role: effectRole, keywords } of scoped)
         for (const effect of rule.effects) {
           if (!reaches(effect, effectRole, keywords)) continue
           const lostKind = effect.lostKeyword && combatKeywordKind(effect.lostKeyword)
-          if (lostKind) lost.push({ kind: lostKind, source: rule.name })
+          if (lostKind) {
+            const loss = { kind: lostKind, source: rule.name }
+            if (effect.keyword) {
+              const label = combatKeyword(effect.lostKeyword!)?.amount === undefined ? undefined : combatTextKey(effect.lostKeyword!)
+              values = values.map((value) =>
+                datasheetCharacteristicKind(value.name) === 'keywords' ? withoutKeywords(value, [{ ...loss, label }]) : value,
+              )
+            } else lost.push(loss)
+          }
           if (effect.characteristic) {
             const modifier = effect.characteristic
             const original = originalOf(modifier.kind)
@@ -1130,13 +1161,17 @@ function printedChange({ value, baseValue }: Characteristic & { baseValue: strin
 const diceText = ({ dice, sides, bonus }: DiceExpression) =>
   dice ? `${dice === 1 ? '' : dice}D${sides}${bonus ? `+${bonus}` : ''}` : String(bonus)
 
+type KeywordLoss = { kind: string; source: string; label?: string }
+
 /** Credits the rules that remove them. */
-function withoutKeywords(value: Characteristic, lost: readonly { kind: string; source: string }[]): Characteristic {
+function withoutKeywords(value: Characteristic, lost: readonly KeywordLoss[]): Characteristic {
   const held = weaponKeywordOccurrences(value)
   const kindOf = ({ label, ability }: (typeof held)[number]) => ability?.kind ?? (value.mechanics ? undefined : combatKeywordKind(label))
-  const kept = held.filter((keyword) => !lost.some((loss) => loss.kind === kindOf(keyword)))
+  const removes = (loss: KeywordLoss, keyword: (typeof held)[number]) =>
+    loss.kind === kindOf(keyword) && (loss.label === undefined || loss.label === combatTextKey(keyword.label))
+  const kept = held.filter((keyword) => !lost.some((loss) => removes(loss, keyword)))
   if (kept.length === held.length) return value
-  const sources = lost.filter((loss) => held.some((keyword) => kindOf(keyword) === loss.kind)).map((loss) => loss.source)
+  const sources = lost.filter((loss) => held.some((keyword) => removes(loss, keyword))).map((loss) => loss.source)
   return {
     ...withWeaponKeywordOccurrences(value, kept),
     ...(!kept.length ? { value: '-' } : {}),
@@ -1211,9 +1246,20 @@ export function adjustedCharacteristic(
 const weaponScoped = (effect: CombatRuleEffect) =>
   Boolean(effect.weapon || effect.excludedWeapons || effect.requiresWeaponKeyword || effect.lacksWeaponKeyword)
 
-export const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
-  (!effect.weapon || weaponKey(effect.weapon) === weaponKey(name)) &&
-  !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
+type NamedWeaponProfile = Pick<Datasheet['profiles'][number], 'name' | 'equipmentName'>
+
+/** Match a named mode exactly, or every mode of the linked piece when the rule names that piece. */
+export function matchesWeaponName(name: string, profile: NamedWeaponProfile, profileOnly = false) {
+  const wanted = weaponKey(name)
+  return (
+    wanted === weaponKey(profile.name) ||
+    (!profileOnly && profile.equipmentName !== undefined && wanted === weaponKey(profile.equipmentName))
+  )
+}
+
+export const reachesWeapon = (effect: CombatRuleEffect, profile: NamedWeaponProfile) =>
+  (!effect.weapon || matchesWeaponName(effect.weapon, profile, effect.weaponProfileOnly)) &&
+  !effect.excludedWeapons?.some((excluded) => matchesWeaponName(excluded, profile))
 
 /** Where one of its members' active rules has it shoot so. */
 export function snapShootingOf(attacker: {
@@ -1513,7 +1559,7 @@ export function combatRuleMortalSources(
   rules: readonly ActiveCombatRule[],
   phase: CombatPhase,
   targetKeywords: readonly string[],
-  weapons: readonly { profile: { name: string }; weapon?: { range?: number } | null }[],
+  weapons: readonly { profile: NamedWeaponProfile; weapon?: { range?: number } | null }[],
   models: number,
   toughness: number | null = null,
 ) {
@@ -1524,13 +1570,13 @@ export function combatRuleMortalSources(
         effect.role !== 'attacker' ||
         !effect.phases.includes(phase) ||
         !matchesEffectTarget(effect, targetKeywords) ||
-        ((effect.weapon || effect.excludedWeapons) && !weapons.some(({ profile }) => reachesWeapon(effect, profile.name))) ||
+        ((effect.weapon || effect.excludedWeapons) && !weapons.some(({ profile }) => reachesWeapon(effect, profile))) ||
         !mortals ||
         (mortals.perToughness && !toughness)
       )
         return []
       // Rolled for attacking the target, so only where one of the weapons it reaches attacks, as far as the farthest does.
-      const reached = mortals.withAttacks ? weapons.filter(({ profile }) => reachesWeapon(effect, profile.name)) : []
+      const reached = mortals.withAttacks ? weapons.filter(({ profile }) => reachesWeapon(effect, profile)) : []
       if (mortals.withAttacks && !reached.length) return []
       const range = Math.max(...reached.map(({ weapon }) => weapon?.range ?? Infinity))
       const ability = {
@@ -1638,15 +1684,16 @@ export function withModelAttacks<Member extends CarriedMember>(member: Member): 
     if (counts.every(({ carrier, reached }) => reached === carrier.models)) return [free]
     if (free.mortalWounds && !free.weapon)
       return [{ ...free, mortalWounds: { ...free.mortalWounds, ...(free.mortalWounds.perModel ? { bearers: total } : {}) } }]
-    const onlyReached = (name: string) => {
-      const same = weapons.filter((profile) => weaponKey(profile.name) === weaponKey(name))
+    const onlyReached = (scope: CombatRuleEffect) => {
+      const same = weapons.filter((profile) => reachesWeapon(scope, profile))
       const bearers = counts.filter(({ carrier }) => same.some((profile) => carriedCount(carrier, profile) > 0))
       return bearers.length > 0 && bearers.every(({ carrier, reached }) => reached === carrier.models)
     }
-    if (free.weapon) return onlyReached(free.weapon) ? [free] : []
-    return uniqueBy(weapons, (profile) => weaponKey(profile.name)).flatMap((profile) =>
-      reachesWeapon(free, profile.name) && onlyReached(profile.name) ? [{ ...free, weapon: profile.name }] : [],
-    )
+    if (free.weapon) return onlyReached(free) ? [free] : []
+    return uniqueBy(weapons, (profile) => weaponKey(profile.name)).flatMap((profile) => {
+      const narrowed = { ...free, weapon: profile.name, weaponProfileOnly: true as const }
+      return onlyReached(narrowed) ? [narrowed] : []
+    })
   }
   return {
     ...member,
@@ -1685,7 +1732,7 @@ export function withMemberAttacks<Unit extends SizedMember & { companions?: read
 
 export function combatRuleWeapons(
   source: Datasheet,
-  used: readonly { weapon: CombatWeapon | null; count: number; profile: { id: string; name: string } }[],
+  used: readonly { weapon: CombatWeapon | null; count: number; profile: NamedWeaponProfile & { id: string } }[],
   rules: readonly ActiveCombatRule[],
   role: CombatRuleEffect['role'],
   phase: CombatPhase,
@@ -1696,10 +1743,7 @@ export function combatRuleWeapons(
     if (!weapon) return []
     const next = { ...weapon, count }
     const applies = (effect: CombatRuleEffect) =>
-      effect.role === role &&
-      effect.phases.includes(phase) &&
-      matchesEffectTarget(effect, targetKeywords) &&
-      reachesWeapon(effect, profile.name)
+      effect.role === role && effect.phases.includes(phase) && matchesEffectTarget(effect, targetKeywords) && reachesWeapon(effect, profile)
     for (const rule of rules)
       for (const effect of rule.effects) {
         if (!applies(effect)) continue

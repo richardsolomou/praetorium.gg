@@ -18,7 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          # The checks compare the merge commit with its first parent.
+          fetch-depth: 2
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
       - name: Decide whether the change can move the points check
         id: scope

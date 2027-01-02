@@ -11,7 +11,7 @@ inputs:
     description: Read secret for the private catalogue snapshots.
     required: true
   args:
-    description: Extra arguments for `pnpm catalogue:sync`.
+    description: Extra arguments for `scripts/syncCatalogue.ts`.
     required: false
     default: ''
 runs:
@@ -19,7 +19,7 @@ runs:
   steps:
     - name: Sync the catalogue
       shell: bash
-      run: pnpm catalogue:sync ${{ inputs.args }}
+      run: node --import tsx scripts/syncCatalogue.ts ${{ inputs.args }}
       env:
         R2_ACCOUNT_ID: ${{ inputs.r2-account-id }}
         R2_ACCESS_KEY_ID: ${{ inputs.r2-access-key-id }}
