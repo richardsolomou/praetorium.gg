@@ -503,7 +503,7 @@ export type Command =
   /** `delta` is the change in wounds left, so damage is negative. */
   | ({ kind: 'damage-unit'; unitKey: string; delta: number; line?: number } & OnBehalfOf)
   | ({ kind: 'deploy-unit'; unitKey: string; deployed: boolean } & OnBehalfOf)
-  | ({ kind: 'set-unit-formation'; unitKey: string; formation: UnitFormation; transportKey?: string } & OnBehalfOf)
+  | ({ kind: 'set-unit-formation'; unitKey: string; formation: UnitFormation; transportKey?: string; redeploys?: true } & OnBehalfOf)
   /**
    * Places the units of an army where its starting plan has them, sent by whoever reads that plan (`planReader`). It holds the accepted
    * placements themselves, so a reader never sent the plan folds the same battle; a planned unit that didn't fit is told to that player
