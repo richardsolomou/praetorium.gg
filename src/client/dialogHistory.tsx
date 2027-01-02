@@ -230,8 +230,8 @@ export function usePageHistory() {
   )
 }
 
-type Actions = { close: () => void }
-type ChangeDetails = { isCanceled: boolean; reason: string }
+export type Actions = { close: () => void }
+export type ChangeDetails = { isCanceled: boolean; reason: string }
 
 export type BackCloses = {
   /** False for a dialog whose page already holds it in history, or that nothing closes. */

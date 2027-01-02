@@ -1,3 +1,4 @@
+import type { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import type { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import type { ComponentProps, ReactNode } from 'react'
 import { ContextMenu as UiContextMenu, ContextMenuItem as UiContextMenuItem } from '@/components/ui/context-menu'
@@ -32,12 +33,9 @@ export function DropdownMenu({ open, defaultOpen, onOpenChange, ...props }: Menu
   return <UiDropdownMenu {...props} {...root} />
 }
 
-export function ContextMenu({ open, defaultOpen, onOpenChange, ...props }: MenuProps) {
-  const { root } = useAnchoredRoot<MenuPrimitive.Root.Actions, MenuPrimitive.Root.ChangeEventDetails>({
-    open,
-    defaultOpen,
+export function ContextMenu(props: Pick<MenuProps, 'disabled' | 'children'>) {
+  const { root } = useAnchoredRoot<ContextMenuPrimitive.Root.Actions, ContextMenuPrimitive.Root.ChangeEventDetails>({
     onOpenChange: (next, details) => {
-      onOpenChange?.(next, details)
       if (next && !details.isCanceled) requestNativeHaptic('light')
     },
   })
