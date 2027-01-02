@@ -8,6 +8,7 @@ import { awardsOnce } from '../core/scoring'
 import { hasTextTokens } from '../core/sourceText'
 import type { CanonicalCatalogue, CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
 import { catalogueEditionId } from '../core/catalogueEdition'
+import type { ListedEntries } from '../core/listedUnits'
 import { isFull, type ServingCatalogue, withVersionRecords } from './referenceLookups'
 import {
   DISPOSITION_PACK_SECTION,
@@ -68,6 +69,7 @@ export type ReferenceSources = {
       isDefault?: boolean
       /** A parent faction's among them, each a document of its own. */
       armyRules?: readonly { name: string; description: string; vsDataId?: string }[]
+      listedAs?: ListedEntries
     })[]
   summaries?: VsDataSummaries | null
 }
@@ -776,6 +778,10 @@ const attribution = (value: string | null) => (value ? [value] : [])
 
 /** Also keys the datasheet's reference record. */
 export const datasheetRoute = (sheet: CanonicalDatasheet) => sheet.referenceRoute ?? { catalogueId: sheet.catalogueId, slug: sheet.slug }
+
+/** Which copy a book lists a unit it prints several pages for by (`listedAsIn`), by the book's ID or address. */
+export const listedEntriesAt = (corpus: Pick<ReferenceCorpus, 'factions'>, catalogueId: string) =>
+  corpus.factions?.find((faction) => faction.id === catalogueId || faction.slug === catalogueId)?.listedAs
 
 /**
  * Reference pages show the base rules only, so a record of another rules version opens the base's page of the same

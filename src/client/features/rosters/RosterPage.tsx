@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { memo } from 'react'
+import { memo, useDeferredValue } from 'react'
 import { fieldedRoster, fieldingPlayer } from './fieldedRoster'
 import { BattleRosterSnapshot } from './BattleRosterSnapshot'
 import { SealedRoster } from './SealedRoster'
@@ -38,7 +38,10 @@ export const RosterPage = memo(function RosterPage({
     ...sealedEventRosterQuery(sealedEvent ?? '', event ?? '', id),
     enabled: Boolean(sealedEventSnapshot && sealedEvent),
   })
-  const { data: access } = useQuery({ ...rosterAccessQuery(id), enabled: !snapshot })
+  const { data: read } = useQuery({ ...rosterAccessQuery(id), enabled: !snapshot })
+  // Each save reads the roster again, which redraws the whole builder for what it already shows, so a tap goes first.
+  const settled = useDeferredValue(read)
+  const access = settled?.roster?.id === read?.roster?.id ? settled : read
   const roster = access?.roster
   const view = battle && screen && screen.kind !== 'unavailable' ? screen.view : undefined
   const fielded = view ? fieldedRoster(view, id) : null

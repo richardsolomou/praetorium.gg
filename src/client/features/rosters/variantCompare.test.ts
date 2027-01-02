@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ComparedUnit } from '../../../core/variantComparison'
-import { type Comparison, distinctLabels, type Member, rosterMarks, summaryOf } from './variantCompare'
+import { type Comparison, distinctLabels, groupLabels, type Member, rosterMarks, summaryOf } from './variantCompare'
 
 const unit = (position: number, models: number): ComparedUnit => ({
   models,
@@ -73,5 +73,21 @@ describe('what the editor calls each list of a group', () => {
       'Raid (Variant 3)',
       'Raid (Variant 2) (Variant 4)',
     ])
+  })
+})
+
+describe('what a group calls its lists', () => {
+  const called = (...names: string[]) =>
+    groupLabels(
+      names.map((name) => ({ name })),
+      ({ name }) => name,
+    )
+
+  it('leaves the base name out of each variant', () => {
+    expect(called('Gladius', 'Gladius · 2', 'Gladius · Raid', 'Patrol')).toEqual(['Base', 'Variant 2', 'Raid', 'Patrol'])
+  })
+
+  it('tells apart two variants that read alike once shortened', () => {
+    expect(called('Gladius', 'Gladius · Raid', 'Raid')).toEqual(['Base', 'Raid (Variant 2)', 'Raid (Variant 3)'])
   })
 })

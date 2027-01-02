@@ -12,6 +12,9 @@ public class PraetoriumWebSwipeModule: Module {
     AsyncFunction("setCover") { (covered: Bool) in
       setCover(covered)
     }.runOnQueue(.main)
+    AsyncFunction("warmUp") {
+      warmUpWebView()
+    }.runOnQueue(.main)
   }
 }
 

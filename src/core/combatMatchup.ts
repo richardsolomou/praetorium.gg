@@ -335,6 +335,24 @@ export async function strongestWeaponPreferences(
   return preferences
 }
 
+/** The choices that do most, and everything the screen shows of the matchup under them; `compared` is the same matchup under other adjustments. */
+export async function settleMatchup(
+  attacker: CombatantSnapshot,
+  defender: CombatantSnapshot,
+  choices: CombatMatchupChoices,
+  adjustments: CombatAdjustments,
+  calculate: (requests: CombatRequest[]) => Promise<CombatAnswer[]>,
+  compared?: CombatAdjustments,
+) {
+  const preferences = await strongestWeaponPreferences(attacker, defender, choices, adjustments, calculate)
+  const matchup = combatMatchup(attacker, defender, { preferences, excluded: choices.excluded, allocation: choices.allocation })
+  const [answer, without] = await calculate([
+    { ...matchup.request(adjustments), breakdown: true },
+    ...(compared ? [matchup.request(compared)] : []),
+  ])
+  return { preferences, answer: answer!, ...(without ? { without } : {}) }
+}
+
 /**
  * For every set of members an earlier phase can destroy while another survives; those that share a name stay out, as
  * `combatUnitSequenceError` refuses their shared defences.

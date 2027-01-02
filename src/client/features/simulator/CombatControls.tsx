@@ -4,22 +4,14 @@ import { Switch } from '@/components/ui/switch'
 import { Toggle as ToggleButton } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useInstant } from '../../useInstant'
 import { Crosshair, Swords } from 'lucide-react'
 import { pressedClass } from '../../components/pressedClass'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 
 const selectClass = 'h-9 w-full min-w-0 rounded-lg border border-edge bg-sunken px-2 text-sm text-bone'
 
-export function Choice<T extends string | number>({
-  label,
-  value,
-  choices,
-  onChange,
-  ariaLabel,
-  labelContent,
-  disabled,
-  inline = false,
-}: {
+type ChoiceProps<T> = {
   label: string
   value: T
   choices: readonly (readonly [T, string])[]
@@ -28,7 +20,24 @@ export function Choice<T extends string | number>({
   labelContent?: ReactNode
   disabled?: boolean
   inline?: boolean
-}) {
+}
+
+export function Choice<T extends string | number>({ value, onChange, ...props }: ChoiceProps<T>) {
+  const [shown, choose] = useInstant(value, onChange)
+  return <PressedChoice {...props} value={shown} onChange={choose} />
+}
+
+/** A choice whose owner already shows a pick at once. */
+export function PressedChoice<T extends string | number>({
+  label,
+  value,
+  choices,
+  onChange,
+  ariaLabel,
+  labelContent,
+  disabled,
+  inline = false,
+}: ChoiceProps<T>) {
   return (
     <div className={cn('text-xs text-dim', inline && 'flex items-center gap-3 whitespace-nowrap')}>
       {labelContent ?? label}
@@ -71,9 +80,10 @@ export function Toggle({
   disabled?: boolean
   onChange: (checked: boolean) => void
 }) {
+  const [shown, change] = useInstant(checked, onChange)
   const content = (
     <>
-      <Switch aria-label={ariaLabel ?? label} className="mt-0.5" checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <Switch aria-label={ariaLabel ?? label} className="mt-0.5" checked={shown} disabled={disabled} onCheckedChange={change} />
       {labelContent ?? <span aria-hidden>{label}</span>}
     </>
   )
@@ -84,21 +94,22 @@ export function Toggle({
   )
 }
 
-export function Chip({
-  label,
-  ariaLabel,
-  checked,
-  disabled,
-  onChange,
-  ineffectiveReason,
-}: {
+type ChipProps = {
   label: string
   ariaLabel?: string
   checked: boolean
   disabled?: boolean
   onChange: (checked: boolean) => void
   ineffectiveReason?: string
-}) {
+}
+
+export function Chip({ checked, onChange, ...props }: ChipProps) {
+  const [shown, change] = useInstant(checked, onChange)
+  return <PressedChip {...props} checked={shown} onChange={change} />
+}
+
+/** As `Chip`, making its change in the press itself: for a family that shows a press already, or an edit that must outlast leaving the page. */
+export function PressedChip({ label, ariaLabel, checked, disabled, onChange, ineffectiveReason }: ChipProps) {
   const control = (
     <ToggleButton
       variant="outline"

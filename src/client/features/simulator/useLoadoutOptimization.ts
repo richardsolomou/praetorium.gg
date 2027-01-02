@@ -21,6 +21,8 @@ type Props = {
   answer: CombatAnswer | undefined
   space: LoadoutSpace | null | undefined
   pending: boolean
+  /** The weapon choices are still being worked out, so the odds wait for them. */
+  choosing: boolean
   failed: boolean
   matchupKey: string
   /** Kept between renders, as the optimization is handed on again when it changes. */
@@ -40,6 +42,7 @@ export function useLoadoutOptimization({
   answer,
   space,
   pending,
+  choosing,
   failed,
   matchupKey,
   onPreferences,
@@ -64,10 +67,10 @@ export function useLoadoutOptimization({
   )
   const odds = useLoadoutOdds({
     space,
-    scoring,
+    scoring: choosing ? null : scoring,
     expected: scenarios,
     // A failed load is not pending: the odds clear rather than wait greyed out for prices that never arrive.
-    pending: pending && !failed,
+    pending: (pending || choosing) && !failed,
     matchupKey,
   })
   const key = useMemo(

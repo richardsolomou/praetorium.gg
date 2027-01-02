@@ -6,7 +6,7 @@ import { compareText, plainDashes } from '../core/text'
 import { factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
-import { recordedDetachments, vsPageUnitsIn, vsReferenceUnitsIn, vsUnitName } from './vsDataOffers'
+import { listedAsIn, recordedDetachments, vsPageUnitsIn, vsReferenceUnitsIn, vsUnitName } from './vsDataOffers'
 import { frozenDatasheetName } from './frozenNames'
 import type { VsLoaded } from './vsLoaded'
 import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
@@ -129,7 +129,8 @@ export const datasheetPageSlugs = (loaded: LoadedCatalogue, catalogueId: string)
     () => new Map(datasheetSlugsFor(loaded, catalogueId).pages.map((page) => [page.id, page.slug])),
   )
 export function datasheetIdBySlug(loaded: LoadedCatalogue, catalogueId: string, slug: string) {
-  return datasheetPageBySlug(datasheetSlugsFor(loaded, catalogueId).pages, slug)?.id ?? null
+  const listedAs = Object.fromEntries(listedAsIn(loaded, catalogueId))
+  return datasheetPageBySlug(datasheetSlugsFor(loaded, catalogueId).pages, slug, listedAs)?.id ?? null
 }
 export function ownReferenceRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const faction = loaded.factions.find((candidate) => candidate.id === catalogueId)

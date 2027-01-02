@@ -1,5 +1,31 @@
 # praetorium
 
+## 1.16.10 (2027-01-02)
+
+### Patch Changes
+
+- 452e9fe: [reference] Wolf Guard Headtakers' page now opens from its plain address, instead of page not found.
+
+## 1.16.9 (2027-01-02)
+
+### Patch Changes
+
+- 9c76028: [rosters] Swipe a long roster name on your phone to read all of it, without tapping into it first.
+- 4645e7f: [rosters] Variant names show in full, without repeating the roster's name, so you can tell them apart.
+
+## 1.16.8 (2027-01-02)
+
+### Patch Changes
+
+- 69fa3e9: [battles] Removing models, changing points and moving to the next phase respond sooner on phones during a battle.
+- 69fa3e9: [simulator] Changing a modifier, unit size or side in the simulator shows the new odds much sooner on phones.
+
+## 1.16.7 (2027-01-02)
+
+### Patch Changes
+
+- 7675617: [rosters] Open units and the unit picker, and change model and wargear counts, with less waiting on a phone.
+
 ## 1.16.6 (2027-01-02)
 
 ### Patch Changes

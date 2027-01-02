@@ -231,3 +231,31 @@ test('a picker favourite stays selected throughout a delayed save', async ({ pag
   await page.getByLabel('Add a unit').fill('Immortals')
   await expect(heart).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('a long roster name swipes to its end on a phone and is edited with a tap', async ({ page }) => {
+  await signUp(page, 'Long name')
+  await seededRoster(page, {
+    faction: 'Necrons',
+    detachment: 'Awakened Dynasty',
+    name: 'Six Feet Under · The one with the two big bugs and no Maleceptor',
+  })
+  // A phone opens a new, empty roster on its unit picker, which would cover the name.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const field = page.getByLabel('List name')
+  const name = page.locator('[data-slot="roster-name-swipe"]')
+  const touch = await page.context().newCDPSession(page)
+  await expect(async () => {
+    const box = (await name.boundingBox())!
+    const y = box.y + box.height / 2
+    const x = box.x + box.width - 20
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (let step = 1; step <= 10; step++)
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - step * 18, y }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    expect(await name.evaluate((node) => node.scrollWidth - node.clientWidth - node.scrollLeft)).toBeLessThan(2)
+  }).toPass()
+  await expect(field).not.toBeFocused()
+  await name.tap()
+  await expect(field).toBeFocused()
+  await expect(name).toBeHidden()
+})

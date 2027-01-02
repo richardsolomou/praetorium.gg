@@ -20,7 +20,7 @@ import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery 
 import type { SessionRosterSource, SessionSide } from './simulatorSession'
 import type { RosterOwner } from './rosterOwners'
 import type { frozenFaction } from '../../../shared/frozenArmyRules'
-import { useSettled } from '../../useSettled'
+import { usePromptlySettled } from '../../useSettled'
 import { useStableValue } from '../../useStableValue'
 import { survivingUnits } from '../rosters/builder/pricePlaceholder'
 import type { KeyedPick } from '../rosters/rosterPicks'
@@ -142,7 +142,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   // A lone unit has no list to set a battle size, so it is priced and limited as Strike Force.
   const limit = roster?.limit ?? 2000
   // Settled together, so a pick's whole customisation stays beside its priced shape.
-  const settledPicks = useSettled(
+  const settledPicks = usePromptlySettled(
     useMemo(() => ({ positioned: picks.positioned, annotated: picks.annotated }), [picks.positioned, picks.annotated]),
   )
   const settled = settledPicks.positioned

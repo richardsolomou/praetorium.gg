@@ -1,5 +1,6 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { afterPaint } from '../../../afterPaint'
 import { usePageHistory } from '../../../dialogHistory'
 import type { KeyedPick } from '../rosterPicks'
 import { useMediaQuery } from '../../../useMediaQuery'
@@ -93,6 +94,29 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     [mount, navigate, path],
   )
 
+  /**
+   * The entry of a pane a press just opened, added once the pane is painted, as the router redraws the roster for it.
+   * Never for one opened from a menu or dialog, which is stepping back over its own entry by then.
+   */
+  const opening = useRef<RosterPaneHistory | null>(null)
+  const pushAfterPaint = useCallback(
+    (next: RosterPaneHistory, stack = false) => {
+      opening.current = next
+      void afterPaint().then(() => {
+        if (opening.current !== next) return
+        opening.current = null
+        pushPaneHistory(next, stack)
+      })
+    },
+    [pushPaneHistory],
+  )
+  useEffect(
+    () => () => {
+      opening.current = null
+    },
+    [],
+  )
+
   useEffect(() => {
     if (!paneHistory) {
       paneHistoryBackPending.current = false
@@ -143,7 +167,10 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
   }, [backFromPane, loadoutInline, mount, paneHistory, picks, pushPaneHistory])
 
   const closePane = useCallback(() => {
-    if (paneHistory) backFromPane()
+    const unrecorded = opening.current !== null
+    opening.current = null
+    if (unrecorded && paneHistory?.pane === 'picker') setShowing('picker')
+    else if (paneHistory) backFromPane()
     else {
       paneHistoryRef.current = null
       setShowing(null)
@@ -160,20 +187,20 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
   }, [closePane, pageIndex, paneHistory, stepBack])
 
   const openPicker = useCallback(() => {
-    setShowing('picker')
-    if (!wideWorkspace) pushPaneHistory({ workspace: workspacePath, pane: 'picker' })
-  }, [pushPaneHistory, wideWorkspace, workspacePath])
+    if (!wideWorkspace) pushAfterPaint({ workspace: workspacePath, pane: 'picker' })
+    startTransition(() => setShowing('picker'))
+  }, [pushAfterPaint, wideWorkspace, workspacePath])
 
   const updateLoadoutHistory = useCallback(
-    (pane: Extract<RosterPaneHistory, { pane: 'loadout' }>) => {
+    (pane: Extract<RosterPaneHistory, { pane: 'loadout' }>, shown = false) => {
       const returnToPicker = paneHistory?.pane === 'picker' || (paneHistory?.pane === 'loadout' && Boolean(paneHistory.returnToPicker))
       const next = returnToPicker ? { ...pane, returnToPicker: true } : pane
-      if (!loadoutInline) pushPaneHistory(next, paneHistory?.pane === 'picker')
+      if (!loadoutInline) (shown ? pushAfterPaint : pushPaneHistory)(next, paneHistory?.pane === 'picker')
       else if (paneHistory?.pane === 'picker') {
         backFromPane(next)
       }
     },
-    [backFromPane, loadoutInline, paneHistory, pushPaneHistory],
+    [backFromPane, loadoutInline, paneHistory, pushAfterPaint, pushPaneHistory],
   )
 
   // The widths are the desktop defaults until the workspace is measured, so a mount that lands on an open pane has to wait for that.
@@ -189,7 +216,7 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
       paneClosing.current = false
       return
     }
-    if (!workspaceMeasured || paneHistory || paneHistoryRef.current || paneClosing.current) return
+    if (!workspaceMeasured || paneHistory || paneHistoryRef.current || opening.current || paneClosing.current) return
     if (showing === 'picker' && !wideWorkspace) pushPaneHistory({ workspace: workspacePath, pane: 'picker' })
     if (showing !== 'loadout' || loadoutInline) return
     if (preview) pushPaneHistory({ workspace: workspacePath, pane: 'loadout', preview })
@@ -206,6 +233,7 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     showing,
     setShowing,
     wideWorkspace,
+    loadoutInline,
     workspaceMeasured,
     paneHistory,
     closePane,

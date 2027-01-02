@@ -76,6 +76,8 @@ type Props = {
   selected: boolean
   /** Omit when the card has no detail pane to open, such as a frozen battle snapshot. */
   onSelect?: () => void
+  /** Told as a press on the card begins, which may yet become a scroll. */
+  onPress?: () => void
   joined?: Joined[]
   /** Where its player plans to start it, for a unit not starting on the battlefield. */
   start?: StartTag
@@ -135,6 +137,7 @@ export function UnitCard({
   alliedFaction,
   selected,
   onSelect,
+  onPress,
   onRemove = noop,
   onDuplicate = noop,
   canDuplicate = true,
@@ -206,6 +209,7 @@ export function UnitCard({
           variant="ghost"
           className="absolute inset-0 h-full w-full rounded-none hover:bg-transparent dark:hover:bg-transparent"
           data-print-hide
+          onPointerDown={onPress}
           onClick={onSelect}
           aria-pressed={selected}
           aria-label={nicknamedUnit(unit.name, nickname)}

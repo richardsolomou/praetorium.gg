@@ -486,3 +486,52 @@ it('reads a datasheet record by the page another faction files it under', () => 
 
   expect(referenceRecord(corpus, null, 'datasheet:space-marines:captain')?.document.id).toBe('datasheet:space-marines:captain')
 })
+
+// Wolf Guard Headtakers: one unit the book prints two pages for, under two entry IDs that share its name.
+it('reads the record a book lists a unit by at the plain name its two pages share, and none where two units share it', () => {
+  const faction = { id: '94bb-3284-ee14-57a1', slug: 'space-wolves', displayName: 'Space Wolves' }
+  const [listed, copy] = ['28f3-a24d-0739-681c', '3e0e-a813-a6ff-e8e9']
+  const page = (id: string, slug: string, name: string) => ({
+    sheet: {
+      id,
+      slug,
+      catalogueId: faction.id,
+      name,
+      referenceRoute: { catalogueId: faction.slug, slug },
+      abilities: [],
+      keywordRules: [],
+    },
+    document: {
+      id: `datasheet:${faction.slug}:${slug}`,
+      kind: 'datasheet' as const,
+      title: name,
+      faction: faction.displayName,
+      url: `/factions/${faction.slug}/datasheets/${slug}`,
+      sections: [],
+      revisions: {},
+      attribution: [],
+    },
+  })
+  const pages = [
+    page(copy, 'wolf-guard-headtakers-3e0e-a81', 'Wolf Guard Headtakers'),
+    page(listed, 'wolf-guard-headtakers-28f3-a24', 'Wolf Guard Headtakers'),
+    page('a1a1-0000-0000-0001', 'wolf-lord-a1a1-000', 'Wolf Lord'),
+    page('b2b2-0000-0000-0002', 'wolf-lord-b2b2-000', 'Wolf Lord'),
+  ]
+  const corpus = {
+    catalogue: { datasheets: pages.map(({ sheet }) => sheet), detachments: [] },
+    documents: pages.map(({ document }) => document),
+    byId: new Map(pages.map(({ document }) => [document.id, document])),
+    revision: 'snapshot',
+    summaries: ruleSummaryFinder(null),
+    factions: [{ ...faction, listedAs: { [copy]: listed } }],
+  } as unknown as ReferenceCorpus
+  const opened = (slug: string) => referenceRecord(corpus, null, `datasheet:space-wolves:${slug}`)?.document.id ?? null
+
+  expect(['wolf-guard-headtakers', 'wolf-guard-headtakers-28f3-a24', 'wolf-guard-headtakers-3e0e-a81', 'wolf-lord'].map(opened)).toEqual([
+    'datasheet:space-wolves:wolf-guard-headtakers-28f3-a24',
+    'datasheet:space-wolves:wolf-guard-headtakers-28f3-a24',
+    'datasheet:space-wolves:wolf-guard-headtakers-3e0e-a81',
+    null,
+  ])
+})

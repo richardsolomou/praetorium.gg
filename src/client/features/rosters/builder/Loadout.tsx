@@ -108,6 +108,8 @@ type Props = {
   detachmentRuleOwners?: Readonly<Record<string, string>>
   /** Switches the list from Read to Edit; given only while the player reads a list they can edit. */
   onEdit?: () => void
+  /** Whether it is drawn out of sight, before the player opens the unit. */
+  ahead?: boolean
 }
 
 /**
@@ -161,6 +163,7 @@ export function Loadout({
   rosterEditor = false,
   detachmentRuleOwners: givenRuleOwners,
   onEdit,
+  ahead = false,
 }: Props) {
   const { wargear, focusWargear } = useWargearFocus(showOptions, controlsDisabled)
   // Only once the player stops changing the list, so a held stepper asks once.
@@ -216,7 +219,7 @@ export function Loadout({
     enabled: printedRequest.enabled && Boolean(customStats) && pickIndex !== null && settledPicks[pickIndex]?.entryId === unit?.entryId,
     placeholderData: (previous, previousQuery) => (forSameUnit(previousQuery) ? previous : undefined),
   })
-  useRenderTiming(sheets, dataUpdatedAt, picks.length, editable)
+  useRenderTiming(sheets, dataUpdatedAt, picks.length, editable, ahead)
   const { sheet: battleSheet, ...battle } = useBattleChoices({
     scope: battleChoices,
     // The simulator reads a unit's choices from its list's Detachments and rules, so it asks with the list's book rather
@@ -574,6 +577,7 @@ function useRenderTiming(
   updatedAt: number,
   unitCount: number,
   editable: boolean,
+  ahead: boolean,
 ) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
@@ -581,6 +585,8 @@ function useRenderTiming(
     const measured = sheets && datasheetLoad(sheets)
     if (!sheets || !measured || updatedAt <= capturedAt.current) return
     capturedAt.current = updatedAt
+    // Nobody waited for this one, and timed from a later opening it would read as slow.
+    if (ahead) return
     const frame = requestAnimationFrame(() => {
       posthog.capture('roster_datasheet_rendered', {
         unit_count: unitCount,
@@ -590,7 +596,7 @@ function useRenderTiming(
       })
     })
     return () => cancelAnimationFrame(frame)
-  }, [updatedAt, editable, unitCount, posthog, sheets])
+  }, [updatedAt, editable, unitCount, posthog, sheets, ahead])
 }
 
 /**

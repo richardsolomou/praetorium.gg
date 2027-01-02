@@ -1,0 +1,53 @@
+diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
+index 38904266dc37b006274104f4680778ffbfece369..951dc18b48254932c63fe5cdad9951c6594c3057 100644
+--- a/apple/RNCWebViewImpl.m
++++ b/apple/RNCWebViewImpl.m
+@@ -512,11 +512,47 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+   return wkWebViewConfig;
+ }
+ 
++static RNCWKWebView *warmWebView;
++
++// Creating a web view starts its page process, so one created at launch has it ready for the first component.
+++ (void)warmUp:(WKWebViewConfiguration *)configuration
++{
++  warmWebView = [[RNCWKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
++}
++
++// A configuration is fixed once its web view exists, so only an identical one is taken; its scripts can still be added.
++- (RNCWKWebView *)takeWarmWebView:(WKWebViewConfiguration *)wanted
++{
++  RNCWKWebView *webView = warmWebView;
++  warmWebView = nil;
++  WKWebViewConfiguration *held = webView.configuration;
++  if (webView == nil || _allowUniversalAccessFromFileURLs || _allowFileAccessFromFileURLs || self.enableApplePay ||
++      held.websiteDataStore != wanted.websiteDataStore ||
++      ![held.applicationNameForUserAgent isEqualToString:wanted.applicationNameForUserAgent] ||
++      held.allowsInlineMediaPlayback != wanted.allowsInlineMediaPlayback ||
++      held.allowsPictureInPictureMediaPlayback != wanted.allowsPictureInPictureMediaPlayback ||
++      held.allowsAirPlayForMediaPlayback != wanted.allowsAirPlayForMediaPlayback ||
++      held.mediaTypesRequiringUserActionForPlayback != wanted.mediaTypesRequiringUserActionForPlayback ||
++      held.dataDetectorTypes != wanted.dataDetectorTypes ||
++      held.limitsNavigationsToAppBoundDomains != wanted.limitsNavigationsToAppBoundDomains ||
++      held.defaultWebpagePreferences.preferredContentMode != wanted.defaultWebpagePreferences.preferredContentMode ||
++      held.preferences.javaScriptEnabled != wanted.preferences.javaScriptEnabled ||
++      held.preferences.javaScriptCanOpenWindowsAutomatically != wanted.preferences.javaScriptCanOpenWindowsAutomatically ||
++      held.preferences.fraudulentWebsiteWarningEnabled != wanted.preferences.fraudulentWebsiteWarningEnabled ||
++      held.preferences.textInteractionEnabled != wanted.preferences.textInteractionEnabled)
++    return nil;
++  [held.userContentController addScriptMessageHandler:[[RNCWeakScriptMessageDelegate alloc] initWithDelegate:self]
++                                                 name:HistoryShimName];
++  [self resetupScripts:held];
++  webView.frame = self.bounds;
++  return webView;
++}
++
+ - (void)didMoveToWindow
+ {
+   if (self.window != nil && _webView == nil) {
+     WKWebViewConfiguration *wkWebViewConfig = [self setUpWkWebViewConfig];
+-    _webView = [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
++    _webView = [self takeWarmWebView:wkWebViewConfig] ?: [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
+     [self setBackgroundColor: _savedBackgroundColor];
+ #if !TARGET_OS_OSX
+     // Apply once at creation time. The prop is documented as non-reactive —

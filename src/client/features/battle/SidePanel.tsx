@@ -23,8 +23,43 @@ import { ArmyChoiceUses } from './ArmyChoiceUses'
 import { ArmySetup, OpenPlaces, SeatLine, SideFooter } from './setup/ArmySetup'
 import { useSetup } from './setup/useBattleSetup'
 
+/**
+ * What a side's panel reads of the battle besides the side itself, so a command that changes none of it redraws only
+ * the side it is about.
+ */
+export type PanelView = Pick<
+  BattleView,
+  'token' | 'status' | 'settings' | 'round' | 'rounds' | 'phase' | 'activePlayerId' | 'firstPlayerId' | 'resumePlayerId'
+> & { players: Pick<BattleView['players'][number], 'id' | 'side'>[] }
+
+export const panelView = ({
+  token,
+  status,
+  settings,
+  round,
+  rounds,
+  phase,
+  activePlayerId,
+  firstPlayerId,
+  resumePlayerId,
+  players,
+}: BattleView): PanelView => ({
+  token,
+  status,
+  settings,
+  round,
+  rounds,
+  phase,
+  activePlayerId,
+  firstPlayerId,
+  ...(resumePlayerId === undefined ? {} : { resumePlayerId }),
+  players: players.map(({ id, side }) => ({ id, side })),
+})
+
 type Props = {
-  view: BattleView
+  view: PanelView
+  /** The whole battle, only while one of the side's cards has a choice to make. */
+  choosing?: BattleView | undefined
   side: Side
   onSimulate: (selection: BattleCombatSelection) => void
   coreKeys: ReadonlySet<string>
@@ -46,6 +81,7 @@ type Props = {
  */
 export const SidePanel = memo(function SidePanel({
   view,
+  choosing,
   side,
   onSimulate,
   coreKeys,
@@ -60,12 +96,15 @@ export const SidePanel = memo(function SidePanel({
 }: Props) {
   const held = pending || blocked
   const colours = tint(side.index)
+  // What the units show of their side, apart from the scores and points that most commands change.
+  const seat = { index: side.index, isViewer: side.isViewer, warlord: side.warlord }
   const setup = useSetup()
   const settingUp = view.status === 'setup'
   // A part shows once the battle knows it, so an army still to come leaves no empty cards behind it.
   const missionsKnown = !settingUp || (Boolean(side.primaryCard) && view.settings.missionPackId !== null)
   const cards = {
     view,
+    choosing,
     side,
     pending: held,
     send,
@@ -149,7 +188,7 @@ export const SidePanel = memo(function SidePanel({
                 onSimulate={onSimulate}
                 army={army}
                 finished={view.status === 'finished'}
-                side={side}
+                side={seat}
                 actionable
                 pending={pending}
                 blocked={blocked}

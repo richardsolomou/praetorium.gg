@@ -29,7 +29,9 @@ export type StratagemText = {
 }
 
 type Props = {
-  view: BattleView
+  view: Pick<BattleView, 'status' | 'phase' | 'round' | 'rounds'>
+  /** The whole battle, only where one of the side's cards has a choice to make. */
+  choosing?: BattleView | undefined
   side: Side
   pending: boolean
   send: (command: Command) => void
@@ -38,7 +40,7 @@ type Props = {
   compact?: boolean
 }
 
-export function PrimaryMission({ view, side, pending, send, referenceFor, guides, compact = false }: Props) {
+export function PrimaryMission({ view, choosing, side, pending, send, referenceFor, guides, compact = false }: Props) {
   const nameDisposition = useDispositionNames()
   if (!side.primaryCard) return null
   return (
@@ -61,7 +63,7 @@ export function PrimaryMission({ view, side, pending, send, referenceFor, guides
         <EnteredByHand points={side.captain.handScored?.primary} />
         <MissionSelectionRecords records={side.captain.missionSelections ?? []} cardKey={side.primaryCard.key} />
         <MissionChoices
-          view={view}
+          choosing={choosing}
           side={side}
           cardKey={side.primaryCard.key}
           pending={pending}
@@ -87,20 +89,20 @@ const CHOICE_LABELS: Record<Exclude<MissionSelectionKind, MarkerPlacementKind>, 
 const choiceLabel = (kind: MissionSelectionKind) => (isMarkerPlacement(kind) ? MARKER_PLACEMENT_COPY[kind].label : CHOICE_LABELS[kind])
 
 function MissionChoices({
-  view,
+  choosing,
   side,
   cardKey,
   pending,
   send,
   reference,
-}: Pick<Props, 'view' | 'side' | 'pending' | 'send'> & { cardKey: string; reference?: ReferenceCard }) {
+}: Pick<Props, 'choosing' | 'side' | 'pending' | 'send'> & { cardKey: string; reference?: ReferenceCard }) {
   const [openKind, setOpenKind] = useState<MissionSelectionKind | null>(null)
   const choices =
-    view.missionChoices?.filter(
+    choosing?.missionChoices?.filter(
       (candidate) => candidate.playerId === side.captain.id && candidate.cardKey === cardKey && candidate.canChoose,
     ) ?? []
   const opened = choices.find((choice) => choice.kind === openKind)
-  if (!choices.length) return null
+  if (!choosing || !choices.length) return null
   return (
     <>
       {choices.map((choice) => (
@@ -118,7 +120,7 @@ function MissionChoices({
       {opened ? (
         <MissionSelectionDialog
           key={`${opened.kind}:${opened.occurrence}`}
-          view={view}
+          view={choosing}
           choice={opened}
           pending={pending}
           send={send}
@@ -131,7 +133,7 @@ function MissionChoices({
   )
 }
 
-export function SecondaryMissions({ view, side, pending, send, referenceFor, guides, compact = false }: Props) {
+export function SecondaryMissions({ view, choosing, side, pending, send, referenceFor, guides, compact = false }: Props) {
   const [showResolved, setShowResolved] = useState<boolean | null>(null)
   const showingResolved = showResolved ?? view.status === 'finished'
   // A pack that gives primaries by Detachment, as Combat Patrol, deals no secondaries, so there is no hand to show.
@@ -214,7 +216,7 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
                 <p className="text-xs text-discarded">Beacon unit destroyed. Discard this card at the end of your turn.</p>
               ) : null}
               <MissionChoices
-                view={view}
+                choosing={choosing}
                 side={side}
                 cardKey={secondary.key}
                 pending={pending}

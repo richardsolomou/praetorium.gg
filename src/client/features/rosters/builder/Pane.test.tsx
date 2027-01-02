@@ -52,6 +52,7 @@ it('holds the page behind it, and the focus, from its first paint until it close
   await paint()
   expect({ behind: behind(), focused: focused() }).toEqual({ behind: true, focused: 'Back to roster' })
   draw(false)
+  await paint()
   expect(behind()).toBe(false)
 })
 

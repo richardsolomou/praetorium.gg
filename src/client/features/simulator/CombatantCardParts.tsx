@@ -1,3 +1,4 @@
+import { useInstant } from '../../useInstant'
 import { ChevronDown, WandSparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MAX_COMBAT_MODELS } from '../../../core/combat'
@@ -108,28 +109,22 @@ export function ModelsStepper({ side, combatant }: CombatantProps) {
     !battleUnit && unit?.size.options
       ? ((direction === 1 ? unit.size.options.find((size) => size > count) : unit.size.options.findLast((size) => size < count)) ?? count)
       : count + direction
-  const more = nextSize(models, 1)
-  const fewer = nextSize(models, -1)
+  const [shown, resize] = useInstant(models, (count: number) =>
+    battleUnit ? combatant.setHealth({ models: count }) : edit.resize(pickIndex, () => count),
+  )
+  const more = nextSize(shown, 1)
+  const fewer = nextSize(shown, -1)
   return (
     <Stepper
       label={`${side.toLowerCase()} models`}
       countLabel={`${side} models`}
-      count={pick ? models : null}
+      count={pick ? shown : null}
       loading={Boolean(pick) && !unit}
-      onRemove={
-        current && fewer < models && fewer >= (battleUnit ? 1 : current.size.min)
-          ? () => (battleUnit ? combatant.setHealth({ models: fewer }) : edit.resize(pickIndex, (count) => nextSize(count, -1)))
-          : undefined
-      }
-      onAdd={
-        current && more > models && more <= maximum
-          ? () =>
-              battleUnit ? combatant.setHealth({ models: more }) : edit.resize(pickIndex, (count) => Math.min(maximum, nextSize(count, 1)))
-          : undefined
-      }
+      onRemove={current && fewer < shown && fewer >= (battleUnit ? 1 : current.size.min) ? () => resize(fewer) : undefined}
+      onAdd={current && more > shown && more <= maximum ? () => resize(more) : undefined}
       blocked={current ? maximumReason : null}
       choices={current ? modelCountChoices(battleUnit ? { min: 1, max: maximum } : { ...current.size, max: maximum }) : undefined}
-      onChoose={(count) => (battleUnit ? combatant.setHealth({ models: count }) : edit.resize(pickIndex, () => count))}
+      onChoose={resize}
     />
   )
 }

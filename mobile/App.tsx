@@ -1,8 +1,8 @@
 import { isWatchCompanionAvailable, publishWatchBattle, subscribeWatchAvailability } from './src/watchCompanion'
 import { battleActivityEnabled, showBattleActivity, subscribeBattleActivityEnabled } from './src/battleActivityNative'
 import { homeWidgetAvailable, saveHomeWidget } from './src/homeWidget'
-import { canGateBackSwipe, setBackSwipe, setScreenCover } from './src/webSwipe'
-import { offlineReferenceDataScript, readOfflineReference, storeOfflineReference } from './src/offlineReferenceStorage'
+import { canGateBackSwipe, setBackSwipe, setScreenCover, warmUpWebView } from './src/webSwipe'
+import { readOfflineReference, storeOfflineReference } from './src/offlineReferenceStorage'
 import { readLocalState, storeLocalState } from './src/localStateStorage'
 import { appSnapshotScript, storeAppSnapshot } from './src/appSnapshotStorage'
 import { APP_URL } from './src/navigation'
@@ -248,13 +248,6 @@ function AppShell() {
   useEffect(() => {
     webView.current?.injectJavaScript(nativeCapabilityScript('battle-activity', activityEnabled))
   }, [activityEnabled])
-  const [referenceCacheScript, setReferenceCacheScript] = useState(() => {
-    try {
-      return offlineReferenceDataScript()
-    } catch {
-      return ''
-    }
-  })
   const [offlineView, setOfflineView] = useState<{ path: string; html: string } | null>(null)
   const [offlineRenderKey, setOfflineRenderKey] = useState(0)
   const offlinePath = useRef('/')
@@ -282,6 +275,8 @@ function AppShell() {
   const loadGeneration = useRef(0)
   const mainFrameUrl = useRef<string | null>(null)
   const [renderedShell, setRenderedShell] = useState(() => appShellRenderState(initialShell))
+  const [loadedPage, setLoadedPage] = useState<number | null>(null)
+  const pageLoaded = loadedPage === renderedShell.renderKey
 
   const commitShell = useCallback((state: AppShellState) => {
     const shouldRender = appShellRenderChanged(shellRef.current, state)
@@ -465,10 +460,9 @@ function AppShell() {
         break
       }
       case 'offline-save': {
-        const saved = storeForPage('offline_reference_save', NATIVE_EVENTS.offline, action.id, () => {
-          storeOfflineReference(action.reference, action.id)
-          setReferenceCacheScript(offlineReferenceDataScript(action.reference))
-        })
+        const saved = storeForPage('offline_reference_save', NATIVE_EVENTS.offline, action.id, () =>
+          storeOfflineReference(action.reference, action.id),
+        )
         if (saved) reportSave('offline_reference_save', saved)
         break
       }
@@ -660,6 +654,7 @@ function AppShell() {
   }
 
   const openSavedReference = (url: string) => {
+    warmUpWebView()
     try {
       const saved = readOfflineReference()
       if (!saved) return
@@ -781,63 +776,68 @@ function AppShell() {
           onRenderProcessGone={({ nativeEvent }) => recoverSavedRenderer(nativeEvent.didCrash)}
         />
       ) : renderedShell.sourceUrl ? (
-        <WebView<object>
-          key={renderedShell.renderKey}
-          ref={webView}
-          {...WEB_VIEW_PROPS}
-          source={{ uri: renderedShell.sourceUrl }}
-          containerStyle={styles.webView}
-          injectedJavaScriptBeforeContentLoaded={`${referenceCacheScript}\n${mountedSnapshot.script}\n${bridgeScript}\n${nativeAuthCompletionScript()}`}
-          allowsBackForwardNavigationGestures={backSwipeGated || historyBack}
-          startInLoadingState
-          renderLoading={() => <LoadingView />}
-          renderError={() => <ErrorView retry={() => retryOnline()} />}
-          onLoadStart={({ nativeEvent }) => {
-            mainFrameUrl.current = nativeEvent.url
-            cancelScheduledDrain()
-            commitShell(webNavigationStarted(shellRef.current, Platform.OS, nativeEvent.loading))
-          }}
-          onLoad={({ nativeEvent }) => {
-            gateBackSwipe()
-            refreshCapabilities()
-            mainFrameUrl.current = nativeEvent.url
-            finishWebLoad(nativeEvent.url)
-          }}
-          onError={({ nativeEvent }) => {
-            captureNativeException(
-              'web_load',
-              codedError(`WebView load failed: ${nativeEvent.description} (code ${nativeEvent.code})`, nativeEvent.code),
-            )
-            cancelScheduledDrain()
-            commitShell(webLoadFailed(shellRef.current))
-            if (!shellRef.current.pendingAuth && !shellRef.current.delivering)
-              openSavedReference(nativeEvent.url || shellRef.current.lastInternalUrl)
-          }}
-          onHttpError={({ nativeEvent }) => {
-            if (!isMainFrameHttpError(nativeEvent.url, nativeEvent.statusCode, mainFrameUrl.current)) return
-            captureNativeException(
-              'web_http',
-              codedError(`WebView HTTP error ${nativeEvent.statusCode}: ${nativeEvent.description}`, nativeEvent.statusCode),
-            )
-            cancelScheduledDrain()
-            commitShell(webLoadFailed(shellRef.current))
-          }}
-          onContentProcessDidTerminate={() => recoverRenderer()}
-          onRenderProcessGone={({ nativeEvent }) => recoverRenderer(nativeEvent.didCrash)}
-          onMessage={({ nativeEvent }) => {
-            if (handleNativeActionMessage(nativeEvent.data)) return
-            if (!handleNativeAuthResult(nativeEvent.data)) void openNativeAuth(nativeEvent.data)
-          }}
-          onNavigationStateChange={({ url }) => commitShell(webNavigationChanged(shellRef.current, url))}
-          onShouldStartLoadWithRequest={({ url }) => {
-            const decision = classifyNavigation(url)
-            if (decision.kind === 'external') void openExternal(decision.url)
-            return decision.kind === 'internal'
-          }}
-          onOpenWindow={({ nativeEvent }) => {
-            void handleNativeAction({ kind: 'open-window', url: nativeEvent.targetUrl })
-          }}
-        />
+        <View style={styles.webView}>
+          {/* Behind the see-through web view, so the page covers it the moment it paints, without waiting for its load. */}
+          {!pageLoaded && <LoadingView />}
+          <WebView<object>
+            key={renderedShell.renderKey}
+            ref={webView}
+            {...WEB_VIEW_PROPS}
+            source={{ uri: renderedShell.sourceUrl }}
+            style={pageLoaded ? styles.webView : styles.unpaintedPage}
+            containerStyle={pageLoaded ? styles.webView : styles.unpaintedPage}
+            injectedJavaScriptBeforeContentLoaded={`${mountedSnapshot.script}\n${bridgeScript}\n${nativeAuthCompletionScript()}`}
+            allowsBackForwardNavigationGestures={backSwipeGated || historyBack}
+            renderError={() => <ErrorView retry={() => retryOnline()} />}
+            onLoadStart={({ nativeEvent }) => {
+              mainFrameUrl.current = nativeEvent.url
+              cancelScheduledDrain()
+              commitShell(webNavigationStarted(shellRef.current, Platform.OS, nativeEvent.loading))
+            }}
+            onLoad={({ nativeEvent }) => {
+              setLoadedPage(renderedShell.renderKey)
+              gateBackSwipe()
+              refreshCapabilities()
+              mainFrameUrl.current = nativeEvent.url
+              finishWebLoad(nativeEvent.url)
+            }}
+            onError={({ nativeEvent }) => {
+              setLoadedPage(renderedShell.renderKey)
+              captureNativeException(
+                'web_load',
+                codedError(`WebView load failed: ${nativeEvent.description} (code ${nativeEvent.code})`, nativeEvent.code),
+              )
+              cancelScheduledDrain()
+              commitShell(webLoadFailed(shellRef.current))
+              if (!shellRef.current.pendingAuth && !shellRef.current.delivering)
+                openSavedReference(nativeEvent.url || shellRef.current.lastInternalUrl)
+            }}
+            onHttpError={({ nativeEvent }) => {
+              if (!isMainFrameHttpError(nativeEvent.url, nativeEvent.statusCode, mainFrameUrl.current)) return
+              captureNativeException(
+                'web_http',
+                codedError(`WebView HTTP error ${nativeEvent.statusCode}: ${nativeEvent.description}`, nativeEvent.statusCode),
+              )
+              cancelScheduledDrain()
+              commitShell(webLoadFailed(shellRef.current))
+            }}
+            onContentProcessDidTerminate={() => recoverRenderer()}
+            onRenderProcessGone={({ nativeEvent }) => recoverRenderer(nativeEvent.didCrash)}
+            onMessage={({ nativeEvent }) => {
+              if (handleNativeActionMessage(nativeEvent.data)) return
+              if (!handleNativeAuthResult(nativeEvent.data)) void openNativeAuth(nativeEvent.data)
+            }}
+            onNavigationStateChange={({ url }) => commitShell(webNavigationChanged(shellRef.current, url))}
+            onShouldStartLoadWithRequest={({ url }) => {
+              const decision = classifyNavigation(url)
+              if (decision.kind === 'external') void openExternal(decision.url)
+              return decision.kind === 'internal'
+            }}
+            onOpenWindow={({ nativeEvent }) => {
+              void handleNativeAction({ kind: 'open-window', url: nativeEvent.targetUrl })
+            }}
+          />
+        </View>
       ) : (
         <View style={styles.webView}>
           <LoadingView />
@@ -870,6 +870,10 @@ const styles = StyleSheet.create({
   webView: {
     flex: 1,
     backgroundColor: BACKGROUND,
+  },
+  unpaintedPage: {
+    flex: 1,
+    backgroundColor: 'transparent',
   },
   state: {
     position: 'absolute',

@@ -1,4 +1,5 @@
 import { countBy } from './collections'
+import { listedEntryId, type ListedEntries } from './listedUnits'
 import { currentEntryId } from './retiredCatalogueIds'
 import { plainSlug } from './slug'
 
@@ -42,10 +43,11 @@ const baseOf = (page: DatasheetPage) => (page.slug.endsWith(idSuffix(page.id)) ?
 
 /**
  * Suffixes come and go between catalogue updates, so either form keeps resolving: a retired id names its replacement, an
- * unknown suffix falls back to the name, and a name several pages share names none. Last, the plain spelling of a
- * page's name finds it, where one page alone has that spelling.
+ * unknown suffix falls back to the name, and a name several units' pages share names none. Pages that are copies of one
+ * unit (`listedAs`, from `listedAsIn`) share its name as one, which opens the copy the book lists. Last, the plain
+ * spelling of a page's name finds it, where one unit alone has that spelling.
  */
-export function datasheetPageBySlug<T extends DatasheetPage>(pages: readonly T[], slug: string): T | null {
+export function datasheetPageBySlug<T extends DatasheetPage>(pages: readonly T[], slug: string, listedAs?: ListedEntries): T | null {
   const current = currentEntryId(slug)
   const exact = pages.find((page) => page.slug === slug || page.id === slug || page.id === current)
   if (exact) return exact
@@ -53,8 +55,14 @@ export function datasheetPageBySlug<T extends DatasheetPage>(pages: readonly T[]
   if (suffixed) return suffixed
   const name = slug.replace(ENTRY_ID_SUFFIX, '')
   const named = pages.filter((page) => baseOf(page) === name)
-  if (named.length) return onlyPage(named)
-  return onlyPage(pages.filter((page) => page.name !== undefined && plainSlug(page.name) === slug))
+  if (named.length) return onlyPage(named, listedAs)
+  return onlyPage(
+    pages.filter((page) => page.name !== undefined && plainSlug(page.name) === slug),
+    listedAs,
+  )
 }
 
-const onlyPage = <T extends DatasheetPage>(pages: readonly T[]) => (new Set(pages.map((page) => page.id)).size === 1 ? pages[0]! : null)
+function onlyPage<T extends DatasheetPage>(pages: readonly T[], listedAs: ListedEntries | undefined) {
+  const units = new Set(pages.map((page) => listedEntryId(page.id, listedAs)))
+  return units.size === 1 ? (pages.find((page) => units.has(page.id)) ?? pages[0]!) : null
+}

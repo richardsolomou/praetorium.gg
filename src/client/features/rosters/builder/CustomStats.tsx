@@ -9,7 +9,7 @@ import { printedWeaponName } from '../../../../core/wargearNames'
 import { characteristicProfileGroups } from '../../../components/DatasheetProfiles'
 import { InvulnerableSaves, type ShownSave, useInvulnerableSaves, useTypedSaves } from '../../../components/InvulnerableSaves'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../../components/Popover'
-import { Chip } from '../../simulator/CombatControls'
+import { PressedChip } from '../../simulator/CombatControls'
 import { ChipFamily, hitRerolls, StepModifier, sustainedAmounts, woundRerolls } from '../../simulator/ManualModifiers'
 import { grants, sustainedKey } from '../../simulator/matchupModifiers'
 import {
@@ -292,7 +292,7 @@ function DiceControls({
     <div className="flex flex-col items-center gap-2">
       <fieldset className="flex gap-1.5" aria-label={`Dice for ${label}`}>
         {DICE_KINDS.map(([each, title]) => (
-          <Chip key={title} label={title} checked={kind === each} onChange={() => onChange(withDiceKind(printed, stored, each))} />
+          <PressedChip key={title} label={title} checked={kind === each} onChange={() => onChange(withDiceKind(printed, stored, each))} />
         ))}
       </fieldset>
       {counts.length ? (
@@ -417,7 +417,7 @@ export function AbilityGrants({ ability, onChange }: { ability: Ability; onChang
           aria-label={`What ${ability.name.trim() || 'the ability'} gives in the simulator`}
         >
           {grants.map(([field, name]) => (
-            <Chip key={field} label={name} checked={Boolean(given[field])} onChange={(on) => set(field, on || undefined)} />
+            <PressedChip key={field} label={name} checked={Boolean(given[field])} onChange={(on) => set(field, on || undefined)} />
           ))}
           <StepModifier
             name="Sustained"

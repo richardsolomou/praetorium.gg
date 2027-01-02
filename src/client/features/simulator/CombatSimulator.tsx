@@ -1,6 +1,17 @@
 import type { CombatAdjustments } from '../../../core/combatAdjustments'
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { posthog } from 'posthog-js'
 import { ArrowLeftRight, Calculator } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -28,11 +39,12 @@ import {
   simulatorLinkFits,
   type SimulatorRosterSource,
 } from '../../../contracts/simulatorState'
+import type { MatchupSettings } from '../../../contracts/simulatorState'
 import type { MatchupEstimateRequest } from '../../../contracts/combatCalculation'
 import { combatUnitsQuery, factionIndexQuery, matchupEstimateQuery } from '../../queries'
 import { useOfferedSides } from './offeredSides'
 import { rosterTitle } from '../rosters/RosterSummary'
-import { exampleMatchup, useMatchupHistory } from './matchupHistory'
+import { exampleMatchup, useRememberMatchup } from './matchupHistory'
 import { RecentSimulations } from './RecentSimulations'
 import { loadRosterSource } from './rosterSearch'
 import { friendSealedEventLabel, friendSealedEventSource, useRosterOwners, useSimulatorRosters } from './rosterOwners'
@@ -165,7 +177,10 @@ export function SimulatorBody({
     setComparingRosters(comparing)
     onComparingChange?.(comparing)
   }
+  // Its settings are those it opened with: the newest are in `settings`, which a modifier's press writes without redrawing the page.
   const [session, setSession] = useState(() => ({ key: 0, state: initial ?? null }))
+  const settings = useRef(initial?.matchup)
+  const readSettings = useCallback(() => settings.current, [])
   const rosterRequests = useRef<number[]>([])
   const newRequest = (index: number) => (rosterRequests.current[index] = (rosterRequests.current[index] ?? 0) + 1)
   const [problem, setProblem] = useState<string | null>(null)
@@ -179,7 +194,10 @@ export function SimulatorBody({
       factions.data?.factions.find((faction) => faction.id === roster.catalogueId),
     )
   const savedRosters = (saved.data ?? []).filter((roster) => !roster.archived)
-  useEffect(() => onChange?.(session.state), [session.state, onChange])
+  useEffect(
+    () => onChange?.(session.state && { ...session.state, ...(settings.current ? { matchup: settings.current } : {}) }),
+    [session.state, onChange],
+  )
   const ownerOf = useRosterOwners()
   const contextRosters = context?.rosters ?? []
   const contextKeys = new Set(contextRosters.map(({ key }) => key))
@@ -226,6 +244,8 @@ export function SimulatorBody({
   /** Places 0 and 1 are the two sides, and those after them the units attacking beside the attacker. */
   const setSide = (index: number, side: SessionSide | null) => {
     newRequest(index)
+    // The two sides are as they were for a unit beside the attacker, so the matchup between them keeps its settings.
+    if (index < 2) settings.current = undefined
     setSession((current) => {
       const next = [...(current.state?.sides ?? [null, null])] as SessionState['sides']
       if (index < 2) next[index] = side
@@ -236,8 +256,6 @@ export function SimulatorBody({
           v: 1,
           sides: next,
           swapped: current.state?.swapped ?? false,
-          // The two sides are as they were, so the matchup between them keeps its settings.
-          ...(index < 2 || !current.state?.matchup ? {} : { matchup: current.state.matchup }),
           ...(others ? { others } : {}),
         },
       }
@@ -291,6 +309,7 @@ export function SimulatorBody({
     const requests = [newRequest(0), newRequest(1)]
     const [first, second] = await Promise.all([resolve(attacker, swapped ? 1 : 0), resolve(defender, swapped ? 0 : 1)])
     if (requests[0] !== rosterRequests.current[0] || requests[1] !== rosterRequests.current[1]) return
+    settings.current = undefined
     setSession((state) => ({ key: state.key + 1, state: { v: 1, sides: [first ?? null, second ?? null], swapped: false } }))
     compareRosters(false)
     setProblem(first === undefined || second === undefined ? 'That roster could not be opened.' : null)
@@ -338,10 +357,19 @@ export function SimulatorBody({
       replace: (side) => setSide(index, side),
     }
   }
-  const share = useCallback((state: SessionState) => {
-    const next = state.sides.some(Boolean) ? state : null
-    setSession((current) => (JSON.stringify(current.state) === JSON.stringify(next) ? current : { ...current, state: next }))
-  }, [])
+  const share = useCallback(
+    (state: SessionState) => {
+      const { matchup, ...shared } = state
+      const next = state.sides.some(Boolean) ? shared : null
+      settings.current = next ? matchup : undefined
+      setSession((current) => {
+        const shown = current.state && { ...current.state, matchup: undefined }
+        return JSON.stringify(shown) === JSON.stringify(next) ? current : { ...current, state: next }
+      })
+      onChange?.(next && state)
+    },
+    [onChange],
+  )
   return (
     <RosterCombatComparison
       onArmies={onArmies}
@@ -381,6 +409,7 @@ export function SimulatorBody({
                 fieldedRoster={fieldedRoster}
                 otherRosters={(index) => rosterNavigation(index + 2)}
                 onOthersReordered={() => rosterRequests.current.forEach((_, index) => index > 1 && newRequest(index))}
+                settings={readSettings}
                 initial={
                   linked && sides
                     ? {
@@ -415,6 +444,7 @@ export function CombatSimulatorMatchup({
   fieldedRoster,
   inDialog = false,
   initial,
+  settings: openedWith,
   onChange,
   reference,
   ephemeral = false,
@@ -430,14 +460,16 @@ export function CombatSimulatorMatchup({
   fieldedRoster?: (side: SessionSide | null) => CombatRoster | undefined
   inDialog?: boolean
   initial?: SessionState | null
+  /** Reads the settings it opens with, which are newer than `initial`'s. */
+  settings?: () => MatchupSettings | undefined
   onChange?: (state: SessionState) => void
   reference?: 'datasheet'
   ephemeral?: boolean
 }) {
   const opened = useRef(false)
   const queryClient = useQueryClient()
-  const history = useMatchupHistory()
-  const remember = ephemeral ? undefined : history.remember
+  const save = useRememberMatchup()
+  const remember = ephemeral ? undefined : save
   useEffect(() => {
     if (opened.current) return
     opened.current = true
@@ -487,15 +519,23 @@ export function CombatSimulatorMatchup({
     }
   }, [source, attacker.pick, defender.pick, attacker.ready, defender.ready, failed])
   const direction = reversed ? 'reversed' : 'forward'
-  const { matchup, displayed, reportSettings } = useMatchupSettings({ attacker, defender, direction, initial: initial?.matchup })
+  const [initialSettings] = useState(() => openedWith?.() ?? initial?.matchup)
+  const { settings, displayed, reportSettings } = useMatchupSettings({ attacker, defender, direction, initial: initialSettings })
   const calculated = useRef<string | null>(null)
   const others = useOtherAttackers({ direction, initial: initial?.others, fieldedRoster, onReordered: onOthersReordered })
   const { joined } = others
   const joining = joined.flatMap(({ report, phases }) => (report?.joining ? [{ ...report.joining, phases }] : []))
-  const { ranged: shooting, all: everyPhase }: CombatAdjustments = matchup.adjustments
-  const distance = shooting?.distance ?? everyPhase?.distance
+  const readDistance = () => {
+    const { ranged: shooting, all: everyPhase }: CombatAdjustments = settings.read().adjustments
+    return shooting?.distance ?? everyPhase?.distance
+  }
+  const distance = useSyncExternalStore(settings.subscribe, readDistance, readDistance)
   const linkedOthers = joined.length ? { others: joined.map((slot) => ({ side: otherSide(slot), phases: slot.phases })) } : {}
-  const state = JSON.stringify({ v: 1, sides: [first.shared, second.shared], swapped: reversed, matchup, ...linkedOthers })
+  const fielded = JSON.stringify({ v: 1, sides: [first.shared, second.shared], swapped: reversed, ...linkedOthers })
+  const currentState = useCallback(() => {
+    const { others: beside, ...sides } = JSON.parse(fielded) as SessionState
+    return JSON.stringify({ ...sides, matchup: settings.read(), ...(beside ? { others: beside } : {}) } satisfies SessionState)
+  }, [fielded, settings])
   const attackerPoints = combatantPoints(attacker)
   const attacking = [
     attackerPoints && totalPoints(attackerPoints),
@@ -503,29 +543,31 @@ export function CombatSimulatorMatchup({
   ]
   // The address and recent simulations follow the matchup in a render of their own, after the tap's frame is painted.
   useEffect(() => {
-    startTransition(() => onChange?.(JSON.parse(state) as SessionState))
-  }, [state, onChange])
+    const share = () => startTransition(() => onChange?.(JSON.parse(currentState()) as SessionState))
+    share()
+    return settings.subscribe(share)
+  }, [currentState, settings, onChange])
+  const completed = useEffectEvent(() => calculated.current === currentState())
   useEffect(() => {
     const advance = () => {
       if (attacker.snapshot) advanceOnboarding('simulator', 'simulator-attacker', 'simulator-defender')
-      if (attacker.snapshot && defender.snapshot && calculated.current === state)
-        advanceOnboarding('simulator', 'simulator-defender', 'simulator-results')
+      if (attacker.snapshot && defender.snapshot && completed()) advanceOnboarding('simulator', 'simulator-defender', 'simulator-results')
     }
     advance()
     window.addEventListener(ONBOARDING_FOCUS_EVENT, advance)
     return () => window.removeEventListener(ONBOARDING_FOCUS_EVENT, advance)
-  }, [attacker.snapshot, defender.snapshot, state])
+  }, [attacker.snapshot, defender.snapshot])
   return (
     <CombatMatchup
       entryPoint={source}
       fielded={displayed}
-      initialSettings={matchup}
+      settings={settings.read}
       onSettingsChange={reportSettings}
       onCompleted={() => {
-        calculated.current = state
+        calculated.current = currentState()
         advanceOnboarding('simulator', 'simulator-defender', 'simulator-results')
         const linkable = linkableState({
-          ...(JSON.parse(state) as SessionState),
+          ...(JSON.parse(currentState()) as SessionState),
           sides: [first.remembered, second.remembered],
           ...(joined.length
             ? { others: joined.map(({ report, side, phases }) => ({ side: report ? report.remembered : side, phases })) }

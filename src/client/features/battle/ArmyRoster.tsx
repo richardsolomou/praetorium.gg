@@ -2,7 +2,7 @@ import { Calculator, ChevronLeft, Minus, Plus, Scroll, Shield } from 'lucide-rea
 import { Link } from '@tanstack/react-router'
 import { armyAction } from './armyAction'
 import { ControlTooltip } from '../../components/ControlTooltip'
-import { useRef, useState } from 'react'
+import { memo, useCallback, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
@@ -31,7 +31,7 @@ import type { unitPickClock } from '../../../core/unitChoicePicks'
 
 type Props = {
   army: Army
-  side: Side
+  side: Pick<Side, 'index' | 'isViewer' | 'warlord'>
   onSimulate: (selection: BattleCombatSelection) => void
   finished: boolean
   actionable: boolean
@@ -50,7 +50,9 @@ type CasualtyCommand = Parameters<typeof casualtyOutcome>[1]
 type Press = (command: CasualtyCommand) => void
 
 type UnitControls = {
-  army: Army
+  playerId: Army['playerId']
+  /** What an embarked unit rides in, by name. */
+  transport?: string | undefined
   actionable: boolean
   pending: boolean
   blocked: boolean
@@ -66,12 +68,15 @@ type UnitControls = {
 function usePendingCasualties(units: UnitState[], send: SendCommand) {
   const [presses, setPresses] = useState<{ id: number; command: CasualtyCommand }[]>([])
   const nextId = useRef(0)
-  const press: Press = (command) => {
-    const id = nextId.current++
-    setPresses((current) => [...current, { id, command }])
-    const settled = () => setPresses((current) => current.filter((candidate) => candidate.id !== id))
-    send(command, { blocking: false, shown: settled, complete: settled })
-  }
+  const press: Press = useCallback(
+    (command) => {
+      const id = nextId.current++
+      setPresses((current) => [...current, { id, command }])
+      const settled = () => setPresses((current) => current.filter((candidate) => candidate.id !== id))
+      send(command, { blocking: false, shown: settled, complete: settled })
+    },
+    [send],
+  )
   const shown = presses.length
     ? units.map((unit) =>
         presses
@@ -82,8 +87,8 @@ function usePendingCasualties(units: UnitState[], send: SendCommand) {
   return { units: shown, press }
 }
 
-/** Either seated side can record either army's losses. */
-export function ArmyRoster({
+/** Either seated side can record either army's losses. Memoized, as most commands leave an army's units as they were. */
+export const ArmyRoster = memo(function ArmyRoster({
   army,
   side,
   finished,
@@ -105,6 +110,22 @@ export function ArmyRoster({
   const roster = army.roster
   const { patrol, picked, patrolSheet, readable } = useUnitSheets(army)
   const stored = storedBattleToken(token)
+  const { playerId } = army
+  const simulate = useCallback(
+    (unitKey?: string) => {
+      setOpen(false)
+      onSimulate({ playerId, unitKey })
+    },
+    [onSimulate, playerId],
+  )
+  const select = useCallback((unitKey: string) => {
+    setSelectedKey(unitKey)
+    setSeek(null)
+  }, [])
+  const seekLine = useCallback((unitKey: string, line: number) => {
+    setSelectedKey(unitKey)
+    setSeek((last) => ({ key: unitKey, line, press: (last?.press ?? 0) + 1 }))
+  }, [])
   if (!roster) return null
 
   const models = {
@@ -117,11 +138,7 @@ export function ArmyRoster({
   const selected = units.find((unit) => unit.key === selectedKey && readable(unit)) ?? null
   const selectedPatrolSheet = selected && patrolSheet(selected)
   const canSimulate = (unit: UnitState) => picked(unit) && (finished || !unit.destroyed)
-  const simulate = (unitKey?: string) => {
-    setOpen(false)
-    onSimulate({ playerId: army.playerId, unitKey })
-  }
-  const unitProps: UnitControls = { army, actionable, pending: pending || blocked, blocked, send, press }
+  const unitProps = { playerId: army.playerId, actionable, pending: pending || blocked, blocked, send, press }
   // Allies field one Warlord between them, so only the list whose Warlord leads the side wears the crown.
   const leads = (side.warlord ?? army.playerId) === army.playerId
   const card = (unit: UnitState, inUnit = false) => (
@@ -129,26 +146,13 @@ export function ArmyRoster({
       key={unit.key}
       {...unitProps}
       unit={unit}
+      transport={(unit.embarkedIn && transportLabel(units, unit.embarkedIn)) || undefined}
       warlord={leads && unit.warlord === true}
       inUnit={inUnit}
       selected={unit.key === selected?.key}
-      onSelect={
-        readable(unit)
-          ? () => {
-              setSelectedKey(unit.key)
-              setSeek(null)
-            }
-          : undefined
-      }
-      onSeek={
-        readable(unit)
-          ? (line) => {
-              setSelectedKey(unit.key)
-              setSeek((last) => ({ key: unit.key, line, press: (last?.press ?? 0) + 1 }))
-            }
-          : undefined
-      }
-      onSimulate={canSimulate(unit) ? () => simulate(unit.key) : undefined}
+      onSelect={readable(unit) ? select : undefined}
+      onSeek={readable(unit) ? seekLine : undefined}
+      onSimulate={canSimulate(unit) ? simulate : undefined}
     />
   )
   const list = units.length ? (
@@ -309,9 +313,10 @@ export function ArmyRoster({
       </BattlePromptDialog>
     </>
   )
-}
+})
 
-function BattleUnit({
+/** Memoized, as a casualty changes one unit of the army's list. */
+const BattleUnit = memo(function BattleUnit({
   unit,
   warlord,
   inUnit,
@@ -322,9 +327,9 @@ function BattleUnit({
   ...controls
 }: {
   selected: boolean
-  onSelect?: () => void
-  onSeek?: (line: number) => void
-  onSimulate?: () => void
+  onSelect?: (unitKey: string) => void
+  onSeek?: (unitKey: string, line: number) => void
+  onSimulate?: (unitKey: string) => void
   unit: UnitState
   warlord: boolean
   inUnit: boolean
@@ -349,7 +354,7 @@ function BattleUnit({
       note={unit.note}
       custom={Boolean(unit.custom)}
       selected={selected}
-      onSelect={onSelect}
+      onSelect={onSelect && (() => onSelect(unit.key))}
       joined={inUnit ? unitRoleRows(unit.joined ?? []) : (unit.joined ?? [])}
       editable={false}
       fallen={fallen}
@@ -362,22 +367,29 @@ function BattleUnit({
               size="icon-sm"
               className="-my-1 text-faint hover:text-bone"
               aria-label={`Simulate ${unit.name}`}
-              onClick={onSimulate}
+              onClick={() => onSimulate(unit.key)}
             >
               <Calculator aria-hidden />
             </Button>
           </ControlTooltip>
         ) : undefined
       }
-      status={fallen ? <DestroyedTag /> : worthSaying ? <UnitStatus {...controls} unit={unit} onSeek={onSeek} /> : undefined}
+      status={
+        fallen ? (
+          <DestroyedTag />
+        ) : worthSaying ? (
+          <UnitStatus {...controls} unit={unit} onSeek={onSeek && ((line) => onSeek(unit.key, line))} />
+        ) : undefined
+      }
     />
   )
-}
+})
 
 /** Expose model and wound controls only where the frozen unit has those counts; the domain decides whether a wound removes a model. */
 function UnitStatus({
   unit,
-  army,
+  playerId,
+  transport,
   actionable,
   pending,
   blocked,
@@ -385,7 +397,6 @@ function UnitStatus({
   press,
   onSeek,
 }: { unit: UnitState; onSeek?: (line: number) => void } & UnitControls) {
-  const { units, playerId } = army
   const mark = (destroyed: boolean) => press({ kind: 'set-unit', unitKey: unit.key, destroyed, playerId })
   // The wounds a squad still has are the front model's; the ones behind it are whole.
   const wounds = unit.wounds ? unit.wounds - unit.damage : 0
@@ -415,7 +426,7 @@ function UnitStatus({
       {onTheTable(unit) ? null : (
         <span className={`${OUTLINE_TAG} shrink-0 border-edge text-dim`}>
           {formationLabel(unit.formation)}
-          {unit.embarkedIn ? ` in ${transportLabel(units, unit.embarkedIn) ?? 'transport'}` : ''}
+          {unit.embarkedIn ? ` in ${transport ?? 'transport'}` : ''}
         </span>
       )}
       {actionable && !onTheTable(unit) ? (

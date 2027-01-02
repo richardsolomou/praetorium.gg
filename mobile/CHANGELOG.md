@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.6.8
+
+### Patch Changes
+
+- 6abaefb: The iPhone and Android apps open faster, online and offline, so you reach your lists and battles sooner.
+
 ## 1.6.7
 
 ### Patch Changes

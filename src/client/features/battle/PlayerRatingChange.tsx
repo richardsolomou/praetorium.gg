@@ -4,7 +4,7 @@ import { RatingChange } from '../../components/RatingChange'
 import { battleRatingChangesQuery } from '../../queries'
 import { storedBattleToken } from '../../../contracts/battles'
 
-export function PlayerRatingChange({ view, playerId }: { view: BattleView; playerId: string }) {
+export function PlayerRatingChange({ view, playerId }: { view: Pick<BattleView, 'status' | 'token'>; playerId: string }) {
   const finished = view.status === 'finished'
   const { data: changes } = useQuery({
     ...battleRatingChangesQuery(view.token),

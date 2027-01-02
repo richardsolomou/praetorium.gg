@@ -1,6 +1,6 @@
-import { type QueryClient, useQueryClient } from '@tanstack/react-query'
+import { notifyManager, type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import { type RefObject, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { z } from 'zod'
 import type { Command } from '../../../core/battle'
 import type { submitSchema } from '../../../contracts/schemas'
@@ -370,6 +370,7 @@ export async function showPrediction(
   { token, queryClient, projection }: { token: string; queryClient: QueryClient; projection: RefObject<Projection | null> },
   command: Command,
   settled: () => boolean = () => false,
+  onShown?: () => void,
 ) {
   if (settled()) return false
   const key = battleQuery(token).queryKey
@@ -381,15 +382,20 @@ export async function showPrediction(
   // The service answered meanwhile, so its screen stays.
   if (!battle || settled() || queryClient.getQueryData(key) !== held) return false
   const confirmed = isPrediction(held) ? projection.current?.confirmed : held
-  // The cache keeps its own copy of what it is given.
-  const shown = queryClient.setQueryData(key, battle.screen)!
+  // The cache keeps its own copy of what it is given. It tells the screen in a task of its own, so whatever stood in for
+  // the result leaves in that task too, rather than a frame before the result is there.
+  const shown = notifyManager.batch(() => {
+    const cached = queryClient.setQueryData(key, battle.screen)!
+    if (onShown) notifyManager.schedule(onShown)
+    return cached
+  })
   markPrediction(shown, confirmedSeq(held))
   projection.current = { battle, shown, confirmed }
   return true
 }
 
 /** The latest click, which tells a new tap from another command sent by the same press. */
-let lastClick: Event | undefined
+let lastClick: MouseEvent | undefined
 if (typeof window !== 'undefined') {
   window.addEventListener('click', (event) => (lastClick = event), { capture: true })
   // Queued commands live only in this page, so closing or reloading it before they send drops them.
@@ -406,6 +412,11 @@ const WORKING_MS = 400
 
 /** How long the controls stay disabled after a press's result shows, so the second tap of a double tap lands on nothing. */
 export const DOUBLE_TAP_MS = 300
+
+/** How far apart two taps of one double tap can land. */
+const DOUBLE_TAP_PX = 40
+const sameSpot = (first: MouseEvent, second: MouseEvent) =>
+  Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY) <= DOUBLE_TAP_PX
 
 /**
  * The queue prevents one device's taps from racing under the battle-wide `expectedSeq`; every response
@@ -426,14 +437,20 @@ export function useCommand(token: string, seq: number) {
   const unshown = useRef(new Set<QueuedCommand>())
   const predicting = useRef(Promise.resolve())
   /** The click that queued `unshown`, since one press may send several commands. */
-  const press = useRef<Event | undefined>(undefined)
+  const press = useRef<MouseEvent | undefined>(undefined)
   const settled = useRef<number>(undefined)
+  const settledAt = useRef(-Infinity)
   /** Whether a press's result is slow to show, as while the rules are still being read, so the controls are disabled. */
   const [working, setWorking] = useState(false)
   const slow = useRef<number>(undefined)
   /** Whether the controls are disabled until the service answers, because the result could not show ahead of it. */
   const awaiting = useRef(false)
 
+  /** The history the screen shows, read at the press so `send` keeps its identity and a command redraws only what it changed. */
+  const drawn = useRef(seq)
+  useLayoutEffect(() => {
+    drawn.current = seq
+  }, [seq])
   useEffect(() => {
     void loadDevice().catch(() => {})
   }, [])
@@ -451,12 +468,16 @@ export function useCommand(token: string, seq: number) {
   )
 
   const settle = useCallback(() => {
-    // The next screen puts a control under the same finger, so a double tap would act twice.
-    setSettling(true)
-    setWorking(false)
+    // The next screen puts a control under the same finger, so a double tap would act twice. Disabling the controls draws
+    // the whole screen again, so the result goes first and `send` refuses a second tap in the same spot that comes between the two.
+    settledAt.current = performance.now()
+    startTransition(() => {
+      setSettling(true)
+      setWorking(false)
+    })
     window.clearTimeout(slow.current)
     window.clearTimeout(settled.current)
-    settled.current = window.setTimeout(() => setSettling(false), DOUBLE_TAP_MS)
+    settled.current = window.setTimeout(() => startTransition(() => setSettling(false)), DOUBLE_TAP_MS)
   }, [])
 
   const drain = useCallback(() => {
@@ -495,9 +516,13 @@ export function useCommand(token: string, seq: number) {
         if (!event || !press.current || event.timeStamp - press.current.timeStamp > DOUBLE_TAP_MS) requestNativeHaptic('warning')
         return options?.complete?.(false)
       }
+      // The result shows a moment before the controls are disabled, so a double tap's second can still reach one.
+      const sinceSettled = event ? event.timeStamp - settledAt.current : -1
+      if (blocking && event && press.current && sinceSettled > 0 && sinceSettled < DOUBLE_TAP_MS && sameSpot(event, press.current))
+        return options?.complete?.(false)
       const item: QueuedCommand = {
         command,
-        basedOn: seq,
+        basedOn: drawn.current,
         background: options?.background,
         onlyAt: options?.onlyAt,
         complete: options?.complete,
@@ -519,10 +544,9 @@ export function useCommand(token: string, seq: number) {
       }
       if (!options?.background)
         predicting.current = predicting.current
-          .then(() => showPrediction({ token, queryClient, projection }, command, () => Boolean(item.settled)))
+          .then(() => showPrediction({ token, queryClient, projection }, command, () => Boolean(item.settled), options?.shown))
           .catch(() => false)
           .then((shown) => {
-            if (shown) options?.shown?.()
             if (!shown && !item.settled) {
               // Disabled controls take over from here; controls that ignore `pending` keep queueing their presses.
               if (!unshown.current.delete(item)) return
@@ -532,13 +556,13 @@ export function useCommand(token: string, seq: number) {
           })
       void drain()
     },
-    [drain, queryClient, saveBehind, seq, setProblem, settle, token],
+    [drain, queryClient, saveBehind, setProblem, settle, token],
   )
 
   const attachRoster = useCallback(
     (command: RosterAttachment) =>
       new Promise<boolean>((complete) => {
-        const item: QueuedCommand = { command, basedOn: seq, complete }
+        const item: QueuedCommand = { command, basedOn: drawn.current, complete }
         // Saved behind a press still waiting on its answer, as `send` saves one, so the presses after it follow it.
         saveBehind(item)
         queued.current.push(item)
@@ -546,7 +570,7 @@ export function useCommand(token: string, seq: number) {
         setPending(true)
         void drain()
       }),
-    [drain, saveBehind, seq, setProblem],
+    [drain, saveBehind, setProblem],
   )
 
   return { send, attachRoster, problem, pending: pending || settling || working }

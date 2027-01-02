@@ -9,7 +9,7 @@ import { keywordCapitals } from '../../../../core/printedKeyword'
 import { printedWeaponName } from '../../../../core/wargearNames'
 import { GRANTED_TAG_CLASS } from '../../../components/Keyword'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../../components/Popover'
-import { Chip, Choice } from '../../simulator/CombatControls'
+import { PressedChip, PressedChoice } from '../../simulator/CombatControls'
 import { StepModifier } from '../../simulator/ManualModifiers'
 import { customWeaponLine, withWeaponKeywords } from '../customUnitEdits'
 import {
@@ -136,7 +136,12 @@ function AbilityChoices({
     <div className="space-y-3">
       <fieldset className="flex min-w-0 flex-wrap gap-1.5" aria-label="Abilities">
         {PLAIN_ABILITIES.filter((ability) => fitsWeapon(ability, melee)).map(({ name }) => (
-          <Chip key={name} label={name} checked={hasAbility(keywords, name)} onChange={(on) => onChange(withAbility(keywords, name, on))} />
+          <PressedChip
+            key={name}
+            label={name}
+            checked={hasAbility(keywords, name)}
+            onChange={(on) => onChange(withAbility(keywords, name, on))}
+          />
         ))}
       </fieldset>
       <fieldset className="flex min-w-0 flex-wrap gap-1.5" aria-label="Abilities with a number">
@@ -166,7 +171,7 @@ function AbilityChoices({
           />
         ))}
       </fieldset>
-      <Choice
+      <PressedChoice
         label="Anti"
         ariaLabel="Add Anti against"
         inline
