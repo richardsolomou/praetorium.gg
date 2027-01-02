@@ -31,7 +31,7 @@ final class BackSwipe: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
   private var hold: UIView?
   private var awaited: Int?
   private var holds = 0
-  private var drag: (front: UIView, behind: UIView, shade: UIView)?
+  private var drag: (front: UIView, behind: UIView, shade: UIView, target: Int)?
 
   static func attach(to webView: WKWebView) -> BackSwipe {
     if let swipe = attached.object(forKey: webView) { return swipe }
@@ -64,13 +64,17 @@ final class BackSwipe: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
       // Until a swipe's page has drawn, this can still be word of an earlier one.
       guard awaited == nil || at == awaited else { return }
       index = at
-      guard awaited != nil else { return }
-      whenOnScreen { [weak self] in
-        guard let self, self.awaited == at else { return }
-        self.awaited = nil
-        if self.drag == nil { self.liftHold() }
-      }
+      drawn(at)
     default: break
+    }
+  }
+
+  private func drawn(_ entry: Int) {
+    guard awaited == entry else { return }
+    whenOnScreen { [weak self] in
+      guard let self, self.awaited == entry else { return }
+      self.awaited = nil
+      if self.drag == nil { self.liftHold() }
     }
   }
 
@@ -158,7 +162,7 @@ final class BackSwipe: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
     }
     shade.frame = behind.bounds
     hold = nil
-    drag = (front, behind, shade)
+    drag = (front, behind, shade, index - 1)
   }
 
   private func move(to progress: CGFloat) {
@@ -172,10 +176,15 @@ final class BackSwipe: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
   private func finish(back: Bool, progress: CGFloat, speed: CGFloat) {
     guard let drag, let webView else { return }
     if back {
-      index -= 1
-      awaited = index
-      // `goBack` passes over entries the page added without a tap of their own, which the page counts.
-      webView.evaluateJavaScript("history.back()")
+      index = drag.target
+      awaited = drag.target
+      // To the screen pictured rather than one step: a menu the touch closed has already stepped back over its own entry.
+      // The page takes the step, as the web view's own `goBack` passes over entries the page added without a tap of their own.
+      let steps = "const steps = history.state.__TSR_index - target; if (steps > 0) history.go(-steps); return steps > 0"
+      webView.callAsyncJavaScript(steps, arguments: ["target": drag.target], in: nil, in: .page) { [weak self] stepped in
+        if case .success(let value) = stepped, value as? Bool == true { return }
+        self?.drawn(drag.target)
+      }
     }
     let left = back ? 1 - progress : progress
     UIView.animate(
