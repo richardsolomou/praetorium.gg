@@ -1,0 +1,26 @@
+name: Dependencies
+description: Restore node_modules and the Playwright browser, installing them on a cache miss. Needs Node set up; only a miss sets up pnpm.
+runs:
+  using: composite
+  steps:
+    - name: Restore the dependencies
+      id: dependencies
+      uses: actions/cache@v6
+      with:
+        path: |
+          node_modules
+          mobile/node_modules
+          ~/.cache/ms-playwright
+        # Not package.json: every release bumps its version, and the lockfile records its dependencies. The static lane installs
+        # from the lockfile itself, so a package.json that disagrees with it still fails.
+        key: ${{ runner.os }}-${{ runner.arch }}-dependencies-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+    - if: steps.dependencies.outputs.cache-hit != 'true'
+      uses: pnpm/action-setup@v6
+      with:
+        run_install: false
+    - name: Install the dependencies
+      if: steps.dependencies.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm exec playwright install chromium --only-shell

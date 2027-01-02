@@ -1,4 +1,4 @@
-import type { BattleStatus } from '../core/battle'
+import type { BattleStatus } from '../core/battleLimits'
 import { battleOutcome, type BattleOutcome, playerOutcome, type StandingBattle } from '../core/standings'
 
 type BattleStage = { name: string; tint: string }

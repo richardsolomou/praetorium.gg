@@ -1,4 +1,4 @@
-import { isGameSize } from '../core/battle'
+import { isGameSize } from '../core/battleFormat'
 import { alliedSealedEventRosterLimit, sealedEventTableShape } from '../core/sealedEvent'
 import { newBattleSeats, type NewBattlePlayers } from '../core/newBattle'
 import type { TableShape } from '../core/tableShape'

@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import { rosterPickSchema, vsPickSchema } from '../../src/core/commands'
-import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, pointsBudgetOf } from '../../src/core/battle'
+import { rosterPickSchema, vsPickSchema } from '../../src/core/pickSchemas'
+import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, pointsBudgetOf } from '../../src/core/battleFormat'
 import { ROSTER_SOURCES } from '../../src/core/savedRoster'
 import { migrateStoredRoster } from '../../src/core/savedRosterMigrations'
-import { calculateRosterPrice, savedRosterPriceInput, unavailablePriceSelections } from '../../src/shared/pricing'
+import { calculateRosterPrice, unavailablePriceSelections } from '../../src/shared/pricing'
+import { savedRosterPriceInput } from '../../src/shared/rosterPriceInput'
 import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { LoadedRules } from '../../src/shared/rules'
 

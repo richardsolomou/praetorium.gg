@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import type { PreviewCard } from '../contracts/linkPreview'
+import { RecentlyUsed, remember } from '../core/collections'
 import { workSlots } from './agentPoolWork'
 import { notFound } from './notFound'
 import { previewDrawer } from './previewDrawer'
@@ -19,8 +20,22 @@ const drawInWorker = previewDrawer(
 )
 
 /** Only the built worker holds the fonts and WebAssembly, so development and tests draw in process. */
-const draw = async (card: PreviewCard): Promise<Uint8Array<ArrayBuffer>> =>
+const drawNew = async (card: PreviewCard): Promise<Uint8Array<ArrayBuffer>> =>
   process.env.NODE_ENV === 'production' ? drawInWorker(card) : (await import('./previewImage')).renderPreview(card)
+
+/** About a hundred kilobytes each. */
+const PREVIEWS_HELD = 128
+const drawn = new RecentlyUsed<string, Promise<Uint8Array<ArrayBuffer>>>(PREVIEWS_HELD)
+
+/** By everything the picture shows, since each app a link is shared in asks for it again. */
+function draw(card: PreviewCard) {
+  const key = JSON.stringify(card)
+  return remember(drawn, key, () => {
+    const drawing = drawNew(card)
+    drawing.catch(() => drawn.delete(key))
+    return drawing
+  })
+}
 
 /**
  * `load` answers null, the same 404 as a link to nothing, for anything a signed-out reader may not see; revocable

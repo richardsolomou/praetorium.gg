@@ -122,6 +122,8 @@ const statementOf = (
     : { matched: false, grants: [] }
 
 function blockOf<Block extends (typeof EFFECT_BLOCKS)[number]>(blocks: Readonly<Record<string, unknown>>, block: Block) {
+  // Every block is optional and most records state only a few.
+  if (blocks[block] === undefined) return undefined
   const parsed = vsDataEffectBlocksSchema.shape[block].safeParse(blocks[block])
   const value = parsed.success ? parsed.data : undefined
   return value !== null && typeof value === 'object' && 'unresolved' in value
@@ -542,6 +544,10 @@ const reachOf = ({ to, recipientKeywords }: { to: 'unit' | 'friendly'; recipient
   ...(recipientKeywords ? { keywords: recipientKeywords } : {}),
 })
 
+const weaponUpgradeTargetsSchema = z.array(z.object({ kind: z.literal('wargear'), id: z.string().min(1) })).min(1)
+const damagedHitModifierSchema = z.int().negative()
+const reserveDepartureSchema = z.int().min(1).max(5).nullable()
+
 /**
  * A block held back as unresolved states nothing, so what it would cover reads as not calculated.
  */
@@ -572,14 +578,11 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
   const reminder = blockOf(blocks, 'reminder')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
   const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
-  const weaponUpgradeTargets = z
-    .array(z.object({ kind: z.literal('wargear'), id: z.string().min(1) }))
-    .min(1)
-    .safeParse(blocks.weaponUpgradeTargets).data
+  const weaponUpgradeTargets = weaponUpgradeTargetsSchema.safeParse(blocks.weaponUpgradeTargets).data
   const combatMetadata = compactCombatMetadataSchema.safeParse(blocks.combatMetadata).data
   const attackerScopes = combatAttackerScopesSchema.safeParse(blocks.combatAttackerScopes).data
   const extraAttackScope = attackerScopes?.find((scope) => 'extraAttack' in scope && scope.extraAttack === 0)?.attackerScope
-  const damagedHitModifier = z.int().negative().safeParse(blocks.damagedHitModifier).data
+  const damagedHitModifier = damagedHitModifierSchema.safeParse(blocks.damagedHitModifier).data
   const restores = blockOf(blocks, 'restores')
   const printedCoreStratagems = [blocks.coreStratagems, blocks.extendedCoreStratagems].filter(Array.isArray).flat()
   const coreStratagems = readCoreStratagems(printedCoreStratagems)
@@ -700,7 +703,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
       : [],
   )
   const { weaponChanges, statChanges } = combat ? shownChangesOf(combat) : { weaponChanges: [], statChanges: [] }
-  const departureFromRound = z.int().min(1).max(5).nullable().safeParse(blocks.reserveDepartureFromRound).data
+  const departureFromRound = reserveDepartureSchema.safeParse(blocks.reserveDepartureFromRound).data
   return {
     ...(grants?.abilities || grants?.keywords || shown.length
       ? {
@@ -825,6 +828,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>, sou
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
     ...(options ? optionFactsOf(options, blocks.optionRuleRecords, optionIdentity) : {}),
     ...(optionIdentity?.alert ? { alertOption: optionIdentity.alert } : {}),
+    ...(optionIdentity?.requiresOption ? { requiresOption: optionIdentity.requiresOption } : {}),
     ...(optionIdentity?.recordsUnitOption ? { recordsUnitOption: true } : {}),
     ...(optionIdentity?.reopensUnitOptions?.length ? { reopensUnitOptions: optionIdentity.reopensUnitOptions } : {}),
     ...(references ? { references } : {}),
@@ -889,6 +893,7 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'partOf',
   'reminder',
   'alertOption',
+  'requiresOption',
   'recordsUnitOption',
   'reopensUnitOptions',
   'combat',

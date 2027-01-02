@@ -1,4 +1,4 @@
-import { type Phase, PHASES } from '../core/battle'
+import { type Phase, PHASES } from '../core/battlePhases'
 import type { Stratagem } from '../core/battleStratagems'
 import type { VsDataStratagem } from './vsData'
 

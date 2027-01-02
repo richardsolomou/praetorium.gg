@@ -1,24 +1,12 @@
 import { z } from 'zod'
-import {
-  asSecondary,
-  builtDetachments,
-  isKotcLimit,
-  missionsOpen,
-  MAX_EXEMPT_CP,
-  rosterlessDuel,
-  scoringDue,
-  secondaryDrawTarget,
-  sideCaptain,
-  sideOwes,
-  undrawnSecondaries,
-  validate,
-  type BattleState,
-  type Command,
-} from '../core/battle'
-import { FIXED_SECONDARIES } from '../core/battlePrep'
+import { asSecondary, MAX_EXEMPT_CP, validate, type BattleState, type Command } from '../core/battle'
+import { scoringDue, secondaryDrawTarget, sideOwes, undrawnSecondaries, scoringDueFromTheirTurn } from '../core/battleSecondaries'
+import { sideCaptain } from '../core/battleSides'
+import { isKotcLimit, rosterlessDuel, builtDetachments, FIXED_SECONDARIES } from '../core/battleFormat'
+import { missionsOpen } from '../core/battleSeats'
 import type { BattleView } from '../core/battleView'
-import { scoringDueFromTheirTurn } from '../core/battleSecondaries'
-import { commandSchema, idSchema, rosterLimitSchema, ruleIdSchema } from '../core/commands'
+import { commandSchema } from '../core/commands'
+import { idSchema, rosterLimitSchema, ruleIdSchema } from '../core/idSchemas'
 import { currentBattleDetachmentIds, purchasedBattleDetachmentIds } from '../core/retiredCatalogueIds'
 import { sideStratagems } from '../core/sideStratagems'
 import { battlefieldMatchupIds } from '../contracts/terrainReference'

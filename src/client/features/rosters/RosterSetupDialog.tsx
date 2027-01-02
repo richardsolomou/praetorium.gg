@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { reviewRosterSetup, type RosterSetupReview as SetupReview } from './rosterSetupReview'
 import { SetupReviewDialog } from './SetupReviewDialog'
-import { dispositionChoice, withOfferedDisposition, withOptionalRule } from './setupChanges'
+import { dispositionChoice, withOfferedDisposition, withOptionalRule, detachmentChoice } from './setupChanges'
 import { rulesVersionChoices } from './rulesVersionChoices'
 import { type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { errorMessage } from '../../queryClient'
@@ -26,7 +26,7 @@ import {
   type OptionalRuleId,
   pointsBudgetError,
   ROSTER_NAME_MAX_LENGTH,
-} from '../../../core/battle'
+} from '../../../core/battleFormat'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
 import { VISIBILITY_NAME, visibilityDetail, visibilityReach } from './visibility'
@@ -41,7 +41,7 @@ import { Problem } from '../../components/Problem'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 import { COMBAT_PATROL, isPatrolList, type OfferedPatrol } from '../../../core/combatPatrol'
 import { PatrolField } from './PatrolField'
-import { DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'
+import { DetachmentsField, FactionField } from './ArmyChoiceFields'
 import { BattleSizeField, ChoiceMark } from '../../components/SetupPicker'
 
 type Detachment = {

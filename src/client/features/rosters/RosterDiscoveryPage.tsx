@@ -1,7 +1,7 @@
 import { editionFamilyId } from '../../../core/catalogueEdition'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { Bookmark, Copy, Eye, ScrollText, Swords, Users, X } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
@@ -10,7 +10,7 @@ import { buttonClass } from '../../components/buttonClass'
 import { ROSTER_SEARCH_MAX_LENGTH, type RosterAudience } from '../../../core/rosterDiscovery'
 import { type Facet, facetText, parseFacet } from '../../../core/listFilter'
 import { uniqueBy } from '../../../core/collections'
-import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
+import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battleFormat'
 import { tallyOf } from '../../../core/facetCounts'
 import { PageContent } from '../../components/Page'
 import { LoadFailed } from '../../components/LoadFailed'
@@ -38,7 +38,7 @@ import {
 } from '../../queries'
 import { useListFactions } from '../../listFactions'
 import { errorMessage } from '../../queryClient'
-import { factionSlugGroups } from './builder/factions'
+import { factionSlugGroups, shortName } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from '../../../core/factionFamilies'
@@ -80,7 +80,8 @@ import {
   tournamentFilter,
   trendingFilters,
 } from './discoveryFilters'
-import { RECORD_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
+import { RECORD_GROUPS, PLAYERS_GROUPS } from './WinningListsPage'
+import { WinningListCard, type WinningList } from './WinningListCard'
 import { useDuplicateWinningList } from './duplicateWinningList'
 import { TournamentListSources } from './TournamentListSources'
 import { BLED_ROWS, DiscoveredRosterSkeleton, MoreLists } from './DiscoveredRosterSkeleton'
@@ -92,10 +93,9 @@ import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, 
 import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { catalogueOf, type Discovered, type DiscoverRow, type ListRow, type PlayedArmy, useDiscoverRows } from './discoverRows'
 import { useDiscoverReloadScroll } from './discoverScroll'
-import { shortName } from './builder/factions'
 import { isLoadout } from '../../../core/fieldedUnits'
 import { detachmentFilter, useUnitFilter } from './discoveryArmyFilters'
-import { UnitLikeDialog } from './UnitLikeDialog'
+import { preloadUnitLikeDialog, UnitLikeDialog } from './lazyUnitLikeDialog'
 import { routeSlug } from '../../../core/slug'
 import { armyAddressing } from './armyAddress'
 import { unitAddressing } from './unitAddress'
@@ -128,6 +128,8 @@ export function RosterDiscoveryPage({
   const played = view === 'played'
   const navigate = useNavigate()
   const path = useRouterState({ select: (state) => state.location.href })
+  const router = useRouter()
+  useEffect(() => preloadUnitLikeDialog(router), [router])
   const { data: me } = useQuery(meQuery())
   const indexResult = useQuery(factionIndexQuery())
   const factions = indexResult.data?.factions ?? []
@@ -466,9 +468,7 @@ export function RosterDiscoveryPage({
       {account.prompt}
       <UnitLikeDialog
         open={refining !== null}
-        onOpenChange={(open) => {
-          if (!open) setRefining(null)
-        }}
+        onClose={() => setRefining(null)}
         books={chosenFactions.map((faction) => ({
           catalogueId: faction.id,
           name: faction.displayName,

@@ -1,5 +1,24 @@
-import { and, asc, desc, eq, exists, getTableColumns, gte, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { z } from 'zod'
 import { reduceBattle, type Command, type LoggedCommand } from '../../../core/battle'
 import { BATTLE_DIGEST_VERSION, battleDigest, type BattleDigest } from '../../../core/battleDigest'
@@ -11,7 +30,7 @@ import { standingsViewQuery, compareStandings, currentRating } from '../../../co
 import { isGuestSeat } from '../../../core/newBattle'
 import { claimedLog } from '../../../core/guestSession'
 import { battleFoldArgs } from '../../../core/offlineBattle'
-import { groupBy, remember } from '../../../core/collections'
+import { groupBy, RecentlyUsed, remember } from '../../../core/collections'
 import { historyCopy } from '../../../core/historyIds'
 import { IMPORT_SOURCES } from '../../../core/importSources'
 import { storedBattleResultSchema } from '../../../contracts/battleResults'
@@ -19,6 +38,7 @@ import type * as schema from '../../../db/schema'
 import { user } from '../../../db/authSchema'
 import {
   achievementChecks,
+  battleChanges as battleChangeRows,
   battleDrafts,
   battleResults,
   battles,
@@ -77,23 +97,41 @@ async function practiceIdsAmong(ctx: Context, seats: readonly SeatRow[]) {
 }
 
 export async function battleSeats(ctx: Context, battleId: string) {
-  const battle = await ctx.db.battles.id.find(battleId)
+  const [battle, rows] = await Promise.all([ctx.db.battles.id.find(battleId), ctx.db.battleUsers.battleId.filter(battleId)])
   if (!battle) throw new SenderError('Battle unavailable')
-  const rows = await ctx.db.battleUsers.battleId.filter(battleId)
   return seatedFrom(battle, rows, await practiceIdsAmong(ctx, rows))
 }
 
 export type BattleSeats = Awaited<ReturnType<typeof battleSeats>>
 
 export async function battleData(ctx: Context, battleId: string, seated?: BattleSeats) {
-  const { battle, rows, seats } = seated ?? (await battleSeats(ctx, battleId))
-  return { battle, seats, log: battleLog(await ctx.db.commands.battleId.filter(battleId), rows, parsedIn(ctx)) }
+  const [{ battle, rows, seats }, commands] = await Promise.all([
+    seated ?? battleSeats(ctx, battleId),
+    ctx.db.commands.battleId.filter(battleId),
+  ])
+  return { battle, seats, log: parsedLog(battleId, commands, rows) }
 }
 
 type ParsedCommand = { command: Command; operationId?: string } | null
-const parsedCommands = new WeakMap<Context, Map<string, ParsedCommand>>()
-/** Parsed commands by their text, since a write folds its battle's log again as it commits. */
-const parsedIn = (ctx: Context) => remember(parsedCommands, ctx, () => new Map<string, ParsedCommand>())
+/** As many as are played at once, since each holds its armies. */
+const PARSED_LOGS = 32
+/**
+ * Each battle's commands by their stored text, as a log is read and folded several times for every command sent. Only for
+ * readers that leave a command as it is: `callProduct` answers with a copy.
+ */
+const parsedLogs = new RecentlyUsed<string, Map<string, ParsedCommand>>(PARSED_LOGS)
+
+function parsedLog(battleId: string, commands: readonly RowOf<typeof schema.commands>[], rows: readonly SeatRow[]) {
+  const known = parsedLogs.get(battleId)
+  const parsed = new Map(
+    commands.map(({ body }) => {
+      const held = known?.get(body)
+      return [body, held === undefined ? parsedCommand(body) : held]
+    }),
+  )
+  parsedLogs.set(battleId, parsed)
+  return battleLog(commands, rows, parsed)
+}
 
 /** Null for a stored command its schema can't read, which every reader leaves out of the log. */
 function parsedCommand(stored: string): ParsedCommand {
@@ -175,9 +213,11 @@ type BattleSummary = { at: bigint; begun: boolean; finishedAt: bigint | undefine
 
 const summaryKey = (battleId: string) => `battle-summary:${battleId}`
 
-async function foldSummary(ctx: Context, seated: BattleSeats): Promise<BattleSummary> {
-  const { log, state } = await battleState(ctx, seated.battle.id, seated)
-  let at = seated.battle.createdAt
+const foldSummary = async (ctx: Context, seated: BattleSeats) => summaryOf(seated, (await battleData(ctx, seated.battle.id, seated)).log)
+
+function summaryOf({ battle, seats }: BattleSeats, log: LoggedCommand[]): BattleSummary {
+  const state = reduceBattle(...battleFoldArgs(seats, log))
+  let at = battle.createdAt
   for (const command of log) if (BigInt(command.at) > at) at = BigInt(command.at)
   const finished = state.status === 'finished' ? log.at(-1)?.at : undefined
   return {
@@ -206,24 +246,43 @@ function storedSummary(ctx: Context, row: RowOf<typeof schema.battleSummaries> |
 /** Runs just before the transaction commits, once every write to the battle is in, so reads never fold or write. */
 export function resummarize(ctx: Context, battleId: string) {
   ctx.beforeCommit.set(summaryKey(battleId), async () => {
-    const battle = await ctx.db.battles.id.find(battleId)
+    const [battle, rows, commands] = await Promise.all([
+      ctx.db.battles.id.find(battleId),
+      ctx.db.battleUsers.battleId.filter(battleId),
+      ctx.db.commands.battleId.filter(battleId),
+    ])
     if (!battle) {
       await ctx.db.battleSummaries.battleId.delete(battleId)
       return
     }
-    const rows = await ctx.db.battleUsers.battleId.filter(battleId)
-    const summary = await foldSummary(ctx, seatedFrom(battle, rows, await practiceIdsAmong(ctx, rows)))
-    const row = {
-      battleId,
-      at: summary.at,
-      begun: summary.begun,
-      finishedAt: summary.finishedAt ?? null,
-      version: BATTLE_DIGEST_VERSION,
-      digest: JSON.stringify(summary.digest),
-    }
-    await ctx.sql.insert(battleSummaries).values(row).onConflictDoUpdate({ target: battleSummaries.battleId, set: row })
+    const seated = seatedFrom(battle, rows, await practiceIdsAmong(ctx, rows))
+    await storeSummaries(ctx, [summaryRow(battleId, summaryOf(seated, parsedLog(battleId, commands, rows)))])
   })
 }
+
+const summaryRow = (battleId: string, summary: BattleSummary) => ({
+  battleId,
+  at: summary.at,
+  begun: summary.begun,
+  finishedAt: summary.finishedAt ?? null,
+  version: BATTLE_DIGEST_VERSION,
+  digest: JSON.stringify(summary.digest),
+})
+
+const storeSummaries = (ctx: Context, rows: ReturnType<typeof summaryRow>[]) =>
+  ctx.sql
+    .insert(battleSummaries)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: battleSummaries.battleId,
+      set: {
+        at: sql`excluded.at`,
+        begun: sql`excluded.begun`,
+        finishedAt: sql`excluded.finished_at`,
+        version: sql`excluded.version`,
+        digest: sql`excluded.digest`,
+      },
+    })
 
 export async function battleSummary(ctx: Context, battleId: string) {
   return storedSummary(ctx, await ctx.db.battleSummaries.battleId.find(battleId)) ?? foldSummary(ctx, await battleSeats(ctx, battleId))
@@ -406,11 +465,8 @@ export const battleSeatsByToken = readProcedure({ token: t.string() }, async (tx
 export const battleByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   const battle = await tx.db.battles.token.find(token)
   if (!battle) return null
-  const data = await battleData(tx, battle.id)
-  return {
-    ...data,
-    ...((await tx.db.battleImports.battleId.find(battle.id)) ? { imported: true } : {}),
-  }
+  const [data, imported] = await Promise.all([battleData(tx, battle.id), tx.db.battleImports.battleId.find(battle.id)])
+  return { ...data, ...(imported ? { imported: true } : {}) }
 })
 
 /**
@@ -597,10 +653,14 @@ export const battlesForOperator = readProcedure({ battleIds: t.array(t.string())
 async function playedCandidates(ctx: Context, battleIds: readonly string[]) {
   const ids = [...new Set(battleIds)]
   if (!ids.length) return []
-  const held = await ctx.db.battles.id.filterAny(ids)
-  const summaries = new Map((await ctx.db.battleSummaries.battleId.filterAny(ids)).map((row) => [row.battleId, row]))
-  const drafts = new Set((await ctx.db.battleDrafts.battleId.filterAny(ids)).map((row) => row.battleId))
-  const seatRows = await ctx.db.battleUsers.battleId.filterAny(ids)
+  const [held, summaryRows, draftRows, seatRows] = await Promise.all([
+    ctx.db.battles.id.filterAny(ids),
+    ctx.db.battleSummaries.battleId.filterAny(ids),
+    ctx.db.battleDrafts.battleId.filterAny(ids),
+    ctx.db.battleUsers.battleId.filterAny(ids),
+  ])
+  const summaries = new Map(summaryRows.map((row) => [row.battleId, row]))
+  const drafts = new Set(draftRows.map((row) => row.battleId))
   const practiceIds = await practiceIdsAmong(ctx, seatRows)
   const seatsOf = groupBy(seatRows, (row) => row.battleId)
   return held.flatMap((battle) => {
@@ -626,7 +686,12 @@ async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
   })
 }
 
-export const playedInPublic = async (ctx: Context, battleId: string) => (await playedInPublicAmong(ctx, [battleId])).length > 0
+/** Reads a battle's log only where no summary of this digest version's tells whether it finished. */
+export async function playedInPublicIds(ctx: Context, battleIds: readonly string[]) {
+  const candidates = groupBy(await playedCandidates(ctx, battleIds), ({ stored }) => stored !== undefined)
+  const ids = (held = candidates.get(true) ?? []) => held.map(({ battle }) => battle.id)
+  return new Set([...ids(), ...(await playedInPublicAmong(ctx, ids(candidates.get(false) ?? []))).map(({ battle }) => battle.id)])
+}
 
 /**
  * Checked again because a feed page or digest read earlier may since have been reopened, hidden or joined by a practice opponent.
@@ -657,6 +722,49 @@ export const playedRevisionsForOperator = readProcedure(
   },
 )
 
+/**
+ * Every finished battle the public feed shows, newest first, from its summary alone; one folded by another digest version may
+ * turn out unfinished.
+ */
+export const playedBattleRevisions = readProcedure({}, async (tx) => {
+  const id = battleSummaries.battleId
+  const rows = await tx.sql
+    .select({ battleId: id, revision: battleChangeRows.revision })
+    .from(battleSummaries)
+    .leftJoin(battleChangeRows, eq(battleChangeRows.battleId, id))
+    .where(
+      and(
+        or(isNotNull(battleSummaries.finishedAt), ne(battleSummaries.version, BATTLE_DIGEST_VERSION)),
+        notExists(
+          tx.sql
+            .select({ one: sql`1` })
+            .from(battleDrafts)
+            .where(eq(battleDrafts.battleId, id)),
+        ),
+        notInArray(
+          id,
+          tx.sql
+            .select({ id: battleUsers.battleId })
+            .from(battleUsers)
+            .innerJoin(practiceOpponents, eq(practiceOpponents.userId, battleUsers.userId)),
+        ),
+      ),
+    )
+    .orderBy(desc(battleSummaries.at), desc(id))
+  return rows.map(({ battleId, revision }) => ({ battleId, revision: revision ?? 0n }))
+})
+
+/** Leaves out a battle no longer finished or public, in the order given. */
+export const playedBattleCards = readProcedure({ battleIds: t.array(t.string()) }, async (tx, { battleIds }) => {
+  if (battleIds.length > 500) throw new SenderError('Too many battles')
+  const played = (await playedCandidates(tx, battleIds)).map(({ battle }) => battle.id)
+  const held = new Set(played)
+  return battleCards(
+    tx,
+    battleIds.filter((battleId) => held.has(battleId)),
+  )
+})
+
 export const refreshBattleSummaries = procedure({ limit: t.u32() }, async (tx, { limit }) => {
   const stale = await tx.sql
     .select({ id: battles.id })
@@ -664,7 +772,23 @@ export const refreshBattleSummaries = procedure({ limit: t.u32() }, async (tx, {
     .leftJoin(battleSummaries, eq(battleSummaries.battleId, battles.id))
     .where(or(isNull(battleSummaries.battleId), ne(battleSummaries.version, BATTLE_DIGEST_VERSION)))
     .limit(limit)
-  for (const { id } of stale) resummarize(tx, id)
+  const ids = stale.map(({ id }) => id)
+  if (!ids.length) return 0
+  const [battleRows, seatRows, commandRows] = await Promise.all([
+    tx.db.battles.id.filterAny(ids),
+    tx.db.battleUsers.battleId.filterAny(ids),
+    tx.db.commands.battleId.filterAny(ids),
+  ])
+  const practiceIds = await practiceIdsAmong(tx, seatRows)
+  const seatsOf = groupBy(seatRows, (row) => row.battleId)
+  const commandsOf = groupBy(commandRows, (row) => row.battleId)
+  const rows = []
+  for (const battle of battleRows) {
+    await yieldToEventLoop()
+    const seated = seatedFrom(battle, seatsOf.get(battle.id) ?? [], practiceIds)
+    rows.push(summaryRow(battle.id, summaryOf(seated, battleLog(commandsOf.get(battle.id) ?? [], seated.rows))))
+  }
+  await storeSummaries(tx, rows)
   return stale.length
 })
 
@@ -1112,13 +1236,13 @@ export const ratingChanges = readProcedure({ tokens: t.array(t.string()) }, asyn
 
 async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
   if (tokens.length > 500) throw new SenderError('Too many battles')
-  const changes = []
-  for (const token of tokens) {
-    const battle = await tx.db.battles.token.find(token)
-    const steps = battle ? (await tx.db.ratingSteps.battleId.filter(battle.id)).filter((step) => step.table === '') : []
-    if (steps.length) changes.push({ token, changes: Object.fromEntries(steps.map((step) => [step.playerId, step.change])) })
-  }
-  return changes
+  const battleRows = new Map((await tx.db.battles.token.filterAny(tokens)).map((battle) => [battle.token, battle.id]))
+  const overall = (await tx.db.ratingSteps.battleId.filterAny([...battleRows.values()])).filter((step) => step.table === '')
+  const stepsOf = groupBy(overall, (step) => step.battleId)
+  return tokens.flatMap((token) => {
+    const steps = stepsOf.get(battleRows.get(token) ?? '') ?? []
+    return steps.length ? [{ token, changes: Object.fromEntries(steps.map((step) => [step.playerId, step.change])) }] : []
+  })
 }
 
 export const battleResultsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
@@ -1131,23 +1255,23 @@ export const battleResultsByUser = readProcedure({ userId: t.string() }, async (
 export const achievementStatus = readProcedure({ userId: t.string() }, async (tx, { userId }) => await achievementStatusFor(tx, userId))
 
 async function achievementStatusFor(tx: Context, userId: string) {
-  const check = await tx.db.achievementChecks.userId.find(userId)
+  const [check, earned] = await Promise.all([tx.db.achievementChecks.userId.find(userId), tx.db.earnedAchievements.userId.filter(userId)])
   return {
     revision: check?.revision ?? 0n,
     checked: check?.checked ?? 0n,
-    earned: (await tx.db.earnedAchievements.userId.filter(userId)).flatMap(({ achievementId, earnedAt, held, seen }) =>
+    earned: earned.flatMap(({ achievementId, earnedAt, held, seen }) =>
       held ? [{ achievementId, earnedAt: earnedAt ?? null, seen }] : [],
     ),
   }
 }
 
 /** Checks freshness in the read's own transaction; a miss leaves the refresh to the caller. */
-export const currentStandingsView = procedure(
+export const currentStandingsView = readProcedure(
   { results: t.string(), ratings: t.string(), payload: t.string() },
   async (tx, { payload, ...versions }) => {
     const view = decodePayload(standingsViewQuery, payload, 'Invalid standings view')
-    const state = await tx.db.derivedState.name.find(STANDINGS)
-    if (!state || !standingsAreFresh(state, await standingsRevision(tx), versions)) return null
+    const [state, revision] = await Promise.all([tx.db.derivedState.name.find(STANDINGS), standingsRevision(tx)])
+    if (!state || !standingsAreFresh(state, revision, versions)) return null
     if (view.kind === 'achievements') return await achievementStatusFor(tx, view.userId)
     if (view.kind === 'changes') return await ratingChangesFor(tx, view.tokens)
     return await playerStandingsFor(tx, { userId: view.userId, activeSince: BigInt(view.activeSince) })
@@ -1216,10 +1340,24 @@ export const markAchievementsSeen = procedure({ userId: t.string(), achievementI
 export const syncAchievementDefinitions = procedure({ version: t.string() }, async (tx, { version }) => {
   const state = await derivedState(tx, ACHIEVEMENTS)
   if (state.version === version) return false
-  for (const userId of await accountIds(tx)) {
-    await recheckAchievements(tx, userId)
-    await tx.db.achievementChecks.userId.update({ ...(await tx.db.achievementChecks.userId.find(userId))!, quiet: true })
-  }
+  await tx.sql
+    .insert(achievementChecks)
+    .select(
+      tx.sql
+        .select({
+          userId: user.id,
+          revision: sql<bigint>`1::bigint`.as('revision'),
+          checked: sql<bigint>`0::bigint`.as('checked'),
+          quiet: sql<boolean>`true`.as('quiet'),
+        })
+        .from(user)
+        // The order `recheckAchievements` takes them in, so the two queue rather than deadlock.
+        .orderBy(sql`${user.id} collate "C"`),
+    )
+    .onConflictDoUpdate({
+      target: achievementChecks.userId,
+      set: { revision: sql`${achievementChecks.revision} + 1`, quiet: true },
+    })
   await tx.db.derivedState.name.update({ ...state, version })
   return true
 })

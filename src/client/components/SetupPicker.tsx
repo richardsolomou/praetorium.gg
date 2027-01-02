@@ -1,7 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { type BattleSize, battleSizeOptionLabel, detachmentPointBudget, GAME_SIZES } from '../../core/battle'
+import { type BattleSize, battleSizeOptionLabel, detachmentPointBudget, GAME_SIZES } from '../../core/battleFormat'
 import { COMBAT_PATROL, PATROL_LIMIT } from '../../core/combatPatrol'
 import type { OnboardingTarget } from '../onboardingTargets'
 import { buttonClass } from './buttonClass'

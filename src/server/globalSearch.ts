@@ -12,7 +12,7 @@ import {
 
 export type { GlobalSearchIndex, GlobalSearchResult }
 import type { RuleSummary } from '../contracts/rules'
-import { type LoadedCatalogue } from '../shared/catalogueIndex'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { alliedSource, listedAsIn, vsReferenceUnitsIn, vsUnitName } from '../shared/vsDataOffers'
 import { vsReferenceSlugsIn } from './vsReferencePages'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'

@@ -1,4 +1,4 @@
-import { enforces, pointsBudgetOf } from './battle'
+import { enforces, pointsBudgetOf } from './battleFormat'
 
 /** `waivable` marks a broken list rule a roster may switch off; an unmarked error always stops the list. */
 type LegalityError = { entryName: string; message: string; waivable?: true }

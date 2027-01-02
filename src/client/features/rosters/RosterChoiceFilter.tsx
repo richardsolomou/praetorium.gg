@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { listSizeChoices } from '../../../core/battle'
+import { listSizeChoices } from '../../../core/battleFormat'
 import { listSizeKey } from '../../../core/combatPatrol'
 import { countBy } from '../../../core/collections'
 import { type FacetAddress, facetMatches, facetText } from '../../../core/listFilter'

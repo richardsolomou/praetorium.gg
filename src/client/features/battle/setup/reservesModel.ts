@@ -1,5 +1,5 @@
 import { attachedUnitList, attachedUnitName, attachedUnits, type AttachedUnit } from '../../../../core/attachedUnits'
-import { attachedUnitLabels, isFirstHalf } from '../../../../core/battle'
+import { attachedUnitLabels, isFirstHalf } from '../../../../core/battleUnits'
 import type { UnitSplit } from '../../../../core/unitSplit'
 import type { Army } from '../../../sides'
 import { shelvesOf } from '../../../unitGroups'

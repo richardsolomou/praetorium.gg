@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { plainQuotes, printedNumber } from './text'
 import { defaultListName, type TextRoster, type TextRosterUnit, WTC_SECTION } from './textRoster'
-import { GAME_SIZES } from './battle'
+import { GAME_SIZES } from './battleFormat'
 
 const unitHeader = /^(?:Char\d+:\s*)?(\d+)x\s+(.+?)\s+\(\d[\d,]*\s*(?:pts?|points?)\)(?::\s*(.*))?$/i
 const modelLine = /^[•*]\s*(\d+)x\s+([^:]+?)(?::\s*(.*))?$/

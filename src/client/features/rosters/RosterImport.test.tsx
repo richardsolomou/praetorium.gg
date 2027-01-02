@@ -26,6 +26,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   useLocation: ({ select }: { select: (location: { hash: string; state: object }) => unknown }) =>
     select({ hash: 'code=PR2.scanned', state: {} }),
   useNavigate: () => mocks.navigate,
+  useRouter: () => ({ state: { isLoading: false }, subscribe: () => () => {} }),
 }))
 // The server's reading of an exchange code whose second entry the rules version no longer builds: it keeps the entry, to
 // replace, and names it among the choices to check.
@@ -72,7 +73,7 @@ it('counts an exchange entry kept only to be replaced as kept, never as matched'
       </QueryClientProvider>,
     ),
   )
-  expect(document.body.textContent).toContain('1 of 2 matched entry')
+  await vi.waitFor(() => expect(document.body.textContent).toContain('1 of 2 matched entry'))
   await act(async () => root.unmount())
   container.remove()
 })

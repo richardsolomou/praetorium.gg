@@ -18,7 +18,7 @@ import { useCommand } from './useCommand'
 import { confirmedSeq } from '../../battlePredictions'
 import { useLiveBattle } from '../../liveUpdates'
 import { setNativeBattleActive } from '../../nativeBridge'
-import { warmLocalRules } from '../../offline/construction'
+import { usePreloadedBattleSimulator } from '../simulator/lazyBattleSimulator'
 import type { openBattle } from '../../functions'
 
 export function BattlePage({ token }: { token: string }) {
@@ -56,7 +56,21 @@ function WatchedBattle({
 function SeatedBattle({ token, screen }: { token: string; screen: Extract<Awaited<ReturnType<typeof openBattle>>, { kind: 'battle' }> }) {
   useLiveBattle(token)
   // Taps are shown from the rules on this device, which take a moment to prepare.
-  useEffect(() => warmLocalRules(), [])
+  useEffect(() => {
+    let stop: (() => void) | undefined
+    let left = false
+    void import('../../offline/construction').then(
+      ({ warmLocalRules }) => {
+        if (!left) stop = warmLocalRules()
+      },
+      () => undefined,
+    )
+    return () => {
+      left = true
+      stop?.()
+    }
+  }, [])
+  usePreloadedBattleSimulator()
   useEffect(() => {
     setNativeBattleActive(true)
     return () => {

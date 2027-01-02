@@ -17,9 +17,9 @@ import { vsDataRuleDocuments } from '../shared/ruleDocuments'
 import { formerRuleIds } from '../core/legacyRuleIds'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { catalogueDirectory } from './catalogueIndex'
-import { type LoadedCatalogue } from '../shared/catalogueIndex'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { compareText, joinKey } from '../core/text'
-import { type LoadedRules } from '../shared/rules'
+import type { LoadedRules } from '../shared/rules'
 import { completeSteps, type Steps } from '../shared/steps'
 export function loadRules(...args: Parameters<typeof loadRulesSteps>): LoadedRules | null {
   return completeSteps(loadRulesSteps(...args))

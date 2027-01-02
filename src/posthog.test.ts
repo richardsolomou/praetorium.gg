@@ -1,14 +1,12 @@
-import type { PostHog } from 'posthog-js'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const client = vi.hoisted(() => ({ __loaded: false, capture: vi.fn(), config: {}, _is_bot: vi.fn(() => false) }))
+const client = vi.hoisted(() => ({ config: {}, _is_bot: vi.fn(() => false) }))
 vi.mock('posthog-js', () => ({ posthog: client }))
 
 import {
   POSTHOG_BROWSER_OPTIONS,
   applicationPostHogOptions,
   browserEventContext,
-  captureWhenLoaded,
   dropBotLogs,
   dropUnactionableExceptions,
   dropWhileImpersonating,
@@ -21,9 +19,6 @@ import {
 afterEach(() => {
   setImpersonating(false)
   vi.unstubAllGlobals()
-  POSTHOG_BROWSER_OPTIONS.loaded(client as unknown as PostHog)
-  client.__loaded = false
-  client.capture.mockReset()
 })
 
 it.each([
@@ -439,24 +434,6 @@ it.each([
 ])('keeps an exception that names a fault in the page: %s', (value) => {
   const error = exception(value)
   expect(dropUnactionableExceptions(error)).toBe(error)
-})
-
-it('captures at once when the SDK has loaded', () => {
-  client.__loaded = true
-  captureWhenLoaded('page_not_found', { path: '/:id' })
-  expect(client.capture).toHaveBeenCalledWith('page_not_found', { path: '/:id' })
-})
-
-it('holds a capture made before the SDK loads', () => {
-  captureWhenLoaded('page_not_found', { path: '/:id' })
-  expect(client.capture).not.toHaveBeenCalled()
-})
-
-it('sends a held capture once when the SDK loads', () => {
-  captureWhenLoaded('page_not_found', { path: '/:id' })
-  POSTHOG_BROWSER_OPTIONS.loaded(client as unknown as PostHog)
-  POSTHOG_BROWSER_OPTIONS.loaded(client as unknown as PostHog)
-  expect(client.capture.mock.calls).toEqual([['page_not_found', { path: '/:id' }]])
 })
 
 it('drops what an admin does while viewing as a player', () => {

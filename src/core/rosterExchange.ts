@@ -9,8 +9,9 @@ import {
   POINTS_BUDGET_MIN,
   pointsBudgetError,
   ROSTER_NAME_MAX_LENGTH,
-} from './battle'
-import { detachmentIdSchema, idSchema as id, rosterLimitSchema, rosterPickSchema } from './commands'
+} from './battleFormat'
+import { rosterPickSchema } from './pickSchemas'
+import { detachmentIdSchema, idSchema as id, rosterLimitSchema } from './idSchemas'
 import { sentRosterIds } from './retiredCatalogueIds'
 import type { RosterPick } from './roster'
 import { picksWithoutPlan } from './startingPlan'

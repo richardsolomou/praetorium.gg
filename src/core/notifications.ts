@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ROSTER_NAME_MAX_LENGTH } from './battle'
+import { ROSTER_NAME_MAX_LENGTH } from './battleFormat'
 
 const SEALED_EVENT_KINDS = [
   'sealed-event-revealed',

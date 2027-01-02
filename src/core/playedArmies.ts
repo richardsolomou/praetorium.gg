@@ -1,4 +1,5 @@
-import { builtDetachments, type Roster } from './battle'
+import type { Roster } from './battle'
+import { builtDetachments } from './battleFormat'
 import type { BattleDigest } from './battleDigest'
 import { byId } from './collections'
 import { facetActive, facetMatches, periodBounds, withinPeriod } from './listFilter'

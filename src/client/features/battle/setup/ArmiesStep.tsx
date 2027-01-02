@@ -12,8 +12,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../components/AlertDialog'
-import { fitsBattleSize, pointsBudgetOf } from '../../../../core/battle'
-import { type BattleView } from '../../../../core/battleView'
+import { fitsBattleSize, pointsBudgetOf } from '../../../../core/battleFormat'
+import type { BattleView } from '../../../../core/battleView'
 import { errorMessage } from '../../../queryClient'
 import { playerRostersQuery, rostersLentToMeQuery, savedRosterSummariesQuery, type QueryData } from '../../../queries'
 import type { Side } from '../../../sides'

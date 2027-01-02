@@ -5,6 +5,7 @@ import {
   type CombatRule,
   type CombatRuleChoice,
   type CombatRuleEffect,
+  type RecordedCombatPick,
   combatRuleSelections,
   withBattlePicks,
 } from './combatRules'
@@ -62,6 +63,31 @@ it('activates the options of the stated menu alone when two menus have the same 
 })
 
 describe('a rule whose options a battle recorded', () => {
+  it('starts a dependent switch on only for the unit’s recorded option and keeps manual overrides', () => {
+    const required = { label: 'New stance', ruleRecord: 'ability:test.stances', optionId: 'first' }
+    const dependent = rule('Extra range', [{ label: 'Additional effect', effects: [gives('Assault')] }], {
+      requiresOption: required,
+    })
+    const renamed = {
+      rule: 'Stances',
+      ruleRecord: required.ruleRecord,
+      options: ['Old stance'],
+      selections: [{ ...required, label: 'Old stance' }],
+    }
+    const selected = (pick: RecordedCombatPick | undefined, override?: number) => {
+      const read = withBattlePicks([dependent], pick ? [pick] : undefined)
+      const current = combatRuleSelections(read, override === undefined ? {} : { [dependent.id]: override })
+      return current.active(read).flatMap(({ effects }) => effects)
+    }
+    expect(selected(renamed)).toEqual([gives('Assault')])
+    expect(selected(renamed, 0)).toEqual([])
+    expect(selected(undefined)).toEqual([])
+    expect(selected(undefined, 1)).toEqual([gives('Assault')])
+    expect(selected({ ...renamed, selections: [{ ...required, optionId: 'other' }] })).toEqual([])
+    expect(selected({ ...renamed, ruleRecord: 'ability:test.namesake' })).toEqual([])
+    expect(selected({ rule: renamed.rule, ruleRecord: required.ruleRecord, options: [required.label] })).toEqual([])
+  })
+
   it('starts on the option recorded, and stays off without one', () =>
     expect([active([doctrina], { 'Doctrina Imperatives': ['Protector Imperative'] }), active([doctrina])]).toEqual([['Heavy'], []]))
 

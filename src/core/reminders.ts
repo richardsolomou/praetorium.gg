@@ -2,11 +2,10 @@ import { groupBy } from './collections'
 import { capitalised } from './text'
 import { z } from 'zod'
 import { menuOptionSchema } from './choiceOption'
-import type { Phase, StratagemWindow, TurnScope } from './battle'
+import { type Phase, type StratagemWindow, type TurnScope, BATTLE_ROUNDS, TURN_SCOPES } from './battlePhases'
 import type { ReservesMove, Stratagem } from './battleStratagems'
 import type { TextFacts } from './textFacts'
 // From the phases module, not the fold's, so the fold can read `reminderDue` without a cycle at load.
-import { BATTLE_ROUNDS, TURN_SCOPES } from './battlePhases'
 import { routeSlug } from './slug'
 
 const REMINDER_MOMENTS = ['phase-start', 'phase-end', 'turn-start', 'turn-end', 'round-start', 'round-end'] as const

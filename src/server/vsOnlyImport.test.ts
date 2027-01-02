@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { importNamesOf } from '../shared/importNames'
-import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
+import { calculateRosterPrice } from '../shared/pricing'
+import { SAVED_DATASHEET_UNAVAILABLE } from '../shared/retiredDatasheet'
 import { importRosterFile } from '../shared/rosterFiles'
 import type { LoadedRules } from '../shared/rules'
 import { legacyImportIds } from './legacyNames'

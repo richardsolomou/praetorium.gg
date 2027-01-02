@@ -1,4 +1,4 @@
-import { usePostHog } from '@posthog/react'
+import { posthog } from 'posthog-js'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { Check, ChevronRight, X } from 'lucide-react'
@@ -57,7 +57,6 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   // The address with its search, since the rosters page holds the discovery views under one path.
   const href = useLocation({ select: (location) => location.href })
   const navigate = useNavigate()
-  const posthog = usePostHog()
   const queryClient = useQueryClient()
   const { data: progress } = useQuery({ ...onboardingQuery(), enabled: Boolean(userId) })
   const data = userId ? progress : EMPTY_ONBOARDING_PROGRESS
@@ -227,12 +226,12 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   useEffect(() => {
     if (!prompted || !focus) return
     posthog.capture('onboarding_task_viewed', { task: focus.task, step: focus.step })
-  }, [focus, posthog, prompted])
+  }, [focus, prompted])
 
   const dismiss = useCallback(() => {
     if (focus) posthog.capture('onboarding_task_paused', { task: focus.task, step: focus.step })
     rememberFocus(undefined)
-  }, [focus, posthog, rememberFocus])
+  }, [focus, rememberFocus])
 
   useEffect(() => {
     if (!prompted) return

@@ -1,6 +1,6 @@
 import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
 import { terrainMatchupIds } from '../contracts/terrainReference'
-import { isKotcLimit } from '../core/battle'
+import { isKotcLimit } from '../core/battleFormat'
 import { missionFor, type LoadedRules } from './rules'
 
 /**

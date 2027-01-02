@@ -1,5 +1,6 @@
-import { DEPLOY_STEPS, type DeployStep, openPlaces } from '../../../../core/battle'
-import { FIXED_SECONDARIES } from '../../../../core/battlePrep'
+import { DEPLOY_STEPS, type DeployStep } from '../../../../core/battleLimits'
+import { openPlaces } from '../../../../core/battleSeats'
+import { FIXED_SECONDARIES } from '../../../../core/battleFormat'
 import type { BattleSetupStanding } from '../../../../core/battleSetup'
 import type { BattleView } from '../../../../core/battleView'
 import { missionCardsReady, sideName, type Side } from '../../../sides'

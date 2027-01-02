@@ -1,7 +1,7 @@
 import { hash, randomUUID } from 'node:crypto'
 import { reduceBattle } from '../core/battle'
 import { battleDigest } from '../core/battleDigest'
-import { byId } from '../core/collections'
+import { byId, remember } from '../core/collections'
 import { battleFoldArgs } from '../core/offlineBattle'
 import type { PlayedBattle } from '../core/rosterPlays'
 import { counted, newcomer, OVERALL, rateBattle, shownRating, type Rated, type StandingBattle } from '../core/standings'
@@ -201,11 +201,14 @@ export class StandingsRefresh {
   }
 }
 
-function ratingsVersion(factions: readonly BattleFaction[]) {
-  if (!factions.length) return `${RATINGS_VERSION}:`
-  const armies = factions.map(({ id, displayName }) => [id, displayName]).toSorted(([one], [other]) => one!.localeCompare(other!))
-  return `${RATINGS_VERSION}:${hash('sha256', JSON.stringify(armies)).slice(0, 16)}`
-}
+const ratingsVersions = new WeakMap<readonly BattleFaction[], string>()
+/** Every read of a rating asks for it, and the armies stay one array until the catalogue changes. */
+const ratingsVersion = (factions: readonly BattleFaction[]) =>
+  remember(ratingsVersions, factions, () => {
+    if (!factions.length) return `${RATINGS_VERSION}:`
+    const armies = factions.map(({ id, displayName }) => [id, displayName]).toSorted(([one], [other]) => one!.localeCompare(other!))
+    return `${RATINGS_VERSION}:${hash('sha256', JSON.stringify(armies)).slice(0, 16)}`
+  })
 
 function storedResult(history: BattleHistory) {
   const state = reduceBattle(...battleFoldArgs(history.players, history.log))
