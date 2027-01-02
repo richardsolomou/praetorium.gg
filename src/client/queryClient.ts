@@ -98,8 +98,11 @@ export function errorMessage(error: unknown, fallback = 'Something went wrong. T
 /** Rules text reports its own failures with the source that failed. */
 const SELF_REPORTED = new Set(['rules-text'])
 
-/** The release check polls unseen and retries within a minute, and the app shell cuts its connection whenever the system sign-in sheet opens. */
-const UNREPORTED_WHEN_DISCONNECTED = new Set(['release'])
+/**
+ * The release check polls unseen and retries within a minute, and the app shell cuts its connection whenever the system sign-in sheet
+ * opens. Hidden lists are copied for offline use a batch at a time, so one dropped connection fails up to twenty.
+ */
+const UNREPORTED_WHEN_DISCONNECTED = new Set(['release', 'sealed-event-roster'])
 
 /**
  * Reads whose failure PostHog accepted and that have not loaded since. While realtime is down every page refetches all

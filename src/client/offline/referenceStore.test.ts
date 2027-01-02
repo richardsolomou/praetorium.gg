@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readPart, saveReference, storesEvery } from './referenceStore'
+import { readPart, saveReference, storePart, storesEvery } from './referenceStore'
 import { encodeReferencePart, type OfflineReferenceData } from '../../contracts/offlineReference'
 
 const origin = 'https://praetorium.gg'
@@ -41,6 +41,20 @@ it('reads a damaged stored part from the service while connected and deletes it 
     read: ['Rules'],
     kept: false,
   })
+})
+
+it('downloads a part again after the connection drops', async () => {
+  vi.useFakeTimers()
+  const fetched = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(part(['Rules']))
+  vi.stubGlobal('fetch', fetched)
+  const saved = storePart('/assets/reference-a.bin', new AbortController().signal)
+  await vi.runAllTimersAsync()
+  await saved
+  vi.useRealTimers()
+  expect(stored.has(`${origin}/assets/reference-a.bin`)).toBe(true)
 })
 
 /** An address the manifest accepts, named after `name`. */

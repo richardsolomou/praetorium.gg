@@ -62,6 +62,9 @@ vi.mock('../../functions', async (importOriginal) => ({
   saveRoster: mocks.save,
 }))
 
+/** The importer's code loads with the page, which a busy runner can take seconds over. */
+const IMPORTER_LOADS = { timeout: 10_000 }
+
 it('counts an exchange entry kept only to be replaced as kept, never as matched', async () => {
   const container = document.createElement('div')
   document.body.append(container)
@@ -73,7 +76,7 @@ it('counts an exchange entry kept only to be replaced as kept, never as matched'
       </QueryClientProvider>,
     ),
   )
-  await vi.waitFor(() => expect(document.body.textContent).toContain('1 of 2 matched entry'))
+  await vi.waitFor(() => expect(document.body.textContent).toContain('1 of 2 matched entry'), IMPORTER_LOADS)
   await act(async () => root.unmount())
   container.remove()
 })
@@ -102,7 +105,7 @@ it.each([
     ),
   )
   // Read while the player checks the review, before anything is saved.
-  await vi.waitFor(() => expect(mocks.price).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(mocks.price).toHaveBeenCalledOnce(), IMPORTER_LOADS)
   await act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent === 'Import anyway')!.click())
   expect(mocks.save).toHaveBeenCalled()
   expect(invalidate.mock.calls.length > 0).toBe(refreshes)

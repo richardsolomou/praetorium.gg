@@ -183,7 +183,12 @@ export function RosterSummary({
         {faction || detachments.length ? (
           <span className="min-w-0">{[faction?.displayName, ...detachments].filter(Boolean).join(' · ')}</span>
         ) : null}
-        {roster.disposition && dispositionName ? <span className={dispositionTag(roster.disposition)}>{dispositionName}</span> : null}
+        {roster.disposition ? (
+          // Its name can arrive after the row, so the tag holds its place until then.
+          <span className={cn(dispositionTag(roster.disposition), !dispositionName && 'invisible')}>
+            {dispositionName ?? roster.disposition.replaceAll('-', ' ')}
+          </span>
+        ) : null}
         <WaiverChip rules={waivers} />
         {showLock && roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
