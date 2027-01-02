@@ -344,7 +344,7 @@ it('reads where each unit starts from Praetorium’s own text, and leaves a unit
     const text = ['Gladius (255 Points)', setup, 'BATTLELINE', ...units, 'Exported with Praetorium.gg v1.0.0\n'].join('\n\n')
     const imported = importRosterFile({ file: text }, loaded, undefined, rules)
     expect([imported.unknown, imported.unplaced]).toEqual([[], []])
-    return imported.units.map((unit) => [unit.attachedTo, unit.startsIn])
+    return imported.units.map((unit) => [unit.attachedTo, unit.redeploys ? 'redeploys' : unit.startsIn])
   }
   const joined = squad('Leading: Intercessor Squad (2)', 'Starts in: Deep Strike')
   expect(starts(joined, squad('Starts in: Strategic Reserves'), squad('Starts in: Deep Strike'))).toEqual([
@@ -352,6 +352,7 @@ it('reads where each unit starts from Praetorium’s own text, and leaves a unit
     [undefined, 'strategic-reserves'],
     [undefined, 'deep-strike'],
   ])
+  expect(starts(squad('Redeploys to: Strategic Reserves'))).toEqual([[undefined, 'redeploys']])
   expect(starts(joined, squad(), squad())).toEqual([
     [1, undefined],
     [undefined, undefined],

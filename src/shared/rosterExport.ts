@@ -4,7 +4,7 @@ import { attachmentRows } from '../core/attachmentRows'
 import type { NonMatchedPlayKind } from '../core/name'
 import { hasWarlordToggle, type UnitToggle } from '../core/unitChoices'
 import { textNickname } from '../core/textRoster'
-import { picksWithoutPlan } from '../core/startingPlan'
+import { picksWithoutPlan, plansRedeploy } from '../core/startingPlan'
 import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
 import { customTextParts, type ListTextRoster, readableWargear, sectionOf, toListText } from '../core/listText'
@@ -151,7 +151,7 @@ function listTextRoster(
       attachedTo: placeOf(pick?.attachedTo),
       ...(joinRole ? { joinRole } : {}),
       embarkedIn: placeOf(pick?.embarkedIn),
-      ...(pick?.startsIn ? { startsIn: pick.startsIn } : {}),
+      ...(pick?.startsIn ? { startsIn: pick.startsIn, ...(plansRedeploy(pick) ? { redeploys: true as const } : {}) } : {}),
       ...(alliedFaction ? { alliedFaction } : {}),
       ...(priced.nonMatchedPlay ? { nonMatchedPlay: priced.nonMatchedPlay } : {}),
       enhancements: unit.enhancements,

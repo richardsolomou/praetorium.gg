@@ -6,7 +6,7 @@ import { attachmentLabels } from '../../../core/attachmentRows'
 import { catalogueEditionId, rulesVersionLabel } from '../../../core/catalogueEdition'
 import type { RosterPick } from '../../../core/roster'
 import { frozenUnits } from '../../../core/rosterSnapshot'
-import { RESERVE_START_NAMES } from '../../../core/startingPlan'
+import { plansRedeploy, RESERVE_START_NAMES } from '../../../core/startingPlan'
 import { routeSlug } from '../../../core/slug'
 import { stratagemTiming } from '../../../core/reminders'
 import { nicknamedUnit } from '../../../core/unitNotes'
@@ -191,7 +191,8 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                 ) : null}
                 {input.picks[unit.key]?.startsIn ? (
                   <p className="pack-embark" data-print-start>
-                    <span>Starts in</span> {RESERVE_START_NAMES[input.picks[unit.key]!.startsIn!]}
+                    <span>{plansRedeploy(input.picks[unit.key]!) ? 'Redeploys to' : 'Starts in'}</span>{' '}
+                    {RESERVE_START_NAMES[input.picks[unit.key]!.startsIn!]}
                   </p>
                 ) : null}
                 {unit.wargear.length ? (

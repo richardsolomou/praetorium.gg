@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Clock, MapPin } from 'lucide-react'
+import { ArrowDownToLine, Clock, MapPin, Redo2 } from 'lucide-react'
 import { FillBar } from '../../../components/FillBar'
 import { SectionHeading } from '../../../components/SectionHeading'
 import type { Load, StartGroup } from './startModel'
@@ -6,6 +6,7 @@ import type { Load, StartGroup } from './startModel'
 const ICONS: Record<StartGroup['formation'], typeof Clock> = {
   'deep-strike': ArrowDownToLine,
   'strategic-reserves': Clock,
+  redeploy: Redo2,
   battlefield: MapPin,
 }
 

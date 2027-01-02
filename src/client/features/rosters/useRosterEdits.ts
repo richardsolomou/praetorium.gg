@@ -19,7 +19,7 @@ import type { RosterPick } from '../../../core/roster'
 import { frozenUnits } from '../../../core/rosterSnapshot'
 import { unitBattleDetailsQuery } from '../../queries'
 import { advanceOnboarding } from '../onboarding/onboarding'
-import type { ReserveStart } from '../../../core/startingPlan'
+import { plansRedeploy, type ReserveStart } from '../../../core/startingPlan'
 import { editedPicks, putBacks, startedList, startTags } from './builder/startModel'
 import { samePriceContext } from './builder/pricePlaceholder'
 import { removedUnit } from './builder/removedUnit'
@@ -304,9 +304,10 @@ export function useRosterEdits({
     editor.current.join(index, targetKey)
     posthog.capture('roster_attachment_updated', { attached: targetKey !== undefined })
   }, [])
-  const startIn = useCallback((key: number, start: { embarkedIn?: number; startsIn?: ReserveStart }) => {
+  const startIn = useCallback((key: number, start: { embarkedIn?: number; startsIn?: ReserveStart; redeploys?: true }) => {
     editor.current.startIn(key, start)
-    posthog.capture('roster_start_planned', { start: start.embarkedIn === undefined ? (start.startsIn ?? 'battlefield') : 'embarked' })
+    const reserved = plansRedeploy(start) ? 'redeploy' : (start.startsIn ?? 'battlefield')
+    posthog.capture('roster_start_planned', { start: start.embarkedIn === undefined ? reserved : 'embarked' })
   }, [])
 
   return {

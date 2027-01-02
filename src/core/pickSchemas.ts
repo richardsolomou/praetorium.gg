@@ -93,6 +93,12 @@ export const rosterPickSchema = z.object({
     .describe(
       'Where this unit is planned to start instead of the battlefield: deep-strike for a unit that can Deep Strike, strategic-reserves for any other. Set it on the bodyguard unit, never on its attached leader, and never beside embarkedIn.',
     ),
+  redeploys: z
+    .literal(true)
+    .optional()
+    .describe(
+      'Only beside startsIn strategic-reserves: the unit deploys on the battlefield, then a rule such as Grand Illusion redeploys it into Strategic Reserves, outside the reserve points limit. Check that the army has such a rule.',
+    ),
   nickname: z.string().max(UNIT_NICKNAME_MAX_LENGTH).optional(),
   note: z.string().max(UNIT_NOTE_MAX_LENGTH).optional(),
   // Read through `isCustomPick`, never on its own: an empty customisation is no custom unit.

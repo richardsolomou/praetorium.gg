@@ -31,7 +31,7 @@ export const onTheTable = (unit: Pick<UnitState, 'formation'>) => unit.formation
 
 type ReserveUnit = Pick<
   UnitState,
-  'key' | 'attachedTo' | 'formation' | 'embarkedIn' | 'points' | 'strategicReserveExempt' | 'postDeploymentReserve'
+  'key' | 'attachedTo' | 'formation' | 'embarkedIn' | 'points' | 'strategicReserveExempt' | 'postDeploymentReserve' | 'redeployedWith'
 >
 
 /** Deep Strike changes an ingress move; the unit still starts in Strategic Reserves. */
@@ -43,7 +43,9 @@ export function strategicReservePoints(units: readonly ReserveUnit[]): number {
         startsInStrategicReserves(unit.formation) ||
         (unit.embarkedIn && startsInStrategicReserves(byKey.get(unit.embarkedIn)?.formation ?? 'battlefield')),
     )
-    if (reserved.some((unit) => unit.strategicReserveExempt || unit.postDeploymentReserve)) return total
+    const redeployed = (unit: ReserveUnit) =>
+      unit.embarkedIn ? byKey.get(unit.embarkedIn)?.redeployedWith?.includes(unit.key) : unit.postDeploymentReserve
+    if (reserved.some((unit) => unit.strategicReserveExempt || redeployed(unit))) return total
     return total + reserved.reduce((points, unit) => points + unit.points, 0)
   }, 0)
 }
@@ -225,7 +227,7 @@ type FormationTable = Pick<BattleState, 'status' | 'firstPlayerId'> & { players:
 export function unitFormationRefusal(
   state: FormationTable,
   player: FormationArmy,
-  command: Pick<Extract<Command, { kind: 'set-unit-formation' }>, 'unitKey' | 'formation' | 'transportKey'>,
+  command: Pick<Extract<Command, { kind: 'set-unit-formation' }>, 'unitKey' | 'formation' | 'transportKey' | 'redeploys'>,
 ): Refusal | null {
   const attached = attachedUnits(player.units, command.unitKey)
   const split = state.status === 'setup' ? splitMoveRefusal(player.units, attached, command.formation, command.transportKey) : null
@@ -258,22 +260,25 @@ export function unitFormationRefusal(
     player,
     attached,
     command.formation,
-    redeploysToReserves(state, attached, command.formation),
+    redeploysToReserves(state, attached, command.formation, command.redeploys),
     command.transportKey,
   )
 }
 
-/** The rules count sending units deployed at the roll-off to reserves as redeploying them. */
+/**
+ * Redeploys come once both armies are down. After the first-turn roll, sending a unit deployed at the roll to reserves can be nothing
+ * else; before it the player says so (`asked`), as the same move then is declaring it in reserves.
+ */
 export function redeploysToReserves(
   state: Pick<BattleState, 'status' | 'firstPlayerId'>,
   attached: readonly UnitState[],
   formation: UnitFormation,
+  asked = false,
 ) {
   return (
     state.status === 'setup' &&
-    Boolean(state.firstPlayerId) &&
     formation === 'strategic-reserves' &&
-    attached.every((unit) => unit.deployedAtRollOff && unit.formation === 'battlefield')
+    attached.every((unit) => unit.formation === 'battlefield' && (state.firstPlayerId ? unit.deployedAtRollOff : asked))
   )
 }
 
@@ -288,12 +293,15 @@ export function movedReserveError(
   // Redeploy abilities can explicitly send a deployed unit into Strategic Reserves after formations were declared.
   if (
     formation === 'strategic-reserves' &&
+    !redeployed &&
     !redeploysToReserves(state, attached, formation) &&
     attached.some((unit) => unit.startingReservesExcluded)
   )
     return refuse('starting-reserves-excluded', 'this unit cannot start in Strategic Reserves')
   const keys = new Set(attached.map((unit) => unit.key))
-  const changed = player.units.map((unit) => (keys.has(unit.key) ? changedFormation(unit, formation, redeployed, transportKey) : unit))
+  const changed = player.units.map((unit) =>
+    keys.has(unit.key) ? movedUnit(player.units, unit, formation, redeployed, transportKey) : unit,
+  )
   return strategicReserveSideError(state, player, changed)
 }
 
@@ -312,6 +320,19 @@ export function strategicReserveSideError(state: FormationTable, player: Formati
     : null
 }
 
+/** The unit moved, a redeployed transport with who is aboard it. */
+export function movedUnit(
+  units: readonly UnitState[],
+  unit: UnitState,
+  formation: UnitFormation,
+  redeployed: boolean,
+  transportKey?: string,
+) {
+  const moved = changedFormation(unit, formation, redeployed, transportKey)
+  const aboard = redeployed ? units.filter((passenger) => passenger.embarkedIn === unit.key) : []
+  return aboard.length ? { ...moved, redeployedWith: aboard.map((passenger) => passenger.key) } : moved
+}
+
 export function changedFormation(unit: UnitState, formation: UnitFormation, redeployed = false, transportKey?: string): UnitState {
   const remainsInReserves = startsInStrategicReserves(unit.formation) && startsInStrategicReserves(formation)
   return {
@@ -321,6 +342,7 @@ export function changedFormation(unit: UnitState, formation: UnitFormation, rede
     startingEmbarkRefused: undefined,
     deployed: formation === 'battlefield',
     postDeploymentReserve: startsInStrategicReserves(formation) && (redeployed || (remainsInReserves && unit.postDeploymentReserve)),
+    redeployedWith: remainsInReserves ? unit.redeployedWith : undefined,
   }
 }
 
@@ -375,7 +397,7 @@ export function withPlacement(state: FormationTable, player: FormationArmy, { un
 
 /**
  * What using the starting plan would place: each planned unit in list order, judged against the army with those before it placed. The half
- * of a split unit in the transport that split it stays there. `last` names units judged after the rest, so an edit that overfills a
+ * of a split unit in the transport that split it stays there, and a unit that redeploys waits on the battlefield for that step. `last` names units judged after the rest, so an edit that overfills a
  * transport refuses the unit it changed.
  */
 export function plannedPlacements(state: FormationTable, player: FormationArmy, last: readonly string[] = []) {
@@ -384,7 +406,9 @@ export function plannedPlacements(state: FormationTable, player: FormationArmy, 
   let now = { state, player }
   const waits = ({ host, joined }: { host: UnitState; joined: readonly UnitState[] }) =>
     [host, ...joined].some((unit) => last.includes(unit.key))
-  const planned = attachedUnitList(player.units).filter(({ host }) => host.plannedStart && !isFirstHalf(host))
+  const planned = attachedUnitList(player.units).filter(
+    ({ host }) => host.plannedStart && !host.plannedStart.redeploys && !isFirstHalf(host),
+  )
   for (const { host } of [...planned.filter((unit) => !waits(unit)), ...planned.filter(waits)]) {
     const start = host.plannedStart!
     if (host.formation === start.formation && host.embarkedIn === start.transportKey) continue

@@ -7,7 +7,7 @@ import { strategicReserveLimit } from './battleUnits'
 import { customPointsBudget, type FormatRuleId, pointsBudgetOf } from './battleFormat'
 import type { RosterPick } from './roster'
 import type { RosterReminder } from './reminders'
-import type { PlannedStart } from './startingPlan'
+import { type PlannedStart, plansRedeploy } from './startingPlan'
 import { nicknamedUnit } from './unitNotes'
 import { isCustomPick } from './customUnits'
 import { splitsThisUnit, type SplitsUnit } from './unitSplit'
@@ -186,7 +186,9 @@ export function frozenUnits(
       if (pick.attachedTo !== undefined) return []
       const transportKey = pick.embarkedIn === undefined ? undefined : keysByPick.get(pick.embarkedIn)
       if (transportKey !== undefined) return [[at, { formation: 'embarked', transportKey }]]
-      return pick.embarkedIn === undefined && pick.startsIn ? [[at, { formation: pick.startsIn }]] : []
+      return pick.embarkedIn === undefined && pick.startsIn
+        ? [[at, { formation: pick.startsIn, ...(plansRedeploy(pick) ? { redeploys: true } : {}) }]]
+        : []
     }),
   )
   const detailsByEntry = new Map(details.map((entry) => [entry.entryId, entry]))
