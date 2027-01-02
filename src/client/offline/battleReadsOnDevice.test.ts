@@ -130,10 +130,13 @@ it('replays a battle on the device as it stood at the asked command, with its cl
 it('sends a batch of device replays that expands to the same frames as replaying each moment', async () => {
   connect(false)
   hold('token')
-  const batch = await replayBattleBatch({ data: { token: 'token', seqs: [3, 5] } })
+  const frames = await replayBattleBatch({ data: { token: 'token', seqs: [3, 5] } }).then(
+    (batch) => (batch.kind === 'replay-batch' ? expandReplayFrames(batch.first, batch.deltas) : batch),
+    refused,
+  )
   const single = await Promise.all([3, 5].map((seq) => replayBattleAt({ data: { token: 'token', seq } })))
   // The batch crosses the wire as JSON, so it is compared with what JSON keeps of the single frames.
-  expect(batch.kind === 'replay-batch' ? expandReplayFrames(batch.first, batch.deltas) : batch).toEqual(JSON.parse(JSON.stringify(single)))
+  expect(frames).toEqual(JSON.parse(JSON.stringify(single)))
 })
 
 it('replays a full batch on the device', async () => {
