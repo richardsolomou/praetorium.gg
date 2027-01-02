@@ -198,7 +198,7 @@ export function RoundPicture({
               </DropdownMenuItem>
             ) : null}
             {standIns(fixture).map((player) => (
-              <DropdownMenuItem key={player} opens onClick={() => setStandIn({ fixture, userId: player })}>
+              <DropdownMenuItem key={player} onClick={() => setStandIn({ fixture, userId: player })}>
                 <ListChecks /> Choose for {nameOf(player)}
               </DropdownMenuItem>
             ))}

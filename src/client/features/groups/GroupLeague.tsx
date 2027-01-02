@@ -413,7 +413,7 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
               </DropdownMenuItem>
             )}
             {(elimination ? rounds.slice(-1) : rounds).map((round) => (
-              <DropdownMenuItem key={round} opens onClick={() => setDeadlineRound(round)}>
+              <DropdownMenuItem key={round} onClick={() => setDeadlineRound(round)}>
                 <CalendarClock /> {league.deadlines[round - 1] == null ? `Set round ${round} deadline` : `Change round ${round} deadline`}
               </DropdownMenuItem>
             ))}
