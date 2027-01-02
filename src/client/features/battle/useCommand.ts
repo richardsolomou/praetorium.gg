@@ -393,7 +393,7 @@ export async function showPrediction(
 }
 
 /** The latest click, which tells a new tap from another command sent by the same press. */
-let lastClick: Event | undefined
+let lastClick: MouseEvent | undefined
 if (typeof window !== 'undefined') {
   window.addEventListener('click', (event) => (lastClick = event), { capture: true })
   // Queued commands live only in this page, so closing or reloading it before they send drops them.
@@ -410,6 +410,11 @@ const WORKING_MS = 400
 
 /** How long the controls stay disabled after a press's result shows, so the second tap of a double tap lands on nothing. */
 export const DOUBLE_TAP_MS = 300
+
+/** How far apart two taps of one double tap can land. */
+const DOUBLE_TAP_PX = 40
+const sameSpot = (first: MouseEvent, second: MouseEvent) =>
+  Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY) <= DOUBLE_TAP_PX
 
 /**
  * The queue prevents one device's taps from racing under the battle-wide `expectedSeq`; every response
@@ -430,7 +435,7 @@ export function useCommand(token: string, seq: number) {
   const unshown = useRef(new Set<QueuedCommand>())
   const predicting = useRef(Promise.resolve())
   /** The click that queued `unshown`, since one press may send several commands. */
-  const press = useRef<Event | undefined>(undefined)
+  const press = useRef<MouseEvent | undefined>(undefined)
   const settled = useRef<number>(undefined)
   const settledAt = useRef(-Infinity)
   /** Whether a press's result is slow to show, as while the rules are still being read, so the controls are disabled. */
@@ -462,7 +467,7 @@ export function useCommand(token: string, seq: number) {
 
   const settle = useCallback(() => {
     // The next screen puts a control under the same finger, so a double tap would act twice. Disabling the controls draws
-    // the whole screen again, so the result goes first and `send` refuses a tap that comes between the two.
+    // the whole screen again, so the result goes first and `send` refuses a second tap in the same spot that comes between the two.
     settledAt.current = performance.now()
     startTransition(() => {
       setSettling(true)
@@ -509,8 +514,10 @@ export function useCommand(token: string, seq: number) {
         if (!event || !press.current || event.timeStamp - press.current.timeStamp > DOUBLE_TAP_MS) requestNativeHaptic('warning')
         return options?.complete?.(false)
       }
+      // The result shows a moment before the controls are disabled, so a double tap's second can still reach one.
       const sinceSettled = event ? event.timeStamp - settledAt.current : -1
-      if (blocking && sinceSettled > 0 && sinceSettled < DOUBLE_TAP_MS) return options?.complete?.(false)
+      if (blocking && event && press.current && sinceSettled > 0 && sinceSettled < DOUBLE_TAP_MS && sameSpot(event, press.current))
+        return options?.complete?.(false)
       const item: QueuedCommand = {
         command,
         basedOn: drawn.current,

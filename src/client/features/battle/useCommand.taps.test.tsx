@@ -30,6 +30,9 @@ function Page() {
       <button disabled={pending} onClick={() => send({ kind: 'advance' }, { complete: (appended) => appended || refused() })}>
         End the phase
       </button>
+      <button data-enabled onClick={() => send({ kind: 'advance' })}>
+        A control not yet disabled
+      </button>
       <button data-score onClick={() => send({ kind: 'score', category: 'primary', delta: 1 }, { blocking: false })}>
         More VP
       </button>
@@ -78,6 +81,18 @@ it('greys the controls for a tap made before the last one shows, and takes taps 
   await act(async () => show())
   await act(async () => vi.advanceTimersByTimeAsync(DOUBLE_TAP_MS))
   expect(button().disabled).toBe(false)
+})
+
+it.each([
+  ['refuses the second tap of a double tap', 10, 1],
+  ['sends a tap made elsewhere', 200, 2],
+])('%s between a result showing and the controls being disabled', async (_, clientX, predicted) => {
+  device.predictedBattle.mockResolvedValue({ workspace: {}, viewerId: 'alice', screen: screen(5) })
+  await tap()
+  const click = new MouseEvent('click', { bubbles: true, clientX })
+  Object.defineProperty(click, 'timeStamp', { value: performance.now() + 1 })
+  await act(async () => void document.querySelector('[data-enabled]')!.dispatchEvent(click))
+  expect(device.predictedBattle).toHaveBeenCalledTimes(predicted)
 })
 
 it.each([

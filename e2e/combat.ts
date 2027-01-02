@@ -39,7 +39,12 @@ export async function holdCombatCalculations(page: Page) {
     const pending: (() => void)[] = []
     Worker.prototype.postMessage = function (message: unknown, ...args: unknown[]) {
       const send = () => Reflect.apply(original, this, [message, ...args])
-      if (message && typeof message === 'object' && !('kind' in message) && ('ranged' in message || 'melee' in message)) pending.push(send)
+      // A matchup settled whole on the device, or one of its phases worked out by itself.
+      const calculation =
+        message &&
+        typeof message === 'object' &&
+        ('kind' in message ? message.kind === 'settle' : 'ranged' in message || 'melee' in message)
+      if (calculation) pending.push(send)
       else send()
     }
     window.PraetoriumCombatGate = {
