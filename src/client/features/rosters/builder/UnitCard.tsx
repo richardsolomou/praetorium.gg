@@ -36,7 +36,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuLongSub,
+  DropdownMenuSub,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../components/Menu'
@@ -728,9 +728,9 @@ export function UnitMenuItems({ members: given, context = false }: { members: Me
   return (
     <>
       {members.map(({ index, name, actions }) => (
-        <DropdownMenuLongSub key={index} label={<span className="min-w-0 wrap-anywhere">{name}</span>} className={MENU}>
+        <DropdownMenuSub key={index} label={<span className="min-w-0 wrap-anywhere">{name}</span>} className={MENU}>
           <UnitActions parts={parts} {...actions} onSaveAttachedUnit={undefined} />
-        </DropdownMenuLongSub>
+        </DropdownMenuSub>
       ))}
       {onSaveAttachedUnit ? (
         <>
@@ -744,7 +744,7 @@ export function UnitMenuItems({ members: given, context = false }: { members: Me
 
 function SaveAttachedUnit({ Item, onSave }: { Item: typeof DropdownMenuItem; onSave: () => void }) {
   return (
-    <Item opens onClick={onSave}>
+    <Item onClick={onSave}>
       <Users /> <span>Save attached unit</span>
     </Item>
   )
@@ -753,7 +753,7 @@ function SaveAttachedUnit({ Item, onSave }: { Item: typeof DropdownMenuItem; onS
 /** A context menu takes it too, as both kinds of menu are built from the same parts. */
 function AttachSub({ label, ...choices }: { label: string } & ComponentProps<typeof AttachChoices>) {
   return (
-    <DropdownMenuLongSub
+    <DropdownMenuSub
       label={
         <>
           <Link /> <span>{label}</span>
@@ -762,7 +762,7 @@ function AttachSub({ label, ...choices }: { label: string } & ComponentProps<typ
       className="w-72 max-w-[calc(100vw-1rem)]"
     >
       <AttachChoices {...choices} />
-    </DropdownMenuLongSub>
+    </DropdownMenuSub>
   )
 }
 
@@ -789,7 +789,7 @@ function UnitActions({
   const saves = (
     <>
       {onSaveLoadout ? (
-        <Item opens onClick={onSaveLoadout}>
+        <Item onClick={onSaveLoadout}>
           <BookmarkPlus /> <span>Save loadout</span>
         </Item>
       ) : null}
@@ -797,7 +797,7 @@ function UnitActions({
     </>
   )
   const reporting = onReport ? (
-    <Item opens onClick={onReport}>
+    <Item onClick={onReport}>
       <MessageSquareWarning /> <span>Something wrong?</span>
     </Item>
   ) : null
@@ -834,7 +834,7 @@ function UnitActions({
         </Item>
       ) : null}
       {onRemoveCustom ? (
-        <Item opens onClick={onRemoveCustom}>
+        <Item onClick={onRemoveCustom}>
           <Eraser /> <span>Remove customisation</span>
         </Item>
       ) : null}

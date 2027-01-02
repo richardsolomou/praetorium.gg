@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { terrainLayoutLabel } from '../../../contracts/terrainReference'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, useOpensSheet } from '../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, useOpenedOnPhone } from '../../components/Dialog'
 import { PageState } from '../../components/PageState'
 import { PageTabsList } from '../../components/PageTabs'
 import { dispositionTag } from '../../components/rosterSetup'
@@ -88,7 +88,7 @@ export function PlanDeploymentDialog({
   // Held while the player looks at the reserves, or narrows the window, where a board never has the whole screen.
   const [wantsFull, setFull] = useState(false)
   // One opened as a sheet stays one on a tablet turned wide, and a sheet never fills the screen. Settled as the dialog itself opens.
-  const sheet = useOpensSheet(!waiting)
+  const sheet = useOpenedOnPhone(!waiting)
   const offersFull = wide && !sheet
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null

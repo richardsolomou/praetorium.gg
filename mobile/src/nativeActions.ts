@@ -7,6 +7,7 @@ import { MAX_LOCAL_STATE_BYTES, parseLocalState, parseUnmeasuredState, type Loca
 import { HAPTICS, NATIVE_EVENTS, type AppUpdate, type Haptic, type NativeEvent } from '../../src/contracts/nativeBridge'
 import { NOTICE_ID, NOTICES_PER_USER } from '../../src/core/notificationConfig'
 import { MAX_WATCH_MESSAGE_BYTES, parseWatchBattle, type WatchBattle } from '../../src/contracts/watchBattle'
+import { MAX_NATIVE_MENU_BYTES, parseNativeMenu, type NativeMenu } from '../../src/contracts/nativeMenu'
 import { MAX_HOME_WIDGET_BYTES, parseHomeWidget, type HomeWidget } from '../../src/contracts/homeWidget'
 
 /** The local state epoch has the same shape. */
@@ -36,6 +37,7 @@ export type NativeActionRequest =
   | { kind: 'screen-cover'; covered: boolean }
   | { kind: 'battle-active'; active: boolean }
   | { kind: 'haptic'; haptic: Haptic }
+  | { kind: 'menu'; id: string; menu: NativeMenu }
   | { kind: 'open-window'; url: string }
   | { kind: 'print'; html: string }
   | { kind: 'push'; id: string; prompt: boolean }
@@ -119,6 +121,10 @@ export function parseNativeActionRequest(message: string): NativeActionRequest |
     if (value.type === 'native-haptic') {
       if (value.haptic === undefined) return { kind: 'haptic', haptic: 'success' }
       return HAPTICS.includes(value.haptic as Haptic) ? { kind: 'haptic', haptic: value.haptic as Haptic } : null
+    }
+    if (value.type === 'native-menu' && isRequestId(value.id) && message.length <= MAX_NATIVE_MENU_BYTES) {
+      const menu = parseNativeMenu(value.menu)
+      return menu ? { kind: 'menu', id: value.id, menu } : null
     }
     if (value.type === 'native-open-window' && typeof value.url === 'string' && value.url.length <= MAX_OPEN_WINDOW_URL_LENGTH) {
       const decision = classifyNavigation(value.url)
@@ -210,7 +216,14 @@ export function nativeUpdateScript(update: AppUpdate | null) {
 }
 
 export function nativeCapabilityScript(
-  capability: 'battle-activity' | 'home-widget' | 'screen-cover' | 'verified-auth' | 'verified-auth-unsupported' | 'watch-battle',
+  capability:
+    | 'battle-activity'
+    | 'home-widget'
+    | 'native-menu'
+    | 'screen-cover'
+    | 'verified-auth'
+    | 'verified-auth-unsupported'
+    | 'watch-battle',
   enabled: boolean,
 ) {
   return `(() => {

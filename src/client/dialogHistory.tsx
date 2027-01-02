@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, 
 
 /** The index of the entry a dialog took, not a flag, because entries stacked on it copy its state. */
 type DialogState = { dialogEntry?: number }
-type OpenDialog = { close: () => void; finished: () => void; index?: number }
+type OpenDialog = { close: () => void; index?: number }
 type DialogEntry = { key: string | undefined; dialog: OpenDialog | null }
 
 /** Long enough for a dialog that closes by changing the address to have closed. */
@@ -158,12 +158,8 @@ function createDialogHistory(router: AnyRouter) {
       open.push(dialog)
       if (listening) enter(dialog)
     },
-    closed: (dialog: OpenDialog, dismissed: boolean) => {
-      const at = open.indexOf(dialog)
-      const below = open[at - 1]
-      open.splice(at, 1)
-      // Waits, as one dialog often makes way for another.
-      if (!dismissed && below) setTimeout(() => open.at(-1) === below && below.finished())
+    closed: (dialog: OpenDialog) => {
+      open.splice(open.indexOf(dialog), 1)
       const entry = dialog.index === undefined ? undefined : entries.get(dialog.index)
       dialog.index = undefined
       if (entry?.dialog !== dialog) return
@@ -219,39 +215,32 @@ export type BackCloses = {
   history?: boolean
   /** What Back does where it doesn't close the dialog. */
   onBack?: () => void
-  /** Called when a dialog opened over this one closes because it did its work, not because the reader dismissed it. */
-  onFinished?: () => void
 }
 
-/** The root props that let Back close a Base UI dialog, alert dialog or drawer. */
+/** The root props that let Back close what a Base UI root opens. */
 export function useBackCloses<A extends Actions, D extends ChangeDetails>({
   open,
   defaultOpen = false,
   onOpenChange,
   history = true,
   onBack,
-  onFinished,
 }: BackCloses & { open?: boolean; defaultOpen?: boolean; onOpenChange?: (open: boolean, details: D) => void }) {
   const dialogs = useContext(DialogHistoryContext)
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
   const actionsRef = useRef<A>(null)
-  const dismissed = useRef(false)
   const close = useEffectEvent(() => (onBack ? onBack() : actionsRef.current?.close()))
-  const finished = useEffectEvent(() => onFinished?.())
   const shown = open ?? ownOpen
   // Before the dialog paints, so a back swipe previews the page without it.
   useLayoutEffect(() => {
     if (!dialogs || !history || !shown) return
-    const dialog: OpenDialog = { close: () => close(), finished: () => finished() }
-    dismissed.current = false
+    const dialog: OpenDialog = { close: () => close() }
     dialogs.opened(dialog)
-    return () => dialogs.closed(dialog, dismissed.current)
+    return () => dialogs.closed(dialog)
   }, [dialogs, history, shown])
   return {
     open: shown,
     actionsRef,
     onOpenChange: (next: boolean, details: D) => {
-      dismissed.current = !next
       onOpenChange?.(next, details)
       if (!details.isCanceled) setOwnOpen(next)
     },

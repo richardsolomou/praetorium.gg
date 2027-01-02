@@ -86,7 +86,7 @@ function DraftRow({ draft, viewerId, onDelete }: { draft: Battle; viewerId?: str
               <EllipsisVertical />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem opens variant="destructive" onClick={() => onDelete(draft)}>
+              <DropdownMenuItem variant="destructive" onClick={() => onDelete(draft)}>
                 <Trash2 /> Delete battle
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -98,7 +98,7 @@ function DraftRow({ draft, viewerId, onDelete }: { draft: Battle; viewerId?: str
           <Eye /> Open battle
         </ContextMenuItem>
         {canDelete ? (
-          <ContextMenuItem opens variant="destructive" onClick={() => onDelete(draft)}>
+          <ContextMenuItem variant="destructive" onClick={() => onDelete(draft)}>
             <Trash2 /> Delete battle
           </ContextMenuItem>
         ) : null}
