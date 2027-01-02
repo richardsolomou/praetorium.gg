@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.16.9 (2027-01-02)
+
+### Patch Changes
+
+- 9c76028: [rosters] Swipe a long roster name on your phone to read all of it, without tapping into it first.
+- 4645e7f: [rosters] Variant names show in full, without repeating the roster's name, so you can tell them apart.
+
 ## 1.16.8 (2027-01-02)
 
 ### Patch Changes
