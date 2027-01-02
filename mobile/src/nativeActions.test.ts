@@ -25,19 +25,6 @@ describe('parseNativeActionRequest', () => {
     })
   })
 
-  it('accepts a menu whose submenu holds another', () => {
-    const attach = { label: 'Attach', sections: [{ rows: [{ id: 0, label: 'Captain' }] }] }
-    const menu = {
-      anchor: { x: 1, y: 2, width: 3, height: 4 },
-      sections: [{ rows: [{ label: 'Intercessors', sections: [{ rows: [attach] }] }] }],
-    }
-    expect(parseNativeActionRequest(JSON.stringify({ version: 3, type: 'native-menu', id: 'menu-1', menu }))).toEqual({
-      kind: 'menu',
-      id: 'menu-1',
-      menu,
-    })
-  })
-
   it('answers a save briefly only when the page asks and none of its work was dropped', () => {
     const state = { ...emptyLocalState('alice'), documents: { one: { data: {}, serverVersion: 1 } } }
     const brief = (message: Record<string, unknown>) => {

@@ -782,9 +782,7 @@ function WeaponPick({
               {option.id !== value && !take ? <span className="font-rules text-2xs">{unavailable}</span> : null}
             </span>
             {option.id !== value && option.points ? (
-              <span data-points className="readout ml-auto shrink-0 text-2xs text-info">
-                {signedPoints(option.points)} pts
-              </span>
+              <span className="readout ml-auto shrink-0 text-2xs text-info">{signedPoints(option.points)} pts</span>
             ) : null}
           </SelectItem>
         ))}

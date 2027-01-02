@@ -10,7 +10,7 @@ import {
   DialogTitle as GeneratedDialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { useBackCloses, type BackCloses } from '../dialogHistory'
+import { useBackCloses, type Actions, type BackCloses, type ChangeDetails } from '../dialogHistory'
 import { useHydrated } from '../useClientValue'
 import { useMediaQuery } from '../useMediaQuery'
 import { Drawer, DrawerContent, DrawerVirtualKeyboardProvider } from './Drawer'
@@ -34,6 +34,30 @@ export function useOpenedOnPhone(shown: boolean) {
   const holds = shown && hydrated ? (held ?? compact) : null
   if (holds !== held) setHeld(holds)
   return held ?? compact
+}
+
+/** The root props of what opens beside its trigger, which Back closes on a phone. */
+export function useAnchoredRoot<A extends Actions, D extends ChangeDetails>({
+  open,
+  defaultOpen = false,
+  onOpenChange,
+}: {
+  open?: boolean
+  defaultOpen?: boolean
+  onOpenChange?: (open: boolean, details: D) => void
+}) {
+  const [ownOpen, setOwnOpen] = useState(defaultOpen)
+  const shown = open ?? ownOpen
+  const phone = useOpenedOnPhone(shown)
+  const root = useBackCloses<A, D>({
+    open: shown,
+    history: phone,
+    onOpenChange: (next, details) => {
+      onOpenChange?.(next, details)
+      if (!details.isCanceled) setOwnOpen(next)
+    },
+  })
+  return { phone, root }
 }
 
 /** Lifts a sheet over a phone's keyboard and leaves the page showing above it. */

@@ -3,7 +3,6 @@ import {
   cloneElement,
   createContext,
   use,
-  useRef,
   useState,
   type ComponentProps,
   type ComponentType,
@@ -48,19 +47,17 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
   function List({ render, children }: { render: ReactElement; children: ReactNode }) {
     const [list] = useState<Rows<Payload>>(() => ({ handle: Menu.createHandle(), rows: new WeakMap() }))
     const [row, setRow] = useState<Payload | null>(null)
-    const held = useRef<Element | null>(null)
     // Picked on the press, since a long press opens from its own timer; a press outside every row disables the menu so
     // the browser's own shows.
     const pick = (target: EventTarget) => {
       let element = target instanceof Element ? target : null
       while (element && !list.rows.has(element)) element = element.parentElement
-      held.current = element
       const picked = element ? (list.rows.get(element) ?? null) : null
       if (picked !== row) flushSync(() => setRow(picked))
     }
     return (
       <RowsContext value={list}>
-        <ContextMenu disabled={row === null} about={() => held.current}>
+        <ContextMenu disabled={row === null}>
           <ContextMenuTrigger
             render={render}
             onPointerDownCapture={(event) => pick(event.target)}

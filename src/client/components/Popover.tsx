@@ -1,5 +1,5 @@
 import type { Popover as PopoverPrimitive } from '@base-ui/react/popover'
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, useContext, type ComponentProps, type ReactNode } from 'react'
 import {
   Popover as UiPopover,
   PopoverContent as UiPopoverContent,
@@ -7,8 +7,7 @@ import {
   PopoverTitle as UiPopoverTitle,
 } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { useBackCloses } from '../dialogHistory'
-import { DialogDescription, DialogTitle, useOpenedOnPhone } from './Dialog'
+import { DialogDescription, DialogTitle, useAnchoredRoot } from './Dialog'
 import { TriggeredSheet, useSheetPicker, type SheetPicker } from './TriggeredSheet'
 
 export { PopoverTrigger } from '@/components/ui/popover'
@@ -25,18 +24,8 @@ type PopoverProps = Parameters<typeof useSheetPicker>[0] & { children: ReactNode
 export const Popover = ({ sheet = false, ...props }: PopoverProps & { sheet?: boolean }) =>
   sheet ? <SheetPopover {...props} /> : <AnchoredPopover {...props} />
 
-function AnchoredPopover({ open, defaultOpen = false, onOpenChange, children }: PopoverProps) {
-  const [ownOpen, setOwnOpen] = useState(defaultOpen)
-  const shown = open ?? ownOpen
-  const phone = useOpenedOnPhone(shown)
-  const root = useBackCloses<PopoverPrimitive.Root.Actions, PopoverPrimitive.Root.ChangeEventDetails>({
-    open: shown,
-    history: phone,
-    onOpenChange: (next, details) => {
-      onOpenChange?.(next, details)
-      if (!details.isCanceled) setOwnOpen(next)
-    },
-  })
+function AnchoredPopover({ children, ...props }: PopoverProps) {
+  const { phone, root } = useAnchoredRoot<PopoverPrimitive.Root.Actions, PopoverPrimitive.Root.ChangeEventDetails>(props)
   // So that a tap meant to close it presses nothing beneath.
   return (
     <UiPopover {...root} modal={phone}>

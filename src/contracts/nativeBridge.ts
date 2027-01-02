@@ -39,7 +39,6 @@ export const NATIVE_EVENTS = {
   capabilities: 'praetorium-native-capabilities',
   exportWork: 'praetorium-native-export-work',
   localState: 'praetorium-native-local-state',
-  menu: 'praetorium-native-menu',
   navigate: 'praetorium-app-navigate',
   offline: 'praetorium-native-offline',
   push: 'praetorium-native-push',
@@ -52,7 +51,7 @@ export type NativePushAnswer =
   | { status: 'denied' | 'undetermined' | 'unavailable' }
 
 /**
- * One job each: `selection` a control taking a press, `light` a routine command taking, `success` a
+ * One job each: `selection` a control taking a press or a drag moving on, `light` a hold or a routine command taking, `success` a
  * moment that counts, `warning` something refused.
  */
 export const HAPTICS = ['selection', 'light', 'success', 'warning'] as const

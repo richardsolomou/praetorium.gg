@@ -33,6 +33,7 @@ import { ROSTER_PICKS_MAX } from '../../../../core/roster'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
+import { requestNativeHaptic } from '../../../nativeBridge'
 import { prefersReducedMotion } from '../../../useMediaQuery'
 import { useScrollEdges } from '../../../scrollEdges'
 import { FillBar } from '../../../components/FillBar'
@@ -644,8 +645,9 @@ export function DeploymentPlanner({
     },
     tap: (at, base) => {
       const held = meantCircle(at, base)
+      const target = held === null ? meant(at, base) : null
+      if (held !== null || target) requestNativeHaptic('selection')
       if (held !== null) return selectCircle(held)
-      const target = meant(at, base)
       select(target && { ...target, onBoard: true })
     },
   }
@@ -656,7 +658,10 @@ export function DeploymentPlanner({
       return (event) => setRuler({ from: start, to: boardPoint(layerRef.current, event) })
     },
     undo: () => setRuler(rulerBefore.current),
-    tap: () => setRuler(null),
+    tap: () => {
+      if (ruler) requestNativeHaptic('selection')
+      setRuler(null)
+    },
   }
   const reveal = useEffectEvent((picked: Selection | null) => {
     if (!picked || picked.onBoard) return
@@ -1332,11 +1337,12 @@ function PlannerLayer({
   onPick: ((at: Selection) => Moving) | undefined
   onMove: (moving: Moving, delta: Point) => void
 }) {
-  const drag = useRef<{ moving: Moving; last: Point } | null>(null)
+  const drag = useRef<{ moving: Moving; last: Point; moved?: boolean } | null>(null)
   const oneAt = one && placed.find((unit) => unit.pick === one.pick)?.models[one.model]
   const oneBase = one && unitOf(one.pick)?.bases?.[one.model]
   const toBoard = (event: { clientX: number; clientY: number }) => boardPoint(layer.current, event)
   const end = () => {
+    if (drag.current?.moved) requestNativeHaptic('selection')
     drag.current = null
   }
   useEffect(() => {
@@ -1364,12 +1370,13 @@ function PlannerLayer({
                 event.stopPropagation()
                 event.currentTarget.setPointerCapture(event.pointerId)
                 drag.current = { moving: onPick({ pick: unit.pick, model: index }), last: toBoard(event) }
+                requestNativeHaptic('selection')
               }}
               onPointerMove={(event) => {
                 if (!drag.current) return
                 const point = toBoard(event)
                 onMove(drag.current.moving, { x: point.x - drag.current.last.x, y: point.y - drag.current.last.y })
-                drag.current.last = point
+                drag.current = { ...drag.current, last: point, moved: true }
               }}
               onPointerUp={end}
               onPointerCancel={end}
