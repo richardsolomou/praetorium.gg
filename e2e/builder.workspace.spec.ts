@@ -593,7 +593,9 @@ test('the compact roster offers card actions for every unit in an attachment', a
   await item('Immortals').click()
   await expect(item('Duplicate unit')).toBeVisible()
   await expect(item('Detach from unit')).toHaveCount(0)
-  await page.getByRole('dialog').last().getByRole('button', { name: 'Close', exact: true }).click()
+  // They open over the other names on a phone, and Escape closes only them.
+  await page.keyboard.press('Escape')
+  await expect(item('Duplicate unit')).toHaveCount(0)
   await item('Overlord').click()
   await expect(item('Detach from unit')).toBeVisible()
   await waitForRosterSave(page, () => item('Delete unit').click())
