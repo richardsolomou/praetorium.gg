@@ -1,0 +1,16 @@
+name: macOS dependencies
+description: Set up Node and pnpm on a macOS runner and install the dependencies without a cached pnpm store.
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+      with:
+        run_install: false
+    # Not `setup-js`: on macOS its 700 MB pnpm store takes longer to restore than the packages to download, and two more minutes to save.
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: package.json
+        package-manager-cache: false
+    - name: Install the dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

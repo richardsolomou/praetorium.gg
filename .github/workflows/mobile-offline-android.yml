@@ -5,7 +5,7 @@ name: Android offline open
 # `e2e/offline.spec.ts` opens the same page in a browser for every other change.
 on:
   pull_request:
-    paths:
+    paths: &paths
       - .github/workflows/mobile-offline-android.yml
       - e2e/native-offline-*-android.yaml
       - e2e/nativeOfflineAndroid.ts
@@ -25,10 +25,14 @@ on:
       - '!mobile/widgets/**'
       - '!src/client/offline/**/*.test.ts'
       - '!src/client/offline/**/*.test.tsx'
+  # Main's run checks the merge and leaves a build cache that every pull request can start from.
+  push:
+    branches: [main]
+    paths: *paths
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -67,6 +71,13 @@ jobs:
           r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+      # Shared with mobile-validation.yml, which says why it holds only this folder.
+      - name: Restore the Gradle build cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: android-build-cache-${{ hashFiles('pnpm-lock.yaml', 'patches/**', 'mobile/**') }}
+          restore-keys: android-build-cache-
       - name: Name the service images
         env:
           IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
