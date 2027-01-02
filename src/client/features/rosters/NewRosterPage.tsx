@@ -24,6 +24,7 @@ import { PatrolField } from './PatrolField'
 import { BattleSizeRows, SetupPicker } from '../../components/SetupPicker'
 import type { RosterSetupFactionOption } from './RosterSetupDialog'
 import type { MissionReference } from './rosterStart'
+import { fadeY } from '../../scrollEdges'
 
 /**
  * A roster before it has a faction, laid out as the builder it becomes. Nothing is saved until a faction is chosen, so
@@ -146,7 +147,7 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
           </SetupPicker>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 [--gutter:--spacing(4)]">
+      <div ref={fadeY} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 [--gutter:--spacing(4)]">
         {create.saveError ? <Problem className="mb-3">{create.saveError}</Problem> : null}
         {patrolFaction ? (
           <>

@@ -16,6 +16,7 @@ import {
   UNCAPPED_DAMAGE_EXPLANATION,
   UNCAPPED_KILLS_EXPLANATION,
 } from './CombatValue'
+import { fadeY } from '../../scrollEdges'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 import type { RetaliationLine } from './retaliationLines'
 
@@ -68,7 +69,7 @@ export const CombatResults = memo(function CombatResults({
       data-results-summary
       data-open={open}
       className={cn(
-        'group/results sticky z-40 mt-6 border-edge bg-panel shadow-lifted @min-[56rem]/simulator:z-10 @min-[56rem]/simulator:mt-3 @min-[56rem]/simulator:overflow-y-auto @min-[56rem]/simulator:overscroll-contain @min-[56rem]/simulator:rounded-xl @min-[56rem]/simulator:border @min-[56rem]/simulator:shadow-part',
+        'group/results sticky z-40 mt-6 border-edge bg-panel shadow-lifted @min-[56rem]/simulator:z-10 @min-[56rem]/simulator:mt-3 @min-[56rem]/simulator:flex @min-[56rem]/simulator:flex-col @min-[56rem]/simulator:rounded-xl @min-[56rem]/simulator:border @min-[56rem]/simulator:shadow-part',
         inDialog
           ? '-bottom-px -mx-4 border-t @min-[56rem]/simulator:top-0 @min-[56rem]/simulator:mx-0 @min-[56rem]/simulator:mb-4 @min-[56rem]/simulator:max-h-[calc(100dvh-11rem)]'
           : 'bottom-16 rounded-lg border min-[860px]:bottom-0 @min-[56rem]/simulator:top-[calc(var(--app-header)+1rem)] @min-[56rem]/simulator:max-h-[calc(100dvh-var(--app-header)-2rem)]',
@@ -137,7 +138,11 @@ export const CombatResults = memo(function CombatResults({
             )}
           </div>
         )}
-        {refused ? <div className="mt-2 max-h-24 overflow-y-auto">{refused}</div> : null}
+        {refused ? (
+          <div ref={fadeY} className="mt-2 max-h-24 overflow-y-auto">
+            {refused}
+          </div>
+        ) : null}
         <button
           type="button"
           data-breakdown-toggle
@@ -174,8 +179,9 @@ export const CombatResults = memo(function CombatResults({
       <div
         id={breakdown}
         data-breakdown
+        ref={fadeY}
         className={cn(
-          '@container mt-2.5 max-h-[45dvh] overflow-y-auto overscroll-contain border-t border-edge p-3 sm:p-4 @min-[56rem]/simulator:max-h-none @min-[56rem]/simulator:overflow-visible',
+          '@container mt-2.5 max-h-[45dvh] overflow-y-auto overscroll-contain border-t border-edge p-3 sm:p-4 @min-[56rem]/simulator:max-h-none @min-[56rem]/simulator:min-h-0',
           behind,
         )}
       >

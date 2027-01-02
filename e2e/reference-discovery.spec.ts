@@ -88,3 +88,44 @@ test('faction search explains structured matches', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Technomancer', exact: true })).toBeVisible()
   }
 })
+
+test('a table cut off on a phone fades only where more is out of view', async ({ page }) => {
+  await page.setViewportSize(phone)
+  await page.goto('/missions/chapter-approved-2026-2027')
+  const matrix = page.locator('#matrix [data-scroll-fade="x"]')
+  const fades = () =>
+    matrix.evaluate((element) => {
+      const { maskImage } = getComputedStyle(element)
+      // The browser writes `transparent` as black with no alpha, first for the start and last for the end.
+      return { start: /right, rgba\(0, 0, 0, 0\)/.test(maskImage), end: maskImage.endsWith('rgba(0, 0, 0, 0) 100%)') }
+    })
+  await expect.poll(fades).toEqual({ start: false, end: true })
+  await matrix.evaluate((element) => element.scrollBy({ left: 100 }))
+  await expect.poll(fades).toEqual({ start: true, end: true })
+  await matrix.evaluate((element) => element.scrollBy({ left: element.scrollWidth }))
+  await expect.poll(fades).toEqual({ start: true, end: false })
+  await page.setViewportSize(desktopContext.viewport)
+  await expect.poll(fades).toEqual({ start: false, end: false })
+})
+
+for (const [list, path, picker] of [
+  ['a list of keywords', '/factions/chaos-daemons/datasheets', /Keyword/],
+  ['a long list of units', '/simulator', /^Attacker unit$/],
+] as const)
+  test(`the arrow keys keep the highlighted row of ${list} clear of the fade`, async ({ page }) => {
+    await page.setViewportSize(desktopContext.viewport)
+    await page.goto(path)
+    const option = page.getByRole('option').first()
+    await retryUntilVisible(option, () => page.getByRole('combobox', { name: picker }).first().click())
+    const covered = () =>
+      page.locator('[role=option][data-highlighted]').evaluate((row) => {
+        const scroller = row.closest('[data-scroll-fade]')!
+        const fade = 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+        return {
+          scrolled: scroller.scrollTop > 0,
+          covered: scroller.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom < fade - 1,
+        }
+      })
+    for (let press = 0; press < 20; press++) await page.keyboard.press('ArrowDown')
+    await expect.poll(covered).toEqual({ scrolled: true, covered: false })
+  })

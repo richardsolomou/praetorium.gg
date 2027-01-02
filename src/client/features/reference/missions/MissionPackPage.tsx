@@ -14,6 +14,7 @@ import { matchupMission } from '../../../../shared/gameReferences'
 import { SectionHeading } from '../../../components/SectionHeading'
 import { SecondaryMissionList } from './SecondaryMissionList'
 import { GuideHelp } from '../../onboarding/GuideHelp'
+import { fadeX } from '../../../scrollEdges'
 
 export function MissionPackPage({ packId }: { packId: string }) {
   const { data } = useQuery(gameReferencesQuery())
@@ -61,7 +62,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
           <SectionHeading title="Force dispositions" />
           <p className="text-sm text-dim">Your disposition down the left, your opponent’s across the top.</p>
           {/* Bleeds to the window on a phone, so the cut-off column reads as a scroller. */}
-          <div className="-mx-3 mt-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
+          <div ref={fadeX} className="-mx-3 mt-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
             {/* The hairlines are the edge colour showing through one-pixel gaps between cells that paint the page's own background. */}
             <div
               className="grid min-w-[760px] gap-px border-y border-edge bg-edge"

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { fadeY } from '../../scrollEdges'
 
 /** Stands in for a page to print until everything it prints has arrived. */
 export function PrintPreparing({
@@ -42,7 +43,7 @@ export function PrintScreen({
   children: ReactNode
 }) {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto" data-roster-print-screen>
+    <div ref={fadeY} className="min-h-0 flex-1 overflow-y-auto" data-roster-print-screen>
       <div className="flex gap-2 p-3" data-print-hide>
         <Button variant="outline" onClick={onClose}>
           Return to roster

@@ -44,6 +44,7 @@ import {
 import { DisclosureChevron } from './DisclosureChevron'
 import { pressedClass } from './pressedClass'
 import { Popover, PopoverContent, PopoverTrigger } from './Popover'
+import { fadeY } from '../scrollEdges'
 
 export type FilterDimension = {
   key: string
@@ -357,7 +358,7 @@ function Pill({
           <span className={cn('shrink-0 whitespace-nowrap', on && 'text-dim')}>{label}</span>
           {chosen ?? <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
         </PopoverTrigger>
-        <PopoverContent align="start" className={contentClass}>
+        <PopoverContent align="start" className={contentClass} scroller="gap-2 p-2.5">
           {children}
         </PopoverContent>
       </Popover>
@@ -398,7 +399,7 @@ function FacetPill({ dimension, facet, onPressStart, onChange }: FacetProps) {
           </span>
         )
       }
-      contentClass="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))] gap-2 overflow-y-auto"
+      contentClass="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))]"
       onClear={() => onChange(undefined)}
     >
       <FacetChoices dimension={dimension} facet={facet} onPressStart={onPressStart} onChange={onChange} />
@@ -434,7 +435,7 @@ function FilterSheet({
             </Button>
           ) : null}
         </DrawerHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-(--gutter) py-2 [--gutter:--spacing(4)]">
+        <div ref={fadeY} className="min-h-0 flex-1 overflow-y-auto px-(--gutter) py-2 [--gutter:--spacing(4)]">
           <div className="phone-bleed divide-y divide-edge">
             {facets.map((facet) => (
               <SheetSection key={facet.dimension.key} label={facet.dimension.label} chosen={<FacetSummary {...facet} />}>

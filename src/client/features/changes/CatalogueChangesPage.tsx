@@ -17,6 +17,7 @@ import { catalogueChangeLogQuery, factionIndexQuery } from '../../queries'
 import { UpdateChanges } from './UpdateChanges'
 import { UpdatesNavigation } from './UpdatesNavigation'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
+import { fadeX } from '../../scrollEdges'
 
 const OUTCOME_VIEWS = [
   [null, 'Everything'],
@@ -90,6 +91,7 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
           <>
             <div className="flex items-center justify-between gap-3">
               <nav
+                ref={fadeX}
                 aria-label="Show"
                 data-onboarding="updates-outcome"
                 className="no-scrollbar flex min-w-0 overflow-x-auto rounded-lg border border-edge bg-sunken p-0.5"
@@ -115,6 +117,7 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
               </button>
             </div>
             <fieldset
+              ref={fadeX}
               data-onboarding="updates-sections"
               className="no-scrollbar -mx-3 mt-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:px-0"
             >

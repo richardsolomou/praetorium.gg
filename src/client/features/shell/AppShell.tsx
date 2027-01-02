@@ -4,7 +4,7 @@ import { PressHaptics } from './PressHaptics'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeadContent, Link, Outlet, Scripts, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
 import { updateNoticeId } from '../../chunkRecovery'
-import { useScrollEdges } from '../../scrollEdges'
+import { scrollFade } from '../../scrollEdges'
 import { Messages } from './Messages'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Boxes, BookOpen, Bug, Calculator, Gavel, ScrollText, Swords, Flag, type LucideIcon } from 'lucide-react'
@@ -127,6 +127,9 @@ function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
   )
 }
 
+// Taller than the space between two sections.
+const fadeLinks = scrollFade('y', { fade: '3.5rem' })
+
 /**
  * The document's `data-rail` carries the fold so the head script can set it before paint; a roster keeps its own
  * choice, folded until opened there.
@@ -134,7 +137,6 @@ function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
 function SiteRail({ onRoster }: { onRoster: boolean }) {
   const collapsed = useRailCollapsed(onRoster)
   const { data: me } = useQuery(meQuery())
-  const { ref: linksRef, style: linksStyle } = useScrollEdges<HTMLDivElement>('y', '3.5rem')
   return (
     <aside
       data-web-app-chrome
@@ -160,8 +162,7 @@ function SiteRail({ onRoster }: { onRoster: boolean }) {
             </RailTooltip>
           </div>
           <div
-            ref={linksRef}
-            style={linksStyle}
+            ref={fadeLinks}
             className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2 pt-0.5 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"
           >
             <RailSection links={ARMY_LINKS} name="Army" collapsed={collapsed} />

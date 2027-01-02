@@ -11,6 +11,7 @@ import { useDialogOverHistoryDialog } from '../../../useHistoryDialog'
 import { ArmyLoadout } from '../ArmyLoadout'
 import { PatrolLoadout } from '../PatrolLoadout'
 import { useUnitSheets } from '../unitSheets'
+import { fadeX } from '../../../scrollEdges'
 
 const sheetId = (army: Army, unit: UnitState) => `${army.playerId}|${unit.key}`
 
@@ -68,6 +69,7 @@ function OpenUnitSheet({ view, army, unit, onClose }: { view: BattleView; army: 
           {units.length > 1 ? (
             <Tabs defaultValue={first.key} className="flex-col gap-0">
               <TabsList
+                ref={fadeX}
                 aria-label="Datasheets"
                 className="m-3 h-10! w-[calc(100%-1.5rem)] justify-start overflow-x-auto sm:w-fit sm:max-w-[calc(100%-1.5rem)]"
               >

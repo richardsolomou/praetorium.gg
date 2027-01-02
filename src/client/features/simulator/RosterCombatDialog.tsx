@@ -84,7 +84,8 @@ export function CombatDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <DialogBody data-simulator-scroll className="block px-4 pt-4 pb-0">
+        {/* The results are pinned over the foot from inside it, where a fade would take them too. */}
+        <DialogBody fade="none" data-simulator-scroll className="block px-4 pt-4 pb-0">
           {children}
         </DialogBody>
       </Content>

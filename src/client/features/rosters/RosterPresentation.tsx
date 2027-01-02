@@ -6,7 +6,7 @@ import { type ChangeEventHandler, type ReactNode, useId } from 'react'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { useScrollEdges } from '../../scrollEdges'
+import { fadeBottom, scrollFade } from '../../scrollEdges'
 import { touchGuardCommitted } from '../../hydrationTouchGuard'
 import { listSizeLabel, type FormatRule } from '../../../core/battleFormat'
 import type { OnboardingTarget } from '../../onboardingTargets'
@@ -89,7 +89,6 @@ function RosterName({
   unprinted: boolean
 }) {
   const ownId = useId()
-  const { ref, style } = useScrollEdges<HTMLLabelElement>('x')
   return (
     <span className="relative flex min-w-0 flex-1 basis-0">
       <Input
@@ -104,8 +103,7 @@ function RosterName({
         className={`${ROSTER_NAME} peer rounded-none border-0 bg-[transparent] px-0 focus-visible:border-b focus-visible:border-parchment focus-visible:ring-0 not-print:pointer-coarse:not-focus:text-transparent`}
       />
       <label
-        ref={ref}
-        style={style}
+        ref={fadeLine}
         htmlFor={id ?? ownId}
         aria-hidden
         data-slot="roster-name-swipe"
@@ -117,6 +115,9 @@ function RosterName({
     </span>
   )
 }
+
+/** The facts under the name, and the name itself, which a phone swipes sideways. */
+const fadeLine = scrollFade('x', { fade: '1.25rem' })
 
 export function RosterHeader({
   name,
@@ -142,7 +143,6 @@ export function RosterHeader({
   actions,
   children,
 }: RosterHeaderProps) {
-  const { ref: metaRef, style: metaStyle } = useScrollEdges<HTMLSpanElement>('x')
   const hasPoints = points !== null && points !== undefined
   const cards = (disposition ? [disposition] : dispositions).map((id) => ({ id, offered: factionDisposition(faction, id) }))
   // A played list can hold a disposition its faction no longer offers: the pack names it, and one the pack doesn't name either is left out.
@@ -180,8 +180,7 @@ export function RosterHeader({
         {faction || factionLoading || limit !== undefined ? (
           <div className={cn('mt-1 flex min-w-0 basis-full items-center gap-2 text-xs text-dim', setupBar && setupSwipes && 'max-sm:mt-0')}>
             <span
-              ref={metaRef}
-              style={metaStyle}
+              ref={fadeLine}
               data-slot="roster-meta"
               className={cn(
                 'flex min-w-0 flex-1 items-center gap-2',
@@ -516,6 +515,11 @@ export function RosterBody({ children, threeColumn = false }: { children: ReactN
   )
 }
 
+const fadeGuardedUnits = (element: HTMLElement | null) => {
+  touchGuardCommitted(element)
+  return fadeBottom(element)
+}
+
 export function RosterUnits({
   children,
   onboarding,
@@ -528,7 +532,8 @@ export function RosterUnits({
 }) {
   return (
     <div
-      ref={touchGuard ? touchGuardCommitted : undefined}
+      // The list's bar sticks to the top.
+      ref={touchGuard ? fadeGuardedUnits : fadeBottom}
       data-slot="roster-units"
       data-onboarding={onboarding}
       data-touch-guard={touchGuard || undefined}

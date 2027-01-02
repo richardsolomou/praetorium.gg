@@ -53,11 +53,11 @@ function render(overrides: Partial<Battle> = {}, loaded = true) {
 
 describe('battlefield label', () => {
   it('shows the published name for a UUID', () => {
-    expect(render()).toContain('1,000 pointsDawn Of War')
+    expect(render()).toContain('1,000 points · Dawn Of War')
   })
 
   it('shows the published name for an older slug', () => {
-    expect(render({ deploymentId: 'search-and-destroy' })).toContain('1,000 pointsSearch And Destroy')
+    expect(render({ deploymentId: 'search-and-destroy' })).toContain('1,000 points · Search And Destroy')
   })
 
   it.each([
@@ -71,16 +71,16 @@ describe('battlefield label', () => {
 
 describe('battle row', () => {
   it('names a live game and its round in words', () => {
-    expect(render({ round: 3 })).toContain('Live · R3')
+    expect(render({ round: 3 })).toContain('Live, Round 3')
   })
 
   it('names the round a game was conceded in', () => {
-    expect(render({ status: 'finished', round: 3, result: { concededBy: 'bob', reason: 'conceded' } })).toContain('Conceded R3')
+    expect(render({ status: 'finished', round: 3, result: { concededBy: 'bob', reason: 'conceded' } })).toContain('Conceded in round 3')
   })
 
   it('names the round a game was ended early in', () => {
     expect(render({ status: 'finished', round: 2, scores: [30, 20], result: { concededBy: null, reason: 'finished-early' } })).toContain(
-      'Ended R2',
+      'Ended early in round 2',
     )
   })
 
@@ -103,8 +103,8 @@ describe('battle row', () => {
           }),
         ),
       ).replaceAll(/<[^>]+>/g, '')
-    expect(shelf('alice')).toContain('Won · Final')
-    expect(shelf('bob')).toContain('Lost · Final')
+    expect(shelf('alice')).toContain('Won')
+    expect(shelf('bob')).toContain('Lost')
   })
 
   it('calls a finished game without a winner a draw', () => {

@@ -111,7 +111,8 @@ function WeaponAbilities({
         <PopoverContent
           align="start"
           side="bottom"
-          className="max-h-(--available-height) w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain p-3 text-bone"
+          className="max-h-(--available-height) w-80 max-w-[calc(100vw-1.5rem)] text-bone"
+          scroller="gap-2.5 p-3"
         >
           <PopoverTitle className="sr-only">Abilities of {weapon}</PopoverTitle>
           <AbilityChoices melee={melee} keywords={keywords} onChange={onChange} />

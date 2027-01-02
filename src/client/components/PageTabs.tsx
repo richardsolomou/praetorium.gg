@@ -1,6 +1,7 @@
 import type { OnboardingTarget } from '../onboardingTargets'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { fadeX, useScrollFade } from '../scrollEdges'
 
 // A scroller clips at its padding box, so the baseline is painted inside it with room below for the active underline.
 const RAIL =
@@ -16,6 +17,7 @@ const GATE = 'after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:
 
 function useActiveTabInView<T extends HTMLElement>() {
   const rail = useRef<T>(null)
+  const ref = useScrollFade(fadeX, rail)
   useEffect(() => {
     const element = rail.current
     if (!element) return
@@ -31,7 +33,7 @@ function useActiveTabInView<T extends HTMLElement>() {
     observer.observe(element, { subtree: true, attributeFilter: ['aria-current', 'aria-selected'] })
     return () => observer.disconnect()
   }, [])
-  return rail
+  return ref
 }
 
 export function PageTabsList({

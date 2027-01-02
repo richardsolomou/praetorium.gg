@@ -53,7 +53,7 @@ A navigation change also checks the page the app opens on, the tabs, **More**, t
 - `FilterBar` is the one filter control for battle and roster lists. A list whose rows are only partly in the browser filters on the server, or a filter would judge only the loaded pages. Excluded values use the struck line form.
 - A list says which of these it has: still loading, a failed read, only this device's unsent work, or nothing at all. Only the last shows the empty state and its first step. An empty answer from the server isn't one while the device may hold unsynced rosters.
 - A figure from one page or a capped window of battles never reads as a total: show 0 or "none yet" only once the whole feed is read, as `PlayedWith` does.
-- Fade a scroller's cut edge with `useScrollEdges` (`src/client/scrollEdges.ts`).
+- Every scroller fades its cut edge with a ref from `src/client/scrollEdges.ts`; `DialogBody`, `ScrollArea`, `ComboboxList` and the menus bring their own. Where something sticks to the top or the side, fade only the far edge (`fade="foot"` on `DialogBody`). A fade takes everything inside with it, so pin nothing over a faded edge from within.
 
 ## Components
 

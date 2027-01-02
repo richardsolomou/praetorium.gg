@@ -133,7 +133,7 @@ test('a table keeps score by hand in a battle without a mission pack', async ({ 
   for (const viewport of [phone, desktopContext.viewport]) {
     await page.setViewportSize(viewport)
     await expect(card).toContainText('Scored by hand')
-    await expect(card).toContainText(host)
+    await expect(card).toContainText('You')
   }
 })
 

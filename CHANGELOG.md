@@ -1,5 +1,17 @@
 # praetorium
 
+## 1.18.13 (2027-01-02)
+
+### Patch Changes
+
+- 624068a: [app] Rows, tables, lists, menus and dialogs with more to scroll to now fade at the edge that is cut off.
+
+## 1.18.12 (2027-01-02)
+
+### Patch Changes
+
+- 50d18aa: [battles] Battle cards show a bigger score between the two armies, so you can read a game at a glance.
+
 ## 1.18.11 (2027-01-02)
 
 ### Patch Changes

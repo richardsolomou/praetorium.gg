@@ -3,6 +3,7 @@ import { AlertDialog as GeneratedAlertDialog, AlertDialogContent as GeneratedAle
 import { cn } from '@/lib/utils'
 import { useBackCloses } from '../dialogHistory'
 import { DialogContent, SheetOrDialog, useInSheet } from './Dialog'
+import { fadeY } from '../scrollEdges'
 
 export {
   AlertDialogAction,
@@ -36,6 +37,7 @@ export function AlertDialogContent({
   return (
     <DialogContent {...props} role="alertdialog">
       <div
+        ref={fadeY}
         className={cn(
           'grid min-h-0 gap-4 overflow-y-auto overscroll-contain p-4 **:data-[slot=alert-dialog-footer]:rounded-none **:data-[slot=alert-dialog-header]:place-items-start **:data-[slot=alert-dialog-header]:text-left **:data-[slot=alert-dialog-title]:text-xl',
           className,

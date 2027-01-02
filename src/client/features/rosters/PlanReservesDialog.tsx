@@ -87,7 +87,7 @@ export function ReservesPlan({ units, cardOf, reserveLimit, busy, inBattle = fal
   )
   return (
     <>
-      <DialogBody>
+      <DialogBody fade="foot">
         {/* Beside the board the dialog is as wide as the board needs: what is held back then stands beside the battlefield. */}
         <div className="@container w-full space-y-4">
           {shown ? (

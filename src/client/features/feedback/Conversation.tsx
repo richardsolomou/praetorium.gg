@@ -21,6 +21,7 @@ import { supportMessagesQuery, supportTicketsKey } from '../../queries'
 import { StatusChip } from './YourFeedback'
 import { searchShortcutModifier } from '../shell/globalSearchShortcut'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
+import { fadeY, useScrollFade } from '../../scrollEdges'
 
 /** Messages by one author this close together read as one turn, under a single name. */
 const TURN_MS = 5 * 60_000
@@ -164,6 +165,7 @@ function Thread({ ticketId, messages, status }: { ticketId: string; messages: Me
     )
 
   const scroller = useRef<HTMLDivElement>(null)
+  const fadedRef = useScrollFade(fadeY, scroller)
   const seen = useRef(0)
   // The thread opens at its newest message and follows new ones, unless the player has scrolled back to read.
   useEffect(() => {
@@ -177,7 +179,7 @@ function Thread({ ticketId, messages, status }: { ticketId: string; messages: Me
 
   return (
     <section aria-label="Conversation" className="flex min-h-0 flex-1 flex-col">
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+      <div ref={fadedRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
         <ol role="log" aria-label="Messages" className="space-y-1">
           {shown.map((message, index) => {
             const previous = shown[index - 1]
