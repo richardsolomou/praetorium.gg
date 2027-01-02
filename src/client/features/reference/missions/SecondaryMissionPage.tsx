@@ -4,6 +4,7 @@ import { BackLink } from '../BackLink'
 import { MissionCardReference } from '../../../components/MissionCardReference'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { gameReferencesQuery } from '../../../queries'
+import { SecondaryMissionList } from './SecondaryMissionList'
 
 export function SecondaryMissionPage({ packId, cardId }: { packId: string; cardId: string }) {
   const { data } = useQuery(gameReferencesQuery())
@@ -21,6 +22,11 @@ export function SecondaryMissionPage({ packId, cardId }: { packId: string; cardI
         <section id={`secondary-${card.key}`} className="scroll-mt-header">
           <MissionCardReference card={card} />
         </section>
+        <SecondaryMissionList
+          title="Other secondary missions"
+          packId={packId}
+          cards={data.secondaries.filter((candidate) => candidate !== card)}
+        />
       </PageContent>
     </main>
   )

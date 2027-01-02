@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowDown, ArrowRight, BookOpen } from 'lucide-react'
 import { buttonClass } from '../../../components/buttonClass'
-import { dispositionColours, dispositionTag, OUTLINE_TAG } from '../../../components/rosterSetup'
+import { dispositionColours, dispositionTag } from '../../../components/rosterSetup'
 import { gameReferencesQuery } from '../../../queries'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { RuleSummarySkeleton, RuleSummaryText } from '../../../components/RuleSummaryText'
@@ -12,6 +12,7 @@ import type { DetachmentPack, DetachmentPrimary } from '../../../../shared/rules
 import { MissionCardReference } from '../../../components/MissionCardReference'
 import { matchupMission } from '../../../../shared/gameReferences'
 import { SectionHeading } from '../../../components/SectionHeading'
+import { SecondaryMissionList } from './SecondaryMissionList'
 import { GuideHelp } from '../../onboarding/GuideHelp'
 
 export function MissionPackPage({ packId }: { packId: string }) {
@@ -115,24 +116,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
           </div>
         </section>
 
-        <section>
-          <SectionHeading title="Secondary missions" count={data.secondaries.length} />
-          <div className="phone-bleed border-t border-edge sm:columns-2 sm:gap-x-6">
-            {data.secondaries.map((card) => (
-              <Link
-                key={card.key}
-                to="/missions/$packId/secondaries/$cardId"
-                params={{ packId, cardId: card.slug }}
-                className="flex min-h-11 w-full break-inside-avoid items-center justify-between gap-2 border-b border-edge bleed-px-2 py-2 text-left transition-colors hover:bg-raised"
-              >
-                <span className="font-medium text-bone">{card.name}</span>
-                {card.awards.some((award) => award.mode === 'fixed') ? (
-                  <span className={`${OUTLINE_TAG} border-edge text-dim`}>Fixed</span>
-                ) : null}
-              </Link>
-            ))}
-          </div>
-        </section>
+        <SecondaryMissionList title="Secondary missions" packId={packId} cards={data.secondaries} />
 
         {pack.twists.length ? (
           <section>
