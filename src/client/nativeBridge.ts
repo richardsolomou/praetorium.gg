@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import type { AppSnapshot } from '../contracts/appSnapshot'
 import type { WatchBattle } from '../contracts/watchBattle'
 import type { HomeWidget } from '../contracts/homeWidget'
+import type { NativeMenu, NativeMenuAnswer } from '../contracts/nativeMenu'
 import { NATIVE_EVENTS, type AppUpdate, type Haptic, type NativeEvent, type NativePushAnswer } from '../contracts/nativeBridge'
 
 export type { NativePushAnswer }
@@ -19,6 +20,7 @@ type NativeCapability =
   | 'haptic-styles'
   | 'home-widget'
   | 'github-auth'
+  | 'native-menu'
   | 'notifications'
   | 'notice-sync'
   | 'offline-reference'
@@ -282,6 +284,30 @@ export function useNativeBattleFollowing() {
     () => (supports('watch-battle') ? 'watch' : supports('battle-activity') ? 'lock-screen' : null),
     () => null,
   )
+}
+
+/** Whether the phone's own menus can stand in for the page's. */
+export function useNativeMenus() {
+  return useSyncExternalStore(
+    subscribeCapabilities,
+    () => supports('native-menu'),
+    () => false,
+  )
+}
+
+/** It stays open for as long as the player looks at it. */
+const MENU_TIMEOUT_MS = 30 * 60_000
+
+export async function requestNativeMenu(menu: NativeMenu): Promise<NativeMenuAnswer> {
+  const answer = await askNative(
+    'native-menu',
+    NATIVE_EVENTS.menu,
+    { type: 'native-menu', menu },
+    MENU_TIMEOUT_MS,
+    (detail) => detail as NativeMenuAnswer,
+  )
+  if (answer === 'timeout') return { status: 'dismissed' }
+  return answer === 'unsent' ? { status: 'unavailable' } : answer
 }
 
 export function useNativeShare() {

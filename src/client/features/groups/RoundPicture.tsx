@@ -203,7 +203,7 @@ export function RoundPicture({
               </DropdownMenuItem>
             ))}
             {scorable(fixture) ? (
-              <DropdownMenuItem opens onClick={() => setScoring(fixture)}>
+              <DropdownMenuItem onClick={() => setScoring(fixture)}>
                 <PencilLine /> Enter score
               </DropdownMenuItem>
             ) : null}

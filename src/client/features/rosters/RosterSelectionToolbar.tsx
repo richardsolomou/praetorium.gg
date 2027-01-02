@@ -11,8 +11,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '../../components/Menu'
 
@@ -136,17 +134,21 @@ export function RosterSelectionToolbar({
                   <choice.icon /> {label(choice)}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuItem opens onClick={onEditTags}>
+              <DropdownMenuItem onClick={onEditTags}>
                 <Tags /> Tags…
               </DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <Eye /> Visibility
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-max max-w-xs">{visibilityItems}</DropdownMenuSubContent>
+              <DropdownMenuSub
+                label={
+                  <>
+                    <Eye /> Visibility
+                  </>
+                }
+                className="w-max max-w-xs"
+              >
+                {visibilityItems}
               </DropdownMenuSub>
               <DropdownMenuSeparator />
-              <DropdownMenuItem opens variant="destructive" onClick={onDelete}>
+              <DropdownMenuItem variant="destructive" onClick={onDelete}>
                 <Trash2 /> Delete
               </DropdownMenuItem>
             </DropdownMenuContent>

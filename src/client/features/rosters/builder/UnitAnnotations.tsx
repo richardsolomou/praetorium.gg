@@ -28,7 +28,7 @@ export function AnnotatedDot() {
 export function UnitAnnotations(props: UnitAnnotationsProps) {
   const filled = annotated(props)
   return (
-    <Popover>
+    <Popover sheet>
       <Tooltip>
         <TooltipTrigger
           render={
@@ -63,7 +63,7 @@ export function UnitAnnotationsFromMenu({
   ...props
 }: UnitAnnotationsProps & { open: boolean; onOpenChange: (open: boolean) => void; anchor: RefObject<HTMLElement | null> }) {
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover sheet open={open} onOpenChange={onOpenChange}>
       <UnitAnnotationFields {...props} anchor={anchor} />
     </Popover>
   )

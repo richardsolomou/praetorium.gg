@@ -301,9 +301,9 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
       const chart = page.getByRole('dialog', { name: `${phase} · ${label} probabilities`, exact: true })
       await expect(chart).toHaveCount(0)
       await atWidths(page, widths, async (width) => {
-        const sheet = width < 860
+        const phone = width < 860
         const figure = (await combatEstimate(page, phase)).getByRole('button', { name: new RegExp(`${label}: .*Show probabilities`) })
-        await (sheet ? figure.click() : figure.hover())
+        await (phone ? figure.click() : figure.hover())
         await expect(chart).toBeVisible()
         await expect(chart).toContainText('At least')
         await expect(chart.getByText('0', { exact: true })).toHaveCount(0)
@@ -312,7 +312,7 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
         await expect(chart).toBeVisible()
         await noOverflow(page)
         if (phase === 'Shooting' && label === 'Models lost') await screenshot(page, `simulator-chart-${width}.png`)
-        await (sheet ? page.keyboard.press('Escape') : page.mouse.move(0, 0))
+        await (phone ? page.keyboard.press('Escape') : page.mouse.move(0, 0))
         await expect(chart).toBeHidden()
       })
     }
@@ -719,7 +719,7 @@ test.describe('touch probability charts', () => {
     await expect(chart).toBeVisible()
     await noOverflow(page)
     await screenshot(page, 'simulator-chart-touch.png')
-    // By position, as the page behind a sheet is hidden from role queries.
+    // By position, as the page behind an open chart is hidden from role queries.
     await page.touchscreen.tap(20, 20)
     await expect(chart).toBeHidden()
     await closeCombatBreakdown(page)

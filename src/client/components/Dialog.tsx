@@ -26,8 +26,8 @@ export const useInSheet = () => useContext(SheetContext) !== null
 /** The width below which `src/styles.css` fills the screen with a dialog that is not a sheet. */
 const PHONE = '(max-width: 859px)'
 
-/** Whether what opens is a sheet. Turning the phone while it is open doesn't change it, which would lose what has been entered. */
-export function useOpensSheet(shown: boolean) {
+/** Whether what opens does so on a phone. Turning the phone while it is open doesn't change it, which would lose what has been entered. */
+export function useOpenedOnPhone(shown: boolean) {
   const compact = useMediaQuery(PHONE)
   const [held, setHeld] = useState<boolean | null>(null)
   const hydrated = useHydrated()
@@ -63,7 +63,7 @@ export function SheetOrDialog({
 }: SheetProps & { plain: (props: ComponentProps<typeof PlainDialog>) => ReactNode }) {
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
   const shown = open ?? ownOpen
-  const opensSheet = useOpensSheet(shown)
+  const opensSheet = useOpenedOnPhone(shown)
   const root = {
     ...props,
     open: shown,
@@ -90,16 +90,8 @@ function SheetRoot({ open, children, ...props }: ComponentProps<typeof Drawer>) 
   )
 }
 
-function PlainDialog({
-  history,
-  onBack,
-  onFinished,
-  open,
-  defaultOpen,
-  onOpenChange,
-  ...props
-}: ComponentProps<typeof GeneratedDialog> & BackCloses) {
-  return <GeneratedDialog {...props} {...useBackCloses({ history, onBack, onFinished, open, defaultOpen, onOpenChange })} />
+function PlainDialog({ history, onBack, open, defaultOpen, onOpenChange, ...props }: ComponentProps<typeof GeneratedDialog> & BackCloses) {
+  return <GeneratedDialog {...props} {...useBackCloses({ history, onBack, open, defaultOpen, onOpenChange })} />
 }
 
 const SIZES = {

@@ -120,11 +120,11 @@ function EntryMenu({ name, onCountsAs, onRemove }: { name: string; onCountsAs: (
         <EllipsisVertical />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem opens onClick={onCountsAs}>
+        <DropdownMenuItem onClick={onCountsAs}>
           <Shuffle /> Can also be…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem opens variant="destructive" onClick={onRemove}>
+        <DropdownMenuItem variant="destructive" onClick={onRemove}>
           <Trash2 /> Remove
         </DropdownMenuItem>
       </DropdownMenuContent>

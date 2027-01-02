@@ -33,7 +33,6 @@ const KeptDrawer = createContext<Kept | null>(null)
 export function Drawer({
   history,
   onBack,
-  onFinished,
   open,
   defaultOpen,
   onOpenChange,
@@ -44,7 +43,6 @@ export function Drawer({
   const root: Pick<ComponentProps<typeof GeneratedDrawer>, 'open' | 'actionsRef' | 'onOpenChange'> = useBackCloses({
     history,
     onBack,
-    onFinished,
     open,
     defaultOpen,
     onOpenChange,

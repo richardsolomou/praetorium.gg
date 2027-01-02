@@ -307,7 +307,7 @@ test(
     await expect(loadout).toBeHidden()
 
     // The loadout entry Forward returns to was written while Lychguard was the second unit.
-    // Deleted at a desktop's width, as a menu's sheet takes the history entry Forward would return to.
+    // Deleted at a desktop's width, as a menu on a phone takes the history entry Forward would return to.
     await page.setViewportSize({ width: 1280, height: PHONE.height })
     await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Unit actions for Immortals' }).click()
     await waitForRosterSave(page, () => page.getByRole('menuitem', { name: 'Delete unit' }).click())
@@ -395,7 +395,7 @@ test('native roster details use pane history without adding a route back action'
   await expect(page).toHaveURL(rosterUrl)
   await expect(loadout).toBeHidden()
 
-  // At a desktop's width, as a menu's sheet takes the history entry Forward would return to.
+  // At a desktop's width, as a menu on a phone takes the history entry Forward would return to.
   await page.setViewportSize({ width: 1280, height: PHONE.height })
   await unit.getByRole('button', { name: 'Unit actions for Lychguard' }).click()
   await page.getByRole('menuitem', { name: 'Delete unit' }).click()
@@ -603,9 +603,7 @@ test('the compact roster offers card actions for every unit in an attachment', a
   await expect(page.locator('[data-roster-row]').getByRole('button', { name: /Overlord$/ })).toHaveCount(0)
 })
 
-test('the compact roster attaches a unit from its menu, by a sheet on a phone and a submenu beside it on a wide screen', async ({
-  page,
-}) => {
+test('the compact roster attaches a unit from its menu, on a phone and on a wide screen', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('praetorium.roster-layout', 'list'))
   await openBuilder(page)
   await addUnit(page, 'Immortals')

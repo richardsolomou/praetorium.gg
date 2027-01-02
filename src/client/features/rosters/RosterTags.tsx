@@ -416,7 +416,7 @@ export function ManageTagsDialog({
                       <DropdownMenuItem disabled={tags.names.length < 2} onClick={() => setMerging(name)}>
                         <Merge /> Merge into…
                       </DropdownMenuItem>
-                      <DropdownMenuItem opens variant="destructive" onClick={() => setConfirming({ kind: 'delete', name })}>
+                      <DropdownMenuItem variant="destructive" onClick={() => setConfirming({ kind: 'delete', name })}>
                         <Trash2 /> Delete
                       </DropdownMenuItem>
                     </DropdownMenuContent>

@@ -10,7 +10,7 @@ import {
   ComboboxTrigger as GeneratedComboboxTrigger,
 } from '@/components/ui/combobox'
 import { cn } from '@/lib/utils'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, useOpensSheet } from './Dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, useOpenedOnPhone } from './Dialog'
 
 export { ComboboxCollection, ComboboxGroup, ComboboxLabel, ComboboxValue } from '@/components/ui/combobox'
 
@@ -34,7 +34,7 @@ export function Combobox<Value, Multiple extends boolean | undefined = false>({
   onOpenChange?: (open: boolean, reason: ComboboxChangeReason) => void
 }) {
   const [open, setOpen] = useState(defaultOpen)
-  const sheet = useOpensSheet(open)
+  const sheet = useOpenedOnPhone(open)
   const change = useCallback<Picker['change']>(
     (next, reason) => {
       setOpen(next)
