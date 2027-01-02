@@ -70,7 +70,7 @@ export function medianDurations(reports: readonly Report[]): Durations {
  * Fills the 16 runners ci-browser-build.yml allows with the full suite; set it again after recording e2e/durations.json, whose
  * times grow with `runnerWorkers`.
  */
-export const runnerSeconds = 120
+export const runnerSeconds = 110
 /** Two workers leave a runner's processors idle a quarter of the time; the third saves about 8%. */
 export const runnerWorkers = 3
 
