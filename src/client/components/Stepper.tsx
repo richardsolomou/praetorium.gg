@@ -1,10 +1,11 @@
 import { Minus, Plus } from 'lucide-react'
-import { type PointerEvent, startTransition, useEffect, useId, useOptimistic, useRef, useState } from 'react'
+import { type PointerEvent, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { Select, SelectContent, SelectItem, SelectValue } from '@/components/ui/select'
 import { requestNativeHaptic } from '../nativeBridge'
 import { holdPress } from './holdRepeat'
+import { editAfterPaint } from '../editAfterPaint'
 import { useMediaQuery } from '../useMediaQuery'
 
 /**
@@ -50,12 +51,15 @@ export function Stepper({
   const reasonId = useId()
   // iOS Safari closes the custom list on a tap without choosing the option, so a touch screen gets the native picker.
   const coarse = useMediaQuery('(pointer: coarse)')
-  const [count, showPressed] = useOptimistic(settled)
-  const ahead = (to: number, change: () => void) =>
-    startTransition(() => {
-      showPressed(to)
+  const [pressed, setPressed] = useState<number | null>(null)
+  const count = pressed ?? settled
+  const ahead = (to: number, change: () => void) => {
+    editAfterPaint(() => {
+      setPressed(null)
       change()
     })
+    setPressed(to)
+  }
   const step = (change: (() => void) | undefined, by: 1 | -1) => {
     if (!eager || !change || count === null) return change
     const to = choices?.length ? (by > 0 ? choices.find((each) => each > count) : choices.findLast((each) => each < count)) : count + by

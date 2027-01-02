@@ -574,21 +574,21 @@ function PointsListBuilder({
     window.addEventListener('pointercancel', () => clearTimeout(pressTimer.current), { once: true })
   }, [])
   const openUnit = useCallback(
-    (index: number) => {
+    (index: number, byPress = false) => {
       setPressed(index)
       setPreview(null)
       setSelected(index)
       setShowing('loadout')
       const { picks: currentPicks, updateLoadoutHistory: updateHistory, workspacePath: currentWorkspace } = selection.current
       const selectedKey = currentPicks[index]?.key
-      if (selectedKey !== undefined) updateHistory({ workspace: currentWorkspace, pane: 'loadout', selectedKey })
+      if (selectedKey !== undefined) updateHistory({ workspace: currentWorkspace, pane: 'loadout', selectedKey }, byPress)
     },
     [setPreview, setSelected, setShowing],
   )
   const showDrawnUnit = useCallback(
     (index: number) => {
       loadoutPane.current?.show()
-      startTransition(() => openUnit(index))
+      startTransition(() => openUnit(index, true))
     },
     [openUnit],
   )
@@ -657,19 +657,29 @@ function PointsListBuilder({
       else if (drawing.current?.index === index) drawing.current.tapped = true
       else {
         drawing.current = null
-        openUnit(index)
+        openUnit(index, true)
       }
       // The roster guide's loadout steps need a unit open, so choosing one is how its unit card step carries on.
       advanceOnboarding('roster-editor', 'roster-unit-card', 'roster-attach')
     },
     [openUnit, showDrawnUnit],
   )
+  /** From a menu or dialog, where the unit has to be open in the same render as what is asked of it. */
+  const selectUnitNow = useCallback(
+    (index: number) => {
+      clearTimeout(pressTimer.current)
+      drawing.current = null
+      openUnit(index)
+      advanceOnboarding('roster-editor', 'roster-unit-card', 'roster-attach')
+    },
+    [openUnit],
+  )
   const { customising, doneCustomising, paneDrawn, customise, removeCustom, removeDialog } = useUnitCustomising({
     picks,
     takenIn,
     open: showing === 'loadout' && preview === null ? selected : null,
     enabled: building && !frozen,
-    onSelect: selectUnit,
+    onSelect: selectUnitNow,
     onRemove: (index) => edit.customise(index, undefined),
   })
   const reportUnit = useCallback(
@@ -1201,7 +1211,7 @@ function PointsListBuilder({
             }}
             onSelectUnit={(pick) => {
               const at = conversionPick(picks, pick, takenIn)
-              if (at !== undefined) selectUnit(at)
+              if (at !== undefined) selectUnitNow(at)
             }}
             carrierChecks={cards.flatMap((card) => {
               const check = checks[card.index]

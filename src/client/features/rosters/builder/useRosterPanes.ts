@@ -94,7 +94,10 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     [mount, navigate, path],
   )
 
-  /** The entry of a pane just opened, added once the pane is painted, as the router redraws the roster for it. */
+  /**
+   * The entry of a pane a press just opened, added once the pane is painted, as the router redraws the roster for it.
+   * Never for one opened from a menu or dialog, which is stepping back over its own entry by then.
+   */
   const opening = useRef<RosterPaneHistory | null>(null)
   const pushAfterPaint = useCallback(
     (next: RosterPaneHistory, stack = false) => {
@@ -189,15 +192,15 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
   }, [pushAfterPaint, wideWorkspace, workspacePath])
 
   const updateLoadoutHistory = useCallback(
-    (pane: Extract<RosterPaneHistory, { pane: 'loadout' }>) => {
+    (pane: Extract<RosterPaneHistory, { pane: 'loadout' }>, shown = false) => {
       const returnToPicker = paneHistory?.pane === 'picker' || (paneHistory?.pane === 'loadout' && Boolean(paneHistory.returnToPicker))
       const next = returnToPicker ? { ...pane, returnToPicker: true } : pane
-      if (!loadoutInline) pushAfterPaint(next, paneHistory?.pane === 'picker')
+      if (!loadoutInline) (shown ? pushAfterPaint : pushPaneHistory)(next, paneHistory?.pane === 'picker')
       else if (paneHistory?.pane === 'picker') {
         backFromPane(next)
       }
     },
-    [backFromPane, loadoutInline, paneHistory, pushAfterPaint],
+    [backFromPane, loadoutInline, paneHistory, pushAfterPaint, pushPaneHistory],
   )
 
   // The widths are the desktop defaults until the workspace is measured, so a mount that lands on an open pane has to wait for that.
