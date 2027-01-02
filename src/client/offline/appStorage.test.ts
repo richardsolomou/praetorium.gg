@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AppSnapshot } from '../../contracts/appSnapshot'
 
 const disk = vi.hoisted(() => new Map<string, unknown>())
-const native = vi.hoisted(() => ({ enabled: false }))
+const native = vi.hoisted(() => ({ enabled: false, saves: 0 }))
 vi.mock('../nativeBridge', () => ({
   supportsNativeAppSnapshot: () => native.enabled,
-  requestNativeAppSnapshot: async () => true,
+  requestNativeAppSnapshot: async () => Boolean(++native.saves),
 }))
 vi.mock('idb-keyval', () => ({
   createStore: vi.fn(),
@@ -27,6 +27,7 @@ async function tab() {
 beforeEach(() => {
   disk.clear()
   native.enabled = false
+  native.saves = 0
   vi.stubGlobal('window', {})
   vi.stubGlobal('localStorage', { setItem: vi.fn() })
 })
@@ -80,4 +81,17 @@ it('lets a tab save the new account after reading the changed generation', async
   await other.readAppSnapshot()
   await other.writeAppSnapshot(snapshot)
   expect(await first.readAppSnapshot()).toEqual(snapshot)
+})
+
+it('sends the shell a snapshot again only once an answer changed', async () => {
+  native.enabled = true
+  const storage = await tab()
+  const copy = (updatedAt: number): AppSnapshot => ({
+    ...snapshot,
+    queries: snapshot.queries.map((query) => ({ ...query, key: [...query.key], updatedAt })),
+  })
+  await storage.writeAppSnapshot(copy(1))
+  await storage.writeAppSnapshot(copy(1))
+  await storage.writeAppSnapshot(copy(2))
+  expect(native.saves).toBe(2)
 })
