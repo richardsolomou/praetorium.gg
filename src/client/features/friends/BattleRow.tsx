@@ -2,11 +2,11 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { sideLost, viewerStage } from '../../battleStage'
-import type { SummarySide } from '../../battleSummary'
+import { type SummarySide, readerSides } from '../../battleSummary'
 import { FactionMark } from '../../components/FactionMark'
 import { nameColour } from '../../playerName'
 import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
-import { readerSides, useBattleWhen } from '../battles/BattleCard'
+import { useBattleWhen } from '../battles/BattleCard'
 
 /** Who played a side over what they fielded; teammates with one faction between them name it once. */
 function Side({ side, viewerId, className }: { side?: SummarySide; viewerId?: string; className?: string }) {

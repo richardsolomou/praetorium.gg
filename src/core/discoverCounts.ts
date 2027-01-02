@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
-import { addFacetCounts, addTallies, countFacets, countFacetsOutOf, type FacetCounting } from './facetCounts'
+import { remember } from './collections'
+import { addFacetCounts, addTallies, countFacets, countFacetsOutOf, type FacetCounting, NumberedFacets } from './facetCounts'
 import {
   facetActive,
   facetMatches,
@@ -13,7 +14,7 @@ import {
 } from './listFilter'
 import { playedArmyFilterSchema, ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
-import { unitValues, type FieldedUnit } from './fieldedUnits'
+import { loadoutFilterActive, unitValues, type FieldedUnit } from './fieldedUnits'
 import { listedEntriesOf, type ListedEntries } from './listedUnits'
 
 type DiscoverSource = 'community' | 'played' | 'tournament'
@@ -130,6 +131,8 @@ function valuesOf(
   }
 }
 
+const numberings = new WeakMap<ReadonlyMap<string, IndexedFaction>, NumberedFacets<DiscoverRow, CountFacet>>()
+
 /** Reads detachments a faction at a time, as the feeds do. */
 function fits(
   row: DiscoverRow,
@@ -166,6 +169,14 @@ export function discoverCounts(
     valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
     fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
     unread,
+    // A loadout asked for is counted as a value of its own, which no row keeps.
+    numbered: loadoutFilterActive(filter)
+      ? undefined
+      : remember(
+          numberings,
+          factions,
+          () => new NumberedFacets(DISCOVER_COUNT_FACETS, (row, facet) => valuesOf(row, facet, factions, undefined)),
+        ),
   }
   const { counts, outOf } = countFacetsOutOf(read, counting)
   // With all-of Detachments each faction's lists answer only to its own, so across factions there is no one total to share

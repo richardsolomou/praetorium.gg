@@ -239,6 +239,22 @@ test('a battle prompt on a phone covers the application tabs until it is minimiz
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Native battle roster' })
   await practiceBattle(page, roster)
   await startBattle(page)
+
+  // On its side, a phone still has room for the battle between the bars. Playwright's own scrolling stops under one of them.
+  await page.setViewportSize({ width: PHONE.height, height: PHONE.width })
+  const units = page.getByRole('button', { name: 'Units: Native battle roster' })
+  await units.evaluate((button) => {
+    const edge = (selector: string, side: 'top' | 'bottom') => document.querySelector(selector)!.getBoundingClientRect()[side]
+    const box = button.getBoundingClientRect()
+    const gap = (edge('[data-mobile-app-header]', 'bottom') + edge('[data-turn-control]', 'top')) / 2
+    window.scrollBy({ top: box.top + box.height / 2 - gap, behavior: 'instant' })
+  })
+  await units.click({ timeout: 5_000 })
+  const sidewaysArmy = page.locator('[data-army-roster]')
+  await expect(sidewaysArmy).toBeVisible()
+  await sidewaysArmy.getByRole('button', { name: 'Close' }).click()
+  await expect(sidewaysArmy).toBeHidden()
+
   await page.setViewportSize(PHONE)
   await page.evaluate(() => {
     document.documentElement.dataset.nativeApp = 'true'
@@ -290,7 +306,7 @@ test('a battle prompt on a phone covers the application tabs until it is minimiz
   await expect.poll(async () => (await tabs.boundingBox())?.y).toBeGreaterThanOrEqual(0)
   await expect(advanceButton(page)).toBeDisabled()
 
-  await page.getByRole('button', { name: 'Units: Native battle roster' }).click()
+  await units.click()
   const army = page.locator('[data-army-roster]')
   await expect(army).toBeVisible()
   await army.getByRole('button', { name: 'Close' }).click()

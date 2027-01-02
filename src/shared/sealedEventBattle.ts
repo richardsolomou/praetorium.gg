@@ -1,6 +1,7 @@
 import { parseRosterSnapshot } from '../core/commands'
 import { withInertPlan } from '../core/startingPlan'
-import { type Command, isGameSize } from '../core/battle'
+import type { Command } from '../core/battle'
+import { isGameSize } from '../core/battleFormat'
 import {
   isTeamFormat,
   alliedSealedEventRosterLimit,

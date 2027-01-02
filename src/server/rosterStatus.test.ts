@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { FormatRuleId } from '../core/battle'
+import type { FormatRuleId } from '../core/battleFormat'
 import { catalogueChanges, changesTouching } from '../core/catalogueChanges'
 import { rosterUseError } from '../core/rosterLegality'
 import { bookOf, points } from './catalogue.fixtures'
-import { calculateRosterAssessment, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { calculateRosterAssessment, calculateRosterPrice } from '../shared/pricing'
+import { savedRosterPriceInput } from '../shared/rosterPriceInput'
 import type { LoadedRules } from '../shared/rules'
 import { rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from './rosterStatus'
 

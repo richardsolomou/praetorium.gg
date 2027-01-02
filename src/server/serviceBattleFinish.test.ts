@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { BATTLE_ROUNDS, type Command } from '../core/battle'
+import type { Command } from '../core/battle'
+import { BATTLE_ROUNDS } from '../core/battlePhases'
 import { ALICE, BOB, NAMES, log, roster, started, turns } from '../core/battle.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'

@@ -1,32 +1,20 @@
 import type { Attachment } from './attach'
 import type { PrintedTransport } from './transport'
 import { attachmentRows } from './attachmentRows'
-import {
-  customPointsBudget,
-  type EmbarksAs,
-  type FormatRuleId,
-  type GrantPick,
-  type HeldWargear,
-  type JoinRole,
-  type KindLine,
-  type ModelLine,
-  type OwnUnitEmbarking,
-  pointsBudgetOf,
-  type Roster,
-  strategicReserveLimit,
-  type SubmittedUnit,
-} from './battle'
+import type { EmbarksAs, GrantPick, HeldWargear, KindLine, ModelLine, OwnUnitEmbarking, Roster, SubmittedUnit } from './battle'
+import type { JoinRole } from './battleLimits'
+import { strategicReserveLimit } from './battleUnits'
+import { customPointsBudget, type FormatRuleId, pointsBudgetOf } from './battleFormat'
 import type { RosterPick } from './roster'
 import type { RosterReminder } from './reminders'
 import type { PlannedStart } from './startingPlan'
 import { nicknamedUnit } from './unitNotes'
 import { isCustomPick } from './customUnits'
-import { splitsThisUnit } from './unitSplit'
+import { splitsThisUnit, type SplitsUnit } from './unitSplit'
 import type { UnitGroup } from './unitGroups'
 import type { NonMatchedPlayKind } from './name'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
 import { hasWarlordToggle, isWarlordToggle, type UnitToggle } from './unitChoices'
-import type { SplitsUnit } from './unitSplit'
 
 type SavedRoster = {
   id: string

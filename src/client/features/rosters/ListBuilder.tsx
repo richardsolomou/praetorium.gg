@@ -8,10 +8,11 @@ import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnitCount } from '../../../core/attachedUnits'
-import type { BuiltRoster, FormatRuleId, Secondary } from '../../../core/battle'
+import type { BuiltRoster, Secondary } from '../../../core/battle'
+import { type FormatRuleId, enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battleFormat'
 import type { Stratagem } from '../../../core/battleStratagems'
 import { blockingErrors } from '../../../core/rosterLegality'
-import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, strategicReserveLimit, waivedFormatRules } from '../../../core/battle'
+import { strategicReserveLimit } from '../../../core/battleUnits'
 import type { RosterPick } from '../../../core/roster'
 import { useAbilityReminders } from './useAbilityReminders'
 import type { OlderCopy, RosterSource, RosterVisibility } from '../../../core/savedRoster'
@@ -58,12 +59,17 @@ import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '.
 import { reportDataProblem } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { armyAvailability } from './armyAvailability'
-import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
+import type { RosterPrintInput } from './RosterPrintPack'
 import { PlanReservesDialog, type ReservesPlanProps } from './PlanReservesDialog'
 import { embarkCards, entryPlanOf, pickStart, type Ride, startTagText } from './builder/startModel'
-import { PhaseSheetDialog } from './PhaseSheetDialog'
-import { PhaseSheetPrint } from './PhaseSheetPrint'
-import { RosterStatsDialog } from './RosterStatsDialog'
+import {
+  PhaseSheetDialog,
+  PhaseSheetPrint,
+  PlanDeploymentDialog,
+  RosterPrintPack,
+  RosterStatsDialog,
+  usePreloadedRosterDialogs,
+} from './lazyRosterDialogs'
 import type { ReadRoster } from './useRosterReading'
 import { useRosterCombat } from './useRosterCombat'
 import { rosterDrops } from '../../../core/rosterStats'
@@ -84,7 +90,7 @@ import { toast } from 'sonner'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { ListBar, RosterDisplayMenu, RosterListBar } from './RosterListBar'
 import { RosterReadBar } from './RosterSetupBar'
-import { PlanDeploymentDialog, type PlanTab } from './PlanDeploymentDialog'
+import type { PlanTab } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
 import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from '../onboarding/onboarding'
@@ -256,6 +262,7 @@ function PointsListBuilder({
   useEffect(() => {
     if (planWithdrawn) reportWithdrawal()
   }, [planWithdrawn])
+  usePreloadedRosterDialogs()
   const [overview, setOverview] = useState<'phases' | 'phases-print' | 'stats' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)

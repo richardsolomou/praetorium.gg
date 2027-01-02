@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { flooredPicks } from '../../src/core/printedDefaults'
 import { historyList } from '../../src/core/historyIds'
 import type { RosterPick } from '../../src/core/roster'
-import type { FormatRuleId } from '../../src/core/battle'
+import type { FormatRuleId } from '../../src/core/battleFormat'
 import { listCopyRecords } from './productionListCopy'
 import { deployedRosterIds, productionRosterSnapshotSchema, u64 } from './productionRosters'
 

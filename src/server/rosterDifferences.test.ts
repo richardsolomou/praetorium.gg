@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { RETIRED_DATASHEET_NAME } from '../shared/pricing'
+import { RETIRED_DATASHEET_NAME } from '../shared/retiredDatasheet'
 import { UNNAMED_UNIT } from '../shared/variantNames'
 import { app } from './app'
 import { namedDifferences, variantDifferences } from './rosterDifferences'

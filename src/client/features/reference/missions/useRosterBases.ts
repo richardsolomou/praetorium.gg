@@ -1,7 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { attachmentHost } from '../../../../core/attachedUnits'
-import { transportLabel } from '../../../../core/battle'
+import { transportLabel } from '../../../../core/battleUnits'
 import type { RosterPick } from '../../../../core/roster'
 import { loadoutDatasheetsQuery } from '../../../queries'
 import { useVsDataUnitLookup } from '../../../components/UnitFromVsData'

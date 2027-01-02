@@ -3,7 +3,7 @@
 import { groupBy } from './collections'
 import { isGuestSeat } from './newBattle'
 import { routeSlug } from './slug'
-import { pointsLabel } from './battle'
+import { pointsLabel } from './battleFormat'
 import type { BattleDigest } from './battleDigest'
 import {
   armyOf,

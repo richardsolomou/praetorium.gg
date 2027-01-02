@@ -1,4 +1,5 @@
-import { calculateRosterAssessment, calculateRosterTotals, savedRosterPriceInput } from '../../shared/pricing'
+import { calculateRosterAssessment, calculateRosterTotals } from '../../shared/pricing'
+import { savedRosterPriceInput } from '../../shared/rosterPriceInput'
 import { RecentlyUsed } from '../../core/collections'
 import { rosterLegalityProblem } from '../../core/rosterLegality'
 import { localConstruction } from './construction'

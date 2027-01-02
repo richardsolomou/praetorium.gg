@@ -1,4 +1,4 @@
-import { builtDetachments } from '../core/battle'
+import { builtDetachments } from '../core/battleFormat'
 import type { BattleDigest } from '../core/battleDigest'
 import { isPracticeSeat, playedSeatName } from '../core/newBattle'
 import { matchupMission, primaryReplacement } from './battleRules'

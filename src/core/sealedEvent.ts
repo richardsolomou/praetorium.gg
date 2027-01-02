@@ -2,6 +2,7 @@ import { countBy, groupBy } from './collections'
 import { migratedEditionId, migratedEditionPick } from './editionMigrations'
 import { attachedUnitCount } from './attachedUnits'
 import { TABLE_SHAPE_LABELS, type TableShape } from './tableShape'
+import type { Roster, BuiltRoster } from './battle'
 import {
   fitsBattleSize,
   FORMAT_RULE_IDS,
@@ -16,15 +17,13 @@ import {
   waivedFormatRules,
   type FormatRule,
   type FormatRuleId,
-  type Roster,
-  type BuiltRoster,
-  builtDetachments,
   pointsSpent,
-} from './battle'
+  builtDetachments,
+  type BattleSize,
+} from './battleFormat'
 import { z } from 'zod'
 import { matchedPlayName, NON_MATCHED_PLAY_KINDS, nonMatchedPlayKind, type NonMatchedPlayKind } from './name'
 import type { RosterPick } from './roster'
-import type { BattleSize } from './battleFormat'
 import { teamDisposition, teamDispositionChoices } from './teamDisposition'
 import { teamWarlord, teamWarlordChoices } from './teamWarlord'
 import { formatList } from './text'

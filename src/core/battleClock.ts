@@ -1,15 +1,5 @@
-import { BATTLE_ROUNDS } from './battlePhases'
-import {
-  type BattleState,
-  type BattleStep,
-  clockSide,
-  emptyBattle,
-  type LoggedCommand,
-  type Phase,
-  type PlayerId,
-  replay,
-  stepOnto,
-} from './battle'
+import { BATTLE_ROUNDS, type Phase } from './battlePhases'
+import { type BattleState, type BattleStep, clockSide, emptyBattle, type LoggedCommand, type PlayerId, replay, stepOnto } from './battle'
 
 /** A side's own time, plus any a switch gave it in the other side's turn. */
 type ClockSpan = { side: number; round: number; phase: Phase; ms: number }

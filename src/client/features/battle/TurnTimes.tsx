@@ -1,4 +1,4 @@
-import { PHASES } from '../../../core/battle'
+import { PHASES } from '../../../core/battlePhases'
 import { SideNames } from './PlayerName'
 import { runsIn, type BattleClock, type ClockMatch } from '../../../core/battleClock'
 import type { Side } from '../../sides'

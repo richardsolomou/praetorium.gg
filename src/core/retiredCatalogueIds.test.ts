@@ -12,6 +12,7 @@ import {
   picksForRulesVersion,
 } from './retiredCatalogueIds'
 import { historyList } from './historyIds'
+import { retiredIdsSchema, rosterMigrationsSchema } from './retiredIdsSchema'
 
 const ultramarines = { retired: 'a603-5039-f08d-e841', current: '4029-9237-e8db-af55' }
 const spaceMarines = { retired: 'e0af-67df-9d63-8fb8', current: 'e0af-67df-9d63-8fb7' }
@@ -26,6 +27,11 @@ const warlord = { retired: 'profile-warlord-e0af-67df-9d63-8fb8-024a-3fea-7765-4
 const unmatchedOption = 'retired-group'
 
 describe('retired catalogue ids', () => {
+  it('holds only what its readers expect', () => {
+    expect(retiredIdsSchema.safeParse(retiredIds).error).toBeUndefined()
+    expect(rosterMigrationsSchema.safeParse(rosterMigrations).error).toBeUndefined()
+  })
+
   it('groups an archived faction with its verified replacement for rules conversion', () => {
     expect(currentCatalogueFamilyId(`earlier~${ultramarines.retired}`)).toBe(ultramarines.current)
   })

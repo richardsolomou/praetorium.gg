@@ -1,10 +1,10 @@
-import { byId, chunks } from '../../core/collections'
+import { byId, chunks, groupBy } from '../../core/collections'
 import { battleFacetCounts, battleFilterActive, matchesBattle, type BattleFilter, type BattleOrder } from '../../core/battleFilter'
 import { periodBounds } from '../../core/listFilter'
 import { playedArmies, playedCopy, type PlayedArmy } from '../../core/playedArmies'
 import { battleDigest } from '../../core/battleDigest'
 import { sideDisposition } from '../../core/battleSides'
-import { isPracticeSeat } from '../../core/newBattle'
+import { isGuestSeat, isPracticeSeat } from '../../core/newBattle'
 import type { RosterPick } from '../../core/roster'
 import type { BattlesCursor } from '../../contracts/battles'
 import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
@@ -29,6 +29,11 @@ const PLAYED_COUNTS_HOLD_MS = 60_000
 const PLAYED_COUNT_BATTLES = 500
 /** `revision` is the battle's `battle_changes` revision, which every change to its log or seats moves. */
 type FieldedArmy = PlayedArmy & { battleId: string; revision: number }
+type WalkedBattle = {
+  revision: number
+  players: { id: string; name: string; colour: string | null }[]
+  armies: { seated: readonly string[]; army: FieldedArmy }[]
+}
 type PlayedCountList = FieldedArmy['copied'] & {
   limit: number
   disposition: string | null
@@ -80,6 +85,8 @@ export class BattleFeedService {
   private readonly playedCounted = new HeldRead<{ seated: readonly string[]; list: PlayedCountList }[]>(PLAYED_COUNTS_HOLD_MS, () =>
     this.clock(),
   )
+
+  private walked: { factions: readonly BattleFaction[]; battles: Map<string, WalkedBattle> } = { factions: [], battles: new Map() }
 
   constructor(
     private readonly repository: RepositoryPort,
@@ -204,8 +211,8 @@ export class BattleFeedService {
   }
 
   /**
-   * A filtered read walks older battles until it has a page of matches or reaches the walk's limit; its cursor continues either
-   * way.
+   * A filtered read walks older battles, a page's worth and then all the rest at once, until it has a page of matches or reaches
+   * the walk's limit; its cursor continues either way.
    */
   async playedArmies(
     viewerId: string | null,
@@ -216,13 +223,15 @@ export class BattleFeedService {
     const armies: ListedArmy[] = []
     const factionsById = byId(factions)
     let cursor = before
-    for (let walked = 0; walked < (accepts ? FILTER_SCAN_PAGES : 1); walked++) {
-      const { battles: histories, nextCursor } = await this.repository.publicBattles({
-        limit: PLAYED_ARMY_BATTLES,
+    for (const pages of accepts ? [1, FILTER_SCAN_PAGES - 1] : [1]) {
+      const { battles, nextCursor } = await this.repository.publicBattles({
+        limit: PLAYED_ARMY_BATTLES * pages,
         before: cursor,
         viewerId,
       })
-      const fielded = histories.flatMap((card) =>
+      cursor = nextCursor ?? undefined
+      if (!battles.length && !cursor) break
+      const fielded = battles.flatMap((card) =>
         playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)).map((army) => ({
           ...army,
           battleId: card.battle.id,
@@ -230,9 +239,14 @@ export class BattleFeedService {
           activityAt: card.at,
         })),
       )
-      armies.push(...(accepts ? await accepts(fielded) : fielded))
-      cursor = nextCursor ?? undefined
-      if (!cursor || armies.length >= PLAYED_ARMY_BATTLES) break
+      const accepted = groupBy(accepts ? await accepts(fielded) : fielded, ({ battleId }) => battleId)
+      for (const [page, listed] of chunks(battles, PLAYED_ARMY_BATTLES).entries()) {
+        armies.push(...listed.flatMap(({ battle }) => accepted.get(battle.id) ?? []))
+        const last = listed.at(-1)!
+        const more = (page + 1) * PLAYED_ARMY_BATTLES < battles.length
+        cursor = more ? { at: last.at, id: last.battle.id } : (nextCursor ?? undefined)
+        if (!cursor || armies.length >= PLAYED_ARMY_BATTLES) return { armies, nextCursor: cursor ?? null }
+      }
     }
     return { armies, nextCursor: cursor ?? null }
   }
@@ -264,23 +278,44 @@ export class BattleFeedService {
   }
 
   /**
-   * Uncapped, since it reads digests and no battle log; `shared: false` reads past the shared answer cache, which can briefly
-   * hold a page from before a battle finished.
+   * Uncapped, since it reads digests and no battle log, and only those of battles changed since the last walk; an army whose
+   * battle and player's name stay the same is the same object each time, so a reader can hold what it works out from it.
    */
-  async *playedArmyPages(factions: readonly BattleFaction[], shared = true) {
+  async *playedArmyPages(factions: readonly BattleFaction[]) {
+    if (this.walked.factions !== factions) this.walked = { factions, battles: new Map() }
+    const { battles: known } = this.walked
     const factionsById = byId(factions)
-    let before: BattlesCursor | undefined
-    do {
-      const { battles, nextCursor } = await this.repository.publicBattles({ limit: PLAYED_COUNT_BATTLES, before, viewerId: null }, shared)
-      const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
-      for (const card of battles) {
-        const seated = card.players.map((player) => player.id)
-        for (const army of playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)))
-          armies.push({ seated, army: { ...army, battleId: card.battle.id, revision: card.revision } })
+    const listed = await this.repository.playedBattleRevisions()
+    const ids = new Set(listed.map(({ battleId }) => battleId))
+    for (const battleId of known.keys()) if (!ids.has(battleId)) known.delete(battleId)
+    // Read every time, as a player can change their name without touching a battle.
+    const profiles = await this.repository.profilesByIds([...known.values()].flatMap(({ players }) => players.map(({ id }) => id)))
+    const named = ({ id, name, colour }: WalkedBattle['players'][number]) => {
+      const profile = profiles.get(id)
+      return profile ? profile.name === name && profile.colour === colour : isGuestSeat(id)
+    }
+    for (const page of chunks(listed, PLAYED_COUNT_BATTLES)) {
+      const walked = new Map<string, WalkedBattle>()
+      for (const { battleId, revision } of page) {
+        const held = known.get(battleId)
+        if (held?.revision === revision && held.players.every(named)) walked.set(battleId, held)
       }
-      yield { armies }
-      before = nextCursor ?? undefined
-    } while (before)
+      const changed = page.flatMap(({ battleId }) => (walked.has(battleId) ? [] : [battleId]))
+      for (const card of changed.length ? await this.repository.playedBattleCards(changed) : []) {
+        const seated = card.players.map((player) => player.id)
+        const battle = {
+          revision: card.revision,
+          players: card.players.map(({ id, name, colour }) => ({ id, name, colour })),
+          armies: playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)).map((army) => ({
+            seated,
+            army: { ...army, battleId: card.battle.id, revision: card.revision },
+          })),
+        }
+        walked.set(card.battle.id, battle)
+        known.set(card.battle.id, battle)
+      }
+      yield { armies: page.flatMap(({ battleId }) => walked.get(battleId)?.armies ?? []) }
+    }
   }
 
   async playedArmy(token: string, playerId: string, discover?: { viewerId: string | null; factions?: ReadonlyMap<string, BattleFaction> }) {

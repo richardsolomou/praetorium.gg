@@ -1,5 +1,26 @@
 # praetorium
 
+## 1.16.5 (2027-01-02)
+
+### Patch Changes
+
+- ff87c3b: [battles] See and press everything on your side of a battle while you hold your phone sideways.
+
+## 1.16.4 (2027-01-02)
+
+### Patch Changes
+
+- 69cd0d9: [rosters] Discover's filters, counts and tournament lists answer sooner, so you find a list to copy with less waiting.
+- 69cd0d9: [events] A group's leaderboard and battles open sooner, even for a group with hundreds of games played.
+- 69cd0d9: [app] A link's preview picture shows sooner when several people or apps open the same link.
+- 69cd0d9: [simulator] Running a matchup again, or going back to a unit you just compared, answers almost at once.
+
+## 1.16.3 (2027-01-02)
+
+### Patch Changes
+
+- 5eb9a0b: [app] Pages load far less code before they respond to taps, most of all battles, home and your rosters.
+
 ## 1.16.2 (2027-01-02)
 
 ### Patch Changes

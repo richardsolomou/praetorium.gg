@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
 } from './AlertDialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { type BattleSize, type FormatRule, waivedFormatRules } from '../../core/battle'
+import { type BattleSize, type FormatRule, waivedFormatRules } from '../../core/battleFormat'
 import { useBattleSizes } from './battleSizes'
 import { countLabel } from '../text'
 import { buttonClass } from './buttonClass'

@@ -16,8 +16,9 @@ import type { CatalogueEdition } from './catalogueEdition'
 import type { FrozenArmyRules, FrozenCombat } from './commands'
 import { planReader, type PlannedStart } from './startingPlan'
 import type { ChoiceBlock, FrozenChoiceLimit } from './armyChoiceLimits'
-import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
+  type MissionSelection,
+  type MissionSelectionKind,
   applyMissionSelection,
   beaconLost,
   missionSelectionRefusal,
@@ -27,7 +28,6 @@ import {
 import { PHASES, type Phase, BATTLE_ROUNDS } from './battlePhases'
 import { PLAYERS_PER_BATTLE, battleCapacity, missionsOpen, setupOpen } from './battleSeats'
 import {
-  DETACHMENTS_MAX,
   ROSTER_NAME_MAX_LENGTH,
   isGameSize,
   isKotcLimit,
@@ -72,7 +72,17 @@ import {
   atBattleEnd,
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
-import { flooredPicks } from './printedDefaults'
+import { fieldedPicks } from './printedDefaults'
+import {
+  type JoinRole,
+  type DeployStep,
+  type SecondaryMode,
+  type BattleStatus,
+  NOTE_MAX_LENGTH,
+  ROSTER_MAX_LENGTH,
+  SETUP_STEP_MAX,
+  SECONDARY_HISTORY_MAX,
+} from './battleLimits'
 import {
   type CpGainCondition,
   type CpRule,
@@ -133,114 +143,9 @@ import {
   exemptAbilityCpGains,
 } from './battleCp'
 
-export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
-export { actingSeat, battleCapacity, missionsOpen, openPlaces, refereeSeat, setupOpen, stillFilling } from './battleSeats'
-export {
-  DETACHMENTS_MAX,
-  DEFAULT_GAME_LIMIT,
-  GAME_SIZES,
-  listSizeChoices,
-  listSizeLabel,
-  isGameSize,
-  type BattleSize,
-  detachmentPointBudget,
-  isKotcLimit,
-  POINTS_BUDGET_MIN,
-  POINTS_BUDGET_MAX,
-  validArmyPoints,
-  ARMY_POINTS_ERROR,
-  allowsPointsBudget,
-  pointsBudgetError,
-  customPointsBudget,
-  pointsBudgetOf,
-  pointsLabel,
-  ROSTER_NAME_MAX_LENGTH,
-  pointsSize,
-  battleSizeName,
-  battleSizeTitle,
-  battleSizeOptionLabel,
-  battleSizeLabel,
-  FORMAT_RULE_IDS,
-  type FormatRuleId,
-  type FormatRule,
-  enforces,
-  detachmentLimit,
-  formatDatasheetLimit,
-  kotcDatasheetRepeatable,
-  formatRules,
-  waivedFormatRules,
-  kotcUnitExclusions,
-  BORROWED_DISPOSITION_BUDGET,
-  OPTIONAL_RULE_IDS,
-  type OptionalRuleId,
-  type OptionalRule,
-  plays,
-  optionalRules,
-  pickedOptionalRules,
-  borrowedDispositionError,
-  detachmentPointsError,
-  factionOnlyFormat,
-  allowsFactionOnly,
-  isFactionOnlyArmy,
-  rosterlessDuel,
-  fitsBattleSize,
-  armyPointsFor,
-  pointsSpent,
-  withinArmyPoints,
-  withinSharedArmyPoints,
-  sharedSidePoints,
-  teamArmyProblems,
-  shortSides,
-  rosterBattleFormat,
-  battlePointsBudget,
-  battleSizeText,
-} from './battleFormat'
-export {
-  UNIT_FORMATIONS,
-  type UnitFormation,
-  strategicReserveLimit,
-  strategicReservePoints,
-  transportLabel,
-  attachedUnitLabels,
-  transportLoadOf,
-  transportAboard,
-  canTransport,
-  strategicReserveSideTotals,
-  unitFormationRefusal,
-  fieldedUnits,
-  startingEmbarks,
-  type Placement,
-  plannedPlacements,
-  plannedList,
-  plannedStartRefusals,
-  casualtyOutcome,
-  onTheTable,
-  splitOriginKey,
-  fieldedPlace,
-  isFirstHalf,
-  isSecondHalf,
-} from './battleUnits'
-export {
-  sideDisposition,
-  sideDispositionChoices,
-  sideWarlord,
-  sideWarlordChoices,
-  sideCaptain,
-  commandTarget,
-  commandArmy,
-  scoringTarget,
-} from './battleSides'
-export { sideOwes, secondaryDrawTarget, undrawnSecondaries, scoringDue, atBattleEnd } from './battleSecondaries'
-export { mayRebase, rebasesOver } from './battleRebase'
-export { missedMoments } from './battleMoments'
-
 export const COMMAND_PHASE_CP = 1
 /** The most CP one gain the rules exempt from the additional-gain limit may record (`adjust-cp` with `exempt`). */
 export const MAX_EXEMPT_CP = 3
-
-/** Sized for every detachment an army fields joined together, since a pool over the limit is refused outright. */
-export const STRATAGEM_SOURCE_MAX_LENGTH = DETACHMENTS_MAX * (ROSTER_NAME_MAX_LENGTH + 3)
-export const ROSTER_MAX_LENGTH = 20_000
 
 export type PlayerId = string
 
@@ -309,9 +214,6 @@ export type BuiltRoster = {
   /** Kept though derived, since the log's commands name these keys and must never come to mean another unit. */
   units: SubmittedUnit[]
 }
-
-export const builtDetachments = (built: Pick<BuiltRoster, 'detachment' | 'detachments'> | undefined) =>
-  built?.detachments ?? (built?.detachment ? [{ name: built.detachment, points: null }] : [])
 
 export type SubmittedUnit = {
   key: string
@@ -412,9 +314,6 @@ export type GrantPick = {
 }
 
 /** `joins` is part of the unit without being its Leader or Support. */
-export const JOIN_ROLES = ['leader', 'support', 'joins'] as const
-export type JoinRole = (typeof JOIN_ROLES)[number]
-
 /**
  * Models of a unit that ride a TRANSPORT wherever the rest of it can, as a Kill Team's Gravis Veterans: by VS Data model ID, on the
  * model lines that keep it; `keywords` are those the rest of the unit rides by, and `space` the places each takes where its rule sets
@@ -481,12 +380,6 @@ export type UnitState = SubmittedUnit & {
   splitFrom?: { key: string; without?: string[] }
 }
 
-/** Bounds the number only; the sections themselves belong to the interface. */
-export const SETUP_STEP_MAX = 9
-
-/** What the table does with the models once the armies are in; the battle can't tell it is finished, so a player ticks it off. */
-export const DEPLOY_STEPS = ['reserves', 'deploy', 'moves'] as const
-export type DeployStep = (typeof DEPLOY_STEPS)[number]
 export type SetupTick = { part: DeployStep; unit?: { playerId: PlayerId; key: string } }
 
 export type Secondary = { key: string; name: string; awards?: MissionAward[]; selection?: MissionSelectionKind }
@@ -494,16 +387,6 @@ export type Secondary = { key: string; name: string; awards?: MissionAward[]; se
 /** A card as `set-prep` carries it, without whatever else its reference holds. */
 export const asSecondary = ({ key, name, awards }: Pick<Secondary, 'key' | 'name' | 'awards'>): Secondary => ({ key, name, awards })
 export type SecondaryStatus = 'active' | 'achieved' | 'discarded' | 'returned'
-
-/** The storage bound rather than the rule: older logs hold six, so lowering it would make them unreadable. */
-export const SECONDARIES_MAX = 6
-const SECONDARY_HISTORY_MAX = 30
-export const SCORE_SETTLEMENT_MAX = SECONDARY_HISTORY_MAX + 1
-
-/** A card's payouts differ between the two. */
-export type SecondaryMode = 'fixed' | 'tactical'
-
-export const SECONDARY_MODES: SecondaryMode[] = ['tactical', 'fixed']
 
 export type BattleEndReason = 'completed' | 'finished-early' | 'conceded' | 'reported'
 
@@ -731,9 +614,6 @@ export type Command =
   | { kind: 'report-result'; vp: Record<PlayerId, number> }
   | { kind: 'add-note'; text: string }
   | { kind: 'undo'; target: number }
-
-/** It joins the report every reader of the battle sees. */
-export const NOTE_MAX_LENGTH = 500
 
 /** What a manually tracked battle does not play. */
 const GUIDED_COMMANDS: ReadonlySet<Command['kind']> = new Set([
@@ -1019,9 +899,6 @@ type StratagemUse = {
   }
 }
 
-export const BATTLE_STATUSES = ['setup', 'playing', 'finished'] as const
-export type BattleStatus = (typeof BATTLE_STATUSES)[number]
-
 export type BattleState = {
   status: BattleStatus
   setupStep: number
@@ -1083,10 +960,6 @@ export type BattleState = {
 }
 
 export type ReachedCpGain = CpRule & { side: number; playerId: PlayerId; unitKey: string; condition?: CpGainCondition }
-
-/** A list fielded before choices started on their printed default keeps the cheapest of each it never made. */
-export const fieldedPicks = (built: Pick<BuiltRoster, 'picks' | 'printedDefaults'>) =>
-  built.picks && !built.printedDefaults ? flooredPicks(built.picks) : built.picks
 
 export function reduceBattle(
   playerIds: readonly PlayerId[],

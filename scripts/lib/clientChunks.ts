@@ -21,7 +21,7 @@ function onlyPackages(from: string, modules: Modules) {
  * release changes the app's code far more often than its packages.
  */
 export const clientChunkGroups: ChunkGroup[] = [
-  { name: 'telemetry', test: (id) => id.includes('posthog-js') || id.includes('@posthog'), priority: 4 },
+  { name: 'telemetry', test: /[\\/]node_modules[\\/](?:posthog-js|@posthog[\\/]core)[\\/]/, priority: 4 },
   { name: 'icons', test: /[\\/]node_modules[\\/]lucide-react[\\/]/, priority: 3 },
   { name: (id, modules) => (onlyPackages(id, modules) ? 'packages' : null), test: PACKAGES, tags: ['$initial'], priority: 2 },
   { name: 'app', test: /\.[cm]?[jt]sx?$/, tags: ['$initial'], priority: 1 },

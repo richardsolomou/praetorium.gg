@@ -2,31 +2,36 @@ import type { Page } from '@playwright/test'
 
 export type Event = { name: string; properties: Record<string, unknown> }
 
+declare global {
+  interface Window {
+    telemetryClient: () => Promise<unknown>
+  }
+}
+
+/** Finds the client every page captures through (`src/client/deferredPostHog.ts`) among the exports of the app's chunks. */
+const exposeClient = (page: Page) =>
+  page.evaluate(() => {
+    window.telemetryClient = async () => {
+      // The page's preload links, unlike resource timings, survive a test's fake clock.
+      for (const { href } of document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"][href*="/assets/index-"]'))
+        for (const value of Object.values((await import(href)) as Record<string, { capture?: unknown; identify?: unknown } | null>))
+          if (value && typeof value === 'object' && typeof value.capture === 'function' && typeof value.identify === 'function')
+            return value
+      throw new Error('No chunk of the app exports the telemetry client')
+    }
+  })
+
 export async function recordEvents(page: Page) {
   const events: Event[] = []
+  await exposeClient(page)
   await page.exposeFunction('recordTelemetry', (name: string, properties: Record<string, unknown> = {}) =>
     events.push({ name, properties }),
   )
   await page.evaluate(async () => {
-    // The page's preload links, unlike resource timings, survive a test's fake clock.
-    const url = document.querySelector<HTMLLinkElement>('link[rel="modulepreload"][href*="/assets/telemetry-"]')?.href
-    if (!url) throw new Error('The production telemetry chunk did not load')
-    const exports = await import(url)
-    const client = Object.values(exports).find(
-      (value) =>
-        value !== null &&
-        typeof value === 'object' &&
-        'capture' in value &&
-        typeof value.capture === 'function' &&
-        'identify' in value &&
-        typeof value.identify === 'function',
-    ) as
-      | {
-          capture: (name: string, properties?: Record<string, unknown>) => unknown
-          captureException: (error: unknown, properties?: Record<string, unknown>) => void
-        }
-      | undefined
-    if (!client) throw new Error('The telemetry chunk did not export the browser client')
+    const client = (await window.telemetryClient()) as {
+      capture: (name: string, properties?: Record<string, unknown>) => unknown
+      captureException: (error: unknown, properties?: Record<string, unknown>) => void
+    }
     const record = (name: string, properties?: Record<string, unknown>) =>
       void (
         window as unknown as { recordTelemetry: (name: string, properties?: Record<string, unknown>) => Promise<void> }
@@ -55,14 +60,9 @@ type SupportTicket = { id: string; status: string; messages: SupportMessage[]; u
  * first read.
  */
 export async function stubSupport(page: Page, earlier = 0) {
+  await exposeClient(page)
   await page.evaluate(async (initial) => {
-    const url = document.querySelector<HTMLLinkElement>('link[rel="modulepreload"][href*="/assets/telemetry-"]')?.href
-    if (!url) throw new Error('The production telemetry chunk did not load')
-    const exports = await import(url)
-    const client = Object.values(exports).find(
-      (value) => value !== null && typeof value === 'object' && 'conversations' in value && 'identify' in value,
-    ) as { conversations: unknown; setIdentity: () => void; clearIdentity: () => void } | undefined
-    if (!client) throw new Error('The telemetry chunk did not export the browser client')
+    const client = (await window.telemetryClient()) as { conversations: unknown; setIdentity: () => void; clearIdentity: () => void }
     const tickets: SupportTicket[] = []
     let current: string | null = null
     const now = () => new Date().toISOString()

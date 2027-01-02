@@ -3,7 +3,7 @@ import { FullPageState } from '../client/components/PageState'
 import { RouteError } from '../client/components/RouteError'
 import { McpConsentPage } from '../client/features/account/McpConsentPage'
 import { noteRouteError, reportRouteError } from '../client/routeErrors'
-import { captureWhenLoaded } from '../posthog'
+import { posthog } from 'posthog-js'
 import { mcpConsentDetails } from '../server/mcpConsent'
 import { mcpConsentRefusal } from '../shared/mcpConsent'
 import { sitePageHead } from '../client/linkPreview'
@@ -21,7 +21,7 @@ export const Route = createFileRoute('/mcp-consent')({
     const reason = mcpConsentRefusal(error)
     if (reason) {
       noteRouteError(error)
-      captureWhenLoaded('mcp_consent_refused', { reason })
+      posthog.capture('mcp_consent_refused', { reason })
     } else reportRouteError(error)
   },
   errorComponent: (props) => {

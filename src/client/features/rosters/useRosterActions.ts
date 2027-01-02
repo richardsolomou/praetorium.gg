@@ -4,7 +4,7 @@ import { posthog } from 'posthog-js'
 import { type Dispatch, type SetStateAction, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { attachedUnitCount } from '../../../core/attachedUnits'
-import { ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
+import { ROSTER_NAME_MAX_LENGTH } from '../../../core/battleFormat'
 import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import { encodeRosterExchange } from '../../../core/rosterExchange'
 import {

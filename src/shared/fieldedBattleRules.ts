@@ -1,4 +1,5 @@
-import { fieldedPicks, type Roster } from '../core/battle'
+import type { Roster } from '../core/battle'
+import { fieldedPicks } from '../core/printedDefaults'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
 import { STRATAGEM_RULES_PER_UNIT_MAX } from '../core/battleStratagems'
 import { uniqueBy } from '../core/collections'

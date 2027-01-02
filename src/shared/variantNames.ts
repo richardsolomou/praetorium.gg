@@ -1,7 +1,7 @@
 import { isPatrolList } from '../core/combatPatrol'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { storedNames } from './importNames'
-import { RETIRED_DATASHEET_NAME } from './pricing'
+import { RETIRED_DATASHEET_NAME } from './retiredDatasheet'
 import type { LoadedRules } from './rules'
 import { datasheetName, vsFrozenDatasheetName, vsUnitName } from './vsDataNames'
 

@@ -29,6 +29,9 @@ function fixture({ finished = true, bob }: { finished?: boolean; bob?: Fielded }
     battleHistoryByToken: vi.fn().mockResolvedValue(history),
     playedBattlesByIds: vi.fn().mockResolvedValue([history]),
     publicBattles: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor: null }),
+    playedBattleRevisions: vi.fn().mockResolvedValue([{ battleId: 'battle', revision: 7 }]),
+    playedBattleCards: vi.fn().mockResolvedValue([battleCard(history)]),
+    profilesByIds: vi.fn().mockResolvedValue(new Map(NAMES.map((player) => [player.id, player]))),
   } as unknown as RepositoryPort
   return {
     service: new PraetoriumService(
@@ -124,21 +127,60 @@ it('counts every army of a public battle for a reader who did not sit in it', as
   expect((await service.battleFeedService.playedCountLists('reader'))?.map((list) => list.result)).toEqual(['won', 'lost'])
 })
 
-/** A public feed of `pages` pages of one battle each. */
-async function feed(pages: number) {
+/** The public feed holding `count` battles, newest first, each a copy of the fixture's. */
+async function feed(count: number) {
   const made = fixture()
   const [card] = (await made.repository.publicBattles({ limit: 1 })).battles
-  vi.mocked(made.repository.publicBattles)
-    .mockClear()
-    .mockImplementation(async ({ before }) => {
-      const at = before?.at ?? 0
-      const last = at + 1 === pages
-      return { battles: [card!], nextCursor: last ? null : { at: at + 1, id: 'battle' } }
-    })
+  const cards = Array.from({ length: count }, (_, index) => ({
+    ...card!,
+    battle: { ...card!.battle, id: `battle-${index}` },
+    at: count - index,
+  }))
+  vi.mocked(made.repository.playedBattleRevisions).mockResolvedValue(
+    cards.map(({ battle, revision }) => ({ battleId: battle.id, revision })),
+  )
+  vi.mocked(made.repository.playedBattleCards).mockImplementation(async (ids) => cards.filter(({ battle }) => ids.includes(battle.id)))
+  vi.mocked(made.repository.publicBattles).mockImplementation(async ({ limit, before }) => {
+    const rest = before ? cards.filter(({ at }) => at < before.at) : cards
+    const battles = rest.slice(0, limit)
+    const last = battles.at(-1)
+    return { battles, nextCursor: last && rest.length > limit ? { at: last.at, id: last.battle.id } : null }
+  })
   return made
 }
 
-it('counts the armies of every public battle, however many pages they take', async () => {
-  const { service } = await feed(21)
-  expect((await service.battleFeedService.playedCountLists('reader'))?.length).toBe(42)
+it('counts the armies of every public battle, however many reads they take', async () => {
+  const { service } = await feed(501)
+  expect((await service.battleFeedService.playedCountLists('reader'))?.length).toBe(1_002)
+})
+
+it('reads a battle again only once it changed or a player in it took another name', async () => {
+  const { service, repository } = await feed(2)
+  const walk = async () => {
+    vi.mocked(repository.playedBattleCards).mockClear()
+    for await (const _page of service.battleFeedService.playedArmyPages(factions));
+    return vi.mocked(repository.playedBattleCards).mock.calls.flatMap(([ids]) => ids)
+  }
+  const factions: [] = []
+  await walk()
+  expect(await walk()).toEqual([])
+  vi.mocked(repository.playedBattleRevisions).mockResolvedValue([
+    { battleId: 'battle-0', revision: 99 },
+    { battleId: 'battle-1', revision: (await repository.publicBattles({ limit: 1 })).battles[0]!.revision },
+  ])
+  expect(await walk()).toEqual(['battle-0'])
+  vi.mocked(repository.profilesByIds).mockResolvedValue(new Map())
+  expect(await walk()).toEqual(['battle-0', 'battle-1'])
+})
+
+it('ends a filtered page after the dozen battles that fill it, and continues from there', async () => {
+  const { service } = await feed(40)
+  const older = (armies: readonly { battleId: string }[]) => armies.filter(({ battleId }) => Number(battleId.slice(7)) >= 12)
+  const page = await service.battleFeedService.playedArmies(null, null, [], (armies) => older(armies) as typeof armies)
+  expect({ armies: page.armies.length, nextCursor: page.nextCursor }).toEqual({ armies: 24, nextCursor: { at: 17, id: 'battle-23' } })
+})
+
+it('ends at a cursor whose remaining battles have since left the feed', async () => {
+  const { service } = await feed(3)
+  expect(await service.battleFeedService.playedArmies(null, { at: 1, id: 'battle-2' })).toEqual({ armies: [], nextCursor: null })
 })

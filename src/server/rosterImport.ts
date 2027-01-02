@@ -1,6 +1,6 @@
 import { isPatrolList, PATROL_LIMIT } from '../core/combatPatrol'
 import { saveRosterSchema } from '../contracts/schemas'
-import { DEFAULT_GAME_LIMIT } from '../core/battle'
+import { DEFAULT_GAME_LIMIT } from '../core/battleFormat'
 import { listForgeShareCode } from '../core/listForge'
 import { decodeRosterExchange, isRosterExchangeCode, ROSTER_EXCHANGE_RULES_UNAVAILABLE, RosterExchangeError } from '../core/rosterExchange'
 import type { TextRoster } from '../core/textRoster'

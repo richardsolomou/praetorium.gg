@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { type LoadedCatalogue } from '../src/shared/catalogueIndex'
+import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { exclusiveDetachments } from '../src/shared/rosterDetachments'
 import { bookNamed, holdsVsData } from './lib/vsSnapshotPicks'
 

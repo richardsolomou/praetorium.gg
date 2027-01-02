@@ -1,4 +1,4 @@
-import { customUnitSchema } from '../../../core/commands'
+import { customUnitSchema } from '../../../core/pickSchemas'
 import { type CustomUnit, isCustomPick } from '../../../core/customUnits'
 
 /**

@@ -34,7 +34,7 @@ function repositoryFor({
   return {
     groupByToken: vi.fn().mockResolvedValue(groupRecord(members, visibility, '1:1')),
     battlesByGroup: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor: null }),
-    practiceOpponents: vi.fn().mockResolvedValue([]),
+    practiceOpponentIds: vi.fn().mockResolvedValue([]),
     profilesByIds: vi.fn().mockResolvedValue(new Map()),
   }
 }
@@ -122,7 +122,11 @@ it('names a player who renamed while the group’s battles are unchanged', async
   const repository = repositoryFor()
   const service = serviceOf(repository)
   await rows(service)
-  repository.profilesByIds.mockResolvedValue(new Map([[ALICE, { id: ALICE, name: 'Alicia', image: null }]]))
+  const group = groupRecord([ALICE, BOB], 'private', '1:1')
+  repository.groupByToken.mockResolvedValue({
+    ...group,
+    members: group.members.map((member) => (member.userId === ALICE ? { ...member, name: 'Alicia' } : member)),
+  })
   expect((await service.groupResultsService.groupStandings('group', ALICE))?.table.rows[0]?.name).toBe('Alicia')
 })
 

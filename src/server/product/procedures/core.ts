@@ -1,4 +1,4 @@
-import { count, eq, inArray, max } from 'drizzle-orm'
+import { count, eq, inArray, max, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   discoverListSchema,
@@ -14,10 +14,9 @@ import { isGuestSeat } from '../../../core/newBattle'
 import { IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
 import { deletedUser } from '../../../db/authSchema'
 import type * as schema from '../../../db/schema'
-import { battles, eventBattles, groupBattles, hiddenListGames } from '../../../db/schema'
+import { battleChanges, battles, eventBattles, groupBattles, hiddenListGames } from '../../../db/schema'
 import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure, readProcedure } from '../runtime'
 import {
-  battleChangesRevision,
   battleInvitees,
   battleState,
   clearTeamPicks,
@@ -193,9 +192,10 @@ export async function touchBattle(ctx: Context, battleId: string) {
   await touchPublic(ctx, 'battles')
   // Allocated inside the serializable transaction, not from a sequence, so revisions commit in order without gaps and a
   // `battleChanges` reader that has read up to revision n never sees a smaller one commit later; concurrent writers retry.
-  const revision = (await battleChangesRevision(ctx)) + 1n
-  await ctx.db.battleChanges.battleId.delete(battleId)
-  await ctx.db.battleChanges.insert({ battleId, revision })
+  await ctx.sql.execute(sql`
+    insert into ${battleChanges} (battle_id, revision)
+    select ${battleId}, coalesce(max(revision), 0) + 1 from ${battleChanges}
+    on conflict (battle_id) do update set revision = excluded.revision`)
   resummarize(ctx, battleId)
 }
 
