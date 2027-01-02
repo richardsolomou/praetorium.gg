@@ -9,7 +9,7 @@ import { Messages } from './Messages'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Boxes, BookOpen, Bug, Calculator, Gavel, ScrollText, Swords, Flag, type LucideIcon } from 'lucide-react'
 import { bundledPostHog } from '../../../contracts/posthog'
-import { PostHogIntegration } from '../../posthog'
+import { PostHogIntegration, usePostHogConnected } from '../../posthog'
 import { PostHogIdentity } from '../../postHogIdentity'
 import { useEffect, useLayoutEffect } from 'react'
 import { Button } from '@/components/ui/button'
@@ -46,9 +46,8 @@ import { forgetRulesTextSources } from '../../forgetRulesText'
 import { OfflineReference } from '../../offline/OfflineReference'
 import { WebMcp } from '../agents/WebMcp'
 import { NativePushRegistration } from './NativePushRegistration'
-import { OnboardingGuide } from '../onboarding/OnboardingGuide'
 import { AppPersistence } from '../../offline/AppPersistence'
-import { ShellLiveProduct, ShellDisplayNamePrompt, ShellSupportPanel, ShellAchievementToasts } from './ShellExtras'
+import { ShellLiveProduct, ShellDisplayNamePrompt, ShellOnboardingGuide, ShellSupportPanel, ShellAchievementToasts } from './ShellExtras'
 import { loadOfflineFallbacks } from '../../functions'
 import { warmOfflineFallbacks } from '../../offline/background'
 
@@ -312,6 +311,7 @@ function AppFrame() {
   const impersonating = Boolean(me?.impersonatedBy)
   // Set while rendering so it holds before any child's effect captures.
   if (typeof window !== 'undefined') setImpersonating(impersonating)
+  const postHogConnected = usePostHogConnected()
   const router = useRouter()
   const queryClient = useQueryClient()
   // Loaded after the first screen rather than with it, so a connection lost later still has the device's fallbacks;
@@ -337,7 +337,7 @@ function AppFrame() {
         </p>
         <PostHogIntegration>
           <TooltipProvider delay={250} closeDelay={100}>
-            {bundledPostHog && me !== undefined && !impersonating && <PostHogIdentity />}
+            {postHogConnected && me !== undefined && !impersonating && <PostHogIdentity />}
             {bundledPostHog && !impersonating && <SupportIdentity />}
             {me && !impersonating ? <NoticeSync /> : null}
             <ShellLiveProduct signedIn={Boolean(me)} />
@@ -395,7 +395,7 @@ function AppFrame() {
                     {immersive ? null : <SiteFooter />}
                   </div>
                   <NativeAppNavigation accountBridge={<Account native />} />
-                  <OnboardingGuide />
+                  <ShellOnboardingGuide />
                   {me && !me.name.trim() && !impersonating ? <ShellDisplayNamePrompt /> : null}
                   <ShellSupportPanel />
                   <NativePushRegistration />

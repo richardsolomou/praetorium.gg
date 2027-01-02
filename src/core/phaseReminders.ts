@@ -1,6 +1,5 @@
-import type { TurnScope } from './battle'
+import { type TurnScope, PHASES, type Phase } from './battlePhases'
 import { effectName } from './battleChoices'
-import { PHASES, type Phase } from './battlePhases'
 import { type ChoiceRule, combatChoiceRule, sameChoiceRule } from './choiceRule'
 import { groupBy, uniqueBy } from './collections'
 import { choiceConditions } from './combatRuleText'

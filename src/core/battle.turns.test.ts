@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BATTLE_ROUNDS, type Command, commandRefusal, type LoggedCommand, reduceBattle, validate } from './battle'
+import { type Command, commandRefusal, type LoggedCommand, reduceBattle, validate } from './battle'
+import { BATTLE_ROUNDS } from './battlePhases'
 import { commandSchema } from './commands'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'

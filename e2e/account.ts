@@ -1,7 +1,15 @@
 import { createHmac } from 'node:crypto'
-import type { APIRequestContext, Browser, BrowserContextOptions, Locator, Page, Request, Response } from '@playwright/test'
-import { expect } from '@playwright/test'
-import { PHASES, type Phase } from '../src/core/battle'
+import {
+  type APIRequestContext,
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+  type Request,
+  type Response,
+  expect,
+} from '@playwright/test'
+import { PHASES, type Phase } from '../src/core/battlePhases'
 import type { RosterPick } from '../src/core/roster'
 import type { ProductOperator } from '../src/server/productOperator'
 import { PREVIEW_EMAIL, PREVIEW_PASSWORD } from '../scripts/seedPreview'

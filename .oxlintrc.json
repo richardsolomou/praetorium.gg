@@ -6,7 +6,8 @@
     "./node_modules/ras-stack/config/oxlint/layers.json"
   ],
   "rules": {
-    "typescript/no-deprecated": "error"
+    "typescript/no-deprecated": "error",
+    "typescript/no-import-type-side-effects": "error"
   },
   "overrides": [
     {

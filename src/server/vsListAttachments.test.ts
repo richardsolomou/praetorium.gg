@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { FormatRuleId } from '../core/battle'
+import type { FormatRuleId } from '../core/battleFormat'
 import type { RosterPick } from '../core/roster'
 import { blockingErrors } from '../core/rosterLegality'
 import { vsTransport } from '../core/transport'

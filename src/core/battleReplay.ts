@@ -1,4 +1,5 @@
-import { type BattleState, emptyBattle, replay, standingBattle, type LoggedCommand, type Phase, type PlayerId } from './battle'
+import { type BattleState, emptyBattle, replay, standingBattle, type LoggedCommand, type PlayerId } from './battle'
+import type { Phase } from './battlePhases'
 import { type BattleClock, walkClock } from './battleClock'
 import { type ReportEntry, reportWriter } from './battleReport'
 import { battleFoldArgs } from './offlineBattle'

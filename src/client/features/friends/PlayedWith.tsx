@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -53,8 +53,6 @@ const goingLine = (battle: Battle) => (battle.status === 'playing' ? 'Playing no
 
 export const recordLabel = ({ won, drawn, lost }: { won: number; drawn: number; lost: number }) =>
   drawn ? `${won}–${drawn}–${lost}` : `${won}–${lost}`
-
-export const battlesWithQuery = (userId: string) => battlesQuery({ player: { in: [userId], out: [] } })
 
 /** Everyone the reader plays with, one friend or several to a row, whoever they played last first. */
 export function usePlayedWith() {
@@ -284,26 +282,5 @@ export function FormDots({ form }: { form: Form }) {
         />
       ))}
     </span>
-  )
-}
-
-/** Read with the page, so the list arrives whole; each part missing only leaves its own rows out. */
-export async function loadPlayedWith(queryClient: QueryClient) {
-  const me = await queryClient.query({ ...meQuery(), staleTime: 'static' })
-  if (!me) return
-  const [groups] = await Promise.all([
-    queryClient.query({ ...groupsQuery(), staleTime: 'static' }).catch(() => []),
-    queryClient.query({ ...friendshipsQuery(), staleTime: 'static' }).catch(() => null),
-    queryClient.query({ ...playerProfileQuery(me.id), staleTime: 'static' }).catch(() => null),
-    queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' }).catch(() => null),
-  ])
-  const accepted = groups
-    .filter((group) => group.ownMember?.status === 'accepted')
-    .toSorted(byLatestGame)
-    .map((group) => group.token)
-  await Promise.all(
-    chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) =>
-      queryClient.query({ ...homeGroupsQuery(tokens), staleTime: 'static' }).catch(() => null),
-    ),
   )
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Command, NOTE_MAX_LENGTH, commandRefusal, reduceBattle, validate } from './battle'
+import { type Command, commandRefusal, reduceBattle, validate } from './battle'
+import { NOTE_MAX_LENGTH } from './battleLimits'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import { standings, type StandingBattle } from './standings'

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { type DeployStep, factionOnlyFormat } from '../../../../core/battle'
+import type { DeployStep } from '../../../../core/battleLimits'
+import { factionOnlyFormat } from '../../../../core/battleFormat'
 import { ClockLimitChoice } from '../../../components/ClockLimitChoice'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
 import type { Side } from '../../../sides'

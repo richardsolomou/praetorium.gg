@@ -1,6 +1,6 @@
 import { bareBookId } from './bareBookId'
 import { z } from 'zod'
-import { vsPickSchema } from './commands'
+import { vsPickSchema } from './pickSchemas'
 import { fnv1a64 } from './fnv1a64'
 import type { RosterPick, VsPick } from './roster'
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ROSTER_NAME_MAX_LENGTH } from './battle'
+import { ROSTER_NAME_MAX_LENGTH } from './battleFormat'
 import { rosterLabel } from './rosterLabel'
 
 const hypercrypt = {

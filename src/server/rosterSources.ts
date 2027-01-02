@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { saveRosterSchema } from '../contracts/schemas'
-import { agentCustomUnitSchema, idSchema, rosterPickSchema, vsPickSchema } from '../core/commands'
+import { agentCustomUnitSchema, rosterPickSchema, vsPickSchema } from '../core/pickSchemas'
+import { idSchema } from '../core/idSchemas'
 import { ROSTER_PICKS_MAX } from '../core/roster'
 import { isPatrolList } from '../core/combatPatrol'
 import { remember } from '../core/collections'

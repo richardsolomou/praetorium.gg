@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { factionQuery } from '../../queries'
 import { rulesVersionLabel } from '../../../core/catalogueEdition'
 import type { RosterSetupReview as Review } from './rosterSetupReview'
-import { RETIRED_DATASHEET_NAME, SAVED_DATASHEET_UNAVAILABLE } from '../../../shared/pricing'
+import { RETIRED_DATASHEET_NAME, SAVED_DATASHEET_UNAVAILABLE } from '../../../shared/retiredDatasheet'
 import {
   battleSizeName,
   detachmentLimit,
@@ -12,7 +12,7 @@ import {
   pickedOptionalRules,
   pointsBudgetOf,
   waivedFormatRules,
-} from '../../../core/battle'
+} from '../../../core/battleFormat'
 import { countLabel, signedLabel } from '../../text'
 import { factionDisposition } from '../../components/rosterSetup'
 import { DisclosureChevron } from '../../components/DisclosureChevron'

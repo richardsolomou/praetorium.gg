@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { FIXED_SECONDARIES } from '../../../../core/battlePrep'
+import { FIXED_SECONDARIES } from '../../../../core/battleFormat'
 import { sameMissionId } from '../../../../core/legacyIds'
 import { asSentence } from '../../../text'
 import type { MissionDetails } from '../MissionCards'

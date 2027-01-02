@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type Command, commandRefusal, openPlaces, reduceBattle, sharedSidePoints, shortSides, stillFilling } from './battle'
+import { type Command, commandRefusal, reduceBattle } from './battle'
+import { sharedSidePoints, shortSides } from './battleFormat'
+import { openPlaces, stillFilling } from './battleSeats'
 import { ALICE, BOB, builtRoster, CAROL, configureBattle, log, roster } from './battle.fixtures'
 
 const draft = (places: [number, number] = [1, 1]): Extract<Command, { kind: 'configure-battle' }> =>

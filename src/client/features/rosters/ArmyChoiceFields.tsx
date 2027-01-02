@@ -5,7 +5,6 @@ import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ChoiceMark } from '../../components/SetupPicker'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { detachmentLimit, detachmentPointBudget, detachmentPointsError, enforces, isKotcLimit } from '../../../core/battle'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { matchesSearch } from '../../text'
 import { SearchField } from '../../components/SearchField'
@@ -20,6 +19,7 @@ import { DetachmentReference } from '../reference/factions/DetachmentReference'
 import { FavouriteDetachmentToggle } from '../reference/factions/FavouriteDetachmentToggle'
 import { FavouriteFactionToggle } from '../reference/factions/FavouriteFactionToggle'
 import { factionSelectGroups } from './builder/factions'
+import { detachmentChoice } from './setupChanges'
 import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
 
 /** The detachment reference open over the picker, which a picker in a popover must not close along with it. */
@@ -27,32 +27,6 @@ export const DETACHMENT_REFERENCE_ID = 'detachment-reference-dialog'
 
 type Detachment = RosterSetupFaction['detachments'][number]
 type DetachmentSetup = Pick<RosterSetup, 'catalogueId' | 'detachmentIds' | 'limit' | 'waivedRules'>
-
-/**
- * A faction's chosen Detachments at a list's size, where a waived restriction still shapes the choice: a size with no
- * cap on Detachments or their points offers a different set.
- */
-export function detachmentChoice(faction: RosterSetupFaction | null | undefined, setup: Omit<DetachmentSetup, 'catalogueId'>) {
-  const singleDetachment = isKotcLimit(setup.limit) && enforces(setup.waivedRules, 'detachments')
-  const selected = faction?.detachments.filter((detachment) => setup.detachmentIds.includes(detachment.id)) ?? []
-  const allowance = detachmentPointBudget(setup.limit, faction?.battleSizes)
-  const spent = selected.reduce((sum, detachment) => sum + (detachment.points ?? 0), 0)
-  return {
-    singleDetachment,
-    selected,
-    /** What the list holds that the faction no longer offers. */
-    unavailableIds: faction ? setup.detachmentIds.filter((id) => !faction.detachments.some((detachment) => detachment.id === id)) : [],
-    allowance,
-    spent,
-    pointsError: detachmentPointsError(selected, allowance, setup.waivedRules),
-    toggled: (id: string) =>
-      setup.detachmentIds.includes(id)
-        ? setup.detachmentIds.filter((candidate) => candidate !== id)
-        : singleDetachment
-          ? [id]
-          : [...setup.detachmentIds, id].slice(0, detachmentLimit(setup.limit, setup.waivedRules)),
-  }
-}
 
 type FactionChoice = {
   factionOptions: readonly RosterSetupFactionOption[]

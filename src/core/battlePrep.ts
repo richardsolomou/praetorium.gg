@@ -2,14 +2,21 @@ import { refuse } from './battlePrimitives'
 import { correctStratagemTiming } from './stratagemCorrections'
 import { BATTLE_ROUNDS } from './battlePhases'
 import { missionsOpen } from './battleSeats'
-import { isKotcLimit, fitsBattleSize, teamArmyProblems, pointsBudgetsAgree, allowsFactionOnly, isFactionOnlyArmy } from './battleFormat'
+import {
+  isKotcLimit,
+  fitsBattleSize,
+  teamArmyProblems,
+  pointsBudgetsAgree,
+  allowsFactionOnly,
+  isFactionOnlyArmy,
+  FIXED_SECONDARIES,
+} from './battleFormat'
 import { sideDisposition, sideDispositionChoices, sideWarlord, sideWarlordChoices, sideCaptain } from './battleSides'
 import { playedMoment } from './battleMoments'
-import type { PlayerId, Secondary, SecondaryMode, Command, Refusal, PlayerState, BattleState } from './battle'
+import type { PlayerId, Secondary, Command, Refusal, PlayerState, BattleState } from './battle'
+import type { SecondaryMode } from './battleLimits'
 import { type Stratagem, STRATAGEMS_MAX, STRATAGEM_CP_MAX } from './battleStratagems'
 
-/** The mission pack's rule, enforced as a maximum in `validate`, since a player picking them sends each choice as it is made. */
-export const FIXED_SECONDARIES = 2
 export const SECONDARY_DECK_MAX = 60
 
 export type BattlePrep = {

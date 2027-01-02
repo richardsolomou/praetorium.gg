@@ -1,4 +1,4 @@
-import type { BattleStatus } from './battle'
+import type { BattleStatus } from './battleLimits'
 import type { CatalogueEdition } from './catalogueEdition'
 import { isGuestSeat } from './newBattle'
 import { routeSlug } from './slug'

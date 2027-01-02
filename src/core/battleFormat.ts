@@ -1,5 +1,5 @@
 import { sidePlayers } from './battlePrimitives'
-import type { BattleSettings } from './battle'
+import type { BattleSettings, BuiltRoster } from './battle'
 import { battleCapacity } from './battleSeats'
 import { isGuestSeat, isPracticeSeat } from './newBattle'
 import { COMBAT_PATROL, isPatrolList, listSizeKey, PATROL_LIMIT, PATROL_SIZE_KEY } from './combatPatrol'
@@ -475,3 +475,9 @@ export function battleSizeText(state: TableArmies & { settings: BattleSettings }
   const budget = battlePointsBudget(state)
   return budget === null ? pointsLabel(state.settings.limit) : battleSizeLabel(state.settings.limit, budget)
 }
+
+export const builtDetachments = (built: Pick<BuiltRoster, 'detachment' | 'detachments'> | undefined) =>
+  built?.detachments ?? (built?.detachment ? [{ name: built.detachment, points: null }] : [])
+
+/** The mission pack's rule, enforced as a maximum in `validate`, since a player picking them sends each choice as it is made. */
+export const FIXED_SECONDARIES = 2

@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { type LegacySet, type LegacySlot, type legacyOptionsSchema } from '../core/legacyIds'
+import type { LegacySet, LegacySlot, legacyOptionsSchema } from '../core/legacyIds'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { groupBy } from '../core/collections'
 import type { VsRosterData } from './vsDataLegality'

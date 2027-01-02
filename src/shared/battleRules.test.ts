@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { type Command, reduceBattle, sideDisposition, validate } from '../core/battle'
+import { type Command, reduceBattle, validate } from '../core/battle'
+import { sideDisposition } from '../core/battleSides'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import { ALICE, BOB, NAMES, PLAYERS, builtRoster, factionOnly, log } from '../core/battle.fixtures'
 import type { MissionAward } from '../core/scoring'

@@ -7,9 +7,9 @@ import { deploymentHost } from '../adapters/posthog'
 import { reportServerFailure, serverTelemetry } from './serverTelemetry'
 import { trackWork, workInFlight } from './workInFlight'
 import { catalogueDirectory, catalogueInstalled, loadCatalogueSteps } from './catalogueIndex'
-import { type LoadedCatalogue } from '../shared/catalogueIndex'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { loadRulesSteps } from './rules'
-import { type LoadedRules } from '../shared/rules'
+import type { LoadedRules } from '../shared/rules'
 import {
   catalogueBaseUrl,
   catalogueLock,

@@ -1,5 +1,5 @@
-import { asSecondary, secondaryDrawTarget, undrawnSecondaries, type Command, type LoggedCommand } from '../core/battle'
-import { activeTacticalSecondaries } from '../core/battleSecondaries'
+import { asSecondary, type Command, type LoggedCommand } from '../core/battle'
+import { secondaryDrawTarget, undrawnSecondaries, activeTacticalSecondaries } from '../core/battleSecondaries'
 import type { BattleView } from '../core/battleView'
 import { localBattleState } from '../core/offlineBattle'
 import { rosterUseError } from '../core/rosterLegality'

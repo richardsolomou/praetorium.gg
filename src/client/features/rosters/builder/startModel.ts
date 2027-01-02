@@ -1,17 +1,16 @@
 import type { ScoutsTransport } from '../../../../core/scoutsTransport'
+import type { SubmittedUnit, UnitState } from '../../../../core/battle'
 import {
   canTransport,
   fieldedUnits,
   plannedList,
   plannedStartRefusals,
   strategicReservePoints,
-  type SubmittedUnit,
   transportAboard,
   transportLabel,
   transportLoadOf,
   type UnitFormation,
-  type UnitState,
-} from '../../../../core/battle'
+} from '../../../../core/battleUnits'
 import { attachedUnitList, attachedUnitName, joinedWith, scoutingPassengers } from '../../../../core/attachedUnits'
 import { inertUnits, type PlannedStart } from '../../../../core/startingPlan'
 import { shelvesOf } from '../../../unitGroups'

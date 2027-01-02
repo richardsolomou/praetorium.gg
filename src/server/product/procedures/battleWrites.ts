@@ -1,15 +1,7 @@
 import { z } from 'zod'
-import {
-  importedCommandRefusal,
-  openPlaces,
-  stillFilling,
-  reduceBattle,
-  validate,
-  type BattleState,
-  type Command,
-  type LoggedCommand,
-} from '../../../core/battle'
-import { entryIdSchema } from '../../../core/commands'
+import { importedCommandRefusal, reduceBattle, validate, type BattleState, type Command, type LoggedCommand } from '../../../core/battle'
+import { openPlaces, stillFilling } from '../../../core/battleSeats'
+import { entryIdSchema } from '../../../core/idSchemas'
 import { isPlayerDefaults } from '../../../core/playerDefaults'
 import {
   changedRosterTags,

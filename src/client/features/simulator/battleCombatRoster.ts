@@ -1,5 +1,6 @@
 import { standingAttachments } from '../../../core/attachedUnits'
-import { isSecondHalf, onTheTable, splitOriginKey, type UnitState } from '../../../core/battle'
+import type { UnitState } from '../../../core/battle'
+import { isSecondHalf, onTheTable, splitOriginKey } from '../../../core/battleUnits'
 import type { BattleView } from '../../../core/battleView'
 import { halfLines } from '../../../core/unitSplit'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
