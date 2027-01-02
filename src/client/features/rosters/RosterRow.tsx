@@ -3,9 +3,7 @@ import {
   Archive,
   ArchiveRestore,
   Copy,
-  Dices,
   EllipsisVertical,
-  FileText,
   GitBranchPlus,
   HandHelping,
   ListChecks,
@@ -23,6 +21,7 @@ import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { isPatrolList } from '../../../core/combatPatrol'
 import { VisibilityTag } from './VisibilityTag'
 import { TRACKER_HINT, useFirstBattle } from '../battles/firstBattle'
+import { RosterExportItems } from './RosterExportItems'
 import type { RosterActions, SavedRoster } from './rosterLibrary'
 import type { AccountReason } from './AccountPrompt'
 import {
@@ -300,14 +299,13 @@ function RosterActionItems({
           <Share2 /> Share…
           <VisibilityTag visibility={roster.visibility} />
         </Item>
-        <Item disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title, format: 'readable' })}>
-          <FileText /> Export as text
-        </Item>
-        {isPatrolList(roster) ? null : (
-          <Item disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title, format: 'ros' })}>
-            <Dices /> Export to Tabletop Simulator
-          </Item>
-        )}
+        <RosterExportItems
+          Item={Item}
+          patrol={isPatrolList(roster)}
+          busy={actions.take.isPending}
+          preparing={actions.take.isPending && actions.take.variables.roster.id === roster.id ? actions.take.variables.format : undefined}
+          onExport={(format) => actions.take.mutate({ roster, title, format })}
+        />
         <Item onClick={orAccount('lend', onLend)}>
           <HandHelping /> Lend to a friend
         </Item>
