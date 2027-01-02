@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.7.0
+
+### Minor Changes
+
+- 32b7585: [app] Menus and short pick lists in the iPhone app open as the system's own, beside what you pressed.
+
 ## 1.6.8
 
 ### Patch Changes

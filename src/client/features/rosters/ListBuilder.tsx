@@ -33,7 +33,7 @@ import { useRosterPanes } from './builder/useRosterPanes'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
 import { canAddCopy, draftModels, heldCopies, nextCopyPoints, unitLimitMessage, unitLimitNote, usePicks } from './builder/usePicks'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
-import { RosterExportDialog } from './RosterExportDialog'
+import { RosterExportDialogs } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { useOrigin } from '../../useOrigin'
@@ -472,7 +472,7 @@ function PointsListBuilder({
     copied: share.data ?? null,
     copying: share.isPending,
     copyProblem: share.isError ? `Could not share the link: ${errorMessage(share.error)}` : undefined,
-    onExport: () => take.mutate(),
+    onExport: (format) => take.mutate(format),
     exporting: take.isPending || !positioned.length,
     onExchange: () => exchange.mutate(),
     exchanging: exchange.isPending || !positioned.length,
@@ -1519,7 +1519,7 @@ function PointsListBuilder({
           }
         />
         <RosterShareDialog open={sharing} onClose={() => setSharing(false)} {...rosterShare} />
-        <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
+        <RosterExportDialogs exported={actions.exported} onClose={actions.closeExport} />
         <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
         {removeDialog}
         {account.prompt}

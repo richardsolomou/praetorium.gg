@@ -22,6 +22,6 @@ test('import a roster', async ({ page }) => {
   await exchange.getByRole('button', { name: 'Close' }).first().click()
 
   await chooseRosterAction(page, 'Export as text')
-  const exported = page.getByRole('dialog', { name: 'Export roster' })
+  const exported = page.getByRole('dialog', { name: 'Export as text' })
   await expect(exported.locator('pre')).toContainText('Nekrosor Ammentar')
 })

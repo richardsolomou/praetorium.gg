@@ -1,6 +1,7 @@
 import { isWatchCompanionAvailable, publishWatchBattle, subscribeWatchAvailability } from './src/watchCompanion'
 import { battleActivityEnabled, showBattleActivity, subscribeBattleActivityEnabled } from './src/battleActivityNative'
 import { homeWidgetAvailable, saveHomeWidget } from './src/homeWidget'
+import { nativeMenuAvailable, openNativeMenu } from './src/nativeMenu'
 import { setBackSwipe, warmUpWebView } from './src/webSwipe'
 import { readOfflineReference, storeOfflineReference } from './src/offlineReferenceStorage'
 import { readLocalState, storeLocalState } from './src/localStateStorage'
@@ -474,6 +475,9 @@ function AppShell() {
       case 'haptic':
         await playHaptic(action.haptic)
         break
+      case 'menu':
+        tellPage(NATIVE_EVENTS.menu, { id: action.id, ...(await openNativeMenu(action.menu).catch(() => ({ status: 'unavailable' }))) })
+        break
       case 'open-window': {
         const decision = classifyNavigation(action.url)
         // The application is one screen: a second window would stack a separate
@@ -721,7 +725,7 @@ function AppShell() {
   const [mountedSnapshot, setMountedSnapshot] = useState(() => ({ key: webViewKey, script: appSnapshotScript() }))
   if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: appSnapshotScript() })
 
-  const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeUpdateScript(RUNNING_UPDATE)}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
+  const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeUpdateScript(RUNNING_UPDATE)}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript('native-menu', nativeMenuAvailable)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
   const refreshCapabilities = () =>
     webView.current?.injectJavaScript(
       `${nativeCapabilityScript('watch-battle', isWatchCompanionAvailable())}\n${nativeCapabilityScript('battle-activity', activityEnabled)}`,

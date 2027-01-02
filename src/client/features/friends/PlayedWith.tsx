@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query'
-import { Link, useRouter } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { chunks } from '../../../core/collections'
 import { byLatestGame, HOME_GROUPS_SHOWN } from '../../../core/group'
@@ -13,7 +13,7 @@ import { useDateFormatting } from '../../dates'
 import { battlesFrom, battlesQuery, friendshipsQuery, groupsQuery, homeGroupsQuery, meQuery, playerProfileQuery } from '../../queries'
 import { nameColour } from '../../playerName'
 import { countLabel } from '../../text'
-import { afterInitialScreen, usableConnection } from '../../offline/background'
+import { usePreloadedPages } from '../../usePreloadedPages'
 import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
 import { type BattleLine, battleLine } from '../battles/battleLine'
 import { useUnreadFriendPaths } from '../notifications/Notifications'
@@ -143,34 +143,6 @@ export function usePlayedWith() {
   }
 }
 
-/** The rows most likely to be pressed, whose pages load once the list has settled so they open at once. */
-const ROWS_PRELOADED = 3
-/** Long enough that a press made as the list appears has the connection to itself. */
-const ROWS_PRELOADED_AFTER_MS = 1_000
-
-function usePreloadedRows(rows: readonly Row[]) {
-  const router = useRouter()
-  const first = rows.slice(0, ROWS_PRELOADED).map(({ link }) => link)
-  const links = JSON.stringify(first)
-  useEffect(
-    () =>
-      afterInitialScreen(
-        router,
-        () => {
-          if (!usableConnection()) return
-          for (const link of JSON.parse(links) as typeof first)
-            void (
-              'group' in link
-                ? router.preloadRoute({ to: '/groups/$token', params: { token: link.group } })
-                : router.preloadRoute({ to: '/friends/$userId', params: { userId: link.friend } })
-            ).catch(() => undefined)
-        },
-        ROWS_PRELOADED_AFTER_MS,
-      ),
-    [links, router],
-  )
-}
-
 /** Groups over friends, each under its own heading and up to `limit` of each. With no groups, whatever holds it names the friends. */
 export function GroupsAndFriends({
   played,
@@ -181,7 +153,7 @@ export function GroupsAndFriends({
   unplayed: readonly Row[]
   limit?: number
 }) {
-  usePreloadedRows(played)
+  usePreloadedPages(played.map(({ link }) => link))
   const rows = [...played, ...unplayed]
   const groups = rows.filter((row) => 'group' in row.link).slice(0, limit)
   const friends = rows.filter((row) => 'friend' in row.link).slice(0, limit)

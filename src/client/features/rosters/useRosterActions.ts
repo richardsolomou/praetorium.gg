@@ -19,8 +19,9 @@ import {
 } from '../../functions'
 import { shareLink } from '../../nativeBridge'
 import { invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
+import { errorMessage } from '../../queryClient'
 import type { RosterExchangeCode } from './RosterExchangeDialog'
-import type { RosterExportFormat, RosterTextExport } from './RosterExportDialog'
+import type { RosterExport, RosterExportFormat } from './RosterExportDialog'
 import type { RosterSetup } from './RosterSetupDialog'
 import { guestDraftOf, writeGuestDraft } from './guestDraft'
 import { exportInput, type RosterDraft } from './rosterDraft'
@@ -65,15 +66,16 @@ export function useRosterActions({
 }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [exportText, setExportText] = useState<RosterTextExport | null>(null)
+  const [exported, setExported] = useState<RosterExport | null>(null)
   const [exchangeCode, setExchangeCode] = useState<RosterExchangeCode | null>(null)
 
   const take = useMutation({
-    mutationFn: async (opensOn?: RosterExportFormat) => {
+    mutationFn: async (format: RosterExportFormat) => {
       const input = exportInput({ ...setup, picks: annotated }, shownName || 'Roster')
-      return { ...(await exportRoster({ data: input })), input, opensOn }
+      return { ...(await exportRoster({ data: { ...input, format } })), format }
     },
-    onSuccess: (exported) => setExportText(exported),
+    onSuccess: (result) => setExported(result),
+    onError: (error) => toast.error(`Could not export the roster: ${errorMessage(error)}`),
   })
 
   const exchange = useMutation({
@@ -191,8 +193,8 @@ export function useRosterActions({
     removeRoster,
     share,
     access,
-    exportText,
-    closeExport: () => setExportText(null),
+    exported,
+    closeExport: () => setExported(null),
     exchangeCode,
     closeExchange: () => setExchangeCode(null),
   }

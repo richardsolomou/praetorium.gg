@@ -39,6 +39,7 @@ export const NATIVE_EVENTS = {
   capabilities: 'praetorium-native-capabilities',
   exportWork: 'praetorium-native-export-work',
   localState: 'praetorium-native-local-state',
+  menu: 'praetorium-native-menu',
   navigate: 'praetorium-app-navigate',
   offline: 'praetorium-native-offline',
   push: 'praetorium-native-push',

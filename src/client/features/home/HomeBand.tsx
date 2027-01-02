@@ -13,6 +13,7 @@ import { FactionMark, type FactionPresentation } from '../../components/FactionM
 import { HeaderArt } from '../../components/HeaderArt'
 import { Problem } from '../../components/Problem'
 import { nameColour } from '../../playerName'
+import { usePreloadedPages } from '../../usePreloadedPages'
 import { factionIndexQuery, type homeRostersQuery, type QueryData } from '../../queries'
 import type { Battle } from '../battles/battle'
 import { NewBattleButton } from '../battles/NewBattleButton'
@@ -35,6 +36,7 @@ function Band({ name, factions, children }: { name: string; factions?: readonly 
 const TITLE = 'mt-1 text-3xl leading-tight font-bold break-words normal-case sm:text-5xl'
 
 export function RosterBand({ entry: { roster, faction, points, label, problem } }: { entry: HomeRoster }) {
+  usePreloadedPages([{ roster: roster.id }])
   const title = rosterTitle(roster, faction, label)
   const detachments = roster.detachmentIds.flatMap((id) => faction?.detachments.find((entry) => entry.id === id)?.name ?? [])
   return (
@@ -85,6 +87,7 @@ function Room({ points, budget }: { points?: number | null; budget: number | nul
 }
 
 export function GameBand({ battle, viewerId }: { battle: Battle; viewerId: string }) {
+  usePreloadedPages([{ battle: battle.token }])
   const [ours, theirs] = readerSides(battle, viewerId)
   return (
     <Band name="game" factions={sideFactions([ours, theirs])}>

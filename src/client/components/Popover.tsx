@@ -1,4 +1,5 @@
-import { createContext, useContext, type ComponentProps, type ReactNode } from 'react'
+import type { Popover as PopoverPrimitive } from '@base-ui/react/popover'
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   Popover as UiPopover,
   PopoverContent as UiPopoverContent,
@@ -6,7 +7,8 @@ import {
   PopoverTitle as UiPopoverTitle,
 } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { DialogDescription, DialogTitle } from './Dialog'
+import { useBackCloses } from '../dialogHistory'
+import { DialogDescription, DialogTitle, useOpenedOnPhone } from './Dialog'
 import { TriggeredSheet, useSheetPicker, type SheetPicker } from './TriggeredSheet'
 
 export { PopoverTrigger } from '@/components/ui/popover'
@@ -17,8 +19,33 @@ const usePopoverSheet = () => {
   return picker?.sheet ? picker : null
 }
 
-/** What doesn't warrant a dialog, beside what opened it, or on a phone in a sheet. */
-export function Popover({ children, ...props }: Parameters<typeof useSheetPicker>[0] & { children: ReactNode }) {
+type PopoverProps = Parameters<typeof useSheetPicker>[0] & { children: ReactNode }
+
+/** What doesn't warrant a dialog, beside what opened it. `sheet` is for one a phone has no room for there, or that is typed in. */
+export const Popover = ({ sheet = false, ...props }: PopoverProps & { sheet?: boolean }) =>
+  sheet ? <SheetPopover {...props} /> : <AnchoredPopover {...props} />
+
+function AnchoredPopover({ open, defaultOpen = false, onOpenChange, children }: PopoverProps) {
+  const [ownOpen, setOwnOpen] = useState(defaultOpen)
+  const shown = open ?? ownOpen
+  const phone = useOpenedOnPhone(shown)
+  const root = useBackCloses<PopoverPrimitive.Root.Actions, PopoverPrimitive.Root.ChangeEventDetails>({
+    open: shown,
+    history: phone,
+    onOpenChange: (next, details) => {
+      onOpenChange?.(next, details)
+      if (!details.isCanceled) setOwnOpen(next)
+    },
+  })
+  // So that a tap meant to close it presses nothing beneath.
+  return (
+    <UiPopover {...root} modal={phone}>
+      {children}
+    </UiPopover>
+  )
+}
+
+function SheetPopover({ children, ...props }: PopoverProps) {
   const { picker, root } = useSheetPicker(props)
   return (
     <UiPopover {...root}>

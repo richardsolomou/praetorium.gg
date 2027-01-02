@@ -79,7 +79,7 @@ export function SetupPicker({
     </>
   )
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover sheet open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger render={trigger}>{face}</PopoverTrigger>
       <PopoverContent
         aria-label={label}

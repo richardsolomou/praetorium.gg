@@ -64,7 +64,7 @@ export function FriendPage({ userId }: { userId: string }) {
                 <DropdownMenuItem render={<Link to="/users/$userId" params={{ userId }} />}>
                   <UserRound /> View profile
                 </DropdownMenuItem>
-                <DropdownMenuItem opens variant="destructive" onClick={() => (remove.reset(), setRemoving(true))}>
+                <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setRemoving(true))}>
                   <UserMinus /> Remove friend
                 </DropdownMenuItem>
               </DropdownMenuContent>

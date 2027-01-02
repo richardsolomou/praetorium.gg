@@ -91,7 +91,7 @@ export function BattleMenu({
         <DropdownMenuContent align="end" className="w-56">
           {onRecordMissed ? (
             <MenuSection label="Battle record">
-              <DropdownMenuItem opens onClick={onRecordMissed}>
+              <DropdownMenuItem onClick={onRecordMissed}>
                 <History /> Record a missed action
               </DropdownMenuItem>
             </MenuSection>
@@ -121,13 +121,12 @@ export function BattleMenu({
           {(begun && (isPractice || eligiblePlayers.length)) || canDelete ? (
             <MenuSection label={begun ? 'End battle' : 'Battle'}>
               {begun && isPractice ? (
-                <DropdownMenuItem opens variant="destructive" onClick={() => setConfirming('finish-early')}>
+                <DropdownMenuItem variant="destructive" onClick={() => setConfirming('finish-early')}>
                   <Flag /> {endings['finish-early'].label}
                 </DropdownMenuItem>
               ) : null}
               {begun && eligiblePlayers.length ? (
                 <DropdownMenuItem
-                  opens
                   variant="destructive"
                   onClick={() => {
                     setConcedingPlayerId(eligiblePlayers.find((player) => player.isViewer)?.id ?? null)
@@ -138,7 +137,7 @@ export function BattleMenu({
                 </DropdownMenuItem>
               ) : null}
               {canDelete ? (
-                <DropdownMenuItem opens variant="destructive" onClick={() => setConfirming('delete')}>
+                <DropdownMenuItem variant="destructive" onClick={() => setConfirming('delete')}>
                   <Trash2 /> {endings.delete.label}
                 </DropdownMenuItem>
               ) : null}

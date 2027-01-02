@@ -280,15 +280,15 @@ function GroupScreen({
                   <DropdownMenuItem onClick={invite.share}>
                     <Link2 /> {shareLabel}
                   </DropdownMenuItem>
-                  <DropdownMenuItem opens onClick={() => setOpen('rename')}>
+                  <DropdownMenuItem onClick={() => setOpen('rename')}>
                     <Pencil /> Rename
                   </DropdownMenuItem>
                   {isOwner ? (
-                    <DropdownMenuItem opens variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
+                    <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
                       <Trash2 /> Delete group
                     </DropdownMenuItem>
                   ) : (
-                    <DropdownMenuItem opens variant="destructive" onClick={() => (leave.reset(), setOpen('leave'))}>
+                    <DropdownMenuItem variant="destructive" onClick={() => (leave.reset(), setOpen('leave'))}>
                       <LogOut /> Leave group
                     </DropdownMenuItem>
                   )}
