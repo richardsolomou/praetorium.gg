@@ -7,6 +7,7 @@ import { useOrigin } from '../../useOrigin'
 import { ROSTER_EXCHANGE_QR_MAX_LENGTH, rosterExchangeLink } from '../../../core/rosterExchange'
 import { Problem } from '../../components/Problem'
 import { useCopyText } from '../../useCopyText'
+import { fadeY } from '../../scrollEdges'
 
 export type RosterExchangeCode = { name: string; code: string }
 
@@ -57,6 +58,7 @@ export function RosterExchangeDialog({ exchange, onClose }: { exchange: RosterEx
             others.
           </p>
           <pre
+            ref={fadeY}
             aria-label="Exchange code"
             className="max-h-40 overflow-y-auto rounded-lg border border-edge bg-sunken p-3 font-mono text-xs break-all whitespace-pre-wrap select-all"
           >

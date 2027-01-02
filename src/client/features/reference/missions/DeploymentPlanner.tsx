@@ -1,7 +1,6 @@
 import { Maximize2, Minimize2, Plus, Ruler, Trash2, TriangleAlert, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import {
-  type ComponentProps,
   memo,
   type ReactNode,
   type RefObject,
@@ -35,7 +34,6 @@ import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
 import { requestNativeHaptic } from '../../../nativeBridge'
 import { prefersReducedMotion } from '../../../useMediaQuery'
-import { useScrollEdges } from '../../../scrollEdges'
 import { FillBar } from '../../../components/FillBar'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { Stepper } from '../../../components/Stepper'
@@ -888,7 +886,7 @@ export function DeploymentPlanner({
               </div>
             </div>
           ) : (
-            <DialogBody>
+            <DialogBody stickyTop>
               <div className="grid min-w-0 grid-cols-1 gap-4">
                 {measureRow}
                 {/* No gap between them, so the strip reads as the board's own top edge. */}
@@ -997,7 +995,7 @@ export function DeploymentPlanner({
             <div className="min-w-0 flex-1">{keyLine}</div>
             {sightSwitch}
           </div>
-          <FadedBody
+          <DialogBody
             className={cn(
               'min-h-0 flex-1 auto-rows-max gap-3 pt-2 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10 [&_[data-slot=input]]:min-h-10 [&_[data-slot=toggle-group-item]]:min-h-10',
               enlarged && 'hidden sideways:grid',
@@ -1015,7 +1013,7 @@ export function DeploymentPlanner({
               {legend}
               {sightNote}
             </section>
-          </FadedBody>
+          </DialogBody>
           {/* Under the list, so picking a unit moves nothing in it; over an enlarged map, which it would otherwise shrink. */}
           {ruling ? (
             <div className={pickedBar}>
@@ -1066,11 +1064,6 @@ export function DeploymentPlanner({
       </div>
     </>
   )
-}
-
-/** Mounted with what it scrolls, as the planner outlives a switch between its layouts. */
-function FadedBody(props: ComponentProps<typeof DialogBody>) {
-  return <DialogBody {...props} {...useScrollEdges<HTMLDivElement>('y', '2rem')} />
 }
 
 const viewerOf = (at: Point, base: PlannedBase): SightInput['viewer'] => ({

@@ -28,6 +28,7 @@ import { useUnitSheets } from './unitSheets'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { storedBattleToken } from '../../../contracts/battles'
 import type { unitPickClock } from '../../../core/unitChoicePicks'
+import { fadeX } from '../../scrollEdges'
 
 type Props = {
   army: Army
@@ -182,7 +183,10 @@ export const ArmyRoster = memo(function ArmyRoster({
   ) : unitless(army) ? (
     <p className="text-sm text-dim">{NO_UNITS}</p>
   ) : (
-    <pre className="overflow-auto rounded-lg border border-edge bg-sunken p-3 font-rules text-sm whitespace-pre-wrap select-text">
+    <pre
+      ref={fadeX}
+      className="overflow-auto rounded-lg border border-edge bg-sunken p-3 font-rules text-sm whitespace-pre-wrap select-text"
+    >
       {roster.text}
     </pre>
   )

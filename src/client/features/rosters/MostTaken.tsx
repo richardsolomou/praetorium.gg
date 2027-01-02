@@ -4,6 +4,7 @@ import { type Facet, facetActive } from '../../../core/listFilter'
 import type { FilterDimension } from '../../components/FilterBar'
 import { FactionMark } from '../../components/FactionMark'
 import { countLabel, shareLabel } from '../../text'
+import { fadeX } from '../../scrollEdges'
 
 const KINDS = [
   { key: 'faction', title: 'Most taken factions' },
@@ -83,6 +84,7 @@ export function MostTaken({
       {named.map(({ key, title, options }) => (
         <fieldset
           key={key}
+          ref={fadeX}
           aria-label={title}
           className="no-scrollbar phone-bleed flex min-w-0 items-center gap-x-3 overflow-x-auto bleed-px-0 whitespace-nowrap text-dim"
         >

@@ -14,6 +14,7 @@ import { isPatrolList, patrolIdOf } from '../../../core/combatPatrol'
 import { RosterBody, RosterHeader, RosterShell, RosterUnits } from './RosterPresentation'
 import { usePatrolRulesRead } from './usePatrolRulesRead'
 import { usePrintWhenReady } from './usePrintWhenReady'
+import { fadeX } from '../../scrollEdges'
 
 /**
  * A list as a battle or sealed event holds it, read through the read-only builder with the units and total it was
@@ -136,7 +137,9 @@ export function BattleRosterSnapshot({
         />
         <RosterBody>
           <RosterUnits>
-            <pre className="my-3 overflow-auto whitespace-pre-wrap part p-3 font-rules text-sm select-text">{roster.text}</pre>
+            <pre ref={fadeX} className="my-3 overflow-auto whitespace-pre-wrap part p-3 font-rules text-sm select-text">
+              {roster.text}
+            </pre>
           </RosterUnits>
         </RosterBody>
       </RosterShell>

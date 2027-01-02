@@ -15,6 +15,7 @@ import { type Outstanding, pressing, toldAsToDo, useOutstanding } from './outsta
 import { ToDoList } from './ToDoList'
 import { useHydrated } from '../../useClientValue'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
+import { fadeY } from '../../scrollEdges'
 
 type Notices = QueryData<typeof noticesQuery>
 
@@ -302,7 +303,7 @@ export function NotificationsButton({
           <PopoverTitle className="text-sm font-semibold text-bone">Notifications</PopoverTitle>
           <NewsActions outstanding={outstanding} />
         </div>
-        <div className="max-h-[min(28rem,65dvh)] overflow-y-auto overscroll-contain">
+        <div ref={fadeY} className="max-h-[min(28rem,65dvh)] overflow-y-auto overscroll-contain">
           <NotificationsOffer />
           <ToDoList outstanding={outstanding} onOpen={openToDo} />
           <NoticeList outstanding={outstanding} onOpen={() => setOpen(false)} />

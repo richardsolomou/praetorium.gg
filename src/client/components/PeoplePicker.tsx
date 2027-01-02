@@ -1,8 +1,8 @@
 import { Check, Search } from 'lucide-react'
-import { useEffect, useId, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { groupBy } from '../../core/collections'
-import { useScrollEdges } from '../scrollEdges'
+import { fadeX, useScrollFade } from '../scrollEdges'
 import { AvatarStack } from './AvatarStack'
 import { SearchableSelect, type SearchableOption } from './SearchableSelect'
 
@@ -42,15 +42,16 @@ export function PeoplePicker({
   onChange: (value: string) => void
 }) {
   const id = useId()
-  const { ref, style } = useScrollEdges<HTMLDivElement>('x', '2.5rem')
+  const row = useRef<HTMLDivElement>(null)
+  const ref = useScrollFade(fadeX, row)
   useEffect(() => {
-    const row = ref.current
-    const face = [...(row?.querySelectorAll<HTMLElement>('[data-face]') ?? [])].find(({ dataset }) => dataset.face === value)
-    if (!row || !face) return
+    const faces = row.current
+    const face = [...(faces?.querySelectorAll<HTMLElement>('[data-face]') ?? [])].find(({ dataset }) => dataset.face === value)
+    if (!faces || !face) return
     // One found by searching, or picked before, can be past the edge. Only the row moves, never the dialog it is in.
-    const [seen, own] = [row.getBoundingClientRect(), face.getBoundingClientRect()]
-    if (own.left < seen.left || own.right > seen.right) row.scrollLeft += own.left - seen.left - (seen.width - own.width) / 2
-  }, [ref, value])
+    const [seen, own] = [faces.getBoundingClientRect(), face.getBoundingClientRect()]
+    if (own.left < seen.left || own.right > seen.right) faces.scrollLeft += own.left - seen.left - (seen.width - own.width) / 2
+  }, [value])
   const groups = [...groupBy(options, (option) => option.group ?? '')].map(([heading, items]) => ({
     label: heading,
     items: items.map((option): SearchableOption => ({
@@ -68,7 +69,6 @@ export function PeoplePicker({
       </p>
       <div
         ref={ref}
-        style={style}
         // A mouse has no way to swipe, so it gets a scrollbar.
         className="-mx-(--gutter) -my-1 flex snap-x scroll-px-(--gutter) [scrollbar-width:none] overflow-x-auto overscroll-x-contain px-3 py-1 pointer-fine:[scrollbar-width:thin]"
       >

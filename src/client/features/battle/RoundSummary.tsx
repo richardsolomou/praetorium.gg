@@ -14,6 +14,7 @@ import { tint } from './battleTints'
 import { PlayerTint } from './battleColours'
 import { SideNames } from './PlayerName'
 import { dueSummary, isBefore, parseRoundMark, roundSummaryStorageKey, sameMark, settledMark, type RoundMark } from './roundMarks'
+import { fadeY } from '../../scrollEdges'
 
 /**
  * A summary counts as seen once closed, so one left open comes back after a reload, and an undo past its
@@ -107,7 +108,7 @@ function SummaryScreen({ mark, view, sides: table, onClose }: Omit<Props, 'mark'
       <DialogPrimitive.Popup
         data-round-summary={finished ? 'final' : mark.round}
         onClick={onClose}
-        className="group/summary fixed inset-0 z-[55] cursor-pointer overflow-x-hidden overflow-y-auto overscroll-contain bg-void text-bone outline-none transition-opacity duration-220 ease-(--ease-settle) data-ending-style:opacity-0 data-ending-style:duration-160 data-ending-style:ease-in data-starting-style:opacity-0 motion-reduce:transition-none"
+        className="group/summary fixed inset-0 z-[55] cursor-pointer overflow-hidden bg-void text-bone outline-none transition-opacity duration-220 ease-(--ease-settle) data-ending-style:opacity-0 data-ending-style:duration-160 data-ending-style:ease-in data-starting-style:opacity-0 motion-reduce:transition-none"
       >
         <div
           aria-hidden
@@ -117,46 +118,48 @@ function SummaryScreen({ mark, view, sides: table, onClose }: Omit<Props, 'mark'
               'radial-gradient(ellipse 70% 90% at 0% 20%, color-mix(in srgb, var(--color-side-a) 20%, transparent), transparent 70%), radial-gradient(ellipse 70% 90% at 100% 20%, color-mix(in srgb, var(--color-side-b) 20%, transparent), transparent 70%)',
           }}
         />
-        <div className="relative mx-auto flex min-h-full w-full max-w-5xl flex-col transition-transform duration-320 ease-(--ease-settle) group-data-ending-style/summary:translate-y-2 group-data-ending-style/summary:duration-160 group-data-ending-style/summary:ease-in group-data-starting-style/summary:translate-y-4 motion-reduce:transition-none justify-center gap-6 px-4 pt-[calc(1.5rem+var(--dialog-inset-top))] pb-[calc(9rem+env(safe-area-inset-bottom))] min-[860px]:pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:gap-10 sm:px-8">
-          <header className="text-center">
-            {finished ? <p className="text-sm font-medium text-dim">Battle over</p> : null}
-            <DialogPrimitive.Title className="mt-1 text-3xl leading-none font-bold text-balance break-words sm:text-5xl">
-              {title}
-            </DialogPrimitive.Title>
-            <DialogPrimitive.Description className="mt-2 text-sm text-dim sm:text-base">
-              {result?.kind === 'win' ? result.detail : standing}
-            </DialogPrimitive.Description>
-          </header>
+        <div ref={fadeY} className="relative h-full overflow-x-hidden overflow-y-auto overscroll-contain">
+          <div className="relative mx-auto flex min-h-full w-full max-w-5xl flex-col transition-transform duration-320 ease-(--ease-settle) group-data-ending-style/summary:translate-y-2 group-data-ending-style/summary:duration-160 group-data-ending-style/summary:ease-in group-data-starting-style/summary:translate-y-4 motion-reduce:transition-none justify-center gap-6 px-4 pt-[calc(1.5rem+var(--dialog-inset-top))] pb-[calc(9rem+env(safe-area-inset-bottom))] min-[860px]:pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:gap-10 sm:px-8">
+            <header className="text-center">
+              {finished ? <p className="text-sm font-medium text-dim">Battle over</p> : null}
+              <DialogPrimitive.Title className="mt-1 text-3xl leading-none font-bold text-balance break-words sm:text-5xl">
+                {title}
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="mt-2 text-sm text-dim sm:text-base">
+                {result?.kind === 'win' ? result.detail : standing}
+              </DialogPrimitive.Description>
+            </header>
 
-          {/* Both sides share four rows, so a pair's two names above one score still leave the scores and their parts level. */}
-          <div className="grid grid-cols-2 grid-rows-[repeat(4,auto)] gap-x-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-8">
-            {table.map((side, position) => (
-              <SideTotals
-                key={side.index}
-                side={side}
-                round={mark.round}
-                end={position > 0}
-                battleReady={table.some((each) => each.paintedPoints)}
-              />
-            ))}
-            {/* Between the sides from `sm`; a phone keeps the height for the scores, and the title already names the round. */}
-            <div className="order-2 row-span-4 hidden justify-center self-center sm:flex">
-              <div className="grid min-w-36 place-items-center border-y border-edge px-5 py-5 text-center transition-transform duration-320 ease-(--ease-settle) group-data-starting-style/summary:scale-90 motion-reduce:transition-none">
-                <span className="text-xs font-medium text-dim">{finished ? 'Final' : 'Round'}</span>
-                <span className="font-display text-7xl leading-none font-bold tracking-[-0.04em] tabular-nums">{pad(mark.round)}</span>
-                <span className="mt-1 text-xs text-faint">of {pad(view.rounds)}</span>
+            {/* Both sides share four rows, so a pair's two names above one score still leave the scores and their parts level. */}
+            <div className="grid grid-cols-2 grid-rows-[repeat(4,auto)] gap-x-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-8">
+              {table.map((side, position) => (
+                <SideTotals
+                  key={side.index}
+                  side={side}
+                  round={mark.round}
+                  end={position > 0}
+                  battleReady={table.some((each) => each.paintedPoints)}
+                />
+              ))}
+              {/* Between the sides from `sm`; a phone keeps the height for the scores, and the title already names the round. */}
+              <div className="order-2 row-span-4 hidden justify-center self-center sm:flex">
+                <div className="grid min-w-36 place-items-center border-y border-edge px-5 py-5 text-center transition-transform duration-320 ease-(--ease-settle) group-data-starting-style/summary:scale-90 motion-reduce:transition-none">
+                  <span className="text-xs font-medium text-dim">{finished ? 'Final' : 'Round'}</span>
+                  <span className="font-display text-7xl leading-none font-bold tracking-[-0.04em] tabular-nums">{pad(mark.round)}</span>
+                  <span className="mt-1 text-xs text-faint">of {pad(view.rounds)}</span>
+                </div>
               </div>
             </div>
+
+            <RoundByRound sides={table} round={mark.round} rounds={view.rounds} />
+
+            <footer className="flex flex-col items-center gap-2">
+              <DialogPrimitive.Close render={<Button className="min-h-11 min-w-56" />} onClick={(event) => event.stopPropagation()}>
+                {finished ? 'See the battle report' : `Continue to round ${mark.round + 1}`}
+              </DialogPrimitive.Close>
+              <p className="text-xs text-faint">or tap anywhere</p>
+            </footer>
           </div>
-
-          <RoundByRound sides={table} round={mark.round} rounds={view.rounds} />
-
-          <footer className="flex flex-col items-center gap-2">
-            <DialogPrimitive.Close render={<Button className="min-h-11 min-w-56" />} onClick={(event) => event.stopPropagation()}>
-              {finished ? 'See the battle report' : `Continue to round ${mark.round + 1}`}
-            </DialogPrimitive.Close>
-            <p className="text-xs text-faint">or tap anywhere</p>
-          </footer>
         </div>
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>

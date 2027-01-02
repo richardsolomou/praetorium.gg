@@ -9,7 +9,7 @@ import type { ReportEntry } from '../../../core/battleReport'
 import { useDateFormatting } from '../../dates'
 import { reportQuery } from '../../queries'
 import type { Side } from '../../sides'
-import { useScrollEdges } from '../../scrollEdges'
+import { fadeY, useScrollFade } from '../../scrollEdges'
 import { BattlePromptDialog } from './BattlePromptDialog'
 import { armyRulesRequest, useArmyRules, writtenStratagem } from './sideRules'
 import { StratagemDetails } from './Stratagems'
@@ -160,11 +160,12 @@ function EventScroller({
   fill: boolean
   children: ReactNode
 }) {
-  const { ref, style } = useScrollEdges<HTMLDivElement>('y', '2.5rem')
+  const log = useRef<HTMLDivElement>(null)
+  const ref = useScrollFade(fadeY, log)
   const scrollTop = useRef(0)
   useLayoutEffect(() => {
-    if (suppliedEntries) ref.current?.scrollTo({ top: scrollTop.current })
-  }, [ref, suppliedEntries])
+    if (suppliedEntries) log.current?.scrollTo({ top: scrollTop.current })
+  }, [suppliedEntries])
   return (
     <section
       data-battle-report-scroll
@@ -180,7 +181,7 @@ function EventScroller({
         // Its events never make the column longer: it has at least its usual height, and grows only into what is left.
         fill ? 'lg:min-h-72 lg:flex-1 lg:basis-0' : 'lg:h-72',
       )}
-      style={{ contain: 'layout', ...style }}
+      style={{ contain: 'layout' }}
     >
       {children}
     </section>

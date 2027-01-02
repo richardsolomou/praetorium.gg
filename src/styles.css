@@ -828,7 +828,18 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   }
 }
 
+/* A row the keyboard moves to stops short of the faded edge (`scrollEdges.ts`). */
+@layer base {
+  [data-scroll-fade='y'] {
+    scroll-padding-block: 2.5rem;
+  }
+}
+
 @media print {
+  [data-scroll-fade] {
+    mask-image: none !important;
+  }
+
   @page roster-reference {
     size: auto;
     margin: 9mm;

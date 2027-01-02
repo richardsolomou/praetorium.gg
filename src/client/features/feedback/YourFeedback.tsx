@@ -11,6 +11,7 @@ import { openConversation, TICKET_STATUS, unreadReplies, useSupportTickets } fro
 import { openingMessageQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
+import { fadeY, useScrollFade } from '../../scrollEdges'
 
 export function YourFeedback() {
   const { tickets, count, error, hasNextPage, isFetchingNextPage, fetchNextPage } = useSupportTickets()
@@ -51,6 +52,7 @@ export function TicketList({
   className?: string
 }) {
   const scroller = useRef<HTMLDivElement>(null)
+  const fadedRef = useScrollFade(fadeY, scroller)
   const { items, totalSize, virtualizer } = useVirtualRows({
     count: tickets.length,
     getScrollElement: () => scroller.current,
@@ -66,7 +68,7 @@ export function TicketList({
   }, [last, loadMore, tickets.length])
 
   return (
-    <div ref={scroller} className={cn('overflow-y-auto overscroll-contain', className)}>
+    <div ref={fadedRef} className={cn('overflow-y-auto overscroll-contain', className)}>
       <nav aria-label="Conversations" className="relative w-full" style={{ height: totalSize }}>
         {items.map((item) => (
           <div

@@ -25,6 +25,7 @@ import {
   weaponProfileMode,
 } from '../datasheet'
 import { printedWeaponName, wargearKey } from '../../core/wargearNames'
+import { fadeX } from '../scrollEdges'
 
 type Profile = Datasheet['profiles'][number]
 
@@ -621,6 +622,7 @@ export function ProfileTable({
       {title ? <SectionHeading title={title} count={groups.length} /> : null}
       {/* Models have the page's or the pane's whole width, which only a phone leaves too narrow. */}
       <div
+        ref={fadeX}
         className={cn('phone-bleed overflow-x-auto border-y border-edge', weapon ? '@container/profiles' : 'max-sm:@container/profiles')}
       >
         <table

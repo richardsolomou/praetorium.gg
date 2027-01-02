@@ -52,6 +52,7 @@ import type { RosterDraft } from './rosterDraft'
 import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
 import { reviewRosterSetup, type RosterSetupReview } from './rosterSetupReview'
 import { SetupReviewDialog } from './SetupReviewDialog'
+import { fadeY } from '../../scrollEdges'
 
 /** The picker a player has open on the bar, with the setup it would save. */
 export type SetupPartDraft = { part: 'faction' | 'detachments' | 'disposition' | 'size'; setup: RosterSetup }
@@ -505,7 +506,7 @@ function DetachmentsPicker({
   const blocked = faction ? detachmentsProblem(faction, draft) : null
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-(--gutter)">
+      <div ref={fadeY} className="min-h-0 flex-1 overflow-y-auto p-(--gutter)">
         {known ? null : (
           <p className="mb-3 text-sm text-discarded">
             {faction ? `Changing to ${faction.displayName}` : 'Changing faction'}

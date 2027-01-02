@@ -23,6 +23,7 @@ import { FactionLabel, type FactionPresentation } from './FactionMark'
 import { useVirtualRows } from './useVirtualRows'
 import { matchesSearch } from '../text'
 import { fuzzyNameScore, queryWords } from '../../core/datasheetSearch'
+import { fadeY } from '../scrollEdges'
 
 /**
  * `faction` is the faction mark and its name together, `icon` anything else in front of the label, and `detail` sits at
@@ -268,11 +269,16 @@ function VirtualOptions({ handle, selected }: { handle: RefObject<VirtualList | 
   const attach = useCallback(
     (element: HTMLDivElement | null) => {
       scroller.current = element
-      if (!element) return
+      if (!element) return undefined
       virtualizer.measure()
       const opened = initial.current
       const index = opened.filtered.findIndex((option) => option.value === opened.selected)
       if (index >= 0) requestAnimationFrame(() => virtualizer.scrollToIndex(opened.rowByIndex[index]!, { align: 'center' }))
+      const stop = fadeY(element)
+      return () => {
+        scroller.current = null
+        stop?.()
+      }
     },
     [virtualizer],
   )

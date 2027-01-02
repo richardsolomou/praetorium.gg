@@ -12,6 +12,7 @@ import { PROBLEMS, slug } from './docsOutline'
 import { DocsSearchField, DocsSearchResults, FeedbackLink } from './DocsSearch'
 import { SCREENSHOT_SCALE } from './screenshotSizes'
 import sizes from './screenshots/sizes.json'
+import { fadeX, fadeY } from '../../scrollEdges'
 
 /** Screenshots captured by `e2e/docsScreenshots.ts`, named in docs as `screenshot:<name>`. */
 const screenshots = import.meta.glob<string>('./screenshots/*.png', { query: '?no-inline', import: 'default', eager: true })
@@ -141,7 +142,10 @@ const components: Components = {
     ),
   img: ({ src, alt, title }) => <Screenshot src={src} alt={alt ?? ''} caption={title} />,
   pre: ({ children }) => (
-    <pre className="my-4 overflow-x-auto rounded-lg border border-edge bg-sunken px-4 py-3 text-sm text-bone [&_code]:bg-transparent [&_code]:p-0">
+    <pre
+      ref={fadeX}
+      className="my-4 overflow-x-auto rounded-lg border border-edge bg-sunken px-4 py-3 text-sm text-bone [&_code]:bg-transparent [&_code]:p-0"
+    >
       {children}
     </pre>
   ),
@@ -273,6 +277,7 @@ export function DocPage({ doc }: { doc: ProductDoc }) {
       <PageContent className="grid gap-x-10 pt-6 md:grid-cols-[13rem_minmax(0,1fr)]">
         <aside className="max-md:hidden">
           <nav
+            ref={fadeY}
             aria-label="Docs"
             className="sticky top-[calc(var(--app-header)+1.5rem)] max-h-[calc(100dvh-var(--app-header)-3rem)] overflow-y-auto pr-2 text-sm"
           >

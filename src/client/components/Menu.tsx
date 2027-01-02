@@ -1,7 +1,11 @@
 import type { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import type { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import type { ComponentProps, ReactNode } from 'react'
-import { ContextMenu as UiContextMenu, ContextMenuItem as UiContextMenuItem } from '@/components/ui/context-menu'
+import {
+  ContextMenu as UiContextMenu,
+  ContextMenuContent as UiContextMenuContent,
+  ContextMenuItem as UiContextMenuItem,
+} from '@/components/ui/context-menu'
 import {
   DropdownMenu as UiDropdownMenu,
   DropdownMenuCheckboxItem as UiDropdownMenuCheckboxItem,
@@ -17,8 +21,9 @@ import {
 import { cn } from '@/lib/utils'
 import { requestNativeHaptic } from '../nativeBridge'
 import { useAnchoredRoot } from './Dialog'
+import { fadeY } from '../scrollEdges'
 
-export { ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+export { ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 export { DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 /** Large enough to press where the pointer is a finger. */
@@ -44,15 +49,37 @@ export function ContextMenu(props: Pick<MenuProps, 'disabled' | 'children'>) {
 
 type ContentProps = { className?: string; children: ReactNode }
 
+/** The frame holds still while what is inside scrolls, so its edge can fade without the menu's own background. */
+const MENU_FRAME = 'flex flex-col overflow-hidden p-0'
+const MenuScroller = ({ children }: { children: ReactNode }) => (
+  <div ref={fadeY} className="min-h-0 flex-auto overflow-x-hidden overflow-y-auto p-1">
+    {children}
+  </div>
+)
+
+export const ContextMenuContent = ({ className, children, ...props }: ComponentProps<typeof UiContextMenuContent>) => (
+  <UiContextMenuContent {...props} className={cn(className, MENU_FRAME)}>
+    <MenuScroller>{children}</MenuScroller>
+  </UiContextMenuContent>
+)
+
 export function DropdownMenuContent({
   uncaptured,
   className,
+  children,
   ...props
 }: ContentProps & {
   /** Keeps it, which opens outside the page, out of session recordings. */
   uncaptured?: boolean
 } & Pick<ComponentProps<typeof UiDropdownMenuContent>, 'align' | 'side'>) {
-  return <UiDropdownMenuContent {...props} className={cn('w-max max-w-(--available-width)', uncaptured && 'ph-no-capture', className)} />
+  return (
+    <UiDropdownMenuContent
+      {...props}
+      className={cn('w-max max-w-(--available-width)', uncaptured && 'ph-no-capture', className, MENU_FRAME)}
+    >
+      <MenuScroller>{children}</MenuScroller>
+    </UiDropdownMenuContent>
+  )
 }
 
 type RowProps<Props> = Omit<Props, 'className'> & { className?: string }

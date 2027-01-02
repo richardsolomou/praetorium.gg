@@ -1,4 +1,5 @@
 import { chanceLabel } from './CombatValue'
+import { fadeY } from '../../scrollEdges'
 
 export function atLeastProbabilities(distribution: number[]) {
   const chances = Array<number>(distribution.length)
@@ -21,7 +22,7 @@ export function CombatHistogram({ distribution }: { distribution: number[] }) {
         <span />
         <span className="text-right">Chance</span>
       </div>
-      <div className="max-h-72 space-y-1 overflow-y-auto">
+      <div ref={fadeY} className="max-h-72 space-y-1 overflow-y-auto">
         {chances.map(({ threshold, chance }) => (
           <div key={threshold} className="grid grid-cols-[3rem_1fr_3rem] items-center gap-2 text-xs">
             <span className="readout text-dim">{threshold}</span>

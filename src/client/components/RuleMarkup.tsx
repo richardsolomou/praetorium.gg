@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { parseRuleMarkup, type RuleInline, type RuleMarkupBlock } from '../ruleMarkup'
+import { fadeX } from '../scrollEdges'
 
 /** Read into blocks first, so nothing here reaches the browser as markup. */
 export function RuleMarkup({ markup, className }: { markup: string; className?: string }) {
@@ -36,7 +37,7 @@ function Blocks({ blocks }: { blocks: RuleMarkupBlock[] }) {
       )
     }
     return (
-      <div key={key} className="overflow-x-auto">
+      <div key={key} ref={fadeX} className="overflow-x-auto">
         <table className="w-full min-w-md border border-edge text-left">
           <tbody>
             {block.rows.map((row, index) => {

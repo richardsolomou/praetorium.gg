@@ -8,6 +8,7 @@ import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { percentLabel } from '../../text'
 import { SectionHeading } from '../../components/SectionHeading'
 import { nameColour } from '../../playerName'
+import { fadeX } from '../../scrollEdges'
 
 /** A null `faction` is everybody. */
 export type StandingsTable = { faction: StandingFaction | null; players: number; rows: readonly Standing[] }
@@ -56,7 +57,7 @@ export function Standings({
       <SectionHeading title={title} count={table.players} />
       {table.rows.length ? (
         // On a phone the table runs to the screen's edges, its first column widened to take the gutter as its padding.
-        <div className="phone-bleed overflow-x-auto border-y border-edge">
+        <div ref={fadeX} className="phone-bleed overflow-x-auto border-y border-edge">
           <table className="w-full table-fixed border-collapse text-sm min-w-lg">
             <thead>
               <tr className="eyebrow border-b border-edge text-left text-dim">
