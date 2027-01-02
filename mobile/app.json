@@ -402,7 +402,8 @@
         }
       ],
       "./plugins/withWatchCompanion",
-      "./plugins/withWidgets"
+      "./plugins/withWidgets",
+      "./plugins/withGradleCache"
     ],
     "extra": {
       "eas": {
