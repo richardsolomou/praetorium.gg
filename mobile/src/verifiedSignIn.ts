@@ -14,7 +14,12 @@ const INTEGRITY_CODE = /^ERR_APP_INTEGRITY_([A-Z_]{1,60})$/
 const UNAVAILABLE_CODES = new Set(['google_server_unavailable', 'server_unavailable', 'client_transient_error', 'too_many_requests'])
 
 /** What the integrity module answers when the phone's Play Store is missing, too old or does not respond. */
-const PLAY_STORE_CODES = new Set<string | undefined>(['api_not_available', 'cannot_bind_service', 'play_store_not_found', 'play_store_outdated'])
+const PLAY_STORE_CODES = new Set<string | undefined>([
+  'api_not_available',
+  'cannot_bind_service',
+  'play_store_not_found',
+  'play_store_outdated',
+])
 
 /** `code` is the integrity module's own fixed word, never an error's message. */
 type Ending = { reason: NativeAuthEnding; code?: string }
