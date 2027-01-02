@@ -181,8 +181,8 @@ export const CombatResults = memo(function CombatResults({
         {attackers ? <AttackerShares attackers={attackers} muted={muted} /> : null}
         {alone ? <h3 className="mb-1 text-sm font-semibold text-bone">{alone.name} on its own</h3> : null}
         <div className="space-y-2">
-          <div className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-2 px-1 text-xs text-dim @max-[13rem]:grid-cols-1">
-            <span className="@max-[13rem]:hidden" />
+          <div className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-2 px-1 text-xs text-dim @max-[15.5rem]:grid-cols-1">
+            <span className="@max-[15.5rem]:hidden" />
             <div className="grid grid-cols-3 gap-2">
               <span>Wounds</span>
               <span>Models</span>
@@ -200,7 +200,7 @@ export const CombatResults = memo(function CombatResults({
               key={title}
               aria-label={title === 'Combined' ? 'Combined distributions' : `${title} estimate`}
               aria-busy={updating && !failed}
-              className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-2 border-t border-edge px-1 py-1 @max-[13rem]:grid-cols-1"
+              className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-2 border-t border-edge px-1 py-1 @max-[15.5rem]:grid-cols-1"
             >
               <h3 className="text-xs font-medium">
                 <span className="flex items-center gap-1">
@@ -354,7 +354,7 @@ function AttackerShares({ attackers, muted }: { attackers: readonly AttackerShar
               <th
                 key={label}
                 scope="col"
-                className={`w-14 py-1 pl-1.5 text-right font-normal sm:w-20 ${label === 'Models' ? '@max-[13rem]:hidden' : ''}`}
+                className={`w-14 py-1 pl-1.5 text-right font-normal sm:w-20 ${label === 'Models' ? '@max-[15.5rem]:hidden' : ''}`}
               >
                 {label}
               </th>
@@ -370,7 +370,7 @@ function AttackerShares({ attackers, muted }: { attackers: readonly AttackerShar
                 {at + 1}. {name}
               </th>
               <td className="pt-1.5 pl-1.5 text-right align-top">{damage.toFixed(2)}</td>
-              <td className="pt-1.5 pl-1.5 text-right align-top @max-[13rem]:hidden">{kills.toFixed(2)}</td>
+              <td className="pt-1.5 pl-1.5 text-right align-top @max-[15.5rem]:hidden">{kills.toFixed(2)}</td>
               <td className="pt-1.5 pl-1.5 text-right align-top font-semibold">
                 {total ? `${((damage / total) * 100).toFixed(0)}%` : '—'}
               </td>
