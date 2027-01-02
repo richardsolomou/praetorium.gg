@@ -39,6 +39,7 @@ import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { useHydrated, useNameLocale } from '../../useClientValue'
+import { usePreloadedPages } from '../../usePreloadedPages'
 import { facetActive, facetMatches, facetText, periodBounds, withinPeriod, type Facet } from '../../../core/listFilter'
 import {
   matchesRosterAssessment,
@@ -306,6 +307,7 @@ export function RosterLibraryPage({
   const cards = variantCards([...visible, ...archivedVisible])
   const groups = cards.filter(({ head }) => head.index < visible.length)
   const archivedGroups = cards.filter(({ head }) => head.index >= visible.length)
+  usePreloadedPages(visible.map(({ roster }) => ({ roster: roster.id })))
   const pages = useRosterPages(
     [...visible, ...archivedVisible].map(({ roster }) => roster.id),
     Boolean(me && savedResult.isSuccess),
