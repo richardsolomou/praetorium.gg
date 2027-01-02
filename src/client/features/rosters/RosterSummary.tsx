@@ -410,7 +410,7 @@ export function RosterVariantSummary({
       <span
         className={cn(
           'min-w-0 text-[0.9375rem] font-bold text-bone',
-          heading ? 'mt-0.75 wrap-anywhere sm:max-w-96' : 'truncate sm:max-w-64',
+          heading ? 'mt-0.75 wrap-anywhere sm:max-w-64 lg:max-w-96' : 'truncate sm:max-w-64',
         )}
       >
         <span data-slot="variant-heading">{heading ?? title}</span>
