@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.7.3
+
+### Patch Changes
+
+- f9b4ffc: When Google Play can't check the app, signing in now tells you to update the Play Store or use your password.
+
 ## 1.7.2
 
 ### Patch Changes
