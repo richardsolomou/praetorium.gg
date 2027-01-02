@@ -1,0 +1,13 @@
+appId: gg.praetorium
+---
+# Maestro stops the app first, so this is a cold start.
+- launchApp
+- extendedWaitUntil:
+    visible: Factions
+    timeout: 60000
+- takeScreenshot: native-offline-home
+- tapOn: Factions
+- extendedWaitUntil:
+    visible: Find a faction
+    timeout: 30000
+- takeScreenshot: native-offline-factions

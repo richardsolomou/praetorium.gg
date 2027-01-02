@@ -202,6 +202,10 @@ e2e-native-auth-ios:
 e2e-native-offline-ios:
     NATIVE_OFFLINE_VERIFY=1 pnpm exec tsx e2e/nativeAuthIos.ts
 
+# Save the application on a running Android emulator, cut its network, and open it from a cold start
+e2e-native-offline-android *step:
+    pnpm exec tsx e2e/nativeOfflineAndroid.ts {{ step }}
+
 # Build a visitor roster in the native app, sign in with a system provider, and check the account saved it
 e2e-native-guest-draft-ios:
     NATIVE_GUEST_DRAFT_VERIFY=1 pnpm exec tsx e2e/nativeAuthIos.ts
