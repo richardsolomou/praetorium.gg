@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { EllipsisVertical, Heart, Plus, Trophy, type LucideIcon } from 'lucide-react'
-import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react'
+import { Fragment, memo, startTransition, useCallback, useId, useMemo, useOptimistic, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Toggle } from '@/components/ui/toggle'
@@ -259,17 +259,7 @@ export const Picker = memo(function Picker({
     <div data-onboarding="roster-picker" className="flex h-full flex-col">
       <div className="space-y-2 border-b border-edge p-2.5">
         <div className="flex items-center gap-1.5">
-          <SearchField
-            onboarding="picker-search"
-            value={query}
-            onChange={onQueryChange}
-            placeholder="Search units, keywords, abilities…"
-            label="Add a unit"
-            clearLabel="Empty the picker filter"
-            maxLength={80}
-            className="min-w-0 flex-1"
-            inputClassName="h-9"
-          />
+          <PickerSearch query={query} onQueryChange={onQueryChange} />
           {/*
            * What a list has switched off is said again under the roster, where the errors it is no longer being told
            * about would have been.
@@ -513,6 +503,29 @@ type PickerRowProps = {
   onFavourite?: (entryId: string) => void
   /** Adds a datasheet, named for the notice that adding from Read switches to Edit. */
   onAdd: (entryId: string, name: string) => void
+}
+
+/** Shows each letter at once, ahead of the list it filters. */
+function PickerSearch({ query, onQueryChange }: Pick<Props, 'query' | 'onQueryChange'>) {
+  const [typed, showTyped] = useOptimistic(query)
+  return (
+    <SearchField
+      onboarding="picker-search"
+      value={typed}
+      onChange={(next) =>
+        startTransition(() => {
+          showTyped(next)
+          onQueryChange(next)
+        })
+      }
+      placeholder="Search units, keywords, abilities…"
+      label="Add a unit"
+      clearLabel="Empty the picker filter"
+      maxLength={80}
+      className="min-w-0 flex-1"
+      inputClassName="h-9"
+    />
+  )
 }
 
 const PickerRow = memo(function PickerRow({

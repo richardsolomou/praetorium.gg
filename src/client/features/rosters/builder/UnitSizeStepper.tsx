@@ -21,6 +21,7 @@ export function UnitSizeStepper({
         label={`models in ${name}`}
         countLabel={`${name} models`}
         count={size.models}
+        eager={size}
         onRemove={
           size.models > size.min ? () => onResize((models) => size.options?.findLast((each) => each < models) ?? models - 1) : undefined
         }

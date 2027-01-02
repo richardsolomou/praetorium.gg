@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react'
-import { type PointerEvent, useEffect, useId, useRef, useState } from 'react'
+import { type PointerEvent, startTransition, useEffect, useId, useOptimistic, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { Select, SelectContent, SelectItem, SelectValue } from '@/components/ui/select'
@@ -13,15 +13,16 @@ import { useMediaQuery } from '../useMediaQuery'
  */
 export function Stepper({
   label,
-  count,
+  count: settled,
   countLabel,
   loading = false,
-  onAdd,
-  onRemove,
+  eager,
+  onAdd: add,
+  onRemove: remove,
   blocked,
   reasonBeside = false,
   choices,
-  onChoose,
+  onChoose: choose,
   format = String,
   touch = false,
   wide = false,
@@ -30,6 +31,8 @@ export function Stepper({
   count: number | null
   countLabel: string
   loading?: boolean
+  /** The least and most it counts, where what a press changes is slow to redraw: the count is then shown ahead of it. */
+  eager?: { min: number; max: number }
   onAdd?: () => void
   onRemove?: () => void
   /** Why More is disabled: the cap and what sets it. */
@@ -47,6 +50,22 @@ export function Stepper({
   const reasonId = useId()
   // iOS Safari closes the custom list on a tap without choosing the option, so a touch screen gets the native picker.
   const coarse = useMediaQuery('(pointer: coarse)')
+  const [count, showPressed] = useOptimistic(settled)
+  const ahead = (to: number, change: () => void) =>
+    startTransition(() => {
+      showPressed(to)
+      change()
+    })
+  const step = (change: (() => void) | undefined, by: 1 | -1) => {
+    if (!eager || !change || count === null) return change
+    const to = choices?.length ? (by > 0 ? choices.find((each) => each > count) : choices.findLast((each) => each < count)) : count + by
+    // A press held down outruns the redraw that would take the button away.
+    if (to === undefined || to < eager.min || to > eager.max) return count === settled ? change : undefined
+    return () => ahead(to, change)
+  }
+  const onAdd = step(add, 1)
+  const onRemove = step(remove, -1)
+  const onChoose = eager && choose ? (to: number) => ahead(to, () => choose(to)) : choose
   const reason = onAdd ? null : blocked
   const countClass = `readout ${touch ? 'h-11 w-10' : wide ? 'h-6 w-11' : 'h-6 w-8'} rounded-md border border-runner text-sm transition-colors outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`
   const stepper = (
