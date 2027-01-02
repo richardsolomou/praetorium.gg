@@ -1439,7 +1439,8 @@ function allocateSaves(
     if (merging) {
       let current = new Float64Array(size)
       for (let taken = waiting.length - 1; taken >= 0; taken--) {
-        if (waiting[taken]) addInto(current, waiting[taken])
+        const placed = waiting[taken]
+        if (placed) addInto(current, placed)
         if (!taken) break
         onFailed?.(failingShare(current))
         current = inflict(current, lost, layout, failing!)
