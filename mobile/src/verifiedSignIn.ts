@@ -13,6 +13,12 @@ import {
 const INTEGRITY_CODE = /^ERR_APP_INTEGRITY_([A-Z_]{1,60})$/
 const UNAVAILABLE_CODES = new Set(['google_server_unavailable', 'server_unavailable', 'client_transient_error', 'too_many_requests'])
 
+/**
+ * What the integrity module answers when the phone's Play Store is missing, too old or does not respond. Its
+ * `api_not_available` stays out, since Google also gives it when the check is off in our own Play Console.
+ */
+const PLAY_STORE_CODES = new Set<string | undefined>(['cannot_bind_service', 'play_store_not_found', 'play_store_outdated'])
+
 /** `code` is the integrity module's own fixed word, never an error's message. */
 type Ending = { reason: NativeAuthEnding; code?: string }
 
@@ -25,7 +31,7 @@ function startFailure(error: unknown): Ending {
 }
 
 /** A refusal never reads as a lost connection, nor the reverse, and a sign-in they closed says nothing. */
-function endingAlert(reason: NativeAuthEnding, action: VerifiedAuthRequest['action']): [title: string, message: string] | null {
+function endingAlert({ reason, code }: Ending, action: VerifiedAuthRequest['action']): [title: string, message: string] | null {
   const linking = action === 'link'
   const otherwise = linking ? 'or link it from praetorium.gg in your browser.' : 'or sign in with your email and password on this page.'
   switch (reason) {
@@ -43,6 +49,12 @@ function endingAlert(reason: NativeAuthEnding, action: VerifiedAuthRequest['acti
     case 'app_check_unavailable':
       return ['Could not check this app', `Praetorium can't check the app right now. Try again later, ${otherwise}`]
     case 'app_check_failed':
+      if (PLAY_STORE_CODES.has(code)) {
+        return [
+          'Could not open sign-in',
+          `Google Play on this phone could not check the app. Update the Play Store and try again, ${otherwise}`,
+        ]
+      }
       return ['Could not open sign-in', `This device could not finish the sign-in check. Try again, ${otherwise}`]
     case 'browser_failed':
       return ['Could not open sign-in', `The sign-in page could not be opened. Try again, ${otherwise}`]
@@ -71,15 +83,17 @@ export async function runVerifiedSignIn(request: VerifiedAuthRequest, shell: Ver
     } catch (error) {
       shell.captureException(error)
     }
-    const alert = endingAlert(ending.reason, request.action)
+    const alert = endingAlert(ending, request.action)
     if (alert) shell.alert(...alert)
   }
   let start: VerifiedAuthStart
   try {
     start = await startVerifiedAuth(request, shell.device)
   } catch (error) {
-    shell.captureException(error)
-    return end(startFailure(error))
+    const ending = startFailure(error)
+    // The page records these with their code, and nothing in the app can fix a phone's connection or its Play Store.
+    if (ending.reason !== 'network' && !PLAY_STORE_CODES.has(ending.code)) shell.captureException(error)
+    return end(ending)
   }
   let returned: string | null
   try {

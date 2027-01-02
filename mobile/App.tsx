@@ -116,8 +116,8 @@ const posthogApiKey = __DEV__ ? undefined : process.env.EXPO_PUBLIC_POSTHOG_API_
 const posthog = posthogApiKey ? new PostHog(posthogApiKey, POSTHOG_OPTIONS) : null
 
 function captureNativeException(operation: string, cause?: unknown, details?: Record<string, string | boolean | null>) {
-  const { error, properties } = nativeException(operation, cause, details)
-  posthog?.captureException(error, properties)
+  const report = nativeException(operation, cause, details)
+  if (report) posthog?.captureException(report.error, report.properties)
 }
 
 const reportSave = firstSaveReports((report) => posthog?.capture('native_save_finished', report))

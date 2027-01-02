@@ -84,6 +84,18 @@ describe('a verified sign-in in the shell', () => {
       { reason: 'app_check_failed', code: 'play_store_outdated' },
       'Could not open sign-in',
     ],
+    [
+      'the project number is wrong',
+      { integrity: integrityError('ERR_APP_INTEGRITY_INVALID_PROJECT_NUMBER') },
+      { reason: 'app_check_failed', code: 'invalid_project_number' },
+      'Could not open sign-in',
+    ],
+    [
+      'the check is not available, which can be our own Play Console',
+      { integrity: integrityError('ERR_APP_INTEGRITY_API_NOT_AVAILABLE') },
+      { reason: 'app_check_failed', code: 'api_not_available' },
+      'Could not open sign-in',
+    ],
     ['the phone fails without a code', { integrity: integrityError('E_OTHER') }, { reason: 'app_check_failed' }, 'Could not open sign-in'],
     [
       'the browser will not open after the proof passed',
@@ -100,8 +112,18 @@ describe('a verified sign-in in the shell', () => {
   ])('tells the page and the player when %s', async (_case, options, ending, title) => {
     const seen = await run(options)
     expect(seen).toMatchObject({ page: [ending], collected: [], alerts: [[title, expect.any(String)]] })
-    expect(seen.exceptions).toBe(ending.reason === 'provider_refused' ? 0 : 1)
+    const reported = !['provider_refused', 'network'].includes(ending.reason!) && ending.code !== 'play_store_outdated'
+    expect(seen.exceptions).toBe(reported ? 1 : 0)
   })
+
+  it.each(['CANNOT_BIND_SERVICE', 'PLAY_STORE_NOT_FOUND', 'PLAY_STORE_OUTDATED'])(
+    'sends a player to the Play Store for %s without reporting an error',
+    async (name) => {
+      const seen = await run({ integrity: integrityError(`ERR_APP_INTEGRITY_${name}`) })
+      expect(seen).toMatchObject({ page: [{ reason: 'app_check_failed', code: name.toLowerCase() }], exceptions: 0 })
+      expect(seen.alerts[0]![1]).toContain('Update the Play Store')
+    },
+  )
 
   it('tells the page and the player when the answer cannot be collected', async () => {
     const alerts = [['Sign-in did not finish', expect.any(String)]]

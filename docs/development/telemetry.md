@@ -87,6 +87,7 @@ Store link clicks measure departures to the store. Installs and views of an OS w
 
 - Alerts on metrics, on logs and on error tracking are separate, so "no alert is firing" says nothing of a message someone received: start from its time and find the event.
 - An issue's title is its first error's, and grouping can put another fault under it. Compare the value, operation, fingerprint and release before calling a reopened issue the old fault. A native failure is grouped by its operation and code (`nativeException`) only from the update that shipped that.
+- The app's shell sends no `$exception` for a lost connection (`LOST_CONNECTION`), nor for a sign-in stopped by the phone's connection or Play Store: count those by `reason` and `device_code` on `account_authentication_failed`.
 - React's #418 has many causes: read the component stack, the second entry of `$exception_list`. One small component's text is a value the server and browser draw differently; a component that shows a query's answer had it before hydration ([interface](interface.md#components)); the router's `Match` or the shell's header is a player who left before the page started, which `leftBeforeHydrated` drops, as `pageTranslated` drops Google's translation.
 - A log with no `$exception` can be an ad blocker, which stops events and lets logs through, or a failed module the router reloaded (`route_recovery_started`).
 - No code of ours calls `alias`: a `$create_alias` comes from `setIdentity`, which is why `proveAccount` identifies the account first.
