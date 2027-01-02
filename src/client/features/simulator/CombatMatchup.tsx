@@ -1,7 +1,7 @@
 import { combatRetaliations } from '../../../core/combatRetaliation'
 import { retaliationLines } from './retaliationLines'
 import { invalidWeaponChoices } from './combatPreferences'
-import { useCallback, useDeferredValue, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
 import type { CombatPhase } from '../../../core/combat'
 import { combatMatchup, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
@@ -13,6 +13,7 @@ import { useLoadoutOptimization } from './useLoadoutOptimization'
 import type { MatchupSettings } from '../../../contracts/simulatorState'
 import type { LoadoutSpace } from '../../../core/combatLoadouts'
 import { Problem } from '../../components/Problem'
+import { useLater } from '../../useLater'
 import { useStableValue } from '../../useStableValue'
 import { useClientValue } from '../../useClientValue'
 import { AppliedModifiers } from './AppliedModifiers'
@@ -58,10 +59,10 @@ export type FieldedMatchup = { key: string; reversed: boolean; attacker: string;
 export function CombatMatchup({
   entryPoint = 'standalone',
   fielded = LONE_MATCHUP,
-  attacker: liveAttacker,
-  defender: liveDefender,
-  pending: livePending = false,
-  failed: liveFailed = false,
+  attacker,
+  defender,
+  pending = false,
+  failed = false,
   attackerControl,
   otherAttackers,
   defenderControl,
@@ -71,12 +72,12 @@ export function CombatMatchup({
   joining,
   points,
   inDialog = false,
-  loadoutSpace: liveLoadoutSpace,
-  initialSettings,
+  loadoutSpace,
+  settings,
   onSettingsChange,
   onCompleted,
   preferences,
-  invalidatedPreferences: liveInvalidatedPreferences = false,
+  invalidatedPreferences = false,
   onPreferencesChange: setPreferences,
   invalidAttachments,
   reads,
@@ -105,7 +106,8 @@ export function CombatMatchup({
   /** What the lists pay for every attacker together, and for each unit of the defender; null for a side without points. */
   points?: { attackers: number | null; defender: readonly FieldedPoints[] | null }
   inDialog?: boolean
-  initialSettings?: MatchupSettings
+  /** Reads the settings kept for the units shown: those it opens with, and each direction's own after a swap. */
+  settings?: () => MatchupSettings
   onSettingsChange?: (settings: MatchupSettings) => void
   onCompleted?: () => void
   preferences: Record<string, string>
@@ -117,14 +119,7 @@ export function CombatMatchup({
   /** What the server reads both units by, where it can work the matchup out while they load. */
   reads?: MatchupReads
 }) {
-  // The unit controls answer a tap at once; the matchup worked out from them follows in a render that yields to the next frame.
-  const attacker = useDeferredValue(liveAttacker)
-  const defender = useDeferredValue(liveDefender)
-  const pending = useDeferredValue(livePending)
-  const failed = useDeferredValue(liveFailed)
-  const loadoutSpace = useDeferredValue(liveLoadoutSpace)
-  const invalidatedPreferences = useDeferredValue(liveInvalidatedPreferences)
-  const deferring = attacker !== liveAttacker || defender !== liveDefender || pending !== livePending || failed !== liveFailed
+  const [initialSettings] = useState(settings)
   const [adjustments, setAdjustments] = useState<CombatAdjustments>(initialSettings?.adjustments ?? {})
   // Both control sections start open where there is room; a phone starts on the results.
   const startOpen = useClientValue(roomy, false)
@@ -140,9 +135,10 @@ export function CombatMatchup({
     setShownMatchup(fielded)
     setInvalidatedChoice(false)
     if (shownMatchup.reversed !== fielded.reversed) {
-      setAdjustments(initialSettings?.adjustments ?? {})
-      setExcludedWeapons(initialSettings?.excluded ?? noExclusions())
-      setAllocation(initialSettings?.allocation ?? [])
+      const kept = settings?.()
+      setAdjustments(kept?.adjustments ?? {})
+      setExcludedWeapons(kept?.excluded ?? noExclusions())
+      setAllocation(kept?.allocation ?? [])
     } else {
       if (shownMatchup.attacker !== fielded.attacker) setExcludedWeapons(noExclusions())
       if (shownMatchup.defender !== fielded.defender) setAllocation([])
@@ -151,7 +147,12 @@ export function CombatMatchup({
   useEffect(() => {
     onSettingsChange?.({ adjustments, preferences, excluded: excludedWeapons, allocation: [...allocation] })
   }, [adjustments, preferences, excludedWeapons, allocation, onSettingsChange])
-  const { chosen, choosing, answer } = useStrongestPreferences({
+  const {
+    chosen,
+    choosing,
+    answer,
+    without: answerWithout,
+  } = useStrongestPreferences({
     attacker,
     defender,
     preferences,
@@ -167,7 +168,15 @@ export function CombatMatchup({
     () => combatMatchup(attacker, defender, { preferences: chosen, excluded: excludedWeapons, allocation }),
     [attacker, defender, chosen, excludedWeapons, allocation],
   )
-  const { target, labels, plans } = matchup
+  // The results answer a press before everything that explains them: what a unit or a modifier does to the cards,
+  // weapons and other modifiers is drawn after them. A weapon's own controls are among these, so they never wait.
+  const live = useMemo(() => ({ attacker, defender, matchup, loadoutSpace }), [attacker, defender, matchup, loadoutSpace])
+  const later = useLater(live, choosing)
+  const behind = later.attacker && later.defender && (later.attacker !== attacker || later.defender !== defender)
+  const viewed = behind ? later : live
+  const viewedAdjustments = useLater(adjustments, choosing)
+  const deferring = viewed !== live
+  const { target, labels, plans } = viewed.matchup
   // While the units catch up with a swap, the choices are already the new attacker's and the weapons still the old one's.
   const settled = !pending && !failed && !deferring
   const invalidChoices = useStableValue(
@@ -186,14 +195,18 @@ export function CombatMatchup({
       setAllocation(labels.map((label, at) => (at === index - 1 ? labels[index]! : at === index ? labels[index - 1]! : label))),
     [labels],
   )
-  const { configuredDefences, feelNoPain } = useDefences(matchup, adjustments)
+  const { configuredDefences, feelNoPain } = useDefences(viewed.matchup, viewedAdjustments)
   const scenarios = useMemo<CombatRequest>(() => matchup.request(adjustments), [matchup, adjustments])
   const rerolled = commandRerolled(adjustments)
   const scenariosWithout = useMemo<CombatRequest | null>(() => {
     if (!rerolled) return null
     return matchup.request(withoutCommandReroll(adjustments))
   }, [rerolled, matchup, adjustments])
-  const modifiers = useMemo(() => matchupModifiers(matchup, adjustments, scenarios), [matchup, adjustments, scenarios])
+  const viewedScenarios = useMemo<CombatRequest>(() => viewed.matchup.request(viewedAdjustments), [viewed, viewedAdjustments])
+  const modifiers = useMemo(
+    () => matchupModifiers(viewed.matchup, viewedAdjustments, viewedScenarios),
+    [viewed, viewedAdjustments, viewedScenarios],
+  )
   // The page shows what each weapon does; the searches that share these scenarios don't need it.
   const detailed = useMemo<CombatRequest>(() => ({ ...scenarios, breakdown: true }), [scenarios])
   const { outcome, currentOutcome, updating } = useCombatOutcome({
@@ -207,6 +220,7 @@ export function CombatMatchup({
     matchupKey: fielded.key,
     onCompleted,
     known: answer,
+    knownWithout: answerWithout,
   })
   // An added unit still loading counts, so the first unit's own figure never stands in for the whole attack's.
   const several = Boolean(joining && (joining.others.length || joining.pending))
@@ -232,27 +246,30 @@ export function CombatMatchup({
     },
     [setPreferences],
   )
+  const viewedAnswer = useLater(currentOutcome?.answer)
   // After the estimate's effect, so the matchup's own calculation starts first.
   const { odds: loadoutOdds, optimization } = useLoadoutOptimization({
-    attacker,
-    defender,
-    matchup,
-    adjustments,
+    attacker: viewed.attacker,
+    defender: viewed.defender,
+    matchup: viewed.matchup,
+    adjustments: viewedAdjustments,
     preferences: chosen,
     playerPreferences: preferences,
     excluded: excludedWeapons,
-    scenarios,
-    answer: currentOutcome?.answer,
-    space: loadoutSpace,
+    scenarios: viewedScenarios,
+    answer: viewedAnswer,
+    space: viewed.loadoutSpace,
     pending,
+    choosing: choosing || deferring || viewedAdjustments !== adjustments,
     failed,
     matchupKey: fielded.key,
     onPreferences: applyPreferences,
   })
-  const hitRolls = useMemo(() => byPhase((phase) => matchup.hitRolls(phase, adjustments)), [matchup, adjustments])
+  const viewedOptimization = useLater(optimization)
+  const hitRolls = useMemo(() => byPhase((phase) => viewed.matchup.hitRolls(phase, viewedAdjustments)), [viewed, viewedAdjustments])
   const statAdjustments = useMemo(
-    () => byPhase((phase) => combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {})),
-    [adjustments],
+    () => byPhase((phase) => combineWeaponAdjustments(viewedAdjustments.weapons?.all ?? {}, viewedAdjustments.weapons?.[phase] ?? {})),
+    [viewedAdjustments],
   )
   const chooseWeapon = useCallback(
     (key: string, value: string) => {
@@ -278,7 +295,8 @@ export function CombatMatchup({
     setInvalidatedChoice(false)
     setExcludedWeapons(noExclusions())
   }, [setPreferences])
-  const matchupUpdating = updating || deferring
+  const matchupUpdating = updating
+  const weaponsBusy = useLater(matchupUpdating, choosing)
   const resultsUpdating = matchupUpdating || Boolean(focusFire?.updating || joining?.pending)
   const own = scenarios.ranged && scenarios.melee ? outcome?.answer.combined?.result : undefined
   const sequence = several ? focusFire?.calculated : undefined
@@ -305,8 +323,8 @@ export function CombatMatchup({
     weapons: { ranged: matchup.weaponNames('ranged'), melee: matchup.weaponNames('melee') },
     attacker: joining?.attacker.name,
     points,
-    groups: target?.target?.groups.map(({ models }) => ({ models })) ?? [],
-    members: target?.members ?? [],
+    groups: matchup.target?.target?.groups.map(({ models }) => ({ models })) ?? [],
+    members: matchup.target?.members ?? [],
     fightsBack: retaliationLines(fightsBack),
   })
   const [shown, setShown] = useState(view)
@@ -344,9 +362,9 @@ export function CombatMatchup({
         <div className="phone-bleed grid border-t border-edge bleed-px-0 @xl:grid-cols-2 @xl:gap-x-6">
           <section data-onboarding="simulator-attacker" aria-label="Attacker" className="min-w-0">
             <LoadoutOddsContext.Provider value={loadoutOdds}>
-              <LoadoutOptimizationContext.Provider value={optimization}>{attackerControl}</LoadoutOptimizationContext.Provider>
+              <LoadoutOptimizationContext.Provider value={viewedOptimization}>{attackerControl}</LoadoutOptimizationContext.Provider>
             </LoadoutOddsContext.Provider>
-            <CombatDefences unit={attacker} />
+            <CombatDefences unit={viewed.attacker} />
             {buffsUnderUnits ? <UnitBuffs initiallyOpen={buffsOpen === true}>{attackerBuffs}</UnitBuffs> : null}
             {otherAttackers}
           </section>
@@ -356,7 +374,12 @@ export function CombatMatchup({
             className="phone-bleed min-w-0 border-t border-edge bleed-px-0 @xl:border-t-0"
           >
             {defenderControl}
-            <CombatDefences unit={defender} feelNoPain={feelNoPain} configured={configuredDefences} onAllocateEarlier={allocateEarlier} />
+            <CombatDefences
+              unit={viewed.defender}
+              feelNoPain={feelNoPain}
+              configured={configuredDefences}
+              onAllocateEarlier={allocateEarlier}
+            />
             {buffsUnderUnits ? <UnitBuffs initiallyOpen={buffsOpen === true}>{defenderBuffs}</UnitBuffs> : null}
           </section>
         </div>
@@ -387,9 +410,9 @@ export function CombatMatchup({
                 plan={plans[phase]}
                 hitRolls={hitRolls[phase]}
                 statAdjustment={statAdjustments[phase]}
-                options={scenarios[phase]?.options}
-                attacker={attacker}
-                busy={Boolean(scenarios[phase]) && matchupUpdating && !failed}
+                options={viewedScenarios[phase]?.options}
+                attacker={viewed.attacker}
+                busy={Boolean(scenarios[phase]) && weaponsBusy && !failed}
                 error={currentOutcome?.answer[phase]?.error}
                 excluded={excludedWeapons[phase]}
                 onRetry={retryCalculation}
@@ -417,7 +440,7 @@ export function CombatMatchup({
           )}
           <section aria-label="Modifiers" className="phone-bleed border-t border-edge bleed-px-0">
             <ManualModifiers
-              matchup={matchup}
+              matchup={viewed.matchup}
               adjustments={adjustments}
               onAdjustmentsChange={setAdjustments}
               modifiers={modifiers}
@@ -426,11 +449,11 @@ export function CombatMatchup({
               onReset={resetModifiers}
             />
             <AppliedModifiers
-              attacker={attacker}
-              defender={defender}
+              attacker={viewed.attacker}
+              defender={viewed.defender}
               plans={plans}
               excludedWeapons={excludedWeapons}
-              scenarios={scenarios}
+              scenarios={viewedScenarios}
               phaseSummary={modifiers.phaseSummary}
             />
           </section>

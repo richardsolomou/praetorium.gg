@@ -12,7 +12,7 @@ import { combatCalculationPool } from '../combatCalculationPool'
 import { servedFactionIds } from '../preferenceIds'
 import { servedVsDataUnits } from '../servedVsData'
 import { standaloneSnapshot } from '../../core/combatantSnapshot'
-import { combatMatchup, strongestWeaponPreferences, type CombatAnswer, type CombatRequest } from '../../core/combatMatchup'
+import { settleMatchup, type CombatAnswer, type CombatRequest } from '../../core/combatMatchup'
 import { chunks } from '../../core/collections'
 import { combatRuleSelections } from '../../core/combatRules'
 import { matchupInputs } from '../../shared/matchupInputs'
@@ -80,12 +80,10 @@ export const estimateMatchup = createServerFn({ method: 'POST' })
     mutationRpc(async () => {
       const [attacker, defender] = await Promise.all([matchupSide(data.attacker), matchupSide(data.defender)])
       if (!attacker || !defender) return null
-      const { adjustments, excluded, allocation } = data
+      const { adjustments } = data
       return withCalculations(async (calculate) => {
-        const preferences = await strongestWeaponPreferences(attacker, defender, data, adjustments, calculate)
-        const matchup = combatMatchup(attacker, defender, { preferences, excluded, allocation })
-        const [answer] = await calculate([{ ...matchup.request(adjustments), breakdown: true }])
-        return { inputs: await matchupInputs(attacker, defender, data, adjustments), preferences, answer: answer! }
+        const settled = await settleMatchup(attacker, defender, data, adjustments, calculate)
+        return { inputs: await matchupInputs(attacker, defender, data, adjustments), ...settled }
       })
     }),
   )

@@ -27,6 +27,7 @@ export function useCombatOutcome({
   matchupKey,
   onCompleted,
   known,
+  knownWithout,
 }: {
   scenarios: CombatRequest
   scenariosWithout: CombatRequest | null
@@ -40,6 +41,7 @@ export function useCombatOutcome({
   onCompleted?: () => void
   /** The scenarios' answer where it came with the weapon choices (`useStrongestPreferences`). */
   known?: CombatAnswer
+  knownWithout?: CombatAnswer
 }) {
   const [outcome, setOutcome] = useState<{ key: string; attempt: number; answer: CombatAnswer; without?: CombatAnswer } | null>(null)
   const reported = useRef<{ completed?: string; failed?: string }>({})
@@ -58,17 +60,22 @@ export function useCombatOutcome({
   const comparisonKey = useMemo(() => JSON.stringify(scenariosWithout), [scenariosWithout])
   const canSimulate = Boolean(scenarios.ranged || scenarios.melee)
   const outcomeKey = `${requestKey}\n${comparisonKey}`
+  // An answer that came with the choices is drawn with them, rather than in a render of its own.
+  const settled = known && !pending && !failed && canSimulate && (!scenariosWithout || knownWithout)
+  if (settled && (outcome?.key !== outcomeKey || outcome.attempt !== retry))
+    setOutcome({ key: outcomeKey, attempt: retry, answer: known, ...(scenariosWithout && knownWithout ? { without: knownWithout } : {}) })
   const updating = pending || choosing || (canSimulate && (outcome?.key !== outcomeKey || outcome?.attempt !== retry))
   useEffect(() => {
     if (pending || failed || choosing) return
     const request = JSON.parse(requestKey) as CombatRequest
     const comparison = JSON.parse(comparisonKey) as CombatRequest | null
     if (!request.ranged && !request.melee) return
+    if (settled) return report(combatOutcomeEvent(known, entryPoint, Boolean(request.sequenceError)))
     const controller = new AbortController()
     const key = `${requestKey}\n${comparisonKey}`
     void Promise.all([
       known ?? calculateCombatPair(request, controller.signal),
-      comparison && calculateCombatPair(comparison, controller.signal),
+      comparison && (knownWithout ?? calculateCombatPair(comparison, controller.signal)),
     ])
       .then(([answer, without]) => {
         if (controller.signal.aborted) return

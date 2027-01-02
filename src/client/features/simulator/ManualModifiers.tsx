@@ -4,7 +4,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RotateCcw } from 'lucide-react'
 import { COMBAT_PHASES, type CombatOptions } from '../../../core/combat'
 import type { CombatAdjustments, TargetAdjustment, WeaponAdjustment } from '../../../core/combatAdjustments'
-import { Chip, NoEffect, PhaseIcon } from './CombatControls'
+import { Chip, NoEffect, PhaseIcon, PressedChip } from './CombatControls'
+import { useInstant } from '../../useInstant'
 import { signedLabel } from '../../text'
 import { Stepper } from '../../components/Stepper'
 import {
@@ -39,6 +40,10 @@ const signedSteps = (reach: number) =>
   Array.from({ length: reach * 2 + 1 }, (_, index) => index - reach).map(
     (value) => [value || undefined, value ? signedLabel(value) : '0'] as const,
   )
+const ROLL_STEPS = signedSteps(1)
+const STAT_STEPS = signedSteps(6)
+const INVULNERABLE_STEPS = [[undefined, '—'] as const, ...[6, 5, 4, 3].map((roll) => [roll, `${roll}++`] as const)]
+const FEEL_NO_PAIN_STEPS = [[undefined, '—'] as const, ...[6, 5, 4, 3, 2].map((roll) => [roll, `${roll}+`] as const)]
 /** Roll thresholds from worst to best; a phase can also put back the 6+ that All improved. */
 const rollSteps = (rolls: readonly number[], restoreSix: boolean) => [
   ...(restoreSix ? ([[6, '6+']] as const) : []),
@@ -153,17 +158,17 @@ export const ManualModifiers = memo(function ManualModifiers({
                       ['woundModifier', 'Wound', 'wound roll'],
                     ] as const
                   ).map(([field, name, label]) => (
-                    <StepModifier
+                    <ModifierStep
                       key={field}
                       name={name}
                       label={label}
-                      options={signedSteps(1)}
+                      options={ROLL_STEPS}
                       value={adjustments[scope]?.[field]}
                       onChange={(value) => change(scope, field, value)}
                       reason={noEffect(scope, 'attack', field, adjustments[scope]?.[field])}
                     />
                   ))}
-                  <StepModifier
+                  <ModifierStep
                     name="Crit hit"
                     label="critical hit roll"
                     options={rollSteps([5, 4], scope !== 'all' && Boolean(adjustments.weapons?.all?.criticalHit))}
@@ -171,7 +176,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                     onChange={set('criticalHit')}
                     reason={noEffect(scope, 'weapon', 'criticalHit', weapon.criticalHit)}
                   />
-                  <StepModifier
+                  <ModifierStep
                     name="Crit wound"
                     label="critical wound roll"
                     options={rollSteps([5, 4, 3, 2], scope !== 'all' && Boolean(adjustments.weapons?.all?.criticalWound))}
@@ -220,11 +225,11 @@ export const ManualModifiers = memo(function ManualModifiers({
                       ['damage', 'D', 'Damage'],
                     ] as const
                   ).map(([field, name, label]) => (
-                    <StepModifier
+                    <ModifierStep
                       key={field}
                       name={name}
                       label={label}
-                      options={signedSteps(6)}
+                      options={STAT_STEPS}
                       value={weapon[field]}
                       onChange={set(field)}
                       reason={noEffect(scope, 'weapon', field, weapon[field])}
@@ -232,7 +237,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                   ))}
                 </ChipRow>
                 <ChipRow label="Abilities">
-                  <StepModifier
+                  <ModifierStep
                     name="Sustained"
                     label="Sustained Hits"
                     options={[
@@ -281,7 +286,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                       </span>
                     ))}
                     {scope === 'ranged' && distances.length > 1 ? (
-                      <StepModifier
+                      <ModifierStep
                         name="Range"
                         label="Range to the target"
                         options={distances}
@@ -325,11 +330,11 @@ export const ManualModifiers = memo(function ManualModifiers({
                 ['save', 'Sv', 'Save'],
               ] as const
             ).map(([field, name, label]) => (
-              <StepModifier
+              <ModifierStep
                 key={field}
                 name={name}
                 label={label}
-                options={signedSteps(6)}
+                options={STAT_STEPS}
                 value={adjustments.target?.[field]}
                 onChange={(value) => changeTarget(field, value)}
                 reason={noEffect('all', 'target', field, adjustments.target?.[field])}
@@ -337,18 +342,18 @@ export const ManualModifiers = memo(function ManualModifiers({
             ))}
           </ChipRow>
           <ChipRow label="Protection">
-            <StepModifier
+            <ModifierStep
               name="Invuln"
               label="invulnerable save"
-              options={[[undefined, '—'], ...[6, 5, 4, 3].map((roll) => [roll, `${roll}++`] as const)]}
+              options={INVULNERABLE_STEPS}
               value={adjustments.target?.invulnerable ?? undefined}
               onChange={(value) => changeTarget('invulnerable', value)}
               reason={noEffect('all', 'target', 'invulnerable', adjustments.target?.invulnerable ?? undefined)}
             />
-            <StepModifier
+            <ModifierStep
               name="FNP"
               label="Feel No Pain"
-              options={[[undefined, '—'], ...[6, 5, 4, 3, 2].map((roll) => [roll, `${roll}+`] as const)]}
+              options={FEEL_NO_PAIN_STEPS}
               value={adjustments.feelNoPain ?? undefined}
               onChange={(value) => setAdjustments((current) => ({ ...current, feelNoPain: value ?? null }))}
               reason={noEffect('all', 'feelNoPain', 'feelNoPain', adjustments.feelNoPain ?? undefined)}
@@ -412,49 +417,49 @@ export function ChipRow({ label, children }: { label: string; children: ReactNod
   )
 }
 
-/** Mutually exclusive choices; pressing the chosen one again returns to the unit's own value. */
-export function ChipFamily<T>({
-  value,
-  options,
-  onChange,
-  ineffective,
-  reason,
-}: {
+type FamilyProps<T> = {
   value: T | undefined
   options: readonly (readonly [T, string])[]
   onChange: (value: T | undefined) => void
-  ineffective: (option: T) => boolean
-  reason?: (option: T) => string
-}) {
-  return options.map(([option, label]) => (
-    <Chip
+  /** Why each option changes nothing, in the options' order. */
+  reasons: readonly (string | undefined)[]
+}
+
+/** Mutually exclusive choices; pressing the chosen one again returns to the unit's own value. */
+export function ChipFamily<T>({
+  ineffective,
+  reason,
+  ...props
+}: Omit<FamilyProps<T>, 'reasons'> & { ineffective: (option: T) => boolean; reason?: (option: T) => string }) {
+  return (
+    <FamilyChips
+      {...props}
+      reasons={props.options.map(([option]) =>
+        ineffective(option) ? (reason?.(option) ?? 'The current matchup resolves the same with or without this choice.') : undefined,
+      )}
+    />
+  )
+}
+
+const FamilyChips = memo(function FamilyChips<T>({ value, options, onChange, reasons }: FamilyProps<T>) {
+  const [shown, change] = useInstant(value, onChange)
+  return options.map(([option, label], at) => (
+    <PressedChip
       key={label}
       label={label}
-      checked={value === option}
-      onChange={(checked) => onChange(checked ? option : undefined)}
-      ineffectiveReason={
-        ineffective(option) ? (reason?.(option) ?? 'The current matchup resolves the same with or without this choice.') : undefined
-      }
+      checked={shown === option}
+      onChange={(checked) => change(checked ? option : undefined)}
+      ineffectiveReason={reasons[at]}
     />
   ))
-}
+}, showsTheSame) as <T>(props: FamilyProps<T>) => ReactNode
 
 const CHANGED = {
   primary: { box: 'border-primary/60 bg-primary/10', name: 'text-primary' },
   custom: { box: 'border-custom/60 bg-custom/10', name: 'text-custom' },
 }
 
-/** One ordered choice, stepped or picked directly; its name puts back the unit's own value. */
-export function StepModifier<T>({
-  name,
-  label,
-  options,
-  value,
-  onChange,
-  reason,
-  tone = 'primary',
-  wide = false,
-}: {
+type StepProps<T> = {
   name: string
   label: string
   /** Worst to best, including `undefined` for the unit's own value unless `value` is one these don't reach it from. */
@@ -466,11 +471,15 @@ export function StepModifier<T>({
   tone?: 'primary' | 'custom'
   /** Room for a value of four letters (`Stepper`). */
   wide?: boolean
-}) {
+}
+
+/** One ordered choice, stepped or picked directly; its name puts back the unit's own value. */
+export function StepModifier<T>({ name, label, options, value, onChange, reason, tone = 'primary', wide = false }: StepProps<T>) {
+  const [shown, change] = useInstant(value, onChange)
   const neutral = options.findIndex(([option]) => option === undefined)
-  const found = options.findIndex(([option]) => option === value)
+  const found = options.findIndex(([option]) => option === shown)
   const index = found < 0 ? neutral : found
-  const set = (next: number) => onChange(options[next]![0])
+  const set = (next: number) => change(options[next]![0])
   const changed = index !== neutral
   return (
     <span
@@ -483,7 +492,7 @@ export function StepModifier<T>({
           type="button"
           aria-label={`Reset ${label}`}
           disabled={!changed}
-          onClick={() => onChange(undefined)}
+          onClick={() => change(undefined)}
           className={`h-full rounded-l-md pr-0.5 pl-2.5 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-primary ${changed ? `${CHANGED[tone].name} hover:text-bone` : 'text-dim'}`}
         >
           {name}
@@ -505,3 +514,15 @@ export function StepModifier<T>({
     </span>
   )
 }
+
+/** Every modifier here is written over the newest ones, so a control is drawn again only for what it shows, never for its handler. */
+const ModifierStep = memo(StepModifier, showsTheSame) as typeof StepModifier
+
+function showsTheSame(before: object, after: object) {
+  const held = before as Record<string, unknown>
+  return Object.entries(after).every(([name, value]) => name === 'onChange' || sameShown(held[name], value))
+}
+
+const sameShown = (left: unknown, right: unknown): boolean =>
+  Object.is(left, right) ||
+  (Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((entry, at) => sameShown(entry, right[at])))

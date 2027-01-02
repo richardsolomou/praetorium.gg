@@ -7,6 +7,7 @@ import { builtDetachments } from '../../../core/battle'
 import { frozenDetachmentRules, frozenFaction } from '../../../shared/frozenArmyRules'
 import { detachmentRulesQuery, factionQuery } from '../../queries'
 import type { Side } from '../../sides'
+import { useStableValue } from '../../useStableValue'
 import type { StratagemText } from './MissionCards'
 
 const NO_KEYS: ReadonlySet<string> = new Set()
@@ -68,15 +69,17 @@ export function writtenStratagem<Written extends { key: string }>(rules: readonl
 
 /** Every side's army rules as one read, whose answers keep their identity for the memoized side panels. */
 export function useSideRules(table: readonly Side[]) {
-  const requests = useMemo(
-    () =>
-      table.flatMap((side) =>
-        side.armies.flatMap((army) => {
-          const { catalogueId } = armyRulesRequest(army.roster)
-          return catalogueId ? [{ side: side.index, roster: army.roster, catalogueId }] : []
-        }),
-      ),
-    [table],
+  const requests = useStableValue(
+    useMemo(
+      () =>
+        table.flatMap((side) =>
+          side.armies.flatMap((army) => {
+            const { catalogueId } = armyRulesRequest(army.roster)
+            return catalogueId ? [{ side: side.index, roster: army.roster, catalogueId }] : []
+          }),
+        ),
+      [table],
+    ),
   )
   const results = useArmyRules(requests.map((request) => request.roster))
   const writtenFor = useCallback(
@@ -93,16 +96,14 @@ export function useSideRules(table: readonly Side[]) {
   const coreKeys = useMemo(
     () =>
       new Map(
-        table.map((side) => [
-          side.index,
+        requests.map(({ side }) => [
+          side,
           new Set(
-            results.flatMap(({ data }, at) =>
-              requests[at]?.side === side.index && data ? data.core.map((stratagem) => stratagem.key) : [],
-            ),
+            results.flatMap(({ data }, at) => (requests[at]?.side === side && data ? data.core.map((stratagem) => stratagem.key) : [])),
           ),
         ]),
       ),
-    [table, results, requests],
+    [results, requests],
   )
   return {
     writtenFor,

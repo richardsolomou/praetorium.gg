@@ -1,6 +1,6 @@
 import { Shield, Swords } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { BattleView } from '../../../core/battleView'
@@ -27,19 +27,39 @@ import { useSurvivingUnits } from './useSurvivingUnits'
 const ROW = cn('py-2', PANEL_INSET)
 const ICON = { attack: Swords, defence: Shield, penalty: null, ability: null }
 
-export function PhaseReminders({ view, side }: { view: BattleView; side: Side }) {
-  if (view.status !== 'playing') return null
-  return side.armies.map((army) => <ArmyReminders key={army.playerId} view={view} side={side} army={army} />)
+type ReminderView = Pick<BattleView, 'status' | 'token' | 'settings' | 'round' | 'phase' | 'activePlayerId' | 'firstPlayerId'> & {
+  players: readonly Pick<BattleView['players'][number], 'id' | 'side'>[]
 }
 
-function atRoundEdge({ phase, players, activePlayerId, firstPlayerId }: BattleView) {
+export function PhaseReminders({ view, side }: { view: ReminderView; side: Side }) {
+  if (view.status !== 'playing') return null
+  return side.armies.map((army) => (
+    <ArmyReminders
+      key={army.playerId}
+      view={view}
+      isViewer={side.isViewer}
+      isActive={side.isActive}
+      allied={side.armies.length > 1}
+      army={army}
+    />
+  ))
+}
+
+function atRoundEdge({ phase, players, activePlayerId, firstPlayerId }: ReminderView) {
   const sideOf = (id: string | null) => players.find((player) => player.id === id)?.side
   const active = sideOf(activePlayerId)
   const first = sideOf(firstPlayerId)
   return active !== undefined && first !== undefined && roundReminderMoment(phase, active, first) !== null
 }
 
-function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; army: Army }) {
+/** Memoized: it reads every unit's abilities, which most commands leave as they were. */
+const ArmyReminders = memo(function ArmyReminders({
+  view,
+  isViewer,
+  isActive,
+  allied,
+  army,
+}: Pick<Side, 'isViewer' | 'isActive'> & { view: ReminderView; allied: boolean; army: Army }) {
   const [opened, setOpened] = useState<PhaseLine | null>(null)
   const token = storedBattleToken(view.token)
   const built = army.roster?.built
@@ -68,20 +88,20 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
   )
   // A list frozen before battles kept loadouts, or on a rules version since retired, has no datasheets to read.
   if (!reads || error instanceof RetiredRulesVersion) return null
-  const now = { round: view.round, phase: view.phase, ownTurn: side.isActive, roundEdge: atRoundEdge(view) }
-  const reminders = phaseReminders(units, { ...now, own: side.isViewer, standing, prompted })
+  const now = { round: view.round, phase: view.phase, ownTurn: isActive, roundEdge: atRoundEdge(view) }
+  const reminders = phaseReminders(units, { ...now, own: isViewer, standing, prompted })
   const reactions = reactionsToCome(units, now)
   const open = (line: PhaseLine) => {
     setOpened(line)
-    posthog.capture('battle_phase_reminder_opened', { phase: view.phase, own_army: side.isViewer })
+    posthog.capture('battle_phase_reminder_opened', { phase: view.phase, own_army: isViewer })
   }
   const ability = opened?.ability
   const owner = ability ? datasheetUnit(built?.picks?.[ability.pickIndex]?.catalogueId ?? built?.catalogueId ?? '', ability.sheetId) : null
   return (
     <section data-phase-reminders className="min-w-0 space-y-1.5">
       <h3 className={PANEL_BAND}>
-        {side.isViewer ? 'Don’t forget' : 'Watch out for'}
-        {side.armies.length > 1 ? <span className="text-xs font-normal text-dim">{army.playerName}</span> : null}
+        {isViewer ? 'Don’t forget' : 'Watch out for'}
+        {allied ? <span className="text-xs font-normal text-dim">{army.playerName}</span> : null}
       </h3>
       {data ? (
         reminders.length ? (
@@ -117,7 +137,7 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
       )}
       {data && reactions.length ? (
         <>
-          <h4 className={cn('pt-1 text-xs text-dim', PANEL_INSET)}>{reactionsTitle(side)}</h4>
+          <h4 className={cn('pt-1 text-xs text-dim', PANEL_INSET)}>{reactionsTitle(isViewer, isActive)}</h4>
           <ul className="divide-y divide-edge border-b border-edge">
             {reactions.map(({ line, conditions, phase, units: holders }) => (
               <li key={`${phase}:${line.text}:${conditions.join()}:${phaseAbilityKey(line.ability)}`} className={ROW}>
@@ -148,9 +168,10 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
       </Dialog>
     </section>
   )
-}
+})
 
-const reactionsTitle = (side: Side) => (side.isActive ? (side.isViewer ? 'In their turn' : 'In your turn') : 'Later this turn')
+const reactionsTitle = (isViewer: boolean, isActive: boolean) =>
+  isActive ? (isViewer ? 'In their turn' : 'In your turn') : 'Later this turn'
 
 function Line({
   line,

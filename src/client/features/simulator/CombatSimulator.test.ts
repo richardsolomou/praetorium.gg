@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   remember: vi.fn(),
   matchup: undefined as unknown as Matchup,
 }))
-vi.mock('./matchupHistory', () => ({ useMatchupHistory: () => ({ remember: mocks.remember }) }))
+vi.mock('./matchupHistory', () => ({ useRememberMatchup: () => mocks.remember }))
 vi.mock('../onboarding/onboarding', async (original) => ({
   ...(await original<typeof import('../onboarding/onboarding')>()),
   advanceOnboarding: vi.fn(),
@@ -115,7 +115,7 @@ it('ignores settings reported by a previously active side', () => {
   const first = render()
   report(swap(), settings)
   report(first, { ...settings, adjustments: {} })
-  expect(mocks.matchup.initialSettings?.adjustments).toEqual(settings.adjustments)
+  expect(mocks.matchup.settings?.().adjustments).toEqual(settings.adjustments)
 })
 
 it('does not write weapon choices again while reporting matchup settings', () => {
@@ -148,7 +148,7 @@ it('keeps callbacks assigned to their owning side when identical unit identities
   act(() => first.onPreferencesChange({ mode: 'old-side' }))
   expect({
     current: mocks.matchup.preferences,
-    adjustments: mocks.matchup.initialSettings?.adjustments,
+    adjustments: mocks.matchup.settings?.().adjustments,
     firstWrites: (mocks.combatants[0]!.setWeaponPreferences as ReturnType<typeof vi.fn>).mock.calls,
     secondWrites: (mocks.combatants[1]!.setWeaponPreferences as ReturnType<typeof vi.fn>).mock.calls,
   }).toEqual({ current: { second: 'second' }, adjustments: settings.adjustments, firstWrites: [[{ mode: 'old-side' }]], secondWrites: [] })
@@ -158,13 +158,13 @@ it('keeps manual modifiers and the attacker’s excluded weapons, but no allocat
   const excluded = { ranged: ['bolter'], melee: [] }
   report(render(), { ...settings, excluded, allocation: ['Sergeant'] })
   mocks.combatants[1]!.identity = 'third'
-  expect(render().initialSettings).toMatchObject({ adjustments: settings.adjustments, excluded, allocation: [] })
+  expect(render().settings?.()).toMatchObject({ adjustments: settings.adjustments, excluded, allocation: [] })
 })
 
 it('starts a swapped matchup without the previous modifiers, and restores them when swapped back', () => {
   report(render(), settings)
   const swapped = swap()
-  expect(swapped.initialSettings?.adjustments).toEqual({})
+  expect(swapped.settings?.().adjustments).toEqual({})
   report(swapped, { ...settings, adjustments: {} })
-  expect(swap().initialSettings?.adjustments).toEqual(settings.adjustments)
+  expect(swap().settings?.().adjustments).toEqual(settings.adjustments)
 })

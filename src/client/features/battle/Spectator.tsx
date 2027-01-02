@@ -371,6 +371,7 @@ function SpectatorSide({
   }
   const cardProps = {
     view,
+    choosing: view,
     side,
     pending: false,
     send: ignoreCommand,
