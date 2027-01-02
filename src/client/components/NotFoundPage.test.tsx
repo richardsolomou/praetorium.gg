@@ -8,7 +8,7 @@ import { NotFoundPage } from './NotFoundPage'
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const capture = vi.hoisted(() => vi.fn())
-vi.mock('posthog-js', () => ({ posthog: { capture, captureException: vi.fn(), __loaded: true } }))
+vi.mock('posthog-js', () => ({ posthog: { capture, captureException: vi.fn() } }))
 
 beforeEach(() => capture.mockClear())
 
