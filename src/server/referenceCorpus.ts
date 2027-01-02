@@ -777,11 +777,11 @@ const present = (sections: (ReferenceSection | null)[]) => sections.filter((entr
 const attribution = (value: string | null) => (value ? [value] : [])
 
 /** Also keys the datasheet's reference record. */
+export const datasheetRoute = (sheet: CanonicalDatasheet) => sheet.referenceRoute ?? { catalogueId: sheet.catalogueId, slug: sheet.slug }
+
 /** Which copy a book lists a unit it prints several pages for by (`listedAsIn`), by the book's ID or address. */
 export const listedEntriesAt = (corpus: Pick<ReferenceCorpus, 'factions'>, catalogueId: string) =>
   corpus.factions?.find((faction) => faction.id === catalogueId || faction.slug === catalogueId)?.listedAs
-
-export const datasheetRoute = (sheet: CanonicalDatasheet) => sheet.referenceRoute ?? { catalogueId: sheet.catalogueId, slug: sheet.slug }
 
 /**
  * Reference pages show the base rules only, so a record of another rules version opens the base's page of the same
