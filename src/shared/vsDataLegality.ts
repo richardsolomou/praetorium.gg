@@ -378,6 +378,8 @@ const ownedFactions = new WeakMap<VsRosterData, Map<string, Set<string>>>()
 /** An agent's own new pick is told which ID instead (`vsPickStrays`). */
 export const SAVED_CHOICE_UNAVAILABLE = 'a saved choice is no longer available; reselect this unit’s options'
 
+export const NEEDS_DETACHMENTS = 'needs one to three Detachments'
+
 export const ARMY_REFUSAL = 'cannot be taken by this army'
 
 /**
@@ -404,7 +406,7 @@ function described(
   const message: Partial<Record<VsProblem['code'], string>> = {
     'not-current': 'is not in this rules version',
     'detachment-faction': named(problem.message.replace(/ is not a .* detachment$/, ' cannot be taken by this army')),
-    'detachment-count': problem.message.includes('no detachments') ? 'takes no Detachment' : 'needs one to three Detachments',
+    'detachment-count': problem.message.includes('no detachments') ? 'takes no Detachment' : NEEDS_DETACHMENTS,
     'detachment-group': named(
       problem.message.replace(/^(.*) shares (.+) with (detachment:[\w.-]+)$/, '$1 cannot be taken with $3, as both are $2'),
     ),

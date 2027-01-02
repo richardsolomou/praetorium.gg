@@ -808,6 +808,10 @@ function PointsListBuilder({
     },
     onFactionChanged: () => setSelected(null),
   })
+  const chooseDetachments = () => {
+    leaveRead()
+    editDetachments()
+  }
 
   // A frozen list carries everything its cards print, so it reads on an instance that never loaded this catalogue.
   const army = frozen
@@ -1140,7 +1144,7 @@ function PointsListBuilder({
             frozen || !editable ? undefined : building ? (
               setupBar
             ) : faction ? (
-              <RosterReadBar setup={{ ...setup, name: listName }} faction={faction} />
+              <RosterReadBar setup={{ ...setup, name: listName }} faction={faction} onChooseDetachments={chooseDetachments} />
             ) : undefined
           }
           setupSwipes
@@ -1192,10 +1196,7 @@ function PointsListBuilder({
             lentBy={lentBy}
             edition={faction?.edition}
             currentRules={currentRules ? rulesVersionDetails(currentRules).name : null}
-            onSetup={() => {
-              leaveRead()
-              editDetachments()
-            }}
+            onSetup={chooseDetachments}
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
             savedAt={conversionRow}
@@ -1506,6 +1507,7 @@ function PointsListBuilder({
           errors={priced?.errors ?? []}
           waivedRules={waivedRules}
           onResetOptions={pricePending ? undefined : edit.resetUnavailable}
+          onChooseDetachments={chooseDetachments}
           unhandled={priced?.unhandled ?? []}
           waivers={waivers}
           frozen={Boolean(frozen)}

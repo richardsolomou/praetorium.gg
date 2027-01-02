@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { NEEDS_DETACHMENTS } from '../../../shared/vsDataLegality'
 import { RosterBuilderFooter } from './RosterBuilderFooter'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -32,7 +33,8 @@ const errors = [
   { entryId: 'painboy', entryName: 'Painboy', message: alone, waivable: true as const },
   { entryId: 'old', entryName: 'Old Squad', message: 'is not in this rules version' },
 ]
-const footer = (waivedRules: string[]) =>
+const onChooseDetachments = vi.fn<() => void>()
+const footer = (waivedRules: string[], shown: ComponentProps<typeof RosterBuilderFooter>['errors'] = errors) =>
   act(async () =>
     root.render(
       <RosterBuilderFooter
@@ -49,7 +51,8 @@ const footer = (waivedRules: string[]) =>
         saveFailed={false}
         saving={false}
         onRetrySave={() => {}}
-        errors={errors}
+        onChooseDetachments={onChooseDetachments}
+        errors={shown}
         waivedRules={waivedRules}
         unhandled={[]}
         frozen={false}
@@ -72,4 +75,11 @@ it('folds the rules a list switched off into one count, and still shows what blo
   const count = [...container.querySelectorAll('button')].find((button) => button.textContent === '1 broken rule')!
   await act(async () => count.click())
   expect(container.textContent).toContain(together)
+})
+
+it('opens the Detachment picker from the problem that asks for one', async () => {
+  await footer([], [{ entryId: 'army', entryName: 'Army', message: NEEDS_DETACHMENTS }])
+  const choose = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Choose detachments')!
+  await act(async () => choose.click())
+  expect(onChooseDetachments).toHaveBeenCalledOnce()
 })
