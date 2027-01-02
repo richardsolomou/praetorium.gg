@@ -22,6 +22,9 @@ const textKeys = new RecentlyUsed<string, string>(5_000)
 /** Rules are matched against their names on every attack a search builds, so each name is normalised once. */
 export const combatTextKey = (text: string) => remember(textKeys, text, () => withoutFactionPrefix(normalizeCombatText(text)).toLowerCase())
 
+/** The arrow marks a displayed mode. The rest of the mode's name belongs to the selector. */
+export const combatWeaponNameKey = (name: string) => combatTextKey(name).replace(/^➤\s*/, '').replace(/^the /, '')
+
 /** What a typed reading asks of its unit's keywords or those every model has. */
 export type RuleQuestion = `covers:${string}` | `every:${string}` | `is:${string}`
 

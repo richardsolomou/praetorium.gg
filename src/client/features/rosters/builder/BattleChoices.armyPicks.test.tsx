@@ -189,6 +189,95 @@ it('reads a list’s unit choice saved by name and replaces that key when the ch
   }
 })
 
+it('keeps a dependent switch across attached datasheets for the same phase and recorded option', () => {
+  const menu = { ruleRecord: 'ability:test.stances', optionId: 'salvus', label: 'Salvus' }
+  const bonus: CombatRule = {
+    id: 'test:range',
+    name: 'Extra range',
+    source: 'Detachment',
+    scope: 'detachment',
+    description: '',
+    requiresOption: menu,
+    reading: {
+      compiled: {
+        choices: [
+          {
+            label: 'Additional effect',
+            effects: [{ role: 'attacker', phases: ['ranged'], characteristic: { kind: 'range', add: 6 } }],
+          },
+        ],
+        defaultChoice: 0,
+      },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+    },
+  }
+  const picks: RosterPick[] = [{ entryId: 'unit' }, { entryId: 'leader', attachedTo: 0 }]
+  const fielded = { at: 100 }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(meQuery().queryKey, null)
+  for (const [index, { entryId }] of picks.entries()) {
+    client.setQueryData(combatantDatasheetQuery('book', entryId, [], picks, index, [], fielded).queryKey, {
+      rules: [bonus],
+      battleChoiceAllowances: [],
+    } as never)
+  }
+  const show = (pickIndex: number, picked: string, phase: 'shooting' | 'fight' = 'shooting') => {
+    unmount()
+    const round = 1
+    const clock = armyChoiceClock(
+      { status: 'playing', round, phase, activePlayerId: ALICE, firstPlayerId: ALICE, players: [{ id: ALICE, side: 0 }] },
+      ALICE,
+    )
+    return mountChoices(client, {
+      scope: 'roster:dependent-switch',
+      catalogueId: 'book',
+      entryId: picks[pickIndex]!.entryId,
+      detachmentIds: [],
+      picks,
+      pickIndex,
+      fielded,
+      battle: {
+        fielded: picks,
+        fielding: fielded.at,
+        changes: [],
+        fallen: [],
+        armyUses: {
+          uses: [use('Stances', picked, round, { ruleRecord: menu.ruleRecord, unitOptionId: picked, unitKey: 'u0', phase: 'shooting' })],
+          round,
+          unit: {
+            key: `u${pickIndex}`,
+            keys: ['u0', 'u1'],
+            picks: [],
+            keywords: [],
+            settled: true,
+            army: { lines: [], givers: [] },
+            clock,
+            round,
+          },
+        },
+      },
+    })
+  }
+  try {
+    const initial = show(0, 'salvus')
+    expect(initial().chosen[bonus.name]).toEqual(['Additional effect'])
+    act(() => initial().choose(bonus.name, []))
+    expect(show(1, 'salvus')().chosen[bonus.name]).toBeUndefined()
+
+    const different = show(1, 'calistus')
+    expect(different().chosen[bonus.name]).toBeUndefined()
+    act(() => different().choose(bonus.name, ['Additional effect']))
+    expect(show(0, 'calistus')().chosen[bonus.name]).toEqual(['Additional effect'])
+    expect(show(0, 'calistus', 'fight')().chosen[bonus.name]).toBeUndefined()
+  } finally {
+    act(() => {
+      writeStoredValue('praetorium.battle-choices', null)
+    })
+  }
+})
+
 /**
  * A unit's datasheet in Alice's battle, in the Movement phase of `round` of the turn of the player going `first`, holding
  * `rule`, with the limits her list froze for it unless it was fielded without them: what it shows as the army's pick, the

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
+import { reachesWeapon } from '../core/combatRules'
 import { record, releaseOf } from '../core/vsRecord.fixtures'
 import { vsDataFiring, vsWeaponLineProfile } from './vsCarrierProfiles'
 import { vsProfilesIndex, vsUnitOf } from './vsDataProfiles'
@@ -124,4 +125,19 @@ it.each([
   const index = indexOf({ 'weapon-profile': { [`${unit}.rifle`]: record(name, { unit, wargear: `${unit}.rifle`, ...RIFLE }) } })
   const profile = vsWeaponLineProfile(index.lines[unit]!.weapons[0]!)
   expect([profile.name, profile.equipmentName]).toEqual([name, equipmentName])
+})
+
+it('gives the plain and Hunter modes the same owner and keeps a mode selector exact', () => {
+  const wargear = `${unit}.rifle`
+  const lines = indexOf({
+    'weapon-profile': {
+      plain: record('Rifle', { unit, wargear, ...RIFLE }),
+      hunter: record('Hunter', { unit, wargear, ...RIFLE }),
+    },
+  }).lines[unit]!.weapons.map((line) => vsWeaponLineProfile(line))
+  const reaches = (weapon: string) =>
+    lines.filter((line) => reachesWeapon({ role: 'attacker', phases: ['ranged'], weapon }, line)).map((line) => line.id)
+  expect(lines.map(({ equipmentName }) => equipmentName)).toEqual(['Rifle', 'Rifle'])
+  expect(new Set(reaches('Rifle'))).toEqual(new Set(['plain', 'hunter']))
+  expect(reaches('Rifle - Hunter')).toEqual(['hunter'])
 })
