@@ -27,13 +27,15 @@ export const optionIdentitySchema = z
       .min(1)
       .optional(),
     alert: optionRef.optional(),
+    requiresOption: optionRef.optional(),
   })
-  .refine(({ choices, links, alert }) => choices !== undefined || links !== undefined || alert !== undefined)
+  .refine(({ choices, links, alert, requiresOption }) => [choices, links, alert, requiresOption].some((value) => value !== undefined))
 
 const optionLink = z.strictObject({ label: text, target: menuOption })
 export const compactOptionIdentitySchema = z.object({
   choices: z.array(z.strictObject({ label: text, optionId: text, aliases: z.array(text).optional() })).optional(),
   alert: menuOption.optional(),
+  requiresOption: menuOption.optional(),
   recordsUnitOption: z.literal(true).optional(),
   reopensUnitOptions: z.array(text).optional(),
   links: z
