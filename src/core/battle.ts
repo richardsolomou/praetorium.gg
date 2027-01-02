@@ -46,6 +46,7 @@ import {
   onTheTable,
   embarkedCapacityError,
   unitFormationRefusal,
+  redeploysAboard,
   redeploysToReserves,
   movedReserveError,
   strategicReserveSideError,
@@ -2002,7 +2003,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         for (const candidate of state.players) {
           // One already redeployed was deployed too, so a move back to the battlefield doesn't lose its redeploy.
           for (const unit of candidate.units)
-            unit.deployedAtRollOff = unit.formation === 'battlefield' || unit.postDeploymentReserve === true
+            unit.deployedAtRollOff =
+              unit.formation === 'battlefield' || (unit.postDeploymentReserve === true && unit.formation !== 'embarked')
         }
       }
       state.firstPlayerId = command.firstPlayerId
@@ -2098,6 +2100,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         if (repositioned) unit.repositioned = true
         else if (command.formation === 'battlefield') delete unit.repositioned
       }
+      if (redeployed) for (const unit of player.units) if (redeploysAboard(unit, attached)) unit.postDeploymentReserve = true
       return
     }
     case 'use-starting-plan': {

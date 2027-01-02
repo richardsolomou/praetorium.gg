@@ -138,6 +138,18 @@ describe('using a starting plan', () => {
     expect(refusalOf(back, hold)).toBeNull()
   })
 
+  it('counts a unit that boards a transport after it redeployed, as it was never deployed itself', () => {
+    const history = append(fielded({}, { limit: 170 }), ALICE, {
+      kind: 'set-unit-formation',
+      unitKey: RHINO,
+      formation: 'strategic-reserves',
+      redeploys: true,
+    })
+    const held = append(history, ALICE, { kind: 'set-unit-formation', unitKey: TERMINATORS, formation: 'deep-strike' })
+    const board: Command = { kind: 'set-unit-formation', unitKey: SQUAD, formation: 'embarked', transportKey: RHINO }
+    expect(refusalOf(held, board)).toBe('reserves-over-limit')
+  })
+
   it('counts a unit that was never on the battlefield however it asks to redeploy', () => {
     const history = append(fielded({}, { limit: 100 }), ALICE, {
       kind: 'set-unit-formation',

@@ -125,6 +125,25 @@ it('redeploys a planned unit from its player’s own note into full reserves, an
   expect(host.textContent).toContain('100/100 reserve points')
 })
 
+it('redeploys any unit on the table from one menu, which goes once the first turn is rolled', async () => {
+  const start = builtRoster('Necrons', ['Immortals', 'Warriors'])
+  await mount(<Setup start={start} />)
+  await press('Redeploy a unit')
+  const item = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent === 'Warriors')
+  await vi.waitFor(async () => {
+    await act(async () => {})
+    expect(item()).toBeDefined()
+  })
+  await act(async () => item()!.click())
+  expect(sent).toEqual([{ kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves', redeploys: true, playerId: ALICE }])
+
+  const view = viewOf([start, { kind: 'set-first-turn', firstPlayerId: ALICE }])
+  await mount(
+    <ReservesStep view={view} sides={sides(view)} busy={false} send={() => {}} problem={null} sentFrom={null} onSent={() => {}} />,
+  )
+  expect(button('Redeploy a unit')).toBeUndefined()
+})
+
 it('waits for the unit’s abilities, then sends the transport and the half that keeps the Cherub, and opens a change on both', async () => {
   let answer: (read: unknown) => void = () => {}
   service.combatantDatasheetsRead.mockReturnValue(new Promise((resolve) => (answer = resolve)))
@@ -299,6 +318,16 @@ describe('a split the service doesn’t take', () => {
     await press(`Change models in ${SQUAD}, half 1`)
     await ready('Save')
     expect(button('Immolator #2', choice('Transport')!)!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('says a redeploy didn’t save when another device held the unit back first, as it then counts in the limit', async () => {
+    const start = army()
+    start.roster.built!.units[0]!.plannedStart = { formation: 'strategic-reserves', redeploys: true }
+    await openTable([start])
+    answers({ outcome: 'stale' }, [start, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves', playerId: ALICE }])
+    await press(`Redeploy ${SQUAD}`)
+    await said('That choice didn’t save. Choose it again.')
+    expect(command()).toMatchObject({ unitKey: 'u0', redeploys: true })
   })
 
   it('keeps both halves when a rejoin is refused', async () => {

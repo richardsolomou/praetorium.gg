@@ -45,8 +45,8 @@ export function sameLoggedCommand(logged: Command, replayed: Command) {
 }
 
 /**
- * An older server strips optional attribution from a CP claim, Stratagem or pick. Match a newer device's retry to
- * the command that landed.
+ * An older server strips optional attribution from a CP claim, Stratagem or pick, and that a unit redeploys. Match a newer
+ * device's retry to the command that landed.
  */
 function asLogged(logged: Command, replayed: Command): Command {
   if (logged.kind === 'adjust-cp' && replayed.kind === 'adjust-cp') {
@@ -66,6 +66,8 @@ function asLogged(logged: Command, replayed: Command): Command {
     const { ruleUse: _rule, ...command } = replayed
     return command
   }
+  if (logged.kind === 'set-unit-formation' && replayed.kind === 'set-unit-formation' && logged.redeploys === undefined)
+    return { ...replayed, redeploys: undefined }
   return replayed
 }
 

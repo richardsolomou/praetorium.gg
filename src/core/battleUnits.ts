@@ -43,9 +43,10 @@ export function strategicReservePoints(units: readonly ReserveUnit[]): number {
         startsInStrategicReserves(unit.formation) ||
         (unit.embarkedIn && startsInStrategicReserves(byKey.get(unit.embarkedIn)?.formation ?? 'battlefield')),
     )
-    // Passengers go into reserves with the transport a rule redeploys, in the same step.
-    if (reserved.some((unit) => unit.embarkedIn && byKey.get(unit.embarkedIn)?.postDeploymentReserve)) return total
-    if (reserved.some((unit) => unit.strategicReserveExempt || unit.postDeploymentReserve)) return total
+    // A passenger keeps its mark when its transport comes back to the table, so the transport has to be redeployed still.
+    const redeployed = (unit: ReserveUnit) =>
+      unit.postDeploymentReserve && (!unit.embarkedIn || byKey.get(unit.embarkedIn)?.postDeploymentReserve)
+    if (reserved.some((unit) => unit.strategicReserveExempt || redeployed(unit))) return total
     return total + reserved.reduce((points, unit) => points + unit.points, 0)
   }, 0)
 }
@@ -282,6 +283,10 @@ export function redeploysToReserves(
   )
 }
 
+/** Who is aboard when a rule redeploys a transport goes with it; one that boards it later was never deployed, so it counts. */
+export const redeploysAboard = (unit: Pick<UnitState, 'embarkedIn'>, redeployed: readonly Pick<UnitState, 'key'>[]) =>
+  redeployed.some((transport) => transport.key === unit.embarkedIn)
+
 export function movedReserveError(
   state: FormationTable,
   player: FormationArmy,
@@ -299,7 +304,10 @@ export function movedReserveError(
   )
     return refuse('starting-reserves-excluded', 'this unit cannot start in Strategic Reserves')
   const keys = new Set(attached.map((unit) => unit.key))
-  const changed = player.units.map((unit) => (keys.has(unit.key) ? changedFormation(unit, formation, redeployed, transportKey) : unit))
+  const changed = player.units.map((unit) => {
+    if (keys.has(unit.key)) return changedFormation(unit, formation, redeployed, transportKey)
+    return redeployed && redeploysAboard(unit, attached) ? { ...unit, postDeploymentReserve: true } : unit
+  })
   return strategicReserveSideError(state, player, changed)
 }
 

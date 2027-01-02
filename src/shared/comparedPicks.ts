@@ -48,7 +48,7 @@ export function comparedPicks(
       joins: nameAt(pick.attachedTo),
       rides:
         nameAt(pick.embarkedIn) ??
-        (pick.startsIn ? `${plansRedeploy(pick) ? 'Redeploy to ' : ''}${RESERVE_START_NAMES[pick.startsIn]}` : null),
+        (pick.startsIn ? `${RESERVE_START_NAMES[pick.startsIn]}${plansRedeploy(pick) ? ' by redeploy' : ''}` : null),
       position,
     }
   })

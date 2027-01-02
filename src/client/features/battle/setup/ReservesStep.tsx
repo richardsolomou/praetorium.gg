@@ -204,7 +204,13 @@ const redeployOf = (army: Army, { host }: ReserveUnit): FormationCommand => ({
 /** As private as the plan it comes from, and a part of it that waits: a redeploy comes once both armies are down. */
 function PlannedRedeploys({ army, units, moves }: { army: Army; units: readonly ReserveUnit[]; moves: Moves }) {
   const { view, busy } = moves
-  const waiting = units.filter(({ host }) => host.plannedStart?.redeploys && host.formation === 'battlefield')
+  const waiting = units.filter(
+    ({ host }) =>
+      host.plannedStart?.redeploys &&
+      host.formation === 'battlefield' &&
+      // One off the table at the roll was never deployed, so a rule has nothing to redeploy.
+      (view.firstPlayerId === null || host.deployedAtRollOff),
+  )
   if (view.status !== 'setup' || !waiting.length) return null
   return (
     <SetupNote className="ph-no-capture">
@@ -322,7 +328,7 @@ function UnitFormationRow({
     // A passenger starts where its transport does, so it leaves that before it goes anywhere else.
     if (formation === 'embarked' || ride !== undefined) return false
     // A unit that can Deep Strike starts on the battlefield or in deep strike. Strategic Reserves stays only for a
-    // redeploy after the first-turn roll, which the rules count as a return to Strategic Reserves.
+    // redeploy, which the rules count as a return to Strategic Reserves: here after the first-turn roll, in the menu before it.
     if (formation === 'strategic-reserves') return !unit.formationOptions.includes('deep-strike') || redeploying
     return unit.formationOptions.includes(formation)
   })
@@ -358,7 +364,7 @@ function UnitFormationRow({
           </span>
           {joined.length ? <span className="block text-xs text-dim">{joinedWith(joined)}</span> : null}
           {host.splitFrom ? <span className="block text-xs text-dim">{halfModels(host) ?? countLabel(host.models, 'model')}</span> : null}
-          {view.status === 'setup' && host.postDeploymentReserve ? (
+          {view.status === 'setup' && ride === undefined && host.postDeploymentReserve ? (
             <span className="block text-xs text-dim">Redeployed, outside the limit</span>
           ) : null}
           {unit.prebattleRules.length ? (
