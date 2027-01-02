@@ -23,7 +23,7 @@ try {
     path.join(worktree, 'data-dev/e2e-build'),
     async () => {
       const started = performance.now()
-      await execute('pnpm', ['build'], { cwd: worktree, env: environment, maxBuffer: 64_000_000 })
+      await execute(process.execPath, ['--import', 'tsx', 'scripts/build.ts'], { cwd: worktree, env: environment, maxBuffer: 64_000_000 })
       console.error(`Browser-test build completed in ${Math.round(performance.now() - started)}ms`)
     },
   )

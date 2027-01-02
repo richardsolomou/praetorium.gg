@@ -50,7 +50,9 @@ describe('the list copy written from a local psql', () => {
 // `vs-data-verdicts.yml` restores the tables `--tables` prints whole, and `battle_users` holds guests' names.
 it('keeps battle seats out of the forms CI calls', async () => {
   const printed = await Promise.all(
-    ['--tables', '--query'].map((form) => promisify(execFile)('pnpm', ['exec', 'tsx', 'scripts/fetchProductionCopy.ts', form])),
+    ['--tables', '--query'].map((form) =>
+      promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/fetchProductionCopy.ts', form]),
+    ),
   )
   for (const { stdout } of printed) {
     expect(stdout).toContain('rosters')

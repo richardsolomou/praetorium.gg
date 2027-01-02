@@ -40,6 +40,8 @@ const lanes = {
       'scripts/seedPreview.ts',
       'scripts/catalogueRefresh.ts',
       'scripts/compileCatalogueRuntime.ts',
+      'scripts/build.ts',
+      'scripts/prepareOfflineReference.ts',
       'scripts/browserTestBuild.ts',
       'scripts/browserTestSeed.ts',
       // Playwright's web server starts localDev.ts, which starts nodeServer.ts as its own process.

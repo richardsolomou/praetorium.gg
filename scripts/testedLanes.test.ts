@@ -109,7 +109,7 @@ it('knows everything that can make a lane depend on the event', () => {
       .trim()
       .split('\n')
   expect(grep('--', '.github/workflows/ci*.yml', ':!.github/workflows/ci-scope.yml')).toEqual([
-    ".github/workflows/ci-build.yml:        if: github.event_name == 'pull_request'",
+    ".github/workflows/ci-build.yml:            if: github.event_name == 'pull_request'",
     ".github/workflows/ci-integration.yml:  CHANGED: ${{ github.event_name == 'pull_request' && '--changed HEAD^1 --passWithNoTests' || '' }}",
     '.github/workflows/ci.yml:  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}',
     ".github/workflows/ci.yml:  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",

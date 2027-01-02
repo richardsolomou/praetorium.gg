@@ -1,14 +1,33 @@
-import path from 'node:path'
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFile, realpath, writeFile, rename } from 'node:fs/promises'
-import { tsImport } from 'tsx/esm/api'
+import { cp, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
 import { build, type Plugin } from 'vite'
 
+/** A process of its own, as compiling the reference would hold up the bundling it runs beside. */
+async function prepareReference() {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'praetorium-reference-'))
+  const script = path.join(import.meta.dirname, '../prepareOfflineReference.ts')
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, ['--import', 'tsx', script, directory])
+  process.stderr.write(stderr)
+  process.stdout.write(stdout)
+  return directory
+}
+
 export function offlineAppPlugin(): Plugin {
+  let reference: Promise<string> | undefined
   return {
     name: 'offline-reference-app',
     enforce: 'post',
     apply: 'build',
+    buildStart() {
+      if (this.environment.name !== 'client' || process.env.CATALOGUE_RUNTIME_FETCH === 'true') return
+      reference = prepareReference()
+      // `writeBundle` reports a failure; before it waits, one would end the process as an unhandled rejection.
+      reference.catch(() => {})
+    },
     async writeBundle(_options, bundle) {
       if (this.environment.name !== 'client') return
       const entry = Object.values(bundle).find((chunk) => chunk.type === 'chunk' && chunk.isEntry && chunk.name === 'index')
@@ -65,17 +84,10 @@ export function offlineAppPlugin(): Plugin {
         path.resolve(outDir, 'offline-app-version.json'),
         JSON.stringify({ revision, css: '/' + css.fileName, script: scriptPath }),
       )
-      // tsx loads the reference compiler at build time, so the Vite config does not load application modules.
-      if (process.env.CATALOGUE_RUNTIME_FETCH !== 'true') {
-        const reference: typeof import('./offlineReferenceCache.ts') = await tsImport('./offlineReferenceCache.ts', import.meta.url)
-        const { checkoutReferenceKey }: typeof import('./checkoutReferenceKey.ts') = await tsImport(
-          './checkoutReferenceKey.ts',
-          import.meta.url,
-        )
-        const { catalogueDataDirectory }: typeof import('./catalogueFiles.ts') = await tsImport('./catalogueFiles.ts', import.meta.url)
-        const directory = catalogueDataDirectory()
-        const key = await checkoutReferenceKey(directory)
-        console.log(`Prepared the offline reference (${await reference.prepareReferenceBundle(outDir, key, directory)})`)
+      if (reference) {
+        const prepared = await reference
+        await cp(prepared, outDir, { recursive: true })
+        await rm(prepared, { recursive: true, force: true })
       }
     },
   }
