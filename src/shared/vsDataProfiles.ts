@@ -2,7 +2,7 @@ import type { DatasheetCharacteristicKind } from '../core/datasheet'
 import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
 import { vsDataReleaseAtLeast } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
-import { wargearKey } from '../core/wargearNames'
+import { combatWeaponNameKey } from '../core/combatRuleText'
 import { same } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
 import { datasheetOf, idsIn, inBook, isVsOnlyEntry, retiredUnitKeys, VS_ONLY_ENTRY } from './vsDataPoints'
@@ -235,7 +235,7 @@ export function vsProfilesIndex(
       // they take the weapon's name, a mode's as the marked `➤ Weapon - mode` that mode grouping
       // and rules naming the weapon read.
       const printed = !wargear ? name : count > 1 ? weaponModeName(wargear, name) : (profiles.get(data.wargear!) ?? 1) > 1 ? wargear : name
-      const namesWargear = !wargear || [false, true].some((unmarked) => wargearKey(printed, unmarked) === wargearKey(wargear))
+      const namesWargear = !wargear || combatWeaponNameKey(printed) === combatWeaponNameKey(wargear)
       const unknownTargets = data.gaps?.some((gap) => gap.field === 'onlyAgainst')
       return {
         keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
