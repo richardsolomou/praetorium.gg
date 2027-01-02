@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { datasheetMatchup } from '../../../contracts/simulatorState'
 import { meKey, recentMatchupsKey } from '../../queries/queryKeys'
-import { RecentSimulations } from './RecentSimulations'
+import { StartingMatchups } from './StartingMatchups'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, 'aria-label': label }: PropsWithChildren<{ 'aria-label'?: string }>) =>
@@ -22,7 +22,8 @@ function render(count: number) {
   const client = new QueryClient()
   client.setQueryData(meKey(), { id: 'player', name: 'Alex' })
   client.setQueryData(recentMatchupsKey(), recent(count))
-  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(RecentSimulations)))
+  const props = { example: null, loading: false, onOpen: () => {}, onExample: () => {} }
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(StartingMatchups, props)))
 }
 
 it('shows every simulation', () => {

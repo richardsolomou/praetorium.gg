@@ -70,6 +70,7 @@ beforeEach(() => {
         snapshot: {},
         weaponPreferences: { [identity]: identity },
         invalidatedPreferences: false,
+        pick: { entryId: identity },
         pickIndex: 0,
         picks: { positioned: [{ entryId: identity }, { entryId: `${identity}-leader`, attachedTo: 0 }] },
         price: { isError: false, data: { units: [{ name: identity }, { name: `${identity} leader` }] } },
