@@ -3,12 +3,21 @@ import {
   calculateCombat,
   calculateCombatSequence,
   calculateCombatSteps,
+  combatOpenings,
   DEFAULT_COMBAT_OPTIONS,
   hitRollNeeded,
   type CombatInput,
 } from './combat'
 import { flat, profileValues as values, weaponFixture } from './combat.fixtures'
-import { combatMatchup, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatantSnapshot } from './combatMatchup'
+import {
+  combatMatchup,
+  matchupGrounds,
+  noExclusions,
+  resolveCombatRequest,
+  settleMatchup,
+  strongestWeaponPreferences,
+  type CombatantSnapshot,
+} from './combatMatchup'
 import { combatAttacks, sequenceKey, sequencePreference } from './combatScenario'
 import { adjustCombatWeapon } from './combatAdjustments'
 import { ignoredAdjustments } from './combatAdjustmentEffects'
@@ -275,6 +284,31 @@ describe("a datasheet's order of weapons", () => {
     expect(heavyFirst).toBeGreaterThan(inOrder(['a', 'b']))
     expect((await settle(attacker, one)).ranged!.uncappedDamage).toBeCloseTo(heavyFirst, 9)
     expect((await settle(guns([heavy, light]), one)).ranged!.uncappedDamage).toBeCloseTo(heavyFirst, 9)
+  })
+
+  it('settles the same after other matchups of the same units left their grounds and openings', async () => {
+    const calls = [
+      { attacker: guns([light, heavy]), models: 2, excluded: noExclusions(), adjustments: {} },
+      { attacker: guns([light, heavy]), models: 2, excluded: { ranged: ['b'], melee: [] }, adjustments: {} },
+      { attacker: guns([light, heavy]), models: 3, excluded: noExclusions(), adjustments: { all: { hitModifier: 1 } } },
+      { attacker: guns([light]), models: 2, excluded: noExclusions(), adjustments: {} },
+    ]
+    const settled = (
+      { attacker, models, excluded, adjustments }: (typeof calls)[number],
+      openings = combatOpenings(),
+      grounds = matchupGrounds(20),
+    ) =>
+      settleMatchup(
+        attacker,
+        victims(models, '3'),
+        { ...choices, excluded },
+        adjustments,
+        async (requests) => requests.map((request) => resolveCombatRequest(request, undefined, openings)),
+        undefined,
+        grounds,
+      )
+    const [openings, grounds] = [combatOpenings(), matchupGrounds(20)]
+    for (const call of [...calls, ...calls]) expect(await settled(call, openings, grounds)).toEqual(await settled(call))
   })
 
   it('never changes a fight of four or more weapons, whose order is placed a weapon at a time', async () => {
