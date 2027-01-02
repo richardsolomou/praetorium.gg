@@ -36,7 +36,8 @@ function watchStorage() {
     if (event.key === LOCAL_STATE_EVENT) forgetStored()
   })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') forgetStored()
+    // Only this page writes a native shell's copy, so nothing can have changed it meanwhile.
+    if (document.visibilityState === 'visible' && !supportsNativeLocalState()) forgetStored()
   })
 }
 const store = createStore('praetorium-work', 'state')
