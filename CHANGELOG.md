@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.18.0 (2027-01-02)
+
+### Minor Changes
+
+- 32b7585: [app] Menus, short pick lists and small panels on a phone open beside what you pressed instead of rising from the bottom.
+- 32b7585: [app] Menus and short pick lists in the iPhone app open as the system's own, beside what you pressed.
+
 ## 1.17.3 (2027-01-02)
 
 ### Patch Changes
