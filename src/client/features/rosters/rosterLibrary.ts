@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
-import type { RosterExportFormat, RosterTextExport } from './RosterExportDialog'
+import { toast } from 'sonner'
+import type { RosterExport, RosterExportFormat } from './RosterExportDialog'
 import type { RosterExchangeCode } from './RosterExchangeDialog'
 import { encodeRosterExchange } from '../../../core/rosterExchange'
 import type { RosterVisibility } from '../../../core/savedRoster'
@@ -40,7 +41,7 @@ export function useRosterActions(
 
   const [shareFeedback, setShareFeedback] = useState<{ id: string; result: 'copied' | 'shared' } | null>(null)
   const [shareProblem, setShareProblem] = useState<string | null>(null)
-  const [exportText, setExportText] = useState<RosterTextExport | null>(null)
+  const [exported, setExported] = useState<RosterExport | null>(null)
   const [exchangeCode, setExchangeCode] = useState<RosterExchangeCode | null>(null)
   const load = async (roster: SavedRoster) => {
     const kept = onDevice(roster)
@@ -100,12 +101,13 @@ export function useRosterActions(
   })
 
   const take = useMutation({
-    mutationFn: async ({ roster: summary, title, opensOn }: { roster: SavedRoster; title: string; opensOn?: RosterExportFormat }) => {
+    mutationFn: async ({ roster: summary, title, format }: { roster: SavedRoster; title: string; format: RosterExportFormat }) => {
       const roster = await load(summary)
       const input = exportInput(roster, roster.name || title)
-      return { ...(await exportRoster({ data: input })), input, opensOn }
+      return { ...(await exportRoster({ data: { ...input, format } })), format }
     },
-    onSuccess: (exported) => setExportText(exported),
+    onSuccess: (result) => setExported(result),
+    onError: (error) => toast.error(`Could not export the roster: ${errorMessage(error)}`),
   })
 
   const exchange = useMutation({
@@ -164,8 +166,8 @@ export function useRosterActions(
     print: (id: string) => window.open(`/rosters/${id}?print=true`, '_blank'),
     shareFeedback,
     shareProblem,
-    exportText,
-    clearExport: () => setExportText(null),
+    exported,
+    clearExport: () => setExported(null),
     exchangeCode,
     clearExchange: () => setExchangeCode(null),
   }

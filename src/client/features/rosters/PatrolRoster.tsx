@@ -15,7 +15,7 @@ import type { ListBuilder } from './ListBuilder'
 import { ChosenEnhancement, PatrolForce, patrolForce } from './PatrolForce'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
-import { RosterExportDialog } from './RosterExportDialog'
+import { RosterExportDialogs } from './RosterExportDialog'
 import { RosterBody, RosterHeader, RosterOutline, RosterShell, RosterUnits, RosterUnitSkeleton } from './RosterPresentation'
 import { PatrolSetupBar } from './RosterSetupBar'
 import { type RosterSetup, RosterSetupDialog } from './RosterSetupDialog'
@@ -216,7 +216,7 @@ export function PatrolRoster({
         copied={actions.share.data ?? null}
         copying={actions.share.isPending}
         copyProblem={actions.share.isError ? errorMessage(actions.share.error) : undefined}
-        onExport={() => actions.take.mutate()}
+        onExport={(format) => actions.take.mutate(format)}
         exporting={actions.take.isPending}
         onExchange={() => actions.exchange.mutate()}
         exchanging={actions.exchange.isPending}
@@ -225,7 +225,7 @@ export function PatrolRoster({
         onLend={editable && guest ? () => account.ask('lend') : savedId && (editable || locked) ? () => setLending(true) : undefined}
       />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
-      <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
+      <RosterExportDialogs exported={actions.exported} onClose={actions.closeExport} />
       {account.prompt}
       {savedId && !guest ? <RosterLoanDialog rosterId={savedId} open={lending} onClose={() => setLending(false)} /> : null}
       <ConfirmDialog

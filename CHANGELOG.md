@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.17.1 (2027-01-02)
+
+### Patch Changes
+
+- 4beb34c: [rosters] Export as text and export to Tabletop Simulator each open on their own, with only the steps you need.
+
 ## 1.17.0 (2027-01-02)
 
 ### Minor Changes

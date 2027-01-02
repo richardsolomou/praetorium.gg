@@ -58,7 +58,7 @@ test(`Telemon bundles select and persist`, async ({ page }) => {
   await page.getByRole('button', { name: 'Read', exact: true }).click()
   await expect(loadout.getByRole('button', { name: /^More / })).toHaveCount(0)
   await chooseRosterAction(page, 'Export as text')
-  const exported = page.getByRole('dialog', { name: 'Export roster' }).locator('pre')
+  const exported = page.getByRole('dialog', { name: 'Export as text' }).locator('pre')
   await expect(exported).toContainText('2x Twin Neutronium Cascade Projectors')
   await expect(exported).not.toContainText('Iliastus Accelerator Culverin')
 })

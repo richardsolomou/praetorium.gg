@@ -300,11 +300,11 @@ function RosterActionItems({
           <Share2 /> Share…
           <VisibilityTag visibility={roster.visibility} />
         </Item>
-        <Item disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title, opensOn: 'readable' })}>
+        <Item disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title, format: 'readable' })}>
           <FileText /> Export as text
         </Item>
         {isPatrolList(roster) ? null : (
-          <Item disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title, opensOn: 'ros' })}>
+          <Item disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title, format: 'ros' })}>
             <Dices /> Export to Tabletop Simulator
           </Item>
         )}
