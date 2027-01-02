@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.18.13 (2027-01-02)
+
+### Patch Changes
+
+- 624068a: [app] Rows, tables, lists, menus and dialogs with more to scroll to now fade at the edge that is cut off.
+
 ## 1.18.12 (2027-01-02)
 
 ### Patch Changes
