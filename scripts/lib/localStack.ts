@@ -21,7 +21,10 @@ export async function closeServer(server: Server) {
   if (server.listening) await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
 }
 
-export async function localTestEnvironment(kind: 'e2e' | 'native-auth-ios', environment: NodeJS.ProcessEnv = process.env) {
+export async function localTestEnvironment(
+  kind: 'e2e' | 'native-auth-ios' | 'native-offline-android',
+  environment: NodeJS.ProcessEnv = process.env,
+) {
   const ports: Awaited<ReturnType<typeof reserveLocalPort>>[] = []
   try {
     for (const name of [

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const TEST_STACK_NAME = /^praetorium-(e2e|native-auth-ios)-[a-zA-Z0-9-]+$/
+export const TEST_STACK_NAME = /^praetorium-(e2e|native-auth-ios|native-offline-android)-[a-zA-Z0-9-]+$/
 
 /**
  * A stack symlinks its owner's `node_modules`, so one linking to this worktree, or to one that no longer exists, is ours to take

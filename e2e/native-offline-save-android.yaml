@@ -1,0 +1,7 @@
+appId: gg.praetorium
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Factions
+    timeout: 60000
+- takeScreenshot: native-online

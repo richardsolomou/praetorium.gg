@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { hash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -9,13 +9,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { localControlPort } from '../scripts/localDevPreview'
 import { localTestEnvironment, reserveLocalPort } from '../scripts/lib/localStack'
+import { root, run, startNativeStack } from './nativeStack'
 import { closeStackClients, nativeSignInProof, productOperator, sqlIn, userIdFor } from './storage'
 import { parseAppSnapshot } from '../src/contracts/appSnapshot'
 import { nativeAuthCallbackUrl } from '../src/contracts/nativeAuth'
 import { parseSavedReference } from '../mobile/src/offlineReference'
-import { catalogueDataDirectory } from '../scripts/lib/catalogueFiles'
 
-const root = path.join(import.meta.dirname, '..')
 const execute = promisify(execFile)
 const stackEnvironment = await localTestEnvironment('native-auth-ios', { PLAYWRIGHT_PORT: process.env.NATIVE_AUTH_BACKEND_PORT })
 const backendPort = Number(stackEnvironment.PLAYWRIGHT_PORT)
@@ -23,7 +22,6 @@ const publicReservation = await reserveLocalPort(Number(process.env.NATIVE_AUTH_
 const publicPort = publicReservation.port
 const dataDirectory = stackEnvironment.PLAYWRIGHT_DATA_ROOT
 const backendUrl = `http://127.0.0.1:${backendPort}`
-const readyUrl = `http://127.0.0.1:${stackEnvironment.PLAYWRIGHT_READY_PORT}/ready`
 const publicUrl = `https://localhost:${publicPort}`
 const publicHost = new URL(publicUrl).host
 const appId = 'gg.praetorium'
@@ -56,17 +54,6 @@ function isExpectedAuthenticatedDestination(target: URL, withMarker: boolean) {
   actual.sort()
   expected.sort()
   return actual.toString() === expected.toString()
-}
-
-function run(command: string, args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
-  return new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, { cwd: options.cwd ?? root, env: options.env ?? process.env, stdio: 'inherit' })
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolve()
-      else reject(new Error(`${command} exited with ${code ?? signal}.`))
-    })
-    child.once('error', reject)
-  })
 }
 
 async function output(command: string, args: string[]) {
@@ -231,15 +218,6 @@ function startProxy() {
   })
 }
 
-async function waitForHealth(stack: ChildProcess) {
-  for (let attempt = 0; attempt < 240; attempt += 1) {
-    if (stack.exitCode !== null || stack.signalCode !== null) throw new Error('The native test stack stopped before becoming healthy')
-    if ((await fetch(readyUrl).catch(() => null))?.ok) return
-    await delay(1_000)
-  }
-  throw new Error('The native authentication test stack did not become healthy.')
-}
-
 async function createFixture() {
   const response = await requestPublic(
     '/api/auth/sign-up/email',
@@ -383,33 +361,14 @@ async function main() {
   await ensureTlsCertificate()
   await publicReservation.release()
   await startProxy()
-  const stack = spawn(process.execPath, ['--import', 'tsx', 'scripts/localDev.ts'], {
-    cwd: root,
-    env: {
-      ...process.env,
-      CATALOGUE_DIR: catalogueDataDirectory(),
-      GOOGLE_CLIENT_ID: 'native-auth-simulator',
-      GOOGLE_CLIENT_SECRET: 'native-auth-simulator-secret',
-      LOCAL_PUBLIC_URL: publicUrl,
-      LOCAL_APP_PORT: String(backendPort),
-      LOCAL_INTERNAL_PORT: stackEnvironment.PLAYWRIGHT_INTERNAL_PORT,
-      LOCAL_POSTGRES_PORT: stackEnvironment.PLAYWRIGHT_POSTGRES_PORT,
-      LOCAL_CENTRIFUGO_PORT: stackEnvironment.PLAYWRIGHT_CENTRIFUGO_PORT,
-      LOCAL_READY_PORT: stackEnvironment.PLAYWRIGHT_READY_PORT,
-      LOCAL_DATA_DIR: dataDirectory,
-      LOCAL_TEST_MODE: 'true',
-      EXPO_PUSH_ACCESS_TOKEN: 'unused-native-e2e-token',
-      NODE_EXTRA_CA_CERTS: tlsCertificate,
-    },
-    stdio: 'inherit',
+  const stack = startNativeStack(stackEnvironment, {
+    GOOGLE_CLIENT_ID: 'native-auth-simulator',
+    GOOGLE_CLIENT_SECRET: 'native-auth-simulator-secret',
+    LOCAL_PUBLIC_URL: publicUrl,
+    NODE_EXTRA_CA_CERTS: tlsCertificate,
   })
-  stopStack = async () => {
-    if (stack.exitCode !== null || stack.signalCode !== null) return
-    const exited = new Promise<void>((resolve) => stack.once('exit', () => resolve()))
-    stack.kill('SIGTERM')
-    await exited
-  }
-  await waitForHealth(stack)
+  stopStack = stack.stop
+  await stack.healthy
   await createFixture()
   await run('xcrun', ['simctl', 'keychain', udid, 'add-root-cert', tlsCertificate])
   const mobile = path.join(root, 'mobile')

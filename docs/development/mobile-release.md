@@ -2,7 +2,7 @@
 
 Before every submission, check Apple's SDK minimums, Google Play's target API level, and Apple's screenshot specifications against the pinned Expo SDK.
 
-`mobile/toolchain.json` is the version policy: the iOS and Android runner images, Expo SDK, Android target API, EAS CLI and Fastlane. A test fails when a workflow, the Gemfile, `mobile/package.json` or this guide pins another version, and both PR validation and delivery refuse an Android bundle built for another target API. PR validation also runs `expo install --check` and delivery's archive checks on its own builds.
+`mobile/toolchain.json` is the version policy: the iOS and Android runner images, Expo SDK, Android target API, EAS CLI and Fastlane. A test fails when a workflow, the Gemfile, `mobile/package.json` or this guide pins another version, and both PR validation and delivery refuse an Android bundle built for another target API. PR validation also runs `expo install --check` and delivery's archive checks on its own builds. Those builds cover one architecture, so a failure only on another first shows in delivery.
 
 ## One-time store setup
 

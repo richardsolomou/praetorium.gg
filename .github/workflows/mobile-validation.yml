@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - .github/actions/app-store-connect-key/**
+      - .github/actions/macos-dependencies/**
       - .github/actions/record-mobile-delivery/**
       - .github/workflows/mobile.yml
       - .github/workflows/mobile-validation.yml
@@ -73,7 +74,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - uses: ./.github/actions/macos-dependencies
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: '3.4'
@@ -84,11 +85,18 @@ jobs:
         run: bash scripts/checkExpoPrecompiledLinks.sh
       - name: Generate the iOS project
         run: pnpm --dir mobile exec expo prebuild --clean --platform ios --no-install
+      # Not Xcode's compilation cache: it saves two minutes, but at over 500 MB for every push it would evict other lanes' caches.
+      - name: Restore the CocoaPods downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: cocoapods-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install iOS dependencies
         working-directory: mobile/ios
         run: bundle exec pod install
+      # Only an Intel simulator runs the other architecture, and no iPhone has it.
       - name: Build the Release application
-        run: xcodebuild -workspace mobile/ios/Praetorium.xcworkspace -scheme Praetorium -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/derived-data" CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -workspace mobile/ios/Praetorium.xcworkspace -scheme Praetorium -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/derived-data" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
       - name: Plan the canary build
         id: plan
         run: pnpm exec tsx scripts/mobileDeliveryPlan.ts plan ios canary
@@ -118,11 +126,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Only the compiled tasks: the downloads beside them take a gigabyte and save far less time. Gradle names each task's
+      # output after its inputs, so an older cache is safe to start from.
+      - name: Restore the Gradle build cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: android-build-cache-${{ hashFiles('pnpm-lock.yaml', 'patches/**', 'mobile/**') }}
+          restore-keys: android-build-cache-
       - name: Generate the Android project
         run: pnpm --dir mobile exec expo prebuild --clean --platform android --no-install
+      # Delivery builds every architecture; one is enough to show that the app builds.
       - name: Build the release bundle
         working-directory: mobile/android
-        run: ./gradlew :app:bundleRelease --no-daemon
+        run: ./gradlew :app:bundleRelease --no-daemon -PreactNativeArchitectures=x86_64
       - name: Plan the canary build
         id: plan
         run: pnpm exec tsx scripts/mobileDeliveryPlan.ts plan android canary

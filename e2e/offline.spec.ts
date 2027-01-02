@@ -28,6 +28,13 @@ test('the home page paints before downloading the offline application and keeps 
   await page.goto('/')
   await expect(page.locator('main h1')).toBeVisible()
   await waitForOfflineApp(page)
+  // Android's web view takes the saved page only up to its first NUL, which Chromium reads past.
+  expect(
+    await page.evaluate(
+      async (name) => (await (await (await caches.open(name)).match('/offline-reference.html'))!.text()).includes('\0'),
+      REFERENCE_CACHE,
+    ),
+  ).toBe(false)
   const navigationStart = await page.evaluate(() => performance.timeOrigin)
   expect(Math.min(...downloads) - navigationStart).toBeGreaterThanOrEqual(10_000)
 
