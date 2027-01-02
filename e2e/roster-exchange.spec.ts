@@ -19,7 +19,7 @@ const phone = { viewport: PHONE }
 /** The roster's exported text without its Exported with footer. */
 async function exportedText(page: Page) {
   await chooseRosterAction(page, 'Export as text')
-  const dialog = page.getByRole('dialog', { name: 'Export roster' })
+  const dialog = page.getByRole('dialog', { name: 'Export as text' })
   const text = await dialog.locator('pre').innerText()
   await dialog.getByRole('button', { name: 'Close' }).click()
   return text.replace(/^.*Exported with.*$/m, '')

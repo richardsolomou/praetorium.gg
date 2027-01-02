@@ -47,7 +47,7 @@ test('a Tabletop Simulator code is copied in one press, and a refusal points to 
       : route.fulfill({ json: { result: { code: 'cd1e932c' }, context: {} } })
   })
   await chooseRosterAction(page, 'Export to Tabletop Simulator')
-  const dialog = page.getByRole('dialog', { name: 'Export roster' })
+  const dialog = page.getByRole('dialog', { name: 'Export to Tabletop Simulator' })
   await dialog.getByRole('button', { name: 'Copy code', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('download the roster file')
   await expect(dialog.getByRole('button', { name: 'Download roster file', exact: true })).toBeEnabled()
@@ -84,7 +84,7 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await expect(page.getByText('10x Tesla carbine')).toBeVisible()
 
   await chooseRosterAction(page, 'Export as text')
-  const dialog = page.getByRole('dialog', { name: 'Export roster' })
+  const dialog = page.getByRole('dialog', { name: 'Export as text' })
   const text = dialog.locator('pre')
   const body = dialog.locator('[data-slot="dialog-body"]')
   // Open first, as one that opens narrow is a sheet, which draws past its own bottom edge.
@@ -131,7 +131,7 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await page.reload()
   await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(1)
   await chooseRosterAction(page, 'Export as text')
-  const saved = page.getByRole('dialog', { name: 'Export roster' })
+  const saved = page.getByRole('dialog', { name: 'Export as text' })
   await expect(saved.locator('pre')).toContainText(/\nImmortals \([\d,]+ Points\)\n/)
   await expect(saved.locator('pre')).toContainText(carries('10x Immortal', 'Tesla carbine'))
   await expect(saved.locator('pre')).toContainText(joined('Immortals', 'Overlord', 'Leading'))
@@ -161,7 +161,7 @@ async function importReviewed(page: Page, text: string, entries: number, points?
   await page.reload()
   await expect(page.locator('[data-unit]')).toHaveCount(entries)
   await chooseRosterAction(page, 'Export as text')
-  return page.getByRole('dialog', { name: 'Export roster' })
+  return page.getByRole('dialog', { name: 'Export as text' })
 }
 
 test('an import whose printed total differs from the Praetorium total warns instead of showing a clean match', async ({ page }) => {
@@ -284,7 +284,7 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
     for (const card of await cards.all()) await expect(card).toContainText('Infernus Squad')
   }
   await chooseRosterAction(page, 'Export as text')
-  const exported = page.getByRole('dialog', { name: 'Export roster' })
+  const exported = page.getByRole('dialog', { name: 'Export as text' })
   for (const line of ['Dudes (1,450 Points)', 'Salamanders', 'Deathwatch Support', "Forgefather's Seekers", 'Strike Force (2,000 Points)'])
     await expect(exported.locator('pre')).toContainText(line)
   await screenshot(exported, 'salamanders-import-export-phone.png')
@@ -322,7 +322,7 @@ Exported with BattleBase, Data Version: v20260812`)
     await page.reload()
     await expect(page.getByRole('button', { name: `Force disposition: ${disposition}`, exact: true })).toBeVisible()
     await chooseRosterAction(page, 'Export as text')
-    const exported = page.getByRole('dialog', { name: 'Export roster' })
+    const exported = page.getByRole('dialog', { name: 'Export as text' })
     await expect(exported.locator('pre')).toContainText(`Force Disposition: ${disposition}\n`)
     await expect(exported.locator('pre')).not.toContainText('Force Dispositions:')
     await screenshot(exported, `selected-disposition-export-${disposition.toLowerCase()}.png`)
@@ -353,8 +353,8 @@ for (const count of [0, 1]) {
     await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(count)
     await page.goto('/rosters')
     await expect(page.locator('[data-roster]')).toHaveCount(1)
-    await (await openLibraryShare(page, 'Saved entries')).getByRole('button', { name: /^Export\b/ }).click()
-    const exported = page.getByRole('dialog', { name: 'Export roster' })
+    await (await openLibraryShare(page, 'Saved entries')).getByRole('button', { name: /^Export as text/ }).click()
+    const exported = page.getByRole('dialog', { name: 'Export as text' })
     expect((await exported.locator('pre').innerText()).match(/\nImmortals \(\d+ Points\)\n/g) ?? []).toHaveLength(count)
     if (count === 1) {
       await page.evaluate(() => {
