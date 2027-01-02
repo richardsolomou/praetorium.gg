@@ -251,8 +251,6 @@ test('the roster tab comes back to the unit it was left on, even after another u
   await expect(page).toHaveURL('/battles')
   await sections.getByRole('link', { name: 'Rosters' }).click()
   await expect(page).toHaveURL((url) => url.pathname === new URL(rosterUrl).pathname)
-  // The tab tap puts up a frozen copy of the roster, whose rows the CSS locator also matches, until the live one paints.
-  await expect(page.locator('[data-frozen-screen]')).toHaveCount(0)
   await expect(page.locator('[data-unit="Lychguard"]')).toBeVisible()
 
   await page.goto(rosterUrl)
@@ -296,7 +294,6 @@ test(
     await closePicker(page)
     const rosterUrl = page.url()
     const sections = page.getByRole('navigation', { name: 'Application sections' })
-    // Role queries skip a frozen copy of a screen, which is hidden from assistive technology, so each finds the live page.
     const loadout = page.getByRole('complementary', { name: 'Loadout' })
     const loadoutOf = (name: string) => loadout.getByRole('heading', { name, exact: true })
 
@@ -321,7 +318,7 @@ test(
     await expect(page).toHaveURL((url) => url.pathname.includes('/datasheets/'))
     await expect(page.getByRole('heading', { level: 1, name: 'Lychguard' })).toBeVisible()
 
-    // From the tap on, records a push of the Rosters list and any of its rows drawn, a frozen copy's included.
+    // From the tap on, records a push of the Rosters list and any of its rows drawn.
     await page.evaluate(() => {
       const seen = new Set<string>()
       Object.assign(window, { rostersList: seen })
@@ -337,7 +334,6 @@ test(
     await sections.getByRole('link', { name: 'Rosters' }).click()
     await expect(page).toHaveURL(`${rosterUrl}#roster-pane`)
     await expect(loadoutOf('Lychguard')).toBeVisible()
-    await expect(page.locator('[data-frozen-screen]')).toHaveCount(0)
     expect(await page.evaluate(() => [...(window as unknown as { rostersList: Set<string> }).rostersList])).toEqual([])
 
     await page.goBack()

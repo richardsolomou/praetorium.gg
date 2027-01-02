@@ -6,14 +6,15 @@ import { writesPending } from './client/pendingWrites'
 import { staleBuildRelease } from './client/releaseUpdate'
 import { completedRouteRecovery, reloadStaleBuild, reportRouteError, routeRecoveryPending } from './client/routeErrors'
 import { prefersReducedMotion } from './client/useMediaQuery'
-import { freezeOnHistory, frozenScreenShown } from './client/features/shell/frozenScreen'
+import { leaveFromDialogs } from './client/dialogHistory'
+import { reportScreens } from './client/features/shell/swipeScreens'
 import { siteOrigin } from './server/requestOrigin'
 import { routeTree } from './routeTree.gen'
 import type { DiscoverList } from './core/rosterTrending'
 
 export function getRouter() {
   const queryClient = createQueryClient()
-  // The router's own, made here so frozen screens can hold a move through history until its copy has painted.
+  // The router's own, made here so what wraps its moves is in place before the router takes it.
   const history = typeof window === 'undefined' ? undefined : createBrowserHistory()
   const router = createRouter({
     routeTree,
@@ -22,21 +23,20 @@ export function getRouter() {
     context: { queryClient, origin: siteOrigin() },
     defaultPreload: 'intent',
     // A transition holds input until it ends, so it runs only between pages: never for a filter rewriting the address.
-    // Nor going back, which a back swipe has already animated; fading after it flashes the page being left. Nor under a
-    // frozen copy, which has already taken the page's place.
+    // Nor going back, which a back swipe has already animated; fading after it flashes the page being left.
     defaultViewTransition: {
       types: ({ pathChanged, fromLocation, toLocation }) =>
-        pathChanged &&
-        !(fromLocation && toLocation.state.__TSR_index < fromLocation.state.__TSR_index) &&
-        !prefersReducedMotion() &&
-        !frozenScreenShown()
+        pathChanged && !(fromLocation && toLocation.state.__TSR_index < fromLocation.state.__TSR_index) && !prefersReducedMotion()
           ? ['page']
           : false,
     },
     defaultErrorComponent: RouteError,
     defaultOnCatch: reportRouteError,
   })
-  if (history) freezeOnHistory(history, router)
+  if (history) {
+    reportScreens(history, router)
+    leaveFromDialogs(history)
+  }
   if (typeof window !== 'undefined') {
     // The router reloads a page whose address repeats, as every dialog's history entry does, and offline that fails the page.
     const routes: AnyRoute[] = Object.values(router.routesById)

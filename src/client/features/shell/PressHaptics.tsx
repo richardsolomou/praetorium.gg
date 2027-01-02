@@ -19,8 +19,8 @@ let press: { id: number; x: number; y: number; at: number; target: Element } | n
 let scrolledAt = -Infinity
 let liftedAt = -Infinity
 
-/** Ticks for a click on `target` when it is a control and its lift hasn't, such as a tap that a listener takes over before it reaches here. */
-export function tickForPress(target: EventTarget | null) {
+/** Ticks for a click on `target` when it is a control and its lift hasn't. */
+function tickForPress(target: EventTarget | null) {
   if (performance.now() - liftedAt < CLICK_AFTER_LIFT_MS) {
     liftedAt = -Infinity
     return

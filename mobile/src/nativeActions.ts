@@ -33,7 +33,6 @@ export type NativeActionRequest =
   | { kind: 'app-snapshot'; id: string; snapshot: AppSnapshot | null }
   | { kind: 'offline-save'; id: string; reference: SavedReference }
   | { kind: 'back-gesture'; enabled: boolean }
-  | { kind: 'screen-cover'; covered: boolean }
   | { kind: 'battle-active'; active: boolean }
   | { kind: 'haptic'; haptic: Haptic }
   | { kind: 'open-window'; url: string }
@@ -108,9 +107,6 @@ export function parseNativeActionRequest(message: string): NativeActionRequest |
     }
     if (value.type === 'native-back-gesture' && typeof value.enabled === 'boolean') {
       return { kind: 'back-gesture', enabled: value.enabled }
-    }
-    if (value.type === 'native-screen-cover' && typeof value.covered === 'boolean') {
-      return { kind: 'screen-cover', covered: value.covered }
     }
     if (value.type === 'native-battle-active' && typeof value.active === 'boolean') {
       return { kind: 'battle-active', active: value.active }
@@ -210,7 +206,7 @@ export function nativeUpdateScript(update: AppUpdate | null) {
 }
 
 export function nativeCapabilityScript(
-  capability: 'battle-activity' | 'home-widget' | 'screen-cover' | 'verified-auth' | 'verified-auth-unsupported' | 'watch-battle',
+  capability: 'battle-activity' | 'home-widget' | 'verified-auth' | 'verified-auth-unsupported' | 'watch-battle',
   enabled: boolean,
 ) {
   return `(() => {

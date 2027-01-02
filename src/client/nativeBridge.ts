@@ -22,7 +22,6 @@ type NativeCapability =
   | 'notifications'
   | 'notice-sync'
   | 'offline-reference'
-  | 'screen-cover'
   | 'share'
   | 'verified-auth'
   /** The custom scheme until the cutover, then passwords alone. */
@@ -38,6 +37,7 @@ declare global {
       update?: AppUpdate
     }
     ReactNativeWebView?: { postMessage(message: string): void }
+    webkit?: { messageHandlers?: { praetoriumScreens?: { postMessage(message: unknown): void } } }
   }
 }
 
@@ -172,9 +172,17 @@ export function setNativeHistoryBack(enabled: boolean) {
   return send('back-gesture', { type: 'native-back-gesture', enabled })
 }
 
-/** So screens the page passes through stay unseen. */
-export function setNativeScreenCover(covered: boolean) {
-  return send('screen-cover', { type: 'native-screen-cover', covered })
+type NativeScreen =
+  | { type: 'leaving'; index: number; address?: string }
+  | { type: 'moved'; index: number; back?: true }
+  | { type: 'drawn'; index: number }
+
+/**
+ * To the back swipe of `BackSwipe.swift` itself rather than through the bridge, whose detour through the shell's
+ * JavaScript would bring word of a screen being left only once the next one shows.
+ */
+export function tellNativeScreens(screen: NativeScreen) {
+  window.webkit?.messageHandlers?.praetoriumScreens?.postMessage(screen)
 }
 
 export function setNativeNavigation(title: string, backUrl?: string, preferHistory = false) {

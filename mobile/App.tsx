@@ -1,7 +1,7 @@
 import { isWatchCompanionAvailable, publishWatchBattle, subscribeWatchAvailability } from './src/watchCompanion'
 import { battleActivityEnabled, showBattleActivity, subscribeBattleActivityEnabled } from './src/battleActivityNative'
 import { homeWidgetAvailable, saveHomeWidget } from './src/homeWidget'
-import { canGateBackSwipe, setBackSwipe, setScreenCover, warmUpWebView } from './src/webSwipe'
+import { setBackSwipe, warmUpWebView } from './src/webSwipe'
 import { readOfflineReference, storeOfflineReference } from './src/offlineReferenceStorage'
 import { readLocalState, storeLocalState } from './src/localStateStorage'
 import { appSnapshotScript, storeAppSnapshot } from './src/appSnapshotStorage'
@@ -254,7 +254,6 @@ function AppShell() {
   const [crashes] = useState(() => rendererCrashes())
   const [crashedOut, setCrashedOut] = useState(false)
   const [historyBack, setHistoryBack] = useState(false)
-  const [backSwipeGated, setBackSwipeGated] = useState(canGateBackSwipe)
   const authOpen = useRef(false)
   const setBattleActive = useBattleKeepAwake()
   // Kept per mount: when Android rebuilds the screen mid-sign-in, the old mount's browser result must not use up a
@@ -469,9 +468,6 @@ function AppShell() {
       case 'back-gesture':
         setHistoryBack(action.enabled)
         break
-      case 'screen-cover':
-        await setScreenCover(action.covered)
-        break
       case 'battle-active':
         await setBattleActive(action.active)
         break
@@ -549,12 +545,8 @@ function AppShell() {
     return () => subscription.remove()
   }, [crashedOut, historyBack, offlineView, tellPage])
 
-  const gateBackSwipe = useCallback(() => {
-    if (!backSwipeGated) return
-    void setBackSwipe(historyBack).then((gated) => {
-      if (!gated) setBackSwipeGated(false)
-    })
-  }, [backSwipeGated, historyBack])
+  // The saved application keeps its history to itself, so a swipe there has nothing to go back to.
+  const gateBackSwipe = useCallback(() => setBackSwipe(historyBack && !offlineView), [historyBack, offlineView])
   useEffect(gateBackSwipe, [gateBackSwipe])
 
   useEffect(() => {
@@ -729,7 +721,7 @@ function AppShell() {
   const [mountedSnapshot, setMountedSnapshot] = useState(() => ({ key: webViewKey, script: appSnapshotScript() }))
   if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: appSnapshotScript() })
 
-  const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeUpdateScript(RUNNING_UPDATE)}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript('screen-cover', canGateBackSwipe)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
+  const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeUpdateScript(RUNNING_UPDATE)}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
   const refreshCapabilities = () =>
     webView.current?.injectJavaScript(
       `${nativeCapabilityScript('watch-battle', isWatchCompanionAvailable())}\n${nativeCapabilityScript('battle-activity', activityEnabled)}`,
@@ -787,7 +779,7 @@ function AppShell() {
             style={pageLoaded ? styles.webView : styles.unpaintedPage}
             containerStyle={pageLoaded ? styles.webView : styles.unpaintedPage}
             injectedJavaScriptBeforeContentLoaded={`${mountedSnapshot.script}\n${bridgeScript}\n${nativeAuthCompletionScript()}`}
-            allowsBackForwardNavigationGestures={backSwipeGated || historyBack}
+            allowsBackForwardNavigationGestures={false}
             renderError={() => <ErrorView retry={() => retryOnline()} />}
             onLoadStart={({ nativeEvent }) => {
               mainFrameUrl.current = nativeEvent.url
