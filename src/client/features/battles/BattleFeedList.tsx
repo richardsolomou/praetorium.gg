@@ -73,11 +73,11 @@ function BattlesSkeleton() {
       <Skeleton className="mb-3 h-5 w-24" />
       <div className="phone-bleed card-stack">
         {Array.from({ length: 2 }, (_, index) => (
-          <div key={index} className="space-y-2 border-y border-edge bleed-px-3 pt-2.5 pb-2" aria-hidden>
-            <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-10 w-1/3" />
-              <Skeleton className="h-7 w-20" />
-              <Skeleton className="h-10 w-1/3" />
+          <div key={index} className="flex flex-col items-center gap-2 border-y border-edge bleed-px-3 pt-3 pb-2.5" aria-hidden>
+            <div className="flex w-full items-center justify-between gap-3">
+              <Skeleton className="h-16 w-1/4" />
+              <Skeleton className="h-10 w-24" />
+              <Skeleton className="h-16 w-1/4" />
             </div>
             <Skeleton className="h-3 w-1/2" />
           </div>
