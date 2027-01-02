@@ -88,15 +88,15 @@ test('an import names a missing unit and lets the guest correct the text before 
   await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(1)
 })
 
-test('the first roster opens on its faction alone and says what it still needs', async ({ page }) => {
+test('the first roster opens on its faction alone and calls nothing wrong yet', async ({ page }) => {
   await page.goto('/rosters/new')
   await buildFaction(page, 'Necrons')
   const detachments = page.getByRole('button', { name: 'Detachments: Choose detachments', exact: true })
   await expect(detachments).toBeVisible()
-  await expect(page.locator('[data-roster-footer]')).toContainText('needs one to three Detachments')
+  await expect(page.locator('[data-roster-footer]')).toContainText('2000 left')
+  await expect(page.locator('[data-roster-footer]')).not.toContainText('Not legal')
   await pressDetachments(page, 'Awakened Dynasty')
   await expect(detachments).toHaveCount(0)
-  await expect(page.locator('[data-roster-footer]')).not.toContainText('needs one to three Detachments')
   await expect(page.getByRole('heading', { name: 'Add your first unit', exact: true })).toBeVisible()
   const choose = page.getByRole('button', { name: 'Choose a unit', exact: true })
   const search = page.getByPlaceholder('Search units, keywords, abilities…')

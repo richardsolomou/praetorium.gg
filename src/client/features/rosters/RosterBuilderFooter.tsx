@@ -56,7 +56,7 @@ type Props = {
 export function RosterBuilderFooter({
   loading,
   over,
-  illegal,
+  illegal: refused,
   points,
   limit,
   outOfDate,
@@ -87,9 +87,12 @@ export function RosterBuilderFooter({
   const footer = useRef<HTMLElement>(null)
   // Its height changes with its messages and the text size, and phone toasts stand on top of it.
   useHeightVariable(footer, '--roster-footer-height')
-  const blocking = blockingErrors(errors, waivedRules)
+  // An empty roster is unfinished rather than wrong.
+  const illegal = refused && hasUnits
+  const reported = hasUnits ? errors : []
+  const blocking = blockingErrors(reported, waivedRules)
   const waived = groupBy(
-    errors.filter((error) => !blocking.includes(error)),
+    reported.filter((error) => !blocking.includes(error)),
     (error) => error.message,
   )
   const [showWaived, setShowWaived] = useState(false)
