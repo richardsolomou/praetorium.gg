@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.17.2 (2027-01-02)
+
+### Patch Changes
+
+- 39d04be: [simulator] Work out new odds about five times faster when you change a modifier or a unit.
+
 ## 1.17.1 (2027-01-02)
 
 ### Patch Changes
