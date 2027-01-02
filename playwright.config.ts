@@ -39,7 +39,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   // The runner starts Node with isolated local Postgres, Centrifugo, and object data.
   webServer: {
-    command: 'pnpm exec tsx scripts/localDev.ts',
+    command: 'node --import tsx scripts/localDev.ts',
     // Otherwise the folder of the config that borrows this one, as `just capture` does.
     cwd: import.meta.dirname,
     env: {

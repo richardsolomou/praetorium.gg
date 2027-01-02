@@ -260,7 +260,17 @@ async function main() {
     if (existsSync(path.join(catalogueDirectory, 'revision.json'))) {
       environment.CATALOGUE_CANONICAL_FILE = path.join(buildDir, 'canonical-catalogue.json')
       environment.LOCAL_CANONICAL_FILE = environment.CATALOGUE_CANONICAL_FILE
-      await run('pnpm', ['catalogue:compile'])
+      const { runtimeCacheKey } = await import('./lib/catalogueRuntimeCache.ts')
+      // The seed bundle just recorded the compiler, so a restart on the same one and the same data has nothing to compile.
+      const { key: compiler } = JSON.parse(await readFile(path.join(buildDir, 'server/catalogue-compiler.json'), 'utf8')) as { key: string }
+      const key = runtimeCacheKey(catalogueDirectory, compiler)
+      const keyFile = `${environment.CATALOGUE_CANONICAL_FILE}.key`
+      const compiled = existsSync(environment.CATALOGUE_CANONICAL_FILE) && (await readFile(keyFile, 'utf8').catch(() => '')) === key
+      if (!compiled) {
+        await rm(keyFile, { force: true })
+        await run(process.execPath, ['--import', 'tsx', 'scripts/compileCatalogue.ts'])
+        await writeFile(keyFile, key)
+      }
     }
     environment.LOCAL_VITE_ORIGIN = `http://127.0.0.1:${internal.port}`
   }
