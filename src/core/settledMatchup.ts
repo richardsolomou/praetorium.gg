@@ -1,4 +1,4 @@
-import type { CombatPhase, CombatResult } from './combat'
+import { combatOpenings, type CombatPhase, type CombatResult } from './combat'
 import type { CombatAdjustments } from './combatAdjustments'
 import {
   combatMatchup,
@@ -29,7 +29,8 @@ export type SettledMatchup = {
 /** Every calculation one matchup takes: each weapon choice left open takes the option that does most, then both phases resolve. */
 export async function settledMatchup(matchup: UnsettledMatchup): Promise<SettledMatchup> {
   const { attacker, defender, adjustments, weaponModes, excluded, maxWork } = matchup
-  const resolve = (request: CombatRequest) => resolveCombatRequest(request, maxWork)
+  const openings = combatOpenings()
+  const resolve = (request: CombatRequest) => resolveCombatRequest(request, maxWork, openings)
   const preferences = await strongestWeaponPreferences(
     attacker,
     defender,

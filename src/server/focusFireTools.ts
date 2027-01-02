@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  combatOpenings,
   inRange,
   MAX_FOCUS_FIRE_ATTACKERS,
   reachesTarget,
@@ -132,6 +133,7 @@ export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRo
   // One budget bounds the whole call, so more attackers never multiply its work on the shared server; the searches
   // spend it in the order the attackers attack.
   const work: CombatWorkBudget = { each: COMBAT_TOOL_MAX_WORK, left: COMBAT_TOOL_MAX_WORK }
+  const openings = combatOpenings()
   const attacks: FocusFireStep[] = []
   for (const [at, turn] of turns.entries()) {
     const { side, phase, adjustments } = turn
@@ -142,7 +144,8 @@ export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRo
       inSequence(defender.snapshot),
       { preferences: input.attackers[at]!.weaponModes ?? {}, excluded: noExclusions(), allocation: [] },
       adjustments,
-      async (requests) => requests.map((request) => (request[phase] ? resolveCombatRequest(request, work) : { ranged: null, melee: null })),
+      async (requests) =>
+        requests.map((request) => (request[phase] ? resolveCombatRequest(request, work, openings) : { ranged: null, melee: null })),
     )
     // A search that ran out of the call's work skipped options, so its choice is not the best.
     if (work.exhausted) return combatRefused([OVER_BUDGET], 'refused')

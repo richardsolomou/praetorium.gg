@@ -815,11 +815,9 @@ function addInto(target: State, source: State, weight = 1) {
   for (let at = 0; at < target.length; at++) target[at]! += source[at]! * weight
 }
 
-const tailsOf = new WeakMap<Weights, Weights>()
-
 /**
- * Wounds one unsaved attack takes, by target group and wounds left on its current model; `spending` splits them by whether a single
- * damage re-roll is kept or spent.
+ * Wounds one unsaved attack takes, by target group and wounds left on its current model, never more than those left (`within`);
+ * `spending` splits them by whether a single damage re-roll is kept or spent.
  */
 type Losses = {
   readonly points: readonly (readonly Weights[])[]
@@ -830,11 +828,12 @@ type Losses = {
   readonly zeroed?: Layers['zeroed']
 }
 
-/** Discards whatever exceeds the model's `room` wounds. */
-function spread(result: State, at: number, weight: number, points: Weights, room: number) {
-  const tails = remember(tailsOf, points, () => points.map((_, from) => points.slice(from).reduce((total, chance) => total + chance, 0)))
-  for (let wounds = 0; wounds < Math.min(room, points.length); wounds++) result[at + wounds]! += weight * points[wounds]!
-  if (room < points.length) result[at + room]! += weight * tails[room]!
+/** Whatever exceeds the model's `room` wounds is lost with it. */
+const within = (points: Weights, room: number): Weights =>
+  room < points.length ? [...points.slice(0, room), points.slice(room).reduce((total, chance) => total + chance, 0)] : points
+
+function spread(result: State, at: number, weight: number, points: Weights) {
+  for (let wounds = 0; wounds < points.length; wounds++) result[at + wounds]! += weight * points[wounds]!
 }
 
 /**
@@ -864,9 +863,9 @@ function inflict(state: State, lost: Losses, layout: Allocation, applies?: (at: 
       }
       if (rerolls && lost.spending) {
         const [kept, spent] = lost.spending[group]![room]!
-        spread(result, base + at, weight, kept, room)
-        spread(result, base - cells + at, weight, spent, room)
-      } else spread(result, base + at, weight, lost.points[group]![room]!, room)
+        spread(result, base + at, weight, kept)
+        spread(result, base - cells + at, weight, spent)
+      } else spread(result, base + at, weight, lost.points[group]![room]!)
     }
   }
   return result
@@ -949,9 +948,9 @@ function packetLosses(weapon: CombatWeapon, target: CombatInput['target'], preve
   const fresh = mixed(rolled.map((chance, value) => [byRoll[value]!, chance]))
   const rerolls = rerollsDamage(weapon, target, prevention, halfRange)
   const byRoom = (room: number) => mixed(rolled.map((chance, value) => [rerolls(value, room) ? fresh : byRoll[value]!, chance]))
-  if (weapon.damageReroll === 'any') return Array.from({ length: wounds + 1 }, (_, room) => byRoom(room))
+  if (weapon.damageReroll === 'any') return Array.from({ length: wounds + 1 }, (_, room) => within(byRoom(room), room))
   const points = byRoom(1)
-  return Array.from({ length: wounds + 1 }, () => points)
+  return Array.from({ length: wounds + 1 }, (_, room) => within(points, room))
 }
 
 /** `packetLosses` split by whether a single damage re-roll is spent, by the same judgement as a free one. */
@@ -964,8 +963,8 @@ function packetSpending(weapon: CombatWeapon, target: CombatInput['target'], pre
   return Array.from({ length: wounds + 1 }, (_, room) => {
     const spends = (value: number) => !own(value, room) && single(value, room)
     return [
-      mixed(rolled.map((chance, value) => [own(value, room) ? fresh : byRoll[value]!, spends(value) ? 0 : chance])),
-      mixed(rolled.map((chance, value) => [fresh, spends(value) ? chance : 0])),
+      within(mixed(rolled.map((chance, value) => [own(value, room) ? fresh : byRoll[value]!, spends(value) ? 0 : chance])), room),
+      within(mixed(rolled.map((chance, value) => [fresh, spends(value) ? chance : 0])), room),
     ] as const
   })
 }
@@ -1337,12 +1336,46 @@ function poolSteps(
 
 const diceShares = new RecentlyUsed<string, Weights>(1_000)
 
+/** Rolls that fail against the same groups, by cell of `layout`; `share` is the chance a die not yet placed rolls one of them. */
+type SaveBand = { kind: number; share: number; fails: readonly boolean[] }
+
+/** Dice whose rolls do the same resolve in any order, so neighbouring rolls that fail against the same groups share a band. */
+function saveBands(
+  kinds: readonly number[],
+  weapon: CombatWeapon,
+  groups: readonly CombatTargetGroup[],
+  layout: Allocation,
+  faces: readonly [Weights, Weights],
+) {
+  const bands: (SaveBand & { weight: number; tail: number; failing: string })[] = []
+  for (let value = 1; value <= 6; value++)
+    for (const kind of kinds) {
+      const failed = groups.map((group) => !saveSucceeds(value, kind === 1, group, weapon))
+      const weight = faces[kind]![value]!
+      const failing = failed.join()
+      const last = bands.at(-1)
+      if (last?.kind === kind && last.failing === failing) {
+        last.weight += weight
+        last.share = last.tail > 0 ? last.weight / last.tail : 1
+        continue
+      }
+      const tail = faces[kind]!.slice(value).reduce((total, chance) => total + chance, 0)
+      const fails = Array.from(layout.group, (index) => index >= 0 && failed[index]!)
+      bands.push({ kind, weight, tail, failing, share: tail > 0 ? weight / tail : 1, fails })
+    }
+  // Once nothing left to roll can fail, the dice still held change nothing.
+  return bands.slice(0, bands.findLastIndex(({ fails }) => fails.some(Boolean)) + 1)
+}
+
+/** The states a pool's saves start from: `state` with each of `weights`, keyed by both counts still to roll. */
+type SaveStart = { state: State; weights: ReadonlyMap<number, number> }
+
 /**
  * Saves resolve from the lowest roll to the highest against whichever group is current (05.04), ordinary before critical at each face, so
- * a group change mid-pool uses the right save; `start` is keyed by both counts still to roll.
+ * a group change mid-pool uses the right save.
  */
 function allocateSaves(
-  start: Map<number, State>,
+  starts: readonly SaveStart[],
   weapon: CombatWeapon,
   input: CombatInput,
   layout: Allocation,
@@ -1353,79 +1386,122 @@ function allocateSaves(
   onFailed?: (mean: number) => void,
 ) {
   const cells = layout.total + 1
-  let states = start
-  const kinds = start.size && [...start.keys()].some((key) => key >= events) ? [0, 1] : [0]
-  for (let value = 1; value <= 6; value++)
-    for (const kind of kinds) {
-      const face = faces[kind]!
-      const tail = face.slice(value).reduce((total, weight) => total + weight, 0)
-      const share = tail > 0 ? face[value]! / tail : 1
-      const fails = Array.from(layout.group, (index) => index >= 0 && !saveSucceeds(value, kind === 1, input.target.groups[index]!, weapon))
-      const failing = fails.some(Boolean) ? (at: number) => fails[at]! : null
-      // Every die of the pool is rolled, so one left once the target is destroyed still fails against its last model's save.
-      const failsLast = fails[layout.total - 1]!
-      const failingShare = (state: State) =>
-        state.reduce((total, weight, index) => {
-          const at = index % cells
-          return (at === layout.total ? failsLast : fails[at]!) ? total + weight : total
-        }, 0)
-      const next = new Map<number, State>()
-      for (const [key, state] of states) {
-        const count = kind ? Math.floor(key / events) : key % events
-        let current = state
-        let further = 1
-        remember(diceShares, `${count}:${share}`, () => binomial(count, share)).forEach((weight, taken) => {
-          if (weight) {
-            const at = key - taken * (kind ? events : 1)
-            const into = next.get(at) ?? new Float64Array(state.length)
-            addInto(into, current, weight)
-            next.set(at, into)
-          }
-          further -= weight
-          if (!failing || taken === count) return
-          onFailed?.(further * failingShare(current))
-          current = inflict(current, lost, layout, failing)
-        })
+  const kinds = starts.some(({ weights }) => [...weights.keys()].some((key) => key >= events)) ? [0, 1] : [0]
+  const bands = saveBands(kinds, weapon, input.target.groups, layout, faces)
+  let from = starts
+  bands.forEach(({ kind, share, fails }, index) => {
+    const failing = fails.some(Boolean) ? (at: number) => fails[at]! : null
+    // Every die of the pool is rolled, so one left once the target is destroyed still fails against its last model's save.
+    const failsLast = fails[layout.total - 1]!
+    const failingShare = (state: State) => {
+      let total = 0
+      for (let cell = 0; cell < state.length; cell++) {
+        const at = cell % cells
+        if (at === layout.total ? failsLast : fails[at]) total += state[cell]!
       }
-      states = next
+      return total
     }
-  return states.get(0) ?? new Float64Array(size)
+    const stride = kind ? events : 1
+    // No later roll asks how many dice are left once the last band that can fail is placed.
+    const last = index === bands.length - 1
+    const next = new Map<number, State>()
+    /** By how many dice land in this band, for starts whose states are not multiples of one another. */
+    const waiting: State[] = []
+    const merging = last && from.length > 1
+    for (const { state, weights } of from) {
+      const held = [...weights].map(([key, weight]) => {
+        const count = kind ? Math.floor(key / events) : key % events
+        return { key, weight, count, placed: remember(diceShares, `${count}:${share}`, () => binomial(count, share)), further: 1 }
+      })
+      const most = Math.max(0, ...held.map(({ count }) => count))
+      let current = state
+      for (let taken = 0; taken <= most; taken++) {
+        let ending = 0
+        let further = 0
+        for (const dice of held) {
+          if (taken > dice.count) continue
+          const weight = dice.weight * dice.placed[taken]!
+          dice.further -= dice.placed[taken]!
+          if (taken < dice.count) further += dice.weight * dice.further
+          if (last) ending += weight
+          else if (weight) addInto(stateAt(next, dice.key - taken * stride, size), current, weight)
+        }
+        if (merging) {
+          if (ending) addInto((waiting[taken] ??= new Float64Array(size)), current, ending)
+          continue
+        }
+        if (ending) addInto(stateAt(next, 0, size), current, ending)
+        if (!failing || taken === most) continue
+        onFailed?.(further * failingShare(current))
+        current = inflict(current, lost, layout, failing)
+      }
+    }
+    if (merging) {
+      let current = new Float64Array(size)
+      for (let taken = waiting.length - 1; taken >= 0; taken--) {
+        if (waiting[taken]) addInto(current, waiting[taken])
+        if (!taken) break
+        onFailed?.(failingShare(current))
+        current = inflict(current, lost, layout, failing!)
+      }
+      next.set(0, current)
+    }
+    from = [...next].map(([key, state]) => ({ state, weights: new Map([[key, 1]]) }))
+  })
+  const result = new Float64Array(size)
+  for (const { state, weights } of from) for (const weight of weights.values()) addInto(result, state, weight)
+  return result
 }
+
+function stateAt(states: Map<number, State>, key: number, size: number) {
+  return remember(states, key, () => new Float64Array(size))
+}
+
+/** What an unsaved attack takes off each group's models, `mortal` where it wounds devastatingly. */
+function weaponLosses(weapon: CombatWeapon, { target }: CombatInput, halfRange: boolean, spending: boolean, mortal: boolean) {
+  const packets = target.groups.map((group) => {
+    const protection = combatGroupProtection(target, group)
+    const prevention = Math.min(
+      protection.feelNoPain ?? 7,
+      weapon.psychic ? (protection.psychicFeelNoPain ?? 7) : 7,
+      mortal ? (protection.mortalFeelNoPain ?? 7) : 7,
+    )
+    return [protection, prevention, group.wounds] as const
+  })
+  return {
+    points: packets.map((packet) => packetLosses(weapon, packet[0], packet[1], halfRange, packet[2])),
+    ...(spending ? { spending: packets.map((packet) => packetSpending(weapon, packet[0], packet[1], halfRange, packet[2])) } : {}),
+  }
+}
+
+/** Everything of a weapon's attacks that no state of the target changes, `pools` by the re-rolls they start with. */
+function weaponAttacks(weapon: CombatWeapon, input: CombatInput, toughness: number, models: number, space: RerollSpace, rerolls: number) {
+  const plan = weaponPlan(weapon, input, toughness, models)
+  const attack = attackOutcomes(weapon, input, plan, space)
+  const pools = new Map<number, ReturnType<typeof attackPools>>()
+  const losses = (mortal: boolean) => weaponLosses(weapon, input, plan.halfRange, rerolls > 1, mortal)
+  return {
+    plan,
+    ordinary: losses(false),
+    devastating: plan.devastating ? losses(true) : undefined,
+    poolsFrom: (start: number) => remember(pools, start, () => attackPools(weapon, plan, models, space, attack, start)),
+  }
+}
+type WeaponAttacks = ReturnType<typeof weaponAttacks>
 
 function resolvePool(
   state: State,
   weapon: CombatWeapon,
   input: CombatInput,
   layout: Allocation,
-  plan: ReturnType<typeof weaponPlan>,
+  { plan, ordinary, devastating }: WeaponAttacks,
   pool: Float64Array,
   layers: Layers,
   onFailed?: (mean: number) => void,
 ) {
   const { target } = input
   const cells = layout.total + 1
-  const losses = (mortal: boolean): Losses => {
-    const packets = target.groups.map((group) => {
-      const protection = combatGroupProtection(target, group)
-      const prevention = Math.min(
-        protection.feelNoPain ?? 7,
-        weapon.psychic ? (protection.psychicFeelNoPain ?? 7) : 7,
-        mortal ? (protection.mortalFeelNoPain ?? 7) : 7,
-      )
-      return [protection, prevention, group.wounds] as const
-    })
-    return {
-      points: packets.map((packet) => packetLosses(weapon, packet[0], packet[1], plan.halfRange, packet[2])),
-      rerolls: layers.rerolls,
-      // Devastating Wounds allow no save, so no rule that waits for one covers them.
-      ...(mortal ? {} : { zeroed: layers.zeroed }),
-      ...(layers.rerolls > 1
-        ? { spending: packets.map((packet) => packetSpending(weapon, packet[0], packet[1], plan.halfRange, packet[2])) }
-        : {}),
-    }
-  }
-  const ordinaryLost = losses(false)
-  const devastatingLost = losses(true)
+  const ordinaryLost: Losses = { ...ordinary, rerolls: layers.rerolls, zeroed: layers.zeroed }
   const devastatingStride = plan.stride('devastating')
   const saveStride = devastatingStride ? plan.events : 1
   const saveCells = pool.length / (devastatingStride ? plan.events : 1)
@@ -1437,23 +1513,18 @@ function resolvePool(
     for (let cell = 0; cell < saveCells && !present; cell++) present = pool[count * devastatingStride + cell * saveStride]! > 0
     if (!present && count) break
     afterDevastating.push(present ? devastated : new Float64Array(0))
-    devastated = inflict(devastated, devastatingLost, layout)
-  }
-  // Every devastating count leads into the same saves, so their starting states combine first.
-  const combined = (cell: number, part?: (at: number) => boolean) => {
-    const into = new Float64Array(state.length)
-    afterDevastating.forEach((before, count) => {
-      const weight = pool[count * devastatingStride + cell * saveStride]!
-      if (!weight || !before.length) return
-      for (let at = 0; at < into.length; at++) if (!part || part(at % cells)) into[at]! += weight * before[at]!
-    })
-    return into
+    // Devastating Wounds allow no save, so no rule that waits for one covers them.
+    if (devastating) devastated = inflict(devastated, { ...devastating, rerolls: layers.rerolls }, layout)
   }
   if (plan.failChances) {
     let result = new Float64Array(state.length)
     for (let failed = plan.events - 1; failed >= 0; failed--) {
       result = failed === plan.events - 1 ? result : inflict(result, ordinaryLost, layout)
-      addInto(result, combined(failed))
+      // Every devastating count leads into the same saves, so their starting states combine first.
+      afterDevastating.forEach((before, count) => {
+        const weight = pool[count * devastatingStride + failed * saveStride]!
+        if (weight && before.length) addInto(result, before, weight)
+      })
     }
     return result
   }
@@ -1462,16 +1533,20 @@ function resolvePool(
   const rolls = target.saveReroll && target.saveReroll !== 'none' ? target.groups.map((_, index) => index) : [0]
   for (const rolling of rolls) {
     // Devastating wounds can already have destroyed the target; its last group's re-rolls then stand for the dice left.
-    const part =
-      rolls.length > 1 ? (at: number) => (layout.group[at]! < 0 ? target.groups.length - 1 : layout.group[at]!) === rolling : undefined
-    const start = new Map<number, State>()
-    for (let cell = 0; cell < saveCells; cell++) {
-      const into = combined(cell, part)
-      if (into.some((weight) => weight > 0)) start.set(cell, into)
-    }
+    const currentGroup = (at: number) => (layout.group[at]! < 0 ? target.groups.length - 1 : layout.group[at]!)
+    const starts = afterDevastating.flatMap((before, count): SaveStart[] => {
+      const part = rolls.length > 1 ? before.map((weight, at) => (currentGroup(at % cells) === rolling ? weight : 0)) : before
+      if (!part.some((weight) => weight > 0)) return []
+      const weights = new Map<number, number>()
+      for (let cell = 0; cell < saveCells; cell++) {
+        const weight = pool[count * devastatingStride + cell * saveStride]!
+        if (weight) weights.set(cell, weight)
+      }
+      return [{ state: part, weights }]
+    })
     const group = target.groups[rolling]!
     const faces = [plan.saveFaces(false, group), plan.saveFaces(plan.separateCritical, group)] as const
-    addInto(result, allocateSaves(start, weapon, input, layout, faces, ordinaryLost, plan.events, state.length, onFailed))
+    addInto(result, allocateSaves(starts, weapon, input, layout, faces, ordinaryLost, plan.events, state.length, onFailed))
   }
   return result
 }
@@ -1566,11 +1641,13 @@ const meanLost = (states: Iterable<State>, cells: number) => {
 }
 
 /**
- * The target's state after each of a first phase's weapons, keyed by everything resolved up to it, for a caller trying many attacks that
- * begin alike.
+ * For a caller trying many attacks that share weapons or begin alike: `states` holds the target's after each of a first phase's weapons,
+ * keyed by everything resolved up to it, and `attacks` what each weapon does whatever the target's state.
  */
-type CombatOpenings = RecentlyUsed<string, Map<number, State>>
-export const combatOpenings = (): CombatOpenings => new RecentlyUsed(2_000)
+export type CombatOpenings = { states: RecentlyUsed<string, Map<number, State>>; attacks: RecentlyUsed<string, WeaponAttacks> }
+export const combatOpenings = (): CombatOpenings => ({ states: new RecentlyUsed(2_000), attacks: new RecentlyUsed(500) })
+/** A weapon whose pools hold more cells than this is worked out again rather than kept. */
+const MAX_KEPT_POOL = 5_000
 
 function resolveCombat(
   input: CombatInput,
@@ -1640,12 +1717,14 @@ function resolveCombat(
     return parts
   }
   // A breakdown counts its steps as each weapon resolves, so it is never resumed.
-  const resumed = breakdown ? undefined : openings
+  const resumed = breakdown ? undefined : openings?.states
   // The re-rolls still unspent number the states, and a weapon yet to resolve can add one (`unmodifiedSix`).
-  let opening = resumed ? JSON.stringify([models, space.counts, { ...input, weapons: [] }]) : ''
+  const setting = openings ? JSON.stringify([models, space.counts, { ...input, weapons: [] }]) : ''
+  let opening = setting
   for (const weapon of input.weapons) {
+    const described = openings ? JSON.stringify(weapon) : ''
     if (resumed) {
-      opening += JSON.stringify(weapon)
+      opening += described
       const reached = resumed.get(opening)
       if (reached) {
         held = reached
@@ -1668,14 +1747,16 @@ function resolveCombat(
       parts.set(start, byToughness(from))
     }
     for (const toughness of new Set([...parts.values()].flatMap((part) => [...part.keys()]))) {
-      const plan = weaponPlan(weapon, faced, toughness, models)
-      const attack = attackOutcomes(weapon, faced, plan, space)
+      const attacking = `${toughness}${setting}${described}`
+      const attacks = openings?.attacks.get(attacking) ?? weaponAttacks(weapon, faced, toughness, models, space, layers.rerolls)
+      const { plan } = attacks
+      if (plan.events ** plan.dimensions.length <= MAX_KEPT_POOL) openings?.attacks.set(attacking, attacks)
       for (const [start, part] of parts) {
         const before = part.get(toughness)
         if (!before) continue
         const onFailed = steps && ((mean: number) => (steps.unsaved += mean))
-        for (const [end, pool] of attackPools(weapon, plan, models, space, attack, start))
-          addInto(into(end), resolvePool(before, weapon, faced, layout, plan, pool, layers, onFailed))
+        for (const [end, pool] of attacks.poolsFrom(start))
+          addInto(into(end), resolvePool(before, weapon, faced, layout, attacks, pool, layers, onFailed))
         if (!steps) continue
         const standing = before.reduce((total, weight) => total + weight, 0)
         const means = poolSteps(weapon, faced, plan, models, space, start)
@@ -1748,7 +1829,7 @@ function mostKills(input: CombatInput, models: number) {
   return attacks + mortals
 }
 
-function uncappedMeans(inputs: readonly CombatInput[], capped: CombatResult, maxWork: number) {
+function uncappedMeans(inputs: readonly CombatInput[], capped: CombatResult, maxWork: number, openings?: CombatOpenings) {
   if (inputs.some((input) => input.target.groups.length !== 1)) return undefined
   const models = targetModels(inputs[0]!.target)
   const reach = inputs.reduce((total, input) => total + mostKills(input, models), 0)
@@ -1767,7 +1848,7 @@ function uncappedMeans(inputs: readonly CombatInput[], capped: CombatResult, max
   }))
   let result: CombatResult
   try {
-    result = combatResult(...resolveSequence(inflated, maxWork, models), inflated[0]!.target)
+    result = combatResult(...resolveSequence(inflated, maxWork, models, [], undefined, undefined, openings), inflated[0]!.target)
   } catch {
     return undefined
   }
@@ -1820,7 +1901,7 @@ export function calculateCombatSequence(
   const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, undefined, steps, openings), target)
   if (steps) result.breakdown = placedBreakdown(steps, scenarios[0]!)
   // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip.
-  return uncapped && typeof maxWork === 'number' ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
+  return uncapped && typeof maxWork === 'number' ? { ...result, ...uncappedMeans(inputs, result, maxWork, openings) } : result
 }
 
 /** Weapons out of range make no attacks and are left out. */
@@ -1982,7 +2063,7 @@ function resolveSequence(
 export function calculateCombat(
   scenario: CombatInput,
   maxWork?: number | CombatWorkBudget,
-  { breakdown = false }: { breakdown?: boolean } = {},
+  options: { breakdown?: boolean; openings?: CombatOpenings } = {},
 ): CombatResult {
-  return calculateCombatSequence([scenario], maxWork, [], { breakdown })
+  return calculateCombatSequence([scenario], maxWork, [], options)
 }
