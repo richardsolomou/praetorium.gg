@@ -107,7 +107,7 @@ describe.skipIf(!holdsSummaries(source))('recorded combat readings', () => {
           custom: {
             abilities: [
               { name: 'Aura', description: 'This drill improves accuracy.', grants: { lethal: true } },
-              { name: 'Words', description: 'Each time a model in this unit makes an attack, add 1 to the Hit roll.' },
+              { name: 'Words', description: 'This drill gives the squad +1 to Hit rolls.' },
             ],
           },
         },

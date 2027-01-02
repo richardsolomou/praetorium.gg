@@ -58,7 +58,7 @@ it('explains a faction keyword VS Data marks by the rule the datasheet names for
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
-  const rule = { name: 'Anathema Psykana', description: 'Each time an attack targets this unit, subtract 1 from the Wound roll.' }
+  const rule = { name: 'Anathema Psykana', description: 'Attacks against this unit get -1 to Wound rolls.' }
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
