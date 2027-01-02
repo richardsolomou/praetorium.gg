@@ -34,7 +34,7 @@ function repositoryFor({
   return {
     groupByToken: vi.fn().mockResolvedValue(groupRecord(members, visibility, '1:1')),
     battlesByGroup: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor: null }),
-    practiceOpponents: vi.fn().mockResolvedValue([]),
+    practiceOpponentIds: vi.fn().mockResolvedValue([]),
     profilesByIds: vi.fn().mockResolvedValue(new Map()),
   }
 }

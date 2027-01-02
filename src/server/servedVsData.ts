@@ -2,15 +2,19 @@ import { app } from './app'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import type { BattleView } from '../core/battleView'
 import { reminderSummary, ruleSummaryFinder, servedRuleSummary } from './referenceSummaries'
+import { cachedIn } from '../core/collections'
+import type { VsDataUnits } from '../shared/vsData'
 import { unitsInBook } from '../shared/vsDataAbilities'
 import type { VsDataSummaries } from './vsDataSummaries'
+
+const unitsByBook = new WeakMap<VsDataUnits, Map<string, VsDataUnits>>()
 
 export const servedVsDataSummaries = () => app().vsDataSummaries()
 
 /** As datasheets and combatants read a catalogue's units. */
 export const vsDataUnitsOf = (summaries: VsDataSummaries | null, catalogueId: string) => {
   const units = summaries?.unitsIn(catalogueEditionId(catalogueId))
-  return units && unitsInBook(units, catalogueId)
+  return units && cachedIn(unitsByBook, units, catalogueId, () => unitsInBook(units, catalogueId))
 }
 
 export const servedVsDataUnits = async (catalogueId: string) => vsDataUnitsOf(await servedVsDataSummaries(), catalogueId)

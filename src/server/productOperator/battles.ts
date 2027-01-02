@@ -60,6 +60,7 @@ const battleFeedResult = z.object({
   ),
   nextCursor: feedCursor.nullable(),
 })
+const battleRevisions = z.array(z.object({ battleId: z.string(), revision: z.number().int().nonnegative() }))
 const submission = z.object({
   applied: z.boolean().optional(),
   /** Set when the command listed a draft for the first time: every place filled and every army chosen. */
@@ -100,13 +101,17 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
+    async playedBattleRevisions() {
+      return this.read('played_battle_revisions', [], battleRevisions)
+    }
+
+    async playedBattleCards(battleIds: readonly string[]) {
+      return this.read('played_battle_cards', [battleIds], battleFeedResult.shape.battles)
+    }
+
     /** For the battles whose stored summary tells, the revision `playedBattlesForOperator` would give now. */
     async playedRevisionsForOperator(battleIds: readonly string[], viewerId: string | null) {
-      return this.read(
-        'played_revisions_for_operator',
-        [battleIds, viewerId ?? ''],
-        z.array(z.object({ battleId: z.string(), revision: z.number().int().nonnegative() })),
-      )
+      return this.read('played_revisions_for_operator', [battleIds, viewerId ?? ''], battleRevisions)
     }
 
     async createBattle(input: {
@@ -278,7 +283,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async externalAccountLinkState(source: ImportSource, playerId: string, userId: string): Promise<ExternalLinkState> {
-      return this.read('external_account_link_state', [source, playerId, userId], externalLinkState, false)
+      return this.read('external_account_link_state', [source, playerId, userId], externalLinkState)
     }
 
     async externalAccountsByUser(userId: string) {
@@ -297,21 +302,18 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return (await this.read('battle_by_token', [token], readSnapshot.nullable())) ?? undefined
     }
 
-    async battleFeed(
-      input: {
-        scope: 'user' | 'sealed-event' | 'group' | 'group-league' | 'public' | 'friends' | 'profile'
-        userId?: string | null
-        viewerId?: string | null
-        withUserId?: string | null
-        hostToken?: string | null
-        eventToken?: string | null
-        groupToken?: string
-        before?: { at: number; id: string } | null
-        order?: BattleOrder
-        limit: number
-      },
-      shared = true,
-    ) {
+    async battleFeed(input: {
+      scope: 'user' | 'sealed-event' | 'group' | 'group-league' | 'public' | 'friends' | 'profile'
+      userId?: string | null
+      viewerId?: string | null
+      withUserId?: string | null
+      hostToken?: string | null
+      eventToken?: string | null
+      groupToken?: string
+      before?: { at: number; id: string } | null
+      order?: BattleOrder
+      limit: number
+    }) {
       return this.read(
         'battle_feed',
         [
@@ -329,7 +331,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
           }),
         ],
         battleFeedResult,
-        shared,
       )
     }
 

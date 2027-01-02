@@ -22,10 +22,11 @@ export type GroupSummary = {
   rivalries: Rivalry[]
 }
 
+/** Answers for any time, so a caller that keeps it counts the battles once. */
 export function groupSummary(
   battles: readonly StandingBattle[],
-  { members, exclude, now }: { members: ReadonlySet<string>; exclude: readonly string[]; now: number },
-): GroupSummary {
+  { members, exclude }: { members: ReadonlySet<string>; exclude: readonly string[] },
+): (now: number) => GroupSummary {
   const finished = battles.filter((battle) => battle.status === 'finished')
   const factions = new Map<string, { faction: StandingFaction; seats: number }>()
   for (const faction of finished.flatMap((battle) => battle.factions)) {
@@ -56,11 +57,8 @@ export function groupSummary(
       }),
     )
   }
-  const lately = finished.filter((battle) => now - battle.lastActivity <= RECENT_DAYS * DAY_MS)
-  return {
-    recent: lately.length,
-    live: battles.filter((battle) => battle.status === 'playing' && now - battle.lastActivity <= LIVE_DAYS * DAY_MS).length,
-    active: new Set(lately.flatMap((battle) => battle.playerIds.filter((id) => members.has(id)))).size,
+  const playing = battles.filter((battle) => battle.status === 'playing')
+  const counts = {
     factions: [...factions.values()]
       .toSorted((one, other) => other.seats - one.seats || one.faction.displayName.localeCompare(other.faction.displayName))
       .slice(0, FACTIONS_SHOWN),
@@ -68,5 +66,14 @@ export function groupSummary(
     rivalries: [...rivalries.values()]
       .toSorted((one, other) => other.battles - one.battles || other.lastPlayed - one.lastPlayed)
       .slice(0, RIVALRIES_SHOWN),
+  }
+  return (now) => {
+    const lately = finished.filter((battle) => now - battle.lastActivity <= RECENT_DAYS * DAY_MS)
+    return {
+      recent: lately.length,
+      live: playing.filter((battle) => now - battle.lastActivity <= LIVE_DAYS * DAY_MS).length,
+      active: new Set(lately.flatMap((battle) => battle.playerIds.filter((id) => members.has(id)))).size,
+      ...counts,
+    }
   }
 }

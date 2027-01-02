@@ -413,7 +413,7 @@ async function unstored(armies: PlayedArmies) {
 async function storePlayedSummaries() {
   const battles = app().service.battleFeedService
   const open: PlayedArmies[number][] = []
-  for await (const { armies } of battles.playedArmyPages(await app().battleFactionsFor(), false)) {
+  for await (const { armies } of battles.playedArmyPages(await app().battleFactionsFor())) {
     const read = armies.map(({ army }) => army)
     open.push(...(await unstored(read)).map((index) => read[index]!))
   }

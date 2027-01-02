@@ -16,6 +16,7 @@ export type BattleSeats = { battle: Snapshot['battle']; players: BattlePlayer[] 
 export type BattleHistory = BattleSeats & { log: Snapshot['log']; imported?: true }
 /** A battle as a list reads it, with the digest of its log in place of the log. */
 export type BattleCard = BattleSeats & { digest: BattleDigest; at: number }
+type PlayedCard = BattleCard & { revision: number }
 
 function seatPlayer(
   profiles: ReadonlyMap<string, Omit<BattlePlayer, 'side' | 'automated'>>,
@@ -50,6 +51,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'battleGroups',
     'battleChanges',
     'battleChangesRevision',
+    'playedBattleRevisions',
     'playedRevisionsForOperator',
     'submit',
   ])(Base) {
@@ -89,14 +91,14 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return rows.map(({ seats, ...row }) => ({ ...row, players: seats.map((seat) => seatPlayer(profiles, seat)) }))
     }
 
-    private async feed(input: Parameters<ProductOperator['battleFeed']>[0], shared = true) {
-      const page = await this.product.battleFeed(input, shared)
-      const battles: (BattleCard & { revision: number })[] = (await this.withPlayers(page.battles)).map((row) => ({
-        ...row,
-        // A page an earlier release cached names none; -1 matches no stored summary, so its armies are priced live.
-        revision: row.revision ?? -1,
-      }))
-      return { battles, nextCursor: page.nextCursor }
+    private async cards(rows: Awaited<ReturnType<ProductOperator['battleFeed']>>['battles']): Promise<PlayedCard[]> {
+      // A page an earlier release cached names no revision; -1 matches no stored summary, so its armies are priced live.
+      return (await this.withPlayers(rows)).map((row) => ({ ...row, revision: row.revision ?? -1 }))
+    }
+
+    private async feed(input: Parameters<ProductOperator['battleFeed']>[0]) {
+      const page = await this.product.battleFeed(input)
+      return { battles: await this.cards(page.battles), nextCursor: page.nextCursor }
     }
 
     async battlesByUser(userId: string, page?: { limit: number; before?: BattlesCursor | null; withUserId?: string; order?: BattleOrder }) {
@@ -135,12 +137,13 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return (await this.feed({ scope: 'group-league', groupToken, eventToken: pastLeagueId, limit: 500 })).battles
     }
 
-    /** `shared: false` reads past the shared answer cache (`ProductClient.read`). */
-    async publicBattles(
-      page: { limit: number; before?: BattlesCursor | null; viewerId?: string | null; order?: BattleOrder },
-      shared = true,
-    ) {
-      return this.feed({ scope: 'public', viewerId: page.viewerId, before: page.before, order: page.order, limit: page.limit }, shared)
+    async publicBattles(page: { limit: number; before?: BattlesCursor | null; viewerId?: string | null; order?: BattleOrder }) {
+      return this.feed({ scope: 'public', viewerId: page.viewerId, before: page.before, order: page.order, limit: page.limit })
+    }
+
+    /** At most 500, leaving out battles the public feed no longer shows as played. */
+    async playedBattleCards(battleIds: readonly string[]) {
+      return this.cards(await this.product.playedBattleCards(battleIds))
     }
 
     async battlesByFriends(userId: string, page: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) {

@@ -1,5 +1,6 @@
-import { and, desc, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { chunks, RecentlyUsed } from '../../../core/collections'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
@@ -24,7 +25,7 @@ import { isPatrolList } from '../../../core/combatPatrol'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
-import { rosterPrices, rosters } from '../../../db/schema'
+import { armySummaries, rosterPrices, rosters } from '../../../db/schema'
 import { pricingFingerprint } from '../../pricingFingerprint'
 import { rosterFromRow } from '../../rosterPersistence'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
@@ -48,7 +49,7 @@ import {
   recordRosterRevision,
   moveHeartsToFavourites,
   pageCursorInput,
-  playedInPublic,
+  playedInPublicIds,
   parseRoster,
   recheckAchievements,
   removeFromCollectionIn,
@@ -102,12 +103,32 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
   const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
-  const outside = inPointsRangeUnder ? await outsidePointsRange(tx, inPointsRangeUnder) : null
+  const [outside, friendIds, listed] = await Promise.all([
+    inPointsRangeUnder ? outsidePointsRange(tx, inPointsRangeUnder) : null,
+    audience === 'friends' ? acceptedFriendIds(tx, viewerId!) : undefined,
+    // Only what `discoveryPage` reads of every list; the page's own are read in full after it.
+    tx.sql.execute<{
+      id: string
+      userId: string
+      name: string
+      limit: number
+      catalogueId: string
+      detachmentId: string | null
+      disposition: string | null
+      createdAt: string
+      updatedAt: string
+    }>(sql`
+      select id, user_id as "userId", name, "limit", catalogue_id as "catalogueId", detachment_id as "detachmentId", disposition,
+        created_at as "createdAt", updated_at as "updatedAt"
+      from rosters
+      where visibility = 'public' and has_custom_units is not true
+        ${query.catalogueIds && !query.tally ? sql`and catalogue_id = any(${sql.param(query.catalogueIds)})` : sql``}`),
+  ])
   // A list with a custom unit is never discovered, counted or trending, though friends still see each other's Combat Patrols.
-  const rows = (await tx.db.rosterHeaders.visibility.filter('public'))
-    .filter((row) => !row.hasCustomUnits && !outside?.has(row.id) && !(audience === 'public' && takesPatrol(row)))
-    .map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) }))
-  const page = discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined)
+  const rows = listed
+    .filter((row) => !outside?.has(row.id) && !(audience === 'public' && takesPatrol(row)))
+    .map((row) => ({ ...row, visibility: 'public', createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt) }))
+  const page = discoveryPage(rows, query, friendIds)
   const full = await rostersInOrder(
     tx,
     page.rows.map((row) => row.id),
@@ -119,12 +140,14 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
  * `version` is the transaction that last wrote the row, since `updatedAt` stays when a roster's translations rewrite its picks.
  */
 export const discoverableRosterVersions = readProcedure({}, async (tx) => {
-  const rows = await tx.sql
-    .select({ id: rosters.id, version: sql<string>`xmin::text`, detachmentId: rosters.detachmentId })
-    .from(rosters)
-    .where(and(eq(rosters.visibility, 'public'), sql`${rosters.hasCustomUnits} is not true`))
-    .orderBy(desc(rosters.updatedAt), rosters.id)
-  return rows.flatMap((row) => (takesPatrol(row) ? [] : [{ id: row.id, version: row.version }]))
+  const rows = await tx.sql.execute<{ id: string; version: string; detachmentId: string | null }>(sql`
+    select id, xmin::text as version, detachment_id as "detachmentId"
+    from rosters
+    where visibility = 'public' and has_custom_units is not true
+    order by updated_at desc, id`)
+  const listed = rows.filter((row) => !takesPatrol(row))
+  // Two lists of text rather than thousands of objects, each of which would be copied and checked on its way out.
+  return { ids: listed.map((row) => row.id), versions: listed.map((row) => row.version) }
 })
 
 /** Those of these rosters `discoverRosters` would still list, in the order given: one made private or deleted since is left out. */
@@ -136,6 +159,10 @@ export const discoverableRostersByIds = readProcedure({ ids: t.array(t.string())
 
 const currentRevision = (revisions: PriceRevisions) => sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`
 
+const ANSWERS_BATCH = 500
+/** Whether a price answers for its roster, by what was compared, since reading picks to compare them is most of the work. */
+const priceAnswers = new RecentlyUsed<string, { compared: string; answers: boolean }>(20_000)
+
 /**
  * Compares picks here, not in SQL, since a release without this table can rewrite a roster's picks at the same version and only
  * the price's fingerprint shows that.
@@ -145,7 +172,13 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
   const cap = sql`coalesce(${rosters.pointsBudget}, ${rosters.limit})::bigint`
   const points = sql`${rosterPrices.points}::bigint`
   const found = await tx.sql
-    .select({ roster: rosters, input: rosterPrices.input, catalogueId: rosterPrices.catalogueId })
+    .select({
+      id: rosters.id,
+      // The transaction that last wrote the row, since a rewrite of its picks can keep `updatedAt`.
+      written: sql<string>`${rosters}.xmin::text`,
+      input: rosterPrices.input,
+      catalogueId: rosterPrices.catalogueId,
+    })
     .from(rosterPrices)
     .innerJoin(rosters, and(eq(rosters.id, rosterPrices.rosterId), eq(rosters.updatedAt, rosterPrices.updatedAt)))
     .where(
@@ -155,7 +188,22 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
         or(isNull(rosterPrices.points), sql`${points} * 10 < ${cap} * 9`, sql`${points} * 10 > ${cap} * 11`),
       ),
     )
-  return new Set(found.flatMap((row) => (answers(row) ? [row.roster.id] : [])))
+  const outside = new Set<string>()
+  const unknown = new Map<string, (typeof found)[number] & { compared: string }>()
+  for (const row of found) {
+    const compared = JSON.stringify([row.written, row.input, row.catalogueId])
+    const known = priceAnswers.get(row.id)
+    if (known?.compared !== compared) unknown.set(row.id, { ...row, compared })
+    else if (known.answers) outside.add(row.id)
+  }
+  for (const ids of chunks([...unknown.keys()], ANSWERS_BATCH))
+    for (const roster of await tx.sql.select().from(rosters).where(inArray(rosters.id, ids))) {
+      const row = unknown.get(roster.id)!
+      const answered = answers({ roster, ...row })
+      priceAnswers.set(roster.id, { compared: row.compared, answers: answered })
+      if (answered) outside.add(roster.id)
+    }
+  return outside
 }
 
 /** Picks that no longer read leave the roster to its reader. */
@@ -1159,30 +1207,46 @@ export const lookUpArmySummaries = readProcedure({ lookups: t.string() }, async 
 
 export const armySummaryCount = readProcedure({}, async (tx) => tx.db.armySummaries.count())
 
-async function summarySourceHolds(tx: Context, row: StoredArmySummary) {
-  if (row.battleId === null) {
-    const roster = await tx.db.rosters.id.find(row.key)
-    return roster?.userId === row.userId && roster.visibility === 'public'
-  }
-  const battle = await tx.db.battles.id.find(row.battleId)
-  if (row.key !== `${battle?.token}:${row.userId}`) return false
-  if (!(await tx.db.battleUsers.battleId.filter(row.battleId)).some((seat) => seat.userId === row.userId)) return false
-  return playedInPublic(tx, row.battleId)
+/** The keys whose list is still one anyone may read, seated as the row names it. */
+async function summarySources(tx: Context, rows: readonly StoredArmySummary[]) {
+  const battleIds = [...new Set(rows.flatMap((row) => (row.battleId === null ? [] : [row.battleId])))]
+  const [rosterRows, battleRows, seatRows, played] = await Promise.all([
+    tx.db.rosterHeaders.id.filterAny(rows.flatMap((row) => (row.battleId === null ? [row.key] : []))),
+    tx.db.battles.id.filterAny(battleIds),
+    tx.db.battleUsers.battleId.filterAny(battleIds),
+    playedInPublicIds(tx, battleIds),
+  ])
+  const owners = new Map(rosterRows.flatMap((roster) => (roster.visibility === 'public' ? [[roster.id, roster.userId]] : [])))
+  const tokens = new Map(battleRows.map((battle) => [battle.id, battle.token]))
+  const seats = new Set(seatRows.map((seat) => JSON.stringify([seat.battleId, seat.userId])))
+  return (row: StoredArmySummary) =>
+    row.battleId === null
+      ? owners.get(row.key) === row.userId
+      : row.key === `${tokens.get(row.battleId)}:${row.userId}` &&
+        seats.has(JSON.stringify([row.battleId, row.userId])) &&
+        played.has(row.battleId)
 }
 
 /** A list deleted or hidden since is left out. */
 export const storeArmySummaries = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(storedArmySummarySchema.array().max(ARMY_SUMMARIES_MAX), input.rows, 'Invalid army summaries')
-  for (const row of rows) {
-    if (!(await summarySourceHolds(tx, row))) continue
-    const { points, problem, fielded, battleId, ...kept } = row
-    const next = {
-      ...kept,
-      battleId: battleId ?? undefined,
-      points: points ?? undefined,
-      problem: problem ?? undefined,
-      fielded: JSON.stringify(fielded),
-    }
-    await tx.db.armySummaries.key.upsert(next)
-  }
+  const holds = await summarySources(tx, rows)
+  // One row per list, since one statement cannot write a row twice.
+  const kept = new Map(rows.filter(holds).map((row) => [row.key, { ...row, fielded: JSON.stringify(row.fielded) }]))
+  if (!kept.size) return
+  await tx.sql
+    .insert(armySummaries)
+    .values([...kept.values()])
+    .onConflictDoUpdate({
+      target: armySummaries.key,
+      set: {
+        userId: sql`excluded.user_id`,
+        battleId: sql`excluded.battle_id`,
+        fingerprint: sql`excluded.fingerprint`,
+        catalogueId: sql`excluded.catalogue_id`,
+        points: sql`excluded.points`,
+        problem: sql`excluded.problem`,
+        fielded: sql`excluded.fielded`,
+      },
+    })
 })

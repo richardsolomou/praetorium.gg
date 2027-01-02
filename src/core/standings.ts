@@ -184,6 +184,17 @@ export function rateBattle(battle: StandingBattle, held: (table: string, seat: n
   return after.map((skill, seat) => shownRating(skill) - shownRating(before[seat]!))
 }
 
+const inOrder = <B extends StandingBattle>(battles: readonly B[], exclude: readonly string[]) =>
+  counted(battles, exclude).toSorted((one, other) => one.lastActivity - other.lastActivity)
+
+/** The overall table before `ranked` drifts it, for a caller that keeps it between reads. */
+export function overallRatings(battles: readonly StandingBattle[], exclude: readonly string[]): Rated[] {
+  const overall = new Map<string, Rated>()
+  // Without factions no army's own table is rated, which is most of the work.
+  for (const battle of inOrder(battles, exclude)) rateBattle({ ...battle, factions: [] }, (_, seat) => entry(overall, battle, seat))
+  return [...overall.values()]
+}
+
 /** `now` sets how far each listed rating has drifted. */
 export function standings<B extends StandingBattle>(
   battles: readonly B[],
@@ -193,7 +204,7 @@ export function standings<B extends StandingBattle>(
   const changes = new Map<B, number[]>()
   const history = new Map<string, RatingPoint[]>()
   const factions = new Map<string, { faction: StandingFaction; seats: number; entries: Map<string, Rated> }>()
-  for (const battle of counted(battles, exclude).toSorted((one, other) => one.lastActivity - other.lastActivity)) {
+  for (const battle of inOrder(battles, exclude)) {
     const change = rateBattle(battle, (table, seat) => {
       if (table === OVERALL) return entry(overall, battle, seat)
       const brought = battle.factions[seat]!
@@ -214,10 +225,10 @@ export function standings<B extends StandingBattle>(
     })
   }
   return {
-    overall: ranked(overall, now),
+    overall: ranked(overall.values(), now),
     factions: [...factions.values()]
       .sort((one, other) => other.seats - one.seats || one.faction.displayName.localeCompare(other.faction.displayName))
-      .map(({ faction, entries }) => ({ faction, rows: ranked(entries, now) }))
+      .map(({ faction, entries }) => ({ faction, rows: ranked(entries.values(), now) }))
       .filter((table) => table.rows.length),
     changes,
     history,
@@ -252,10 +263,8 @@ export const shownRating = (skill: Rating) => Math.round(ordinal(skill, DISPLAY)
 export const currentRating = (skill: Rating, lastPlayed: number, now: number) => shownRating(idle(skill, now - lastPlayed))
 
 /** Rounded before sorting, so the printed rating is the one the order was taken from. */
-function ranked(entries: ReadonlyMap<string, Rated>, now: number): Standing[] {
-  return [...entries.values()]
-    .map(({ row, skill }) => ({ ...row, rating: currentRating(skill, row.lastPlayed, now) }))
-    .sort(compareStandings)
+export function ranked(entries: Iterable<Rated>, now: number): Standing[] {
+  return [...entries].map(({ row, skill }) => ({ ...row, rating: currentRating(skill, row.lastPlayed, now) })).sort(compareStandings)
 }
 
 export function compareStandings(one: Standing, other: Standing): number {

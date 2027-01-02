@@ -3,10 +3,8 @@ import type { rosterCombatantsSchema } from '../contracts/combatCalculation'
 import type { RosterPick } from '../core/roster'
 import { fieldedOrCurrentIds } from '../contracts/schemas'
 import { frozenCombatants } from '../shared/frozenCombat'
-import { servedRosterCombatantSteps } from '../shared/rosterCombatants'
 import { app } from './app'
-import { completeStepsCooperatively } from './canonicalCatalogue'
-import { servedVsDataUnits } from './servedVsData'
+import { servedRosterCombatants } from './heldCombatants'
 
 type BattleRead = {
   catalogueId: string
@@ -46,7 +44,6 @@ export async function battleCombatants(userId: string | null, data: z.infer<type
   const pending = frozen === 'pending' ? { pending: true as const } : {}
   const loaded = await app().catalogueFor(data.catalogueId)
   if (!loaded) return { combatants: data.pickIndices.map(() => null), ...pending }
-  const units = await servedVsDataUnits(data.catalogueId)
-  const steps = servedRosterCombatantSteps(loaded, await app().rulesFor(data.catalogueId), units, data)
-  return { combatants: await completeStepsCooperatively(steps), ...pending }
+  const { battle: _battle, freezeStatus: _freezeStatus, ...list } = data
+  return { combatants: await servedRosterCombatants(loaded, list), ...pending }
 }
