@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.16.10 (2027-01-02)
+
+### Patch Changes
+
+- 452e9fe: [reference] Wolf Guard Headtakers' page now opens from its plain address, instead of page not found.
+
 ## 1.16.9 (2027-01-02)
 
 ### Patch Changes
