@@ -82,8 +82,8 @@ import { TournamentShelf } from './TournamentShelf'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
-import { nameInGroup, orderVariantGroup, renamedVariant, variantCards, variantGroups } from '../../../core/rosterVariants'
-import { memberLabel } from './variantCompare'
+import { orderVariantGroup, variantCards, variantGroups } from '../../../core/rosterVariants'
+import { groupLabels } from './variantCompare'
 import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
@@ -453,11 +453,7 @@ export function RosterLibraryPage({
     const placeOf = (roster: SavedRoster) => group.findIndex((member) => member.id === roster.id)
     // Listed in their order in the group, as they are numbered, whatever order the library sorts the cards in.
     const numbered = [...variants].sort((left, right) => placeOf(left.roster) - placeOf(right.roster))
-    const headingOf = (roster: SavedRoster) => {
-      const at = placeOf(roster)
-      if (!renamedVariant(group, at)) return memberLabel(at)
-      return nameInGroup(rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label), group[0]!.name)
-    }
+    const headings = groupLabels(group, (roster) => rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label))
     const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (
       <RosterRow
         key={roster.id}
@@ -487,7 +483,7 @@ export function RosterLibraryPage({
             : () => setPicking({ rosterIds: [roster.baseRosterId ?? roster.id], title: rosterTitle(roster, factionOf(roster)) })
         }
         variantOf={layout === 'variant' ? head.roster.id : undefined}
-        variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
+        variantHeading={layout === 'variant' ? headings[placeOf(roster)] : undefined}
         tags={layout === 'variant' ? undefined : tagActions.namesOf(roster)}
       />
     )

@@ -35,16 +35,23 @@ export function distinctLabels(names: readonly string[]) {
   return labels
 }
 
+/** Told apart after they are shortened, since leaving out the base's name can make two variants read alike. */
+export function groupLabels<T extends { name: string; automaticName?: boolean | null }>(
+  group: readonly T[],
+  titleOf: (member: T) => string,
+) {
+  return distinctLabels(
+    group.map((member, index) => (renamedVariant(group, index) ? nameInGroup(titleOf(member), group[0]!.name) : memberLabel(index))),
+  )
+}
+
 const labelled = new WeakMap<readonly RosterVariant[], string[]>()
 
 /** Each label reads every name before it, so a group's names are worked out once and shared by the Variants panel and the picker. */
 export function variantLabels(group: readonly RosterVariant[]) {
   let labels = labelled.get(group)
   if (!labels) {
-    const named = group.map((variant, index) =>
-      renamedVariant(group, index) ? nameInGroup(variant.name, group[0]!.name) || 'Unnamed roster' : memberLabel(index),
-    )
-    labels = distinctLabels(named)
+    labels = groupLabels(group, (variant) => variant.name || 'Unnamed roster')
     labelled.set(group, labels)
   }
   return labels
