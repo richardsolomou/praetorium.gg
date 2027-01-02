@@ -606,6 +606,27 @@ test('a roster variant is numbered and grouped under its base without renaming',
   expect((await header.boundingBox())!.height).toBe(variantHeight)
 })
 
+test('Back from a variant opened in the Variants menu returns straight to the roster', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await signUp(page, 'Variant back')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
+  await page.goto('/rosters')
+  await chooseLibraryAction(page, 'Dynasty 2k', 'Create variant')
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
+  const variant = page.url()
+  const base = page.getByRole('menuitem', { name: /^Base/ })
+  await retryUntilVisible(base, () => page.getByRole('button', { name: 'Variants (2)' }).click())
+  const entries = await page.evaluate(() => history.length)
+  await base.click()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
+  // The page took the menu's own entry, so none is left between the two rosters.
+  expect(await page.evaluate(() => history.length)).toBe(entries)
+  await page.goBack()
+  await expect(page).toHaveURL(variant)
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
+  await expect(base).toBeHidden()
+})
+
 test('a battle’s roster chooser tells a variant apart from its base', async ({ page }) => {
   await signUp(page, 'Variant chooser')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })

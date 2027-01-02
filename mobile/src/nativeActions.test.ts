@@ -91,10 +91,6 @@ describe('parseNativeActionRequest', () => {
       enabled: true,
     })
     expect(parseNativeActionRequest(JSON.stringify({ version: 3, type: 'native-back-gesture' }))).toBeNull()
-    expect(parseNativeActionRequest(JSON.stringify({ version: 3, type: 'native-screen-cover', covered: false }))).toEqual({
-      kind: 'screen-cover',
-      covered: false,
-    })
     expect(parseNativeActionRequest(JSON.stringify({ version: 3, type: 'native-print', html: '<html></html>' }))).toEqual({
       kind: 'print',
       html: '<html></html>',

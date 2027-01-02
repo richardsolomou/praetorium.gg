@@ -1,3 +1,4 @@
+import { backClosesDialog } from '../../dialogHistory'
 import { nativeNavigation } from './nativeNavigation'
 
 /**
@@ -8,8 +9,9 @@ export function historyBackStaysInTab(index: number, state: unknown) {
   return index > 0 && !(state && typeof state === 'object' && 'tabEntry' in state && state.tabEntry === index)
 }
 
+/** From an open dialog, the screen takes the dialog's own entry. */
 export function openedByTab<State extends { __TSR_index: number }>(current: State) {
-  return { ...current, tabEntry: current.__TSR_index + 1 }
+  return { ...current, tabEntry: current.__TSR_index + (backClosesDialog(current) ? 0 : 1) }
 }
 
 /** The tab bar pushes these beneath a screen it reopens, so going back climbs the tab instead of leaving it. */

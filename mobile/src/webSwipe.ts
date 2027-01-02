@@ -1,26 +1,15 @@
 import { requireOptionalNativeModule, type NativeModule } from 'expo'
 
 declare class WebSwipe extends NativeModule {
-  setBackSwipe(enabled: boolean): Promise<boolean>
-  setCover(covered: boolean): Promise<void>
+  setBackSwipe(enabled: boolean): Promise<void>
   warmUp(): Promise<void>
 }
 
+/** Only in iOS builds. */
 const webSwipe = requireOptionalNativeModule<WebSwipe>('PraetoriumWebSwipe')
 
-export const canGateBackSwipe = webSwipe !== null
-
-/** Resolves false when the gate cannot find WebKit's back-swipe recognizer. */
-export async function setBackSwipe(enabled: boolean) {
-  try {
-    return (await webSwipe?.setBackSwipe(enabled)) ?? false
-  } catch {
-    return false
-  }
-}
-
-export async function setScreenCover(covered: boolean) {
-  await webSwipe?.setCover(covered).catch(() => undefined)
+export function setBackSwipe(enabled: boolean) {
+  void webSwipe?.setBackSwipe(enabled).catch(() => undefined)
 }
 
 /** The next web view's process starts while the caller prepares what it will show. */

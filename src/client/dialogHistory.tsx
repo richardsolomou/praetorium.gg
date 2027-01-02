@@ -18,6 +18,20 @@ const isDialogEntry = (state: unknown) => {
 export const backClosesDialog = isDialogEntry
 
 /**
+ * A page opened from a dialog takes the dialog's entry over: left beneath the page, it would be a stop of its own on the
+ * way back, previewed by a back swipe with the dialog open.
+ */
+export function leaveFromDialogs(history: RouterHistory) {
+  const { push } = history
+  history.push = (path, state, options) => {
+    const { location } = history
+    if (!isDialogEntry(location.state) || new URL(path, window.location.origin).pathname === location.pathname)
+      return push(path, state, options)
+    history.replace(path, { ...state, dialogEntry: undefined }, options)
+  }
+}
+
+/**
  * Gives every open dialog a history entry of its own on the page's address, so Back, and a phone's back swipe, closes the
  * one on top. A dialog closed any other way takes its entry back out.
  */
@@ -107,6 +121,9 @@ function createDialogHistory(router: AnyRouter) {
     }
     const samePage = location.pathname === left.pathname
     const top = entries.get(left.state.__TSR_index)
+    // The router would scroll to the top for the browser to scroll back, and from stacked dialogs WebKit draws the page where it
+    // was yet takes taps as if it were at the top.
+    if (samePage && top) router._scroll.n = false
     let page = left.state.__TSR_index
     while (entries.has(page)) page--
     // What the page wrote to its address or state while a dialog was open belongs to the page, not to the dialog's entry.
@@ -138,8 +155,13 @@ function createDialogHistory(router: AnyRouter) {
       window.addEventListener('beforeunload', leave)
       const stop = history.subscribe(({ location, action }) => {
         if (action.type !== 'PUSH' && action.type !== 'REPLACE') return landed(location)
+        const left = last
         last = location
-        if (action.type === 'REPLACE') return
+        if (action.type === 'REPLACE') {
+          // `leaveFromDialogs`, whose entry is a page's from here on.
+          if (location.pathname !== left.pathname && entries.delete(location.state.__TSR_index)) overtaken = returning > 0
+          return
+        }
         for (const index of entries.keys()) if (index >= location.state.__TSR_index) entries.delete(index)
         // Pushed before the browser took a step back, which now lands on the page this left.
         overtaken = returning > 0

@@ -6,26 +6,13 @@ import { flushSync } from 'react-dom'
 import { backClosesDialog } from '../../dialogHistory'
 import { afterPaint } from '../../afterPaint'
 import { afterInitialScreen, usableConnection } from '../../offline/background'
-import { setNativeAccount, setNativeHistoryBack, setNativeNavigation, setNativeScreenCover } from '../../nativeBridge'
+import { setNativeAccount, setNativeHistoryBack, setNativeNavigation } from '../../nativeBridge'
 import { historyBackStaysInTab, openedByTab, recordHistoryEntry, stepsBackToTab, tabParents } from './nativeHistory'
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
 import { meQuery } from '../../queries'
 import { restoreNativeTabScroll } from './nativeTabScroll'
 import { claimTabs, forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
-import { tickForPress } from './PressHaptics'
-import {
-  discardFrozenScreen,
-  discardOnHistoryMove,
-  forgetAllFrozenScreens,
-  freezeScreen,
-  frozenScreenKept,
-  frozenScreenPanned,
-  frozenScreenShown,
-  frozenScreensOn,
-  releaseWhenRendered,
-  showFrozenScreen,
-} from './frozenScreen'
 import { useLiveGame } from '../battles/liveGame'
 import { LiveDot } from './LiveDot'
 import { TabFaces, useTabFaces } from './TabFaces'
@@ -47,16 +34,6 @@ const PRIMARY_TABS: readonly Tab[] = [
  */
 const TAB_LABEL = 'max-w-full truncate text-[length:min(var(--text-2xs),22cqi)]'
 const TAB_ICON = 'size-[min(--spacing(5),44cqi)]'
-
-/** How often a reopened tab checks whether a parent has drawn. */
-const PARENT_CHECK_MS = 40
-/**
- * How long each parent stays up before the next opens: much shorter, and iOS keeps the screen before it as the back swipe's
- * preview.
- */
-const PARENT_PAINT_MS = 40
-/** Within the second WebKit keeps a tap's activation, after which a parent still loading is passed over as it is. */
-const PARENT_BUDGET_MS = 900
 
 const SCROLL_REGIONS = {
   roster: '[data-slot="roster-units"]',
@@ -127,30 +104,6 @@ function usePreloadedTabs(router: AppRouter) {
   }, [router])
 }
 
-/** Opens each parent once the one before it has drawn, or once the deadline passes. */
-function drawParents(router: AppRouter, parents: readonly string[], openParent: (parent: string) => void, deadline: number) {
-  return new Promise<void>((resolve) => {
-    let renderedPath = ''
-    let renderedAt = 0
-    const stop = router.subscribe('onRendered', ({ toLocation }) => {
-      renderedPath = toLocation.pathname
-      renderedAt = performance.now()
-    })
-    let next = 0
-    const step = () => {
-      const drawn = renderedPath === parents[next - 1] && performance.now() - renderedAt >= PARENT_PAINT_MS
-      if (next > 0 && !drawn && performance.now() < deadline) return void setTimeout(step, PARENT_CHECK_MS)
-      if (next === parents.length) {
-        stop()
-        return resolve()
-      }
-      openParent(parents[next++]!)
-      setTimeout(step, PARENT_CHECK_MS)
-    }
-    step()
-  })
-}
-
 export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNode }) {
   const { href: address, pathname: path, search, state } = useLocation()
   const { data: me } = useQuery(meQuery())
@@ -210,25 +163,19 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     underDialog.current = backClosesDialog(state)
     if (followsHash || wasUnderDialog || underDialog.current) return
     if (!memory || memory.href !== href) return
-    const cancel = restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
-    // A pan begun on the frozen copy carries on from where the copy showed the screen, without retries pulling it back.
-    if (frozenScreenPanned()) cancel()
-    return cancel
+    return restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
   }, [active, href, moreActive, navigation.back, notFound, path, state])
 
-  // Another account sees other screens.
-  useEffect(forgetAllFrozenScreens, [me?.id])
   useEffect(() => {
     if (me !== undefined) claimTabs(me?.id ?? null)
   }, [me])
 
   const rememberCurrentTab = () => {
     if (notFound) return
-    // The address changes before its page draws, and until then the scroll and the screen are still the last page's.
+    // The address changes before its page draws, and until then the scroll is still the last page's.
     const { location, resolvedLocation } = router.state
     if (resolvedLocation && resolvedLocation.href !== location.href) return
     rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
-    if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(href)
   }
 
   const switchTab = async (
@@ -242,15 +189,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
-    // The router starts on the real screen after its copy has painted; a copy still up from an earlier tap goes either way.
-    discardFrozenScreen()
-    const copy = memory && frozenScreensOn() ? showFrozenScreen(destination) : null
-    const frozen = Boolean(copy)
-    if (copy) discardOnHistoryMove(copy, destination)
-    if (frozen) {
-      flushSync(() => setOpening(tab))
-      await afterPaint()
-    }
     // Going back to the entry the tab was left on keeps its parents and their swipe previews without drawing them again.
     const steps = memory && stepsBackToTab(memory.key, parents, router.history.location.state.__TSR_index)
     if (steps) {
@@ -259,11 +197,12 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         stop()
         setOpening((current) => (current === tab ? null : current))
       })
-      if (copy) releaseWhenRendered(router, destination, copy)
       router.history.go(steps)
       return
     }
-    const openParent = (parent: string) =>
+    // Flushing each stops the router's history merging pushes from one tick into one entry, and within the tap none of them
+    // is drawn, so none flashes past.
+    for (const parent of parents) {
       void navigate({
         href: parent,
         resetScroll: true,
@@ -272,30 +211,13 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         ignoreBlocker: true,
         state: (current) => ({ ...current, tabEntry: opened.tabEntry }) as typeof current,
       })
-    // The iOS cover may go up late or empty, so parents are drawn only beneath a frozen copy of the destination.
-    const covered = frozen && parents.length > 0 && setNativeScreenCover(true)
-    // Otherwise the parents join history within the tap without drawing, so none of them flashes past, though their
-    // back-swipe previews may be stale; flushing each stops the router's history merging pushes from one tick into one entry.
-    if (!covered)
-      for (const parent of parents) {
-        openParent(parent)
-        router.history.flush()
-      }
-    // Under the cover and the copy, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers
-    // chained from the tap keep its user activation, without which WebKit skips the parents going back.
-    else {
-      for (const parent of parents)
-        void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
-      // From the tap, whose user activation the parents need, not from the copy's paint.
-      await drawParents(router, parents, openParent, event.timeStamp + PARENT_BUDGET_MS)
+      router.history.flush()
     }
-    // Parents opened without a cover are already on their way, and drawing one now would flash it past.
-    if (!parents.length && !frozen) {
+    // The parents are already on their way, and drawing one now would flash it past.
+    if (!parents.length) {
       flushSync(() => setOpening(tab))
       await afterPaint()
     }
-    // Watched from here, so its watchdog can't take the copy away while the parents are still drawing.
-    if (copy) releaseWhenRendered(router, destination, copy)
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.
@@ -308,13 +230,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const section = memory && tabLocation(memory.href)?.section
     if (memory && parents.length && section && recallTab(section)?.href === memory.href) {
       rememberTab(memory.href, memory)
-      // A pan begun on the copy has already carried the page on from there, so only its scroll areas are put back, once.
-      const cancel = restoreNativeTabScroll(copy?.panned ? window.scrollY : memory.scrollY, memory.regions, SCROLL_REGIONS)
-      if (copy?.panned) cancel()
-    }
-    if (covered) {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      setNativeScreenCover(false)
+      restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
     }
   }
 
@@ -346,14 +262,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   // which opens it over this one.
   useEffect(() => {
     if (!compactChrome()) return
-    let replaying: HTMLAnchorElement | null = null
     const crossTab = (event: globalThis.MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
-      if (link && link === replaying) {
-        replaying = null
-        return
-      }
       if (
         !link ||
         link.closest('[data-native-app-chrome]') ||
@@ -366,60 +277,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       if (url.origin !== window.location.origin) return
       const destination = tabLocation(url.pathname)?.section
       // A screen in no tab, such as search, goes back to whatever opened it.
-      if (!destination || !active || tabOf(destination) === tabOf(active)) {
-        const target = url.pathname + url.search
-        // What is on screen, rather than a navigation still loading.
-        const current = router.state.resolvedLocation?.href ?? router.state.location.href
-        // Without a copy the router's push saves the screen being left; a copy would hide a place in a page the link scrolls to,
-        // and a change of hash alone, such as a roster's pane, is never drawn by the router.
-        if (
-          !frozenScreensOn() ||
-          frozenScreenShown() ||
-          url.hash ||
-          target === current.split('#')[0] ||
-          !frozenScreenKept(target, { atTop: true })
-        )
-          return
-        freezeScreen(current)
-        // A link opens its page at the top, so only a copy left at the top can stand in for it.
-        const copy = showFrozenScreen(target, { atTop: true })
-        if (!copy) return
-        // A back swipe before the page draws leaves for another screen, so the copy goes at once rather than at the watchdog.
-        discardOnHistoryMove(copy, target)
-        // The tap is clicked again once the copy has painted, so until then nothing else hears it, and analytics, replay and the
-        // page's handlers each see one click.
-        event.preventDefault()
-        event.stopPropagation()
-        tickForPress(event.target)
-        releaseWhenRendered(router, target, copy)
-        const tapped = event.target instanceof Element && link.contains(event.target) ? event.target : link
-        const again = new globalThis.MouseEvent('click', {
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-          view: window,
-          detail: event.detail,
-          screenX: event.screenX,
-          screenY: event.screenY,
-          clientX: event.clientX,
-          clientY: event.clientY,
-        })
-        void afterPaint()
-          .then(() => {
-            // A link gone from the page would load its page afresh, and a copy already gone, such as to a back swipe, takes its
-            // tap with it.
-            if (!link.isConnected || copy.gone.signal.aborted) return false
-            replaying = link
-            ;(tapped.isConnected ? tapped : link).dispatchEvent(again)
-            return afterPaint().then(() => router.state.location.pathname === url.pathname)
-          })
-          .then((opened) => {
-            // A tap the link's own handler refused, such as a variant while its list saves, opens nothing to take the
-            // copy's place.
-            if (!opened && copy.overlay.isConnected) discardFrozenScreen()
-          })
-        return
-      }
+      if (!destination || !active || tabOf(destination) === tabOf(active)) return
       rememberCurrentTab()
       void openTab(
         event,
@@ -428,8 +286,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         null,
       )
     }
-    // Capturing on the window runs before the router's link handler, which then sees the click as handled, and before
-    // the document's listeners, such as analytics and haptics, which a revisit's tap is held from.
+    // Capturing on the window runs before the router's link handler, which then sees the click as handled.
     window.addEventListener('click', crossTab, true)
     return () => window.removeEventListener('click', crossTab, true)
   })
