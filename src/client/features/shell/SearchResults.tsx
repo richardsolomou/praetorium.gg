@@ -9,7 +9,7 @@ import { searchGroupsFor } from '../../../core/referenceSearch'
 import { pickedElsewhere } from './pickResult'
 import { rememberSearch } from './searchHistory'
 import { SearchResultDetail } from './SearchResultDetail'
-import { fadeY, useScrollFade } from '../../scrollEdges'
+import { fadeY, useScrollFade, virtualFadePadding } from '../../scrollEdges'
 
 /** Each search starts its list at the top. */
 export function SearchResults(props: Parameters<typeof ResultList>[0]) {
@@ -61,6 +61,7 @@ function ResultList({
     [query, results],
   )
   const activeRow = rows.findIndex((row) => row.kind === 'result' && row.index === selectedIndex)
+  const [fadePadding] = useState(virtualFadePadding)
   const { items, totalSize, virtualizer } = useVirtualRows({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -76,9 +77,8 @@ function ResultList({
     initialRect: { width: 600, height: 480 },
     scrollMargin: leadHeight,
     overscan: 5,
-    // Clear of the faded edges, so the row the arrow keys reach is read whole.
-    scrollPaddingStart: 40,
-    scrollPaddingEnd: 40,
+    scrollPaddingStart: fadePadding,
+    scrollPaddingEnd: fadePadding,
     rangeExtractor: (range) =>
       [...new Set([...defaultRangeExtractor(range), ...(activeRow >= 0 ? [activeRow] : [])])].sort((a, b) => a - b),
   })

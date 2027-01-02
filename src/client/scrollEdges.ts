@@ -50,6 +50,7 @@ export function scrollFade(axis: Axis, { fade = '2.5rem', farOnly = false }: { f
     }
     // `styles.css` leaves the mask out of print, and keeps what the keyboard reaches clear of it.
     node.dataset.scrollFade = axis
+    node.style.setProperty('--scroll-fade', fade)
     node.addEventListener('scroll', remeasure, { passive: true })
     const observer = new ResizeObserver(remeasure)
     // Observing reports every box once after the next layout, which measures the change without forcing one.
@@ -73,6 +74,13 @@ export const fadeX = scrollFade('x')
 export const fadeY = scrollFade('y')
 /** Under a heading that sticks to the top. */
 export const fadeBottom = scrollFade('y', { farOnly: true })
+
+/**
+ * How far a virtual list keeps the row the keyboard reaches from a faded edge, in pixels: the fade and the list's own
+ * padding. Its virtualizer works out the offset itself, so the scroll padding in `styles.css` doesn't reach it.
+ */
+export const virtualFadePadding = () =>
+  typeof document === 'undefined' ? 0 : Math.ceil(2.75 * parseFloat(getComputedStyle(document.documentElement).fontSize))
 
 /** The fade for a scroller whose component also reads its element. */
 export function useScrollFade<T extends HTMLElement>(fade: ReturnType<typeof scrollFade>, ownRef: RefObject<T | null>) {

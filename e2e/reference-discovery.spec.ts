@@ -107,3 +107,25 @@ test('a table cut off on a phone fades only where more is out of view', async ({
   await page.setViewportSize(desktopContext.viewport)
   await expect.poll(fades).toEqual({ start: false, end: false })
 })
+
+for (const [list, path, picker] of [
+  ['a list of keywords', '/factions/chaos-daemons/datasheets', /Keyword/],
+  ['a long list of units', '/simulator', /^Attacker unit$/],
+] as const)
+  test(`the arrow keys keep the highlighted row of ${list} clear of the fade`, async ({ page }) => {
+    await page.setViewportSize(desktopContext.viewport)
+    await page.goto(path)
+    const option = page.getByRole('option').first()
+    await retryUntilVisible(option, () => page.getByRole('combobox', { name: picker }).first().click())
+    const covered = () =>
+      page.locator('[role=option][data-highlighted]').evaluate((row) => {
+        const scroller = row.closest('[data-scroll-fade]')!
+        const fade = 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+        return {
+          scrolled: scroller.scrollTop > 0,
+          covered: scroller.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom < fade - 1,
+        }
+      })
+    for (let press = 0; press < 20; press++) await page.keyboard.press('ArrowDown')
+    await expect.poll(covered).toEqual({ scrolled: true, covered: false })
+  })

@@ -1,6 +1,6 @@
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { type ReactNode, type RefObject, useCallback, useImperativeHandle, useMemo, useRef } from 'react'
+import { type ReactNode, type RefObject, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { LoaderCircle } from 'lucide-react'
 import {
@@ -23,7 +23,7 @@ import { FactionLabel, type FactionPresentation } from './FactionMark'
 import { useVirtualRows } from './useVirtualRows'
 import { matchesSearch } from '../text'
 import { fuzzyNameScore, queryWords } from '../../core/datasheetSearch'
-import { fadeY, useScrollFade } from '../scrollEdges'
+import { fadeY, useScrollFade, virtualFadePadding } from '../scrollEdges'
 
 /**
  * `faction` is the faction mark and its name together, `icon` anything else in front of the label, and `detail` sits at
@@ -261,11 +261,14 @@ function VirtualOptions({ handle, selected }: { handle: RefObject<VirtualList | 
     })
     return { rows: built, rowByIndex: positions }
   }, [filtered])
+  const [fadePadding] = useState(virtualFadePadding)
   const { items, totalSize, virtualizer } = useVirtualRows({
     count: rows.length,
     getScrollElement: () => scroller.current,
     estimateSize: (index) => (rows[index]?.kind === 'group' ? 28 : sheet ? 44 : 32),
     overscan: 12,
+    scrollPaddingStart: fadePadding,
+    scrollPaddingEnd: fadePadding,
   })
   useImperativeHandle(handle, () => ({ virtualizer, rowOf: (index) => rowByIndex[index] ?? 0 }), [virtualizer, rowByIndex])
   const initial = useRef({ filtered, rowByIndex, selected })
