@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.18.1 (2027-01-02)
+
+### Patch Changes
+
+- 3f40ade: [app] On iPhone, buttons keep working after you close a full-screen map or another stacked window.
+- 3f40ade: [rosters] Going back after opening a variant returns straight to your roster, not its variants menu.
+
 ## 1.18.0 (2027-01-02)
 
 ### Minor Changes

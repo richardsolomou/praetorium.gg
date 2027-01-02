@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.7.1
+
+### Patch Changes
+
+- 3f40ade: Swiping back on iPhone always shows the screen you are returning to, never a blank page or the one you just left.
+
 ## 1.7.0
 
 ### Minor Changes
