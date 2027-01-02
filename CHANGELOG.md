@@ -1,5 +1,19 @@
 # praetorium
 
+## 1.19.0 (2027-01-02)
+
+### Minor Changes
+
+- 9bbe757: [simulator] Pick your attacker, then try it against a common target such as a Rhino with one press.
+- 9bbe757: [simulator] On a computer, the result stays beside the units with shooting, melee and every weapon in view.
+
+### Patch Changes
+
+- 9bbe757: [simulator] The simulator opens on two unit choices, your recent simulations and an example, with nothing else in the way.
+- 9bbe757: [simulator] On a phone, the result takes one short line until you open it, in battles and rosters too.
+- 9bbe757: [simulator] Test targets and roster comparisons start with the table, and the targets open when you want to change them.
+- 9bbe757: [simulator] Loadout, detachment, leader and optimize buttons say what they do, and Max fills a squad in one press.
+
 ## 1.18.13 (2027-01-02)
 
 ### Patch Changes
