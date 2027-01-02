@@ -23,7 +23,7 @@ import { FactionLabel, type FactionPresentation } from './FactionMark'
 import { useVirtualRows } from './useVirtualRows'
 import { matchesSearch } from '../text'
 import { fuzzyNameScore, queryWords } from '../../core/datasheetSearch'
-import { fadeY } from '../scrollEdges'
+import { fadeY, useScrollFade } from '../scrollEdges'
 
 /**
  * `faction` is the faction mark and its name together, `icon` anything else in front of the label, and `detail` sits at
@@ -105,6 +105,7 @@ export function SearchableSelect({
   const selected = options.find((option) => option.value === value) ?? null
   const filter = useMemo(() => forgivingFilter(options, virtualized ? matchesGroupedOption : matchesOption), [options, virtualized])
   const list = useRef<HTMLDivElement>(null)
+  const fadedList = useScrollFade(fadeY, list)
   const virtual = useRef<VirtualList | null>(null)
 
   return (
@@ -169,7 +170,10 @@ export function SearchableSelect({
           </ComboboxAside>
         ) : null}
         {emptyText ? <ComboboxEmpty>{emptyText}</ComboboxEmpty> : null}
-        <ComboboxList ref={list} className={virtualized ? 'flex max-h-none flex-col overflow-visible p-0' : undefined}>
+        <ComboboxList
+          ref={virtualized ? list : fadedList}
+          className={virtualized ? 'flex max-h-none flex-col overflow-visible p-0' : undefined}
+        >
           {virtualized ? (
             <VirtualOptions handle={virtual} selected={value} />
           ) : (

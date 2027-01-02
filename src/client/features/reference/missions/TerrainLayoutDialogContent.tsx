@@ -62,7 +62,7 @@ export function TerrainLayoutDialogContent(props: Props) {
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
-      <DialogBody stickyTop>
+      <DialogBody fade="foot">
         {/* A grid row sizes a bare svg shorter than it draws, so the legend below would overlap the board's bottom edge. */}
         <div>
           <BoardZoom bar={<MeasureToggles layout={layout} deployment={deployment} measures={measures} />}>

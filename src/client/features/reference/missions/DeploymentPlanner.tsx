@@ -886,7 +886,7 @@ export function DeploymentPlanner({
               </div>
             </div>
           ) : (
-            <DialogBody stickyTop>
+            <DialogBody fade="foot">
               <div className="grid min-w-0 grid-cols-1 gap-4">
                 {measureRow}
                 {/* No gap between them, so the strip reads as the board's own top edge. */}

@@ -211,18 +211,20 @@ export function DialogHeader({ className, ...props }: ComponentProps<typeof Gene
   return <GeneratedDialogHeader className={cn('shrink-0 border-b border-edge py-4 pr-(--dialog-actions) pl-4', className)} {...props} />
 }
 
+const BODY_FADES = { both: fadeY, foot: fadeBottom, none: undefined }
+
 /** Names its padding as `--gutter`, so a `phone-bleed` list inside runs to the dialog's own edges, not the screen's. */
 export function DialogBody({
-  stickyTop = false,
+  fade = 'both',
   className,
   ...props
 }: Omit<ComponentProps<'div'>, 'ref'> & {
-  /** Something inside sticks to the top, so only the foot fades. */
-  stickyTop?: boolean
+  /** `foot` where something inside sticks to the top, and `none` where something inside is pinned over the foot. */
+  fade?: keyof typeof BODY_FADES
 }) {
   return (
     <div
-      ref={stickyTop ? fadeBottom : fadeY}
+      ref={BODY_FADES[fade]}
       data-slot="dialog-body"
       className={cn(
         'grid min-h-0 min-w-0 flex-auto grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto overscroll-contain p-(--gutter) [--gutter:--spacing(4)] empty:hidden',
