@@ -59,6 +59,8 @@ async function openOffline() {
     // Root reads the app's own storage, where the saved copy lands; it restarts adbd, which drops forwarded ports.
     await adb('root')
     await adb('wait-for-device')
+    // A slow emulator's own launcher can stop responding, and Android's dialog about it would cover the app.
+    await shell('settings put global hide_error_dialogs 1')
     await adb('reverse', `tcp:${DEVICE_PORT}`, `tcp:${ports.PLAYWRIGHT_PORT}`)
     await adb('install', '-r', path.join(android, 'app/build/outputs/apk/release/app-release.apk'))
     await shell(`pm clear ${appId}`)
