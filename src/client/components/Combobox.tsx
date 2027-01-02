@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/combobox'
 import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, useOpenedOnPhone } from './Dialog'
+import { fadeY } from '../scrollEdges'
 
 export { ComboboxCollection, ComboboxGroup, ComboboxLabel, ComboboxValue } from '@/components/ui/combobox'
 
@@ -106,6 +107,7 @@ export function ComboboxEmpty(props: Omit<ComponentProps<typeof GeneratedCombobo
 export function ComboboxList({ className, ...props }: ComponentProps<typeof GeneratedComboboxList>) {
   return (
     <GeneratedComboboxList
+      ref={fadeY}
       {...props}
       className={cn(useComboboxInSheet() && 'max-h-none min-h-0 flex-auto px-2.5 data-empty:flex-none', className)}
     />

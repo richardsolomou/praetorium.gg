@@ -1,6 +1,7 @@
 import { lazy, type ReactNode, Suspense, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { fadeY } from '../scrollEdges'
 
 // Lazy, so pages whose tooltips hold no rules text skip the Markdown renderer.
 const RuleText = lazy(() => import('./RuleText').then((module) => ({ default: module.RuleText })))
@@ -80,7 +81,7 @@ export function TooltipCard({ title, body, note }: { title: string; body?: React
     >
       <strong className="block border-b border-edge px-2.5 py-1.5 text-xs font-semibold text-bone">{title}</strong>
       {body ? (
-        <div className="max-h-56 overflow-y-auto px-2.5 py-1.5 font-rules text-xs text-dim">
+        <div ref={fadeY} className="max-h-56 overflow-y-auto px-2.5 py-1.5 font-rules text-xs text-dim">
           {typeof body === 'string' ? (
             <Suspense fallback={null}>
               <RuleText text={body} className="mt-0 text-xs" authored />

@@ -14,6 +14,7 @@ import { useBackCloses, type Actions, type BackCloses, type ChangeDetails } from
 import { useHydrated } from '../useClientValue'
 import { useMediaQuery } from '../useMediaQuery'
 import { Drawer, DrawerContent, DrawerVirtualKeyboardProvider } from './Drawer'
+import { fadeBottom, fadeY } from '../scrollEdges'
 
 export { DialogClose, DialogDescription, DialogTrigger } from '@/components/ui/dialog'
 
@@ -210,10 +211,20 @@ export function DialogHeader({ className, ...props }: ComponentProps<typeof Gene
   return <GeneratedDialogHeader className={cn('shrink-0 border-b border-edge py-4 pr-(--dialog-actions) pl-4', className)} {...props} />
 }
 
+const BODY_FADES = { both: fadeY, foot: fadeBottom, none: undefined }
+
 /** Names its padding as `--gutter`, so a `phone-bleed` list inside runs to the dialog's own edges, not the screen's. */
-export function DialogBody({ className, ...props }: ComponentProps<'div'>) {
+export function DialogBody({
+  fade = 'both',
+  className,
+  ...props
+}: Omit<ComponentProps<'div'>, 'ref'> & {
+  /** `foot` where something inside sticks to the top, and `none` where something inside is pinned over the foot. */
+  fade?: keyof typeof BODY_FADES
+}) {
   return (
     <div
+      ref={BODY_FADES[fade]}
       data-slot="dialog-body"
       className={cn(
         'grid min-h-0 min-w-0 flex-auto grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto overscroll-contain p-(--gutter) [--gutter:--spacing(4)] empty:hidden',

@@ -15,6 +15,7 @@ import {
 } from './CombatValue'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 import type { RetaliationLine } from './retaliationLines'
+import { fadeY } from '../../scrollEdges'
 
 type WeaponNames = ReturnType<CombatMatchupView['weaponNames']>
 
@@ -144,7 +145,11 @@ export const CombatResults = memo(function CombatResults({
               )}
             </div>
           </div>
-          {refused ? <div className="mt-2 max-h-24 overflow-y-auto">{refused}</div> : null}
+          {refused ? (
+            <div ref={fadeY} className="mt-2 max-h-24 overflow-y-auto">
+              {refused}
+            </div>
+          ) : null}
         </section>
         {without ? (
           <CommandRerollChange
@@ -174,7 +179,7 @@ export const CombatResults = memo(function CombatResults({
             <DisclosureChevron className="size-3.5" />
             <span className={inDialog ? 'max-[859px]:sr-only' : undefined}>Breakdown</span>
           </summary>
-          <div className="@container max-h-[45dvh] overflow-y-auto overscroll-contain border-t border-edge p-3 sm:p-4">
+          <div ref={fadeY} className="@container max-h-[45dvh] overflow-y-auto overscroll-contain border-t border-edge p-3 sm:p-4">
             {attackers ? <AttackerShares attackers={attackers} muted={muted} /> : null}
             {alone ? <h3 className="mb-1 text-sm font-semibold text-bone">{alone.name} on its own</h3> : null}
             <p className="mb-3 text-xs text-dim">

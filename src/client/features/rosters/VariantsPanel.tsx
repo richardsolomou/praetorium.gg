@@ -9,6 +9,7 @@ import type { RosterVariant } from './RosterVariantMenu'
 import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, type Member, summaryOf, variantLabels } from './variantCompare'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
+import { fadeY } from '../../scrollEdges'
 
 export function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
   const base = comparison.members[0]!
@@ -76,7 +77,7 @@ export function VariantsPanel({
   // A large group is compared across the lists the read chose; the rest stay reachable from the list compared with.
   const shown = comparison ? variants.filter((variant) => comparison.members.some((member) => member.id === variant.id)) : variants
   return (
-    <nav aria-label="Variants" className="divide-y divide-edge overflow-y-auto">
+    <nav ref={fadeY} aria-label="Variants" className="divide-y divide-edge overflow-y-auto">
       {comparison && comparison.total > comparison.members.length ? (
         <p className="px-3 py-2 text-xs text-dim">
           Showing {comparison.members.length} of {comparison.total} lists. Choose another in Showing changes from to compare with it.

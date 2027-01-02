@@ -50,6 +50,7 @@ import { countLabel, matchesSearch } from '../../text'
 import { useNameLocale } from '../../useClientValue'
 import { UNTAGGED } from './rosterSearch'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
+import { fadeY } from '../../scrollEdges'
 
 type Listed = { id: string; baseRosterId?: string | null }
 
@@ -235,7 +236,7 @@ export function TagPicker({
               <p className="px-1 text-xs text-dim">{`A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Untick one to add another.`}</p>
             ) : null}
             {options.length ? (
-              <ComboboxList aria-label="Tags" className="-mx-1 max-h-64 p-0">
+              <ComboboxList ref={fadeY} aria-label="Tags" className="-mx-1 max-h-64 p-0">
                 {(option: TagOption) => {
                   const state = option.create ? 'off' : stateOf(option.value)
                   return (
@@ -316,7 +317,7 @@ export function ManageTagsDialog({
         <DialogBody className="grid gap-2">
           <SearchField value={typed} onChange={setTyped} placeholder="Find a tag…" label="Find a tag" clearLabel="Clear" />
           {/* The list scrolls under the search, so a long list never pushes it away. */}
-          <ul className="-mx-1 grid max-h-[min(28rem,55vh)] grid-cols-1 gap-px overflow-y-auto px-1">
+          <ul ref={fadeY} className="-mx-1 grid max-h-[min(28rem,55vh)] grid-cols-1 gap-px overflow-y-auto px-1">
             {shown.map((name) =>
               renaming?.name === name ? (
                 <li key={name}>
@@ -676,7 +677,7 @@ export function NewTagDialog({
               {rosters.length > 8 ? (
                 <SearchField value={typed} onChange={setTyped} placeholder="Find a roster…" label="Find a roster" clearLabel="Clear" />
               ) : null}
-              <ul className="-mx-1 grid max-h-[min(24rem,45vh)] grid-cols-1 gap-px overflow-y-auto px-1">
+              <ul ref={fadeY} className="-mx-1 grid max-h-[min(24rem,45vh)] grid-cols-1 gap-px overflow-y-auto px-1">
                 {shown.map((roster) => {
                   const already = carries(roster.id)
                   const noRoom = full(roster.id)

@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { HISTORY_NEEDS_CONNECTION } from '../../functions'
 import { RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
 import type { RosterVersion, VersionCompareStatus, VersionHistory } from './useVersionHistory'
+import { fadeY } from '../../scrollEdges'
 
 const DAY = 86_400_000
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
@@ -100,7 +101,7 @@ export function VersionHistoryPane({ history, setup }: { history: VersionHistory
       </div>
     )
   return (
-    <nav aria-label="Version history" className="divide-y divide-edge overflow-y-auto">
+    <nav ref={fadeY} aria-label="Version history" className="divide-y divide-edge overflow-y-auto">
       {groupByDay(versions).map(({ day, entries }) => (
         <section key={day}>
           <h3 className="bg-raised/40 px-3 pt-2 pb-1 text-xs font-semibold text-dim">{day}</h3>

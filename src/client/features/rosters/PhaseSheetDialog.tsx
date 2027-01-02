@@ -79,7 +79,7 @@ export function PhaseSheetDialog({ roster, onPrint, onClose }: { roster: ReadRos
               </div>
             </div>
             {/* Keyed by the tab, so each opens at its own top rather than where the last was scrolled to. */}
-            <DialogBody key={tab} data-phase-sheet>
+            <DialogBody key={tab} fade="foot" data-phase-sheet>
               <TabsContent value={tab} className="space-y-5">
                 {unread.length ? <p className="text-sm text-discarded">{unreadNote(unread)}</p> : null}
                 <SheetPhases sheet={sheet} tab={tab} turns={turns} roster={roster} />
@@ -87,7 +87,7 @@ export function PhaseSheetDialog({ roster, onPrint, onClose }: { roster: ReadRos
             </DialogBody>
           </Tabs>
         ) : (
-          <DialogBody>
+          <DialogBody fade="foot">
             {failed ? (
               <div className="space-y-2">
                 <Problem>The roster’s abilities could not be loaded.</Problem>

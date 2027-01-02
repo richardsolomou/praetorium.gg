@@ -9,6 +9,7 @@ import {
 import { cn } from '@/lib/utils'
 import { DialogDescription, DialogTitle, useAnchoredRoot } from './Dialog'
 import { TriggeredSheet, useSheetPicker, type SheetPicker } from './TriggeredSheet'
+import { fadeY } from '../scrollEdges'
 
 export { PopoverTrigger } from '@/components/ui/popover'
 
@@ -44,6 +45,7 @@ function SheetPopover({ children, ...props }: PopoverProps) {
 }
 
 export function PopoverContent({
+  scroller,
   className,
   children,
   side,
@@ -56,19 +58,34 @@ export function PopoverContent({
   'aria-label': label,
 }: Pick<ComponentProps<typeof UiPopoverContent>, 'side' | 'sideOffset' | 'align' | 'alignOffset' | 'anchor' | 'aria-label' | 'children'> & {
   className?: string
+  /** For one that can outgrow its height: the classes of what scrolls inside it. */
+  scroller?: string
   initialFocus?: false
   finalFocus?: false
 }) {
   const sheet = usePopoverSheet()
+  const inside =
+    scroller === undefined || sheet ? (
+      children
+    ) : (
+      <div ref={fadeY} className={cn('flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain', scroller)}>
+        {children}
+      </div>
+    )
   if (!sheet)
     return (
-      <UiPopoverContent {...{ className, side, sideOffset, align, alignOffset, anchor, initialFocus, finalFocus }} aria-label={label}>
-        {children}
+      <UiPopoverContent
+        className={cn(className, scroller !== undefined && 'overflow-hidden p-0')}
+        {...{ side, sideOffset, align, alignOffset, anchor, initialFocus, finalFocus }}
+        aria-label={label}
+      >
+        {inside}
       </UiPopoverContent>
     )
   return (
     <TriggeredSheet picker={sheet} aria-label={label ?? sheet.title} initialFocus={initialFocus} finalFocus={finalFocus}>
       <div
+        ref={fadeY}
         className={cn(
           'flex flex-col gap-2.5 p-4 text-sm',
           className,

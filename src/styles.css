@@ -828,7 +828,17 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   }
 }
 
+/* A row the keyboard moves to stops short of the faded edge (`scrollEdges.ts`). Outside any layer, so it also beats
+   the scroll padding the generated combobox list sets. */
+[data-scroll-fade='y'] {
+  scroll-padding-block: var(--scroll-fade);
+}
+
 @media print {
+  [data-scroll-fade] {
+    mask-image: none !important;
+  }
+
   @page roster-reference {
     size: auto;
     margin: 9mm;

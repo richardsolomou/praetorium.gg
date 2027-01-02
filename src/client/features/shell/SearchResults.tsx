@@ -9,6 +9,7 @@ import { searchGroupsFor } from '../../../core/referenceSearch'
 import { pickedElsewhere } from './pickResult'
 import { rememberSearch } from './searchHistory'
 import { SearchResultDetail } from './SearchResultDetail'
+import { fadeY, useScrollFade, virtualFadePadding } from '../../scrollEdges'
 
 /** Each search starts its list at the top. */
 export function SearchResults(props: Parameters<typeof ResultList>[0]) {
@@ -32,6 +33,7 @@ function ResultList({
   onSelect?: (result: GlobalSearchResult, elsewhere: boolean) => void
 }) {
   const scroller = useRef<HTMLDivElement>(null)
+  const fadedRef = useScrollFade(fadeY, scroller)
   const [leadHeight, setLeadHeight] = useState(0)
   // The rows start below what leads them, so they are virtualized from that offset.
   const lead = useCallback((node: HTMLDivElement) => {
@@ -59,6 +61,7 @@ function ResultList({
     [query, results],
   )
   const activeRow = rows.findIndex((row) => row.kind === 'result' && row.index === selectedIndex)
+  const [fadePadding] = useState(virtualFadePadding)
   const { items, totalSize, virtualizer } = useVirtualRows({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -74,6 +77,8 @@ function ResultList({
     initialRect: { width: 600, height: 480 },
     scrollMargin: leadHeight,
     overscan: 5,
+    scrollPaddingStart: fadePadding,
+    scrollPaddingEnd: fadePadding,
     rangeExtractor: (range) =>
       [...new Set([...defaultRangeExtractor(range), ...(activeRow >= 0 ? [activeRow] : [])])].sort((a, b) => a - b),
   })
@@ -87,7 +92,7 @@ function ResultList({
 
   // oxlint-disable jsx-a11y/prefer-tag-over-role -- Native options cannot contain faction marks and match details.
   return (
-    <div ref={scroller} className="max-h-[min(60vh,30rem)] min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <div ref={fadedRef} className="max-h-[min(60vh,30rem)] min-h-0 flex-1 overflow-y-auto overscroll-contain">
       {before ? <div ref={lead}>{before}</div> : null}
       <div
         id={listId}

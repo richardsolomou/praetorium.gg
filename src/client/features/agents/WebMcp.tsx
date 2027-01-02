@@ -14,6 +14,7 @@ import { WriteApproval, type WriteProposal } from './WriteApproval'
 import { withTimeout } from '../../abortSignals'
 import { Problem } from '../../components/Problem'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
+import { fadeY } from '../../scrollEdges'
 
 export function WebMcp() {
   const client = useQueryClient()
@@ -155,7 +156,9 @@ function ProposedArguments({ input }: Pick<WriteProposal, 'input'>) {
               <dt className="eyebrow">{key.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ')}</dt>
               <dd className="mt-1 break-words whitespace-pre-wrap text-bone">
                 {value !== null && typeof value === 'object' ? (
-                  <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(value, null, 2)}</pre>
+                  <pre ref={fadeY} className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all text-xs">
+                    {JSON.stringify(value, null, 2)}
+                  </pre>
                 ) : typeof value === 'string' ? (
                   value
                 ) : (

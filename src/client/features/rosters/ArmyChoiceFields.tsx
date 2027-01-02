@@ -21,6 +21,7 @@ import { FavouriteFactionToggle } from '../reference/factions/FavouriteFactionTo
 import { factionSelectGroups } from './builder/factions'
 import { detachmentChoice } from './setupChanges'
 import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
+import { fadeY, useScrollFade } from '../../scrollEdges'
 
 /** The detachment reference open over the picker, which a picker in a popover must not close along with it. */
 export const DETACHMENT_REFERENCE_ID = 'detachment-reference-dialog'
@@ -83,6 +84,7 @@ export function FactionRows({ favourites, onChange, ...choice }: FactionChoice &
   const { groups, chosenId } = factionGroups(choice, favourites)
   const shown = searchGroups(groups, query)
   const list = useRef<HTMLDivElement>(null)
+  const fadedRef = useScrollFade(fadeY, list)
   useEffect(() => {
     // A popover takes its height from its place on the page, a frame after it mounts.
     const frame = requestAnimationFrame(() => centreSelected(list.current))
@@ -112,7 +114,7 @@ export function FactionRows({ favourites, onChange, ...choice }: FactionChoice &
           inputClassName="h-11"
         />
       </div>
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto p-(--gutter) pt-0">
+      <div ref={fadedRef} className="min-h-0 flex-1 overflow-y-auto p-(--gutter) pt-0">
         {shown.map((group) => (
           <fieldset key={group.label} className="mt-3 min-w-0">
             <legend className="eyebrow">{group.label}</legend>

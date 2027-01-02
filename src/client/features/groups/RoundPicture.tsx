@@ -21,11 +21,15 @@ import { nameColour } from '../../playerName'
 import { PickListDialog } from './EliminationLeague'
 import { EnterScoreDialog } from './EnterScore'
 import { memberNameOf, UNTRACKED, useGroupRefresh, usePlayGroupGame, type Group } from './group'
+import { scrollFade, useScrollFade } from '../../scrollEdges'
 
 type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type Fixture = League['fixtures'][number]
 
 const CELL = 'flex h-11 w-full min-w-14 flex-col items-center justify-center rounded-md border px-1 text-center leading-tight'
+
+// The players' column stays in view, so only the far edge is cut.
+const fadeRounds = scrollFade('x', { farOnly: true })
 
 /**
  * A round robin as one table: a row for each player, in order of points, and a column for each round, so a row reads as how that player
@@ -111,6 +115,7 @@ export function RoundPicture({
 
   // A long schedule starts with the current round in view, beside who is playing.
   const scroller = useRef<HTMLDivElement>(null)
+  const fadedRef = useScrollFade(fadeRounds, scroller)
   useEffect(() => {
     const box = scroller.current
     const heading = box?.querySelector<HTMLElement>(`[data-round="${current}"]`)
@@ -237,7 +242,7 @@ export function RoundPicture({
         </NextGame>
       ) : null}
       {play.error ? <Problem error={play.error} /> : null}
-      <div ref={scroller} className="phone-bleed relative overflow-x-auto border-y border-edge">
+      <div ref={fadedRef} className="phone-bleed relative overflow-x-auto border-y border-edge">
         <table data-round-picture className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-xs text-dim">

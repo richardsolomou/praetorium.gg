@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../../components/Dialog'
 import { measurementColours, type MeasurementSource, TerrainBoard, TRACED_NOTE } from './TerrainBoard'
-import { useScrollEdges } from '../../../scrollEdges'
+import { scrollFade } from '../../../scrollEdges'
 import { BoardZoom, type BoardTouch } from './BoardZoom'
 import {
   deploymentObjectiveMarkers,
@@ -62,7 +62,7 @@ export function TerrainLayoutDialogContent(props: Props) {
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
-      <DialogBody>
+      <DialogBody fade="foot">
         {/* A grid row sizes a bare svg shorter than it draws, so the legend below would overlap the board's bottom edge. */}
         <div>
           <BoardZoom bar={<MeasureToggles layout={layout} deployment={deployment} measures={measures} />}>
@@ -173,16 +173,16 @@ export function MeasureToggles({ layout, deployment, measures: { show, change } 
   )
 }
 
+const fadeKey = scrollFade('x', { fade: '1.25rem' })
+
 /** The key's marks in short words on one line, which scrolls sideways where it doesn't fit. */
 export function TerrainKeyLine({ layout, deployment }: Shown) {
   const { geometry } = layout
   const objectives =
     geometry?.areas.some((area) => area.objective) || deploymentObjectiveMarkers(geometry, deployment?.objectives ?? []).length > 0
-  const { ref, style } = useScrollEdges<HTMLUListElement>('x')
   return (
     <ul
-      ref={ref}
-      style={style}
+      ref={fadeKey}
       aria-label="Key"
       className="no-scrollbar flex h-8 shrink-0 items-center gap-x-4 overflow-x-auto px-3 text-xs whitespace-nowrap text-dim [&>li]:flex [&>li]:items-center [&>li]:gap-1.5"
     >

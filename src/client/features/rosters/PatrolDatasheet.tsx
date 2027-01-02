@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '../../components/ScrollArea'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { datasheetProfilesByKind } from '../../../core/datasheetStructure'
 import { distinctUnitLines, WeaponSummary } from '../../components/DatasheetProfiles'

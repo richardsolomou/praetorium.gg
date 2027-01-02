@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { EllipsisVertical, Heart, Plus, Trophy, type LucideIcon } from 'lucide-react'
 import { Fragment, memo, startTransition, useCallback, useId, useMemo, useOptimistic, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '../../../components/ScrollArea'
 import { Toggle } from '@/components/ui/toggle'
 import { type FormatRuleId, enforces, formatRules } from '../../../../core/battleFormat'
 import type { UnitSummary } from '../../../../contracts/catalogue'
@@ -48,6 +48,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '../../../components/Menu'
+import { fadeX } from '../../../scrollEdges'
 
 type Props = {
   enabled: boolean
@@ -303,7 +304,7 @@ export const Picker = memo(function Picker({
           </DropdownMenu>
         </div>
         {/* One row that scrolls sideways when the pane is too narrow, so the filters never push the list down. */}
-        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
+        <div ref={fadeX} className="no-scrollbar flex items-center gap-1 overflow-x-auto">
           {FILTERS.filter((filter) => signedIn || !ACCOUNT_FILTERS.some(({ id }) => id === filter.id)).map((filter) => (
             <FilterChip
               key={filter.id}

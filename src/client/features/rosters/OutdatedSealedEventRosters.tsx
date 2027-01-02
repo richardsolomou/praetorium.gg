@@ -21,7 +21,7 @@ export function OutdatedSealedEventRosters({ rosterId, saved }: { rosterId: stri
         <TriangleAlert className="size-4" aria-hidden />
         Update sealed roster
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[min(28rem,70dvh)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto">
+      <PopoverContent align="end" className="max-h-[min(28rem,70dvh)] w-[min(22rem,calc(100vw-2rem))]" scroller="gap-2.5 p-2.5">
         <PopoverTitle>Sealed roster out of date</PopoverTitle>
         <div className="space-y-3 text-xs">
           {entries.map((entry) => (

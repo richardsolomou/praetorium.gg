@@ -8,6 +8,7 @@ import { FactionMark } from '../../components/FactionMark'
 import { factionIndexQuery } from '../../queries'
 import { useMatchupHistory } from './matchupHistory'
 import { OwnerAvatars, useRosterOwners } from './rosterOwners'
+import { fadeX } from '../../scrollEdges'
 
 export function RecentSimulations({ onOpen }: { onOpen?: (shared: string) => void }) {
   const { recent, forget } = useMatchupHistory()
@@ -28,7 +29,7 @@ export function RecentSimulations({ onOpen }: { onOpen?: (shared: string) => voi
     <section aria-label="Recent simulations" className="min-w-0">
       <SectionHeading title="Recent simulations" count={recent.length} />
       {/* A row bleeds to the window on a phone, so the cut-off card reads as a scroller, and a card snapped to its edge has its text on the gutter. */}
-      <ul className="phone-bleed flex snap-x overflow-x-auto border-y border-edge">
+      <ul ref={fadeX} className="phone-bleed flex snap-x overflow-x-auto border-y border-edge">
         {recent.map((entry) => {
           const [attacker, defender] = decodeSimulatorState(entry.shared)?.sides ?? []
           return (

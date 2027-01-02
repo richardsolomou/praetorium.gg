@@ -11,6 +11,7 @@ import { bestRosterMatches, type CombatMetric, type RosterCombatSummary } from '
 import { combatUnitTarget } from '../../../core/combatUnit'
 import { countLabel } from '../../text'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
+import { scrollFade } from '../../scrollEdges'
 
 const metrics = [
   ['meanDamage', 'Wounds lost'],
@@ -56,6 +57,9 @@ export function ownerRuns(units: readonly RosterCombatUnit[]) {
 }
 
 const unitKey = (unit: RosterCombatUnit) => `${unit.rosterIndex}:${unit.pickIndex}:${unit.name}`
+
+// Its first column and its header stay in view, so only the far edges are cut.
+const fadeTable = scrollFade('both', { farOnly: true })
 
 export function RosterCombatTable({
   attackers,
@@ -170,7 +174,8 @@ export function RosterCombatTable({
           aria-label="All unit matchups"
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need to scroll the matchup columns.
           tabIndex={0}
-          className="relative max-h-[min(44rem,72dvh)] max-w-full overflow-auto rounded border border-edge focus-visible:outline-2 focus-visible:outline-primary"
+          ref={fadeTable}
+          className="relative max-h-[min(44rem,72dvh)] max-w-full overflow-auto rounded border border-edge -outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
         >
           <table className="w-full border-separate border-spacing-0 text-sm">
             <caption className="sr-only">

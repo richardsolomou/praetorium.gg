@@ -16,6 +16,7 @@ import { catalogueEditionId } from '../../../core/catalogueEdition'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import { CopyRefusal, useCopyText } from '../../useCopyText'
 import { downloadFile, safeFileName } from '../../downloadFile'
+import { fadeY } from '../../scrollEdges'
 
 type Exported = Awaited<ReturnType<typeof exportRoster>>
 export type RosterExportFormat = NonNullable<Parameters<typeof exportRoster>[0]['data']['format']>
@@ -81,6 +82,7 @@ function TextExport({ exported }: { exported: Exported }) {
         <pre
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need to scroll a long list where it scrolls on its own.
           tabIndex={0}
+          ref={fadeY}
           aria-labelledby="roster-export-text"
           className="rounded-lg border border-edge bg-sunken px-4 py-3 font-mono text-2xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-bone/90 select-text sm:max-h-[min(28rem,55dvh)] sm:overflow-y-auto"
         >
