@@ -1323,8 +1323,9 @@ test('a dense squad datasheet remains readable at desktop and phone widths', asy
   const plasma = page.getByRole('rowgroup', { name: 'plasma cannon profiles' })
   await expect(plasma.getByRole('rowheader', { name: 'Standard', exact: true })).toBeVisible()
   await expect(plasma.getByRole('rowheader', { name: 'Supercharge', exact: true })).toBeVisible()
-  // VS Data names the Chainfist's Hunter profile as a weapon of its own, not a mode, so it counts apart.
-  await expect(page.getByRole('heading', { name: 'Melee weapons 4', exact: true })).toBeVisible()
+  // A snapshot built since #4647 counts the Chainfist's Hunter mode under the Chainfist, an older one apart.
+  await expect(page.getByRole('heading', { name: /^Melee weapons [34]$/ })).toBeVisible()
+  await expect(page.getByRole('rowheader', { name: /HUNTER: MONSTER\/VEHICLE$/ })).toBeVisible()
   await expect(page.getByText('Captain in Terminator Armour', { exact: true })).toBeVisible()
   await expect(page.getByText(/^Ancient in Terminator Armou?r$/)).toBeVisible()
   await screenshot(page, 'deathwing-terminator-datasheet.png', { fullPage: true })
