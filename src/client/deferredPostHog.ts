@@ -9,7 +9,8 @@ let sdk: PostHog | undefined
 let waiting: ((client: PostHog) => void)[] | undefined = bundledPostHog && typeof window !== 'undefined' ? [] : undefined
 const watchers = new Set<() => void>()
 
-const PROPERTIES = new Set<PropertyKey>(['__loaded', 'config', 'conversations', 'featureFlags'])
+/** `then` answered as a method would make a promise of it, which never settles. */
+const PROPERTIES = new Set<PropertyKey>(['__loaded', 'config', 'conversations', 'featureFlags', 'then'])
 const READS = new Set<PropertyKey>(['get_property', 'get_session_id', 'get_distinct_id', 'isFeatureEnabled', '_is_bot'])
 
 /** More than a page makes before the SDK arrives, so one that never does can't fill memory. */
