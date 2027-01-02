@@ -1309,6 +1309,32 @@ test('a waiting defender fields a benchmark unit in one press, and Max fills a s
   await noOverflow(page)
 })
 
+test('benchmark targets attack an empty defender’s choice, and one with its own size defends at it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/simulator')
+  const comparison = page.getByRole('region', { name: 'Roster comparison', exact: true })
+  const benchmarks = page
+    .getByRole('region', { name: 'Attacker', exact: true })
+    .getByRole('button', { name: 'Benchmark targets', exact: true })
+  await retryUntilVisible(comparison, () => benchmarks.click())
+  await expect(page.getByRole('group', { name: 'Attacking with', exact: true })).toContainText('Benchmark targets')
+  // Nothing to fight yet, rather than the targets themselves.
+  await expect(page.getByRole('group', { name: 'Defending with', exact: true })).toContainText('Choose units or rosters')
+  await comparison.getByRole('button', { name: 'Edit targets', exact: true }).click()
+  await comparison.getByRole('button', { name: 'Edit Necron Warriors #2 benchmark', exact: true }).click()
+  const size = page.getByRole('spinbutton', { name: 'Necron Warriors #2 benchmark models', exact: true })
+  await size.fill('20')
+  await size.press('Enter')
+  await expect(comparison.getByRole('button', { name: 'Reset to starter set' })).toBeVisible()
+  await page.goto('/simulator')
+  await chooseCatalogueUnit(page, 'Attacker', 'Necrons', 'Immortals')
+  await page
+    .getByRole('region', { name: 'Benchmark units', exact: true })
+    .getByRole('button', { name: 'Necron Warriors', exact: true })
+    .click()
+  await expect(page.getByLabel('Defender models', { exact: true })).toHaveText('20')
+})
+
 test('initial unit loading reserves every member control', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/simulator')
