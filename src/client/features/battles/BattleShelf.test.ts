@@ -75,12 +75,12 @@ describe('battle row', () => {
   })
 
   it('names the round a game was conceded in', () => {
-    expect(render({ status: 'finished', round: 3, result: { concededBy: 'bob', reason: 'conceded' } })).toMatch(/Conceded.*Round 3/)
+    expect(render({ status: 'finished', round: 3, result: { concededBy: 'bob', reason: 'conceded' } })).toContain('Conceded in round 3')
   })
 
   it('names the round a game was ended early in', () => {
-    expect(render({ status: 'finished', round: 2, scores: [30, 20], result: { concededBy: null, reason: 'finished-early' } })).toMatch(
-      /Ended early.*Round 2/,
+    expect(render({ status: 'finished', round: 2, scores: [30, 20], result: { concededBy: null, reason: 'finished-early' } })).toContain(
+      'Ended early in round 2',
     )
   })
 
@@ -103,8 +103,8 @@ describe('battle row', () => {
           }),
         ),
       ).replaceAll(/<[^>]+>/g, '')
-    expect(shelf('alice')).toContain('Won · Final')
-    expect(shelf('bob')).toContain('Lost · Final')
+    expect(shelf('alice')).toContain('Won80–60')
+    expect(shelf('bob')).toContain('Lost60–80')
   })
 
   it('calls a finished game without a winner a draw', () => {

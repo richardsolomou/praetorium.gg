@@ -41,6 +41,13 @@ function rim(side?: SummarySide) {
     : 'color-mix(in oklab, var(--color-runner-hi) var(--rim-lift), var(--color-edge))'
 }
 
+/** Said in full, since a concession can hand the win to the lower score; a game played out needs no word. */
+function endingOf({ result, round }: Battle) {
+  if (result?.reason === 'conceded') return `Conceded in round ${round}`
+  if (result?.reason === 'finished-early') return `Ended early in round ${round}`
+  return result?.reason === 'reported' ? 'Score reported' : null
+}
+
 /**
  * The battle page moves a colour that clashes with another player's; a card doesn't, so a list never shows
  * one player in two colours.
@@ -68,9 +75,9 @@ export function BattleCard({
   const lost = (side?: SummarySide) => side !== undefined && sideLost(battle, side.index)
   const size = battle.settings.manual ? 'Scored by hand' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null
   const battlefield = battle.battlefield !== undefined ? battle.battlefield : deploymentName(battle.deploymentId, deployments)
-  const reason = battle.result?.reason
-  const stoppedIn = idle || reason === 'conceded' || reason === 'finished-early' ? `Round ${battle.round}` : null
-  const facts = Object.entries({ label, stoppedIn, when, size, battlefield }).filter(([, fact]) => fact)
+  const facts = Object.entries({ label, ending: idle ? `Round ${battle.round}` : endingOf(battle), when, size, battlefield }).filter(
+    ([, fact]) => fact,
+  )
   return (
     <article
       ref={ref}
@@ -160,17 +167,10 @@ function Status({
   const played = Boolean(viewerId && battle.playerIds.includes(viewerId))
   const drawn = !sides.some((side) => side && sideWon(battle, side.index))
   const stage = viewerStage(battle, viewerId)
-  const reason = battle.result?.reason
-  const ending =
-    reason === 'conceded' ? 'Conceded' : reason === 'finished-early' ? 'Ended early' : reason === 'reported' ? 'Score reported' : 'Final'
-  // A side's column needs the width on a phone, so a player's own result stands alone there.
   return played ? (
-    <span className={cn(line, 'gap-0 text-dim')}>
-      <span className={cn('font-bold', stage.tint)}>{stage.name}</span>
-      <span className="whitespace-pre @max-md:sr-only"> · {ending}</span>
-    </span>
+    <span className={cn(line, 'font-bold', stage.tint)}>{stage.name}</span>
   ) : (
-    <span className={cn(line, 'text-dim')}>{drawn ? 'Draw' : ending}</span>
+    <span className={cn(line, 'text-dim')}>{drawn ? 'Draw' : 'Final'}</span>
   )
 }
 
@@ -220,10 +220,13 @@ function Side({ side, viewerId, mirrored = false }: { side?: SummarySide; viewer
         {seats.map(({ player: { id, name: playerName, image, colour }, ratingChange }) => (
           <span key={id || playerName} className={line}>
             <PlayerAvatar name={playerName} image={image} className={avatar} />
-            <span className={name} style={id ? nameColour({ id, colour }) : undefined}>
-              {viewerId && id === viewerId ? 'You' : playerName}
+            {/* The rating takes a line of its own rather than cut the name. */}
+            <span className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5', mirrored && 'flex-row-reverse')}>
+              <span className={cn(name, 'max-w-full')} style={id ? nameColour({ id, colour }) : undefined}>
+                {viewerId && id === viewerId ? 'You' : playerName}
+              </span>
+              {ratingChange !== null ? <RatingChange change={ratingChange} /> : null}
             </span>
-            {ratingChange !== null ? <RatingChange change={ratingChange} /> : null}
           </span>
         ))}
       </span>
