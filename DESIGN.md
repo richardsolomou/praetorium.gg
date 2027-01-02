@@ -198,7 +198,7 @@ components:
 - Corners are soft and edges plain: tags 5.4px, chips and tooltips 7.2px, controls 9px, parts and overlays 12.6px.
 - Round shapes are reserved: part tags, avatars, status dots, scrollbar thumbs.
 - Full-screen phone dialogs are square.
-- Roster and battle cards are square ruled rows: a rule above and below in their armies' colours, no sides, stacked with `card-stack` so neighbours share one rule.
+- Roster and battle cards are square ruled rows: a rule above and below in their armies' colours, no sides, stacked with `card-stack` so neighbours share one rule. A battle card is Home's scoreboard at card size: the score large in the middle, a side at each end, and between them each army's emblem, very faint.
 
 ## Motion
 
