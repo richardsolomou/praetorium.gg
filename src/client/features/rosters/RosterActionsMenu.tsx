@@ -5,9 +5,7 @@ import {
   ChartNoAxesColumn,
   CircleHelp,
   Copy,
-  Dices,
   EllipsisVertical,
-  FileText,
   GitBranchPlus,
   Hourglass,
   ListOrdered,
@@ -40,6 +38,7 @@ import {
 import { SEGMENT } from '../../components/Segments'
 import type { AccountReason } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
+import { RosterExportItems } from './RosterExportItems'
 import type { RosterActions } from './useRosterActions'
 import { VisibilityTag } from './VisibilityTag'
 
@@ -115,17 +114,14 @@ export function RosterActionsMenu({
     </DropdownMenuItem>
   )
   const exportItems = (
-    <>
-      <DropdownMenuItem disabled={take.isPending || !hasUnits} onClick={() => take.mutate('readable')}>
-        <FileText /> Export as text
-      </DropdownMenuItem>
-      {/* A Combat Patrol has no Tabletop Simulator file. */}
-      {fixed ? null : (
-        <DropdownMenuItem disabled={take.isPending || !hasUnits} onClick={() => take.mutate('ros')}>
-          <Dices /> Export to Tabletop Simulator
-        </DropdownMenuItem>
-      )}
-    </>
+    <RosterExportItems
+      Item={DropdownMenuItem}
+      patrol={fixed}
+      disabled={!hasUnits}
+      busy={take.isPending}
+      preparing={take.isPending ? take.variables : undefined}
+      onExport={(format) => take.mutate(format)}
+    />
   )
 
   const manageItems = ownsSaved ? (
