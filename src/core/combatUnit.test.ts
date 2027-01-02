@@ -275,7 +275,7 @@ const sharedProtection: CombatRule = {
   name: 'Protection',
   source: 'Leader',
   scope: 'attached',
-  description: 'While this model is leading a unit, models in that unit have the Feel No Pain 5+ ability.',
+  description: 'The unit this model leads has Feel No Pain 5+.',
 }
 
 it('tracks shared defensive profile changes already applied by projection', () => {

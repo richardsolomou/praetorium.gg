@@ -43,8 +43,8 @@ it.each([
   },
   {
     reads: 'an indented square under the bullet above it',
-    source: '▪ All of the following apply:\n  ▪ That unit is within a terrain area.',
-    markdown: '- All of the following apply:\n  - That unit is within a terrain area.',
+    source: '▪ Both of these hold:\n  ▪ The squad is in cover.',
+    markdown: '- Both of these hold:\n  - The squad is in cover.',
   },
   {
     reads: 'a list of squares as ending at the first line that is not one',

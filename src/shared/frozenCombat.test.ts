@@ -21,7 +21,7 @@ it('reads a unit a stored freeze holds as unavailable as no unit', () => {
 })
 
 it('preserves the words of a frozen rule without calculating it, even with an old selection', () => {
-  const description = 'Each time a model in this unit makes an attack, add 1 to the Hit roll.'
+  const description = 'This drill gives the squad +1 to Hit rolls.'
   const stored = JSON.stringify({
     selected: datasheetFixture({}),
     rules: [{ id: 'drill', name: 'Training drill', source: 'Squad', scope: 'unit', description }],

@@ -14,7 +14,7 @@ it('restores a download saved when short source tokens were shared too', () => {
 })
 
 it('shares repeated rules prose while retaining edition-specific points and names', () => {
-  const description = 'Each time this unit makes a ranged attack, re-roll a Hit roll of 1. '.repeat(10)
+  const description = 'This drill lets the squad re-roll Hit rolls of 1 when shooting. '.repeat(10)
   const rules = [
     { name: 'Previous rules', points: 80, description },
     { name: 'Current rules', points: 90, description },
