@@ -19,11 +19,12 @@ export function Summary({ comparison, member }: { comparison: Comparison; member
   return <ChangeSummary parts={parts} />
 }
 
+/** Holds its width before the points are read, so a long name beside it never wraps again as they arrive. */
 export function Points({ member }: { member: Member | undefined }) {
-  if (!member) return null
+  if (!member) return <span aria-hidden className="min-w-18 shrink-0" />
   const over = member.points !== null && member.points > member.budget
   return (
-    <span className="readout shrink-0 text-xs text-dim">
+    <span className="readout min-w-18 shrink-0 text-right text-xs text-dim">
       <span className={cn('font-semibold', over ? 'text-destructive' : 'text-bone')}>{member.points ?? '—'}</span>/{member.budget}
     </span>
   )
@@ -62,10 +63,10 @@ export function VariantsPanel({
   const [notice, setNotice] = useState(false)
   const labels = variantLabels(variants)
   const compareFor = (id: string) => compareWith(variants, against, id)
-  // One line: a long name is cut short before the points rather than pushing them onto a line of their own.
+  // A long name wraps beside the points, since its end is often what tells two variants apart.
   const heading = (variant: RosterVariant, index: number) => (
     <span className="flex min-w-0 items-baseline gap-2">
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-bone">
+      <span className="min-w-0 flex-1 text-sm wrap-anywhere font-semibold text-bone">
         {labels[index]}
         {variant.id === open ? <span className="font-normal text-faint"> · open</span> : null}
       </span>

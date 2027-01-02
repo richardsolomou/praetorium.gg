@@ -85,7 +85,7 @@ export function RosterVariantMenu({
                   <Check aria-hidden className={cn('mt-0.5', current ? '' : 'invisible')} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
-                      <span className="min-w-0 flex-1 truncate">{labels[index]}</span>
+                      <span className="min-w-0 flex-1 wrap-anywhere">{labels[index]}</span>
                       <Points member={member} />
                     </span>
                     {/* Every row keeps one line's room whatever the read does, so no row moves under a tap while the menu is open. */}

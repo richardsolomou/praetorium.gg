@@ -22,6 +22,13 @@ export const renamedVariant = (group: readonly { name: string; automaticName?: b
       group.slice(0, index).map((member) => member.name),
     )
 
+/** A variant's own part of its name, as its base's name already heads the group. A bare number stays whole, since it says nothing alone. */
+export function nameInGroup(name: string, baseName: string) {
+  if (!baseName || !name.startsWith(baseName)) return name
+  const own = /^\s*[·•|:–—-]\s+(.*\S)/u.exec(name.slice(baseName.length))?.[1]
+  return own && !/^\d+$/.test(own) ? own : name
+}
+
 /** Its base, then every other list in the order it was made. */
 export function orderVariantGroup<T extends { id: string; createdAt: number | bigint }>(members: readonly T[], baseId: string) {
   return members.toSorted(

@@ -2,7 +2,7 @@ import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { LoaderCircle, ScrollText } from 'lucide-react'
-import type { ChangeEventHandler, ReactNode } from 'react'
+import { type ChangeEventHandler, type ReactNode, useId } from 'react'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -69,7 +69,54 @@ type RosterHeaderProps = {
 }
 
 const ROSTER_MASTHEAD = 'masthead-bleed relative isolate border-b border-edge bg-masthead px-4 pt-3 pb-2.5'
-const ROSTER_NAME = 'h-9 font-display text-[1.4375rem] font-bold tracking-heading md:text-2xl'
+const ROSTER_NAME_FACE = 'h-9 font-display font-bold tracking-heading'
+const ROSTER_NAME = `${ROSTER_NAME_FACE} text-[1.4375rem] md:text-2xl`
+
+/** A phone won't drag text inside a field until it is being edited, so there a label shows the name and swipes until it is tapped. */
+function RosterName({
+  id,
+  value,
+  onChange,
+  maxLength,
+  placeholder,
+  unprinted,
+}: {
+  id?: string
+  value: string
+  onChange?: ChangeEventHandler<HTMLInputElement>
+  maxLength?: number
+  placeholder?: string
+  unprinted: boolean
+}) {
+  const ownId = useId()
+  const { ref, style } = useScrollEdges<HTMLLabelElement>('x')
+  return (
+    <span className="relative flex min-w-0 flex-1 basis-0">
+      <Input
+        id={id ?? ownId}
+        value={value}
+        onChange={onChange}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        aria-label="List name"
+        readOnly={!onChange}
+        data-print-hide={unprinted ? '' : undefined}
+        className={`${ROSTER_NAME} peer rounded-none border-0 bg-[transparent] px-0 focus-visible:border-b focus-visible:border-parchment focus-visible:ring-0 not-print:pointer-coarse:not-focus:text-transparent`}
+      />
+      <label
+        ref={ref}
+        style={style}
+        htmlFor={id ?? ownId}
+        aria-hidden
+        data-slot="roster-name-swipe"
+        // The size `styles.css` holds every touch field at, so the name doesn't change size as it is tapped.
+        className={`${ROSTER_NAME_FACE} text-[max(1rem,16px)] absolute inset-0 hidden items-center overflow-x-auto overflow-y-hidden whitespace-pre [scrollbar-width:none] not-print:pointer-coarse:not-peer-focus:flex [&::-webkit-scrollbar]:hidden`}
+      >
+        <span className="shrink-0">{value}</span>
+      </label>
+    </span>
+  )
+}
 
 export function RosterHeader({
   name,
@@ -113,16 +160,13 @@ export function RosterHeader({
       {/* The actions sit beside the name at every width, and the facts take the next line. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {/* A placeholder neither prints nor reads as a title, so only a field somebody can fill holds one. */}
-        <Input
+        <RosterName
           id={nameId}
           value={onNameChange ? name : name || placeholder || ''}
           onChange={onNameChange}
           maxLength={maxLength}
           placeholder={placeholder}
-          aria-label="List name"
-          readOnly={!onNameChange}
-          data-print-hide={onNameChange && !name ? '' : undefined}
-          className={`${ROSTER_NAME} min-w-0 flex-1 basis-0 rounded-none border-0 bg-[transparent] px-0 focus-visible:border-b focus-visible:border-parchment focus-visible:ring-0`}
+          unprinted={Boolean(onNameChange && !name)}
         />
         {actions ? (
           <span className="flex shrink-0 items-center gap-1" data-print-hide>

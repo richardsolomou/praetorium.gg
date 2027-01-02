@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ROSTER_NAME_MAX_LENGTH } from './battleFormat'
-import { orderVariantGroup, variantCards, variantGroups, variantName } from './rosterVariants'
+import { nameInGroup, orderVariantGroup, variantCards, variantGroups, variantName } from './rosterVariants'
 
 const roster = (id: string, baseRosterId: string | null = null, createdAt = 0) => ({ id, baseRosterId, createdAt })
 const shape = (rows: ReturnType<typeof variantGroups<ReturnType<typeof roster>>>) =>
@@ -18,6 +18,24 @@ describe('the name a new variant receives', () => {
   it('shortens a long base name so the number still fits', () => {
     const name = variantName('x'.repeat(ROSTER_NAME_MAX_LENGTH), [])
     expect(name).toBe(`${'x'.repeat(ROSTER_NAME_MAX_LENGTH - 4)} · 2`)
+  })
+})
+
+describe('what a variant is called under its base', () => {
+  it.each([
+    ['Gladius · Turn one charge', 'Turn one charge'],
+    ['Gladius - Turn one charge', 'Turn one charge'],
+    ['Gladius: Turn one charge', 'Turn one charge'],
+    ['Gladius Turn one charge', 'Gladius Turn one charge'],
+    ['Gladiuses · Turn one charge', 'Gladiuses · Turn one charge'],
+    ['Gladius · 4', 'Gladius · 4'],
+    ['Gladius · ', 'Gladius · '],
+  ])('reads %j as %j', (name, shown) => {
+    expect(nameInGroup(name, 'Gladius')).toBe(shown)
+  })
+
+  it('keeps the whole name under a base without one', () => {
+    expect(nameInGroup('- Raid', '')).toBe('- Raid')
   })
 })
 
