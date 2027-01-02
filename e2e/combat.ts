@@ -75,9 +75,15 @@ export async function openCombatControls(scope: Page | Locator) {
   }
 }
 
+/** Opens the results bar; beside the units everything in it already shows, and there is nothing to press. */
 export async function openCombatBreakdown(scope: Page | Locator) {
-  const details = scope.locator('[data-results-summary] details')
-  if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) await details.locator('summary').click()
+  await expect(scope.locator('[data-results-summary]')).toBeVisible()
+  await pressBreakdown(scope, 'false')
+}
+
+async function pressBreakdown(scope: Page | Locator, from: 'true' | 'false') {
+  const toggle = scope.locator('[data-breakdown-toggle]')
+  if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === from) await toggle.click()
 }
 
 export async function chooseCombatUnit(page: Page, side: string, faction: string, name: string) {
@@ -106,9 +112,16 @@ export async function compareWholeRoster(page: Page, side: 'Attacker' | 'Defende
 }
 
 export async function openRosterList(page: Page, side: string) {
+  // A side with no unit yet has the way in under its picker; otherwise it heads the picker's own list.
+  const direct = page.getByRole('region', { name: side, exact: true }).getByRole('button', { name: 'From a roster', exact: true })
+  const picker = page.getByRole('combobox', { name: `${side} unit`, exact: true })
   const fromRoster = page.getByRole('button', { name: /^From a roster/ })
-  await retryUntilVisible(fromRoster, () => page.getByRole('combobox', { name: `${side} unit`, exact: true }).click())
-  await fromRoster.click()
+  await expect(picker).toBeVisible()
+  await retryUntilVisible(page.getByPlaceholder(/^Search rosters/), async () => {
+    if (await direct.isVisible()) return direct.click()
+    if (!(await fromRoster.isVisible())) await picker.click()
+    await fromRoster.click({ timeout: 2_000 }).catch(() => undefined)
+  })
 }
 
 export async function combatEstimate(scope: Page | Locator, phase: 'Shooting' | 'Melee') {
@@ -122,8 +135,7 @@ export async function combatDamage(scope: Page | Locator, phase: 'Shooting' | 'M
 }
 
 export async function closeCombatBreakdown(scope: Page | Locator) {
-  const details = scope.locator('[data-results-summary] details')
-  if (await details.evaluate((element) => (element as HTMLDetailsElement).open)) await details.locator('summary').click()
+  await pressBreakdown(scope, 'true')
 }
 
 /** The simulator state the page's address carries, or undefined when it carries none that parses. */

@@ -25,7 +25,6 @@ export function RosterCombatDialog({
   onClose: () => void
   startWithRosters?: boolean
 }) {
-  const [comparing, setComparing] = useState(startWithRosters)
   // The draft is fielded as it stands, under its saved roster's key when it has one, so a link can still name it.
   const key = roster.saved ? sessionSourceKey(roster.saved.source) : localRosterKey('draft')
   const current = { ...roster, saved: { source: sessionSourceFromKey(key), name: 'Current roster' } }
@@ -50,7 +49,7 @@ export function RosterCombatDialog({
   }
   const [initial] = useState<SessionState>(() => ({ v: 1, sides: [rosterUnitSide(roster, key, roster.pickIndex), null], swapped: false }))
   return (
-    <CombatDialog onClose={onClose} title={startWithRosters ? 'Test targets' : 'Combat simulator'} wide={comparing}>
+    <CombatDialog onClose={onClose} title={startWithRosters ? 'Test targets' : 'Combat simulator'}>
       <SimulatorBody
         entryPoint="roster"
         context={context}
@@ -58,7 +57,6 @@ export function RosterCombatDialog({
         initialRosters={{ attacker: [key], defender: [] }}
         startWithRosters={startWithRosters}
         sessionKey={`draft:${key}`}
-        onComparingChange={setComparing}
         inDialog
       />
     </CombatDialog>
@@ -70,13 +68,11 @@ export function CombatDialog({
   onClose,
   battle = false,
   title = 'Combat simulator',
-  wide = false,
 }: {
   children: ReactNode
   onClose: () => void
   battle?: boolean
   title?: string
-  wide?: boolean
 }) {
   useSimulatorDialogOpen()
   const Root = battle ? BattlePromptDialog : Dialog
@@ -84,7 +80,7 @@ export function CombatDialog({
   return (
     <Root open onOpenChange={(open) => !open && onClose()} minimizedLabel="Combat simulator" resumeLabel="Return to simulator">
       {/* Focusing the first control would open its tooltip over the sides as the dialog appears. */}
-      <Content size={wide ? 'lg' : 'md'} fill initialFocus={false}>
+      <Content size="lg" fill initialFocus={false}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

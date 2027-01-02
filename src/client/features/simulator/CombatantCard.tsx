@@ -1,6 +1,6 @@
 import { PICKER_POPUP } from './CombatControls'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useContext, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus, ScrollText, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
@@ -32,18 +32,23 @@ import { Problem } from '../../components/Problem'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { formatList } from '../../text'
 
+const ATTACHMENT_WORDS = { bodyguard: 'squad', leader: 'leader', support: 'support' } as const
+
 export function CombatantCard({
   side,
   combatant,
   rosters,
   heading = side,
   headingAction,
+  offerTargets = false,
 }: {
   side: string
   combatant: Combatant
   rosters?: RosterNavigation
   heading?: string
   headingAction?: ReactNode
+  /** Offers the benchmark units while the side waits for its unit, once the other side has one. */
+  offerTargets?: boolean
 }) {
   const [loadoutIndex, setLoadoutIndex] = useState<number | null>(null)
   const [survivorIndex, setSurvivorIndex] = useState<number | null>(null)
@@ -88,6 +93,15 @@ export function CombatantCard({
       (catalogueId === combatant.faction ? selectedFaction : undefined)
     return faction ? <FactionMark faction={faction} size="sm" /> : undefined
   }
+  // The first unit moves the picker into the card it opens, which leaves the keyboard's place behind.
+  const card = useRef<HTMLDivElement>(null)
+  const wasEmpty = useRef(!pick)
+  const empty = !pick
+  useEffect(() => {
+    if (wasEmpty.current && !empty && document.activeElement === document.body)
+      card.current?.querySelector<HTMLElement>('[data-slot=combobox-trigger]')?.focus({ preventScroll: true })
+    wasEmpty.current = empty
+  }, [empty])
   const failed = !combatant.retired && (factions.isError || catalogueUnits.isError || combatant.price.isError || combatant.sheets.isError)
   const unavailable =
     picks.positioned.length > 0 &&
@@ -116,6 +130,8 @@ export function CombatantCard({
       rosters={rosters}
       factionIcon={factionIcon}
       loading={Boolean(pick) && !ready}
+      empty={!pick}
+      offerTargets={offerTargets}
       catalogue={{
         index: catalogueUnits.data ?? [],
         emptyText: catalogueUnits.isPending ? 'Loading units…' : undefined,
@@ -125,6 +141,7 @@ export function CombatantCard({
     />
   )
   const stepped = Boolean(battleUnit || !unit || unit.size.resizable)
+  const joinable = (['bodyguard', 'leader', 'support'] as const).filter((kind) => attachmentOptions.some((option) => option.kind === kind))
   const unready = !pick ? 'Choose a unit first' : !ready ? 'Loading the unit…' : undefined
   const busy = optimizer.busy ? 'Wait for the optimization to finish' : unready
   const unscored =
@@ -153,207 +170,227 @@ export function CombatantCard({
         .catch(() => undefined)
   }
   return (
-    <div className="min-w-0 py-3">
-      <div className="mb-3 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1" aria-label={`${side} unit actions`}>
-        <div className="flex shrink-0 items-center gap-2">
-          <h2 className="rubric">{heading}</h2>
-          {!combatant.roster ? (
-            <ControlTooltip
-              label={
-                busy ??
-                (attachmentOptions.length
-                  ? 'Add a leader, bodyguard squad or support unit'
-                  : `Nothing can lead, join or support ${unit?.name ?? 'this unit'}`)
-              }
-            >
-              <SearchableSelect
-                ariaLabel={`${side} add attached unit`}
-                placeholder="Add member"
-                searchPlaceholder="Search unit members…"
-                value=""
-                disabled={Boolean(busy) || !attachmentOptions.length}
-                trigger={<Plus className="size-4" aria-hidden />}
-                className="size-7 shrink-0 justify-center p-0 text-primary"
-                onValueChange={combatant.addAttachment}
-                groups={(['bodyguard', 'leader', 'support'] as const).map((kind) => ({
-                  label: kind === 'bodyguard' ? 'Squads' : kind === 'leader' ? 'Leaders' : 'Support',
-                  items: attachmentOptions
-                    .filter((option) => option.kind === kind)
-                    .map((option) => ({
-                      value: option.entryId,
-                      label: option.name,
-                      icon: factionIcon(option.factionSlug ?? option.catalogueId),
-                    })),
-                }))}
-              />
-            </ControlTooltip>
-          ) : null}
-          {headingAction}
+    <div ref={card} className="min-w-0 py-3">
+      <div className={pick ? '' : 'rounded-xl border border-dashed border-runner bg-panel p-3.5'}>
+        <div className="mb-3 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1" aria-label={`${side} unit actions`}>
+          <div className="flex shrink-0 items-center gap-2">
+            <h2 className="rubric">{heading}</h2>
+            {headingAction}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <UnitTotals combatant={combatant} models={totalModels} />
+          </div>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <UnitTotals combatant={combatant} models={totalModels} />
-          {optimizer.available ? <OptimizeControls side={side} optimizer={optimizer} busy={busy} unscored={unscored} /> : null}
-        </div>
+        {/* A saved roster's caption under the unit names it instead. */}
+        {combatant.roster && !(rosters && combatant.rosterName && combatant.shared) ? (
+          <div className="mb-3 flex h-8 min-w-0 items-center gap-2 text-sm text-dim" aria-label={`${side} faction`}>
+            {selectedFaction ? <FactionLabel faction={selectedFaction} /> : 'Loading faction…'}
+            <span className="ml-auto text-xs text-faint">{battleUnit ? 'Battle' : 'Roster'}</span>
+          </div>
+        ) : null}
+        {pick ? null : unitPicker}
       </div>
-      {/* A saved roster's caption under the unit names it instead. */}
-      {combatant.roster && !(rosters && combatant.rosterName && combatant.shared) ? (
-        <div className="mb-3 flex h-8 min-w-0 items-center gap-2 text-sm text-dim" aria-label={`${side} faction`}>
-          {selectedFaction ? <FactionLabel faction={selectedFaction} /> : 'Loading faction…'}
-          <span className="ml-auto text-xs text-faint">{battleUnit ? 'Battle' : 'Roster'}</span>
-        </div>
-      ) : null}
-      <div className="min-h-8 space-y-2">
-        <div className="space-y-1" aria-label={`${side} unit members`}>
-          {members.map((member) => (
-            <div
-              key={member.index}
-              // The stepper's cap hangs below it, so a member listed under it needs that room kept.
-              className={`flex min-w-0 flex-wrap items-center gap-2 text-sm ${member.index === pickIndex && stepped && members.length > 1 ? 'pb-3' : ''}`}
-              data-combat-member={member.name}
-            >
-              <div className="min-w-40 flex-1 [&_[data-slot=combobox-trigger]>span]:truncate">
-                {member.index === pickIndex ? (
-                  unitPicker
-                ) : combatant.roster ? (
-                  // A saved roster's attached units are fixed, so they read as names rather than choices.
-                  <span className="flex h-8 min-w-0 items-center gap-1.5 px-2.5 text-bone" aria-label={`${side} ${member.name} unit`}>
-                    {factionIcon(picks.positioned[member.index]?.catalogueId ?? combatant.faction)}
-                    <span className="truncate">{member.name}</span>
-                  </span>
-                ) : (
-                  <SearchableSelect
-                    ariaLabel={`${side} ${member.name} unit`}
-                    popupClassName={PICKER_POPUP}
-                    placeholder={member.name}
-                    loading={!ready}
-                    value={picks.positioned[member.index]?.entryId ?? ''}
-                    disabled={!ready || optimizer.busy}
-                    searchPlaceholder="Search leaders and support…"
-                    onValueChange={(entryId) => combatant.replaceAttachment(member.index, entryId)}
-                    groups={[
-                      {
-                        label: 'Unit members',
-                        items: combatant.sheets.data?.attachmentReplacements?.[member.index]
-                          ?.filter((option) => showsOptionalDatasheet(option, hidden))
-                          .map((option) => ({
-                            value: option.entryId,
-                            label: option.name,
-                            icon: factionIcon(option.factionSlug ?? option.catalogueId),
-                          })) ?? [
-                          {
-                            value: picks.positioned[member.index]?.entryId ?? '',
-                            label: member.name,
-                            icon: factionIcon(
-                              combatant.sheets.data?.companions.find((companion) => companion.pickIndex === member.index)?.selected
-                                .referenceRoute?.catalogueId ?? picks.positioned[member.index]?.catalogueId,
-                            ),
-                          },
-                        ],
-                      },
-                    ]}
-                  />
-                )}
-              </div>
-              <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2">
-                {member.index === pickIndex && stepped ? (
-                  <ModelsStepper side={side} combatant={combatant} />
-                ) : (
-                  <span
-                    aria-label={member.index === pickIndex ? `${side} models` : `${side} ${member.name} models`}
-                    aria-busy={!combatant.price.data?.units[member.index]}
-                    className={`readout shrink-0 text-center text-sm text-dim ${stepped ? 'w-[5.5rem]' : 'w-8'}`}
-                  >
-                    {combatant.price.data?.units[member.index] ? (
-                      member.models
-                    ) : (
-                      <span aria-hidden className="inline-block h-4 w-5 animate-pulse bg-muted align-middle" />
-                    )}
-                  </span>
-                )}
-                {member.index === pickIndex && !combatant.roster ? (
-                  <DetachmentPicker
-                    side={side}
-                    options={combatant.detachmentOptions ?? []}
-                    value={combatant.detachmentIds}
-                    limit={combatant.limit}
-                    battleSizes={battleSizes}
-                    unavailable={
-                      busy ??
-                      (!combatant.detachmentOptions
-                        ? 'Loading detachments…'
-                        : combatant.detachmentOptions.length
-                          ? undefined
-                          : 'This faction has no detachments')
-                    }
-                    onChange={combatant.selectDetachments}
-                  />
-                ) : null}
-                <ControlTooltip
-                  label={
-                    unready ?? (member.index === pickIndex ? 'Choose weapons and wargear' : `Choose ${member.name}’s weapons and wargear`)
-                  }
-                >
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    disabled={!ready}
-                    onPointerEnter={() => warmLoadout(member.index)}
-                    onFocus={() => warmLoadout(member.index)}
-                    aria-label={member.index === pickIndex ? 'Loadout' : `${side} ${member.name} loadout`}
-                    data-onboarding={side === 'Attacker' && member.index === pickIndex ? 'simulator-loadout' : undefined}
-                    onClick={() => setLoadoutIndex(member.index)}
-                  >
-                    <Settings className="size-4" aria-hidden />
-                  </Button>
-                </ControlTooltip>
-                {battleUnit &&
-                (member.index === pickIndex
+      {pick ? (
+        <div className="min-h-8 space-y-2">
+          <div className="space-y-2" aria-label={`${side} unit members`}>
+            {members.map((member) => {
+              const main = member.index === pickIndex
+              const hurt =
+                battleUnit &&
+                (main
                   ? combatant.models < battleUnit.startingModels
                   : combatant.companionSurvivors.some(
                       (candidate) =>
                         candidate.pickIndex === member.index &&
                         candidate.models < candidate.original.reduce((total, carrier) => total + carrier.models, 0),
-                    )) ? (
-                  <ControlTooltip label="Choose which models are still alive">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={member.index === pickIndex ? undefined : `${side} ${member.name} survivors`}
-                      onClick={() => setSurvivorIndex(member.index)}
-                    >
-                      Survivors
-                    </Button>
-                  </ControlTooltip>
-                ) : null}
-                {!combatant.roster ? (
-                  <ControlTooltip
-                    label={
-                      busy ??
-                      (members.length < 2 ? 'A unit can’t be empty; choose a different one instead' : `Remove ${member.name} from the unit`)
-                    }
+                    ))
+              const survivors = hurt ? (
+                <ControlTooltip label="Choose which models are still alive">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={main ? undefined : `${side} ${member.name} survivors`}
+                    onClick={() => setSurvivorIndex(member.index)}
                   >
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={members.length < 2 || !ready || optimizer.busy}
-                      aria-label={`Remove ${side.toLowerCase()} ${member.name}`}
-                      onClick={() => combatant.removeMember(member.index)}
-                    >
-                      <X aria-hidden />
-                    </Button>
-                  </ControlTooltip>
-                ) : null}
-              </div>
+                    Survivors
+                  </Button>
+                </ControlTooltip>
+              ) : null
+              const loadout = (
+                <ControlTooltip label={unready ?? (main ? 'Choose weapons and wargear' : `Choose ${member.name}’s weapons and wargear`)}>
+                  <Button
+                    variant="outline"
+                    size={main ? 'sm' : 'icon-sm'}
+                    disabled={!ready}
+                    onPointerEnter={() => warmLoadout(member.index)}
+                    onFocus={() => warmLoadout(member.index)}
+                    aria-label={main ? undefined : `${side} ${member.name} loadout`}
+                    data-onboarding={side === 'Attacker' && main ? 'simulator-loadout' : undefined}
+                    onClick={() => setLoadoutIndex(member.index)}
+                  >
+                    <Settings aria-hidden />
+                    {main ? 'Loadout' : null}
+                  </Button>
+                </ControlTooltip>
+              )
+              return (
+                <div key={member.index} className="space-y-2 text-sm" data-combat-member={member.name}>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="min-w-0 flex-1 [&_[data-slot=combobox-trigger]>span]:truncate">
+                      {main ? (
+                        unitPicker
+                      ) : combatant.roster ? (
+                        // A saved roster's attached units are fixed, so they read as names rather than choices.
+                        <span className="flex h-8 min-w-0 items-center gap-1.5 px-2.5 text-bone" aria-label={`${side} ${member.name} unit`}>
+                          {factionIcon(picks.positioned[member.index]?.catalogueId ?? combatant.faction)}
+                          <span className="truncate">{member.name}</span>
+                        </span>
+                      ) : (
+                        <SearchableSelect
+                          ariaLabel={`${side} ${member.name} unit`}
+                          popupClassName={PICKER_POPUP}
+                          placeholder={member.name}
+                          loading={!ready}
+                          value={picks.positioned[member.index]?.entryId ?? ''}
+                          disabled={!ready || optimizer.busy}
+                          searchPlaceholder="Search leaders and support…"
+                          onValueChange={(entryId) => combatant.replaceAttachment(member.index, entryId)}
+                          groups={[
+                            {
+                              label: 'Unit members',
+                              items: combatant.sheets.data?.attachmentReplacements?.[member.index]
+                                ?.filter((option) => showsOptionalDatasheet(option, hidden))
+                                .map((option) => ({
+                                  value: option.entryId,
+                                  label: option.name,
+                                  icon: factionIcon(option.factionSlug ?? option.catalogueId),
+                                })) ?? [
+                                {
+                                  value: picks.positioned[member.index]?.entryId ?? '',
+                                  label: member.name,
+                                  icon: factionIcon(
+                                    combatant.sheets.data?.companions.find((companion) => companion.pickIndex === member.index)?.selected
+                                      .referenceRoute?.catalogueId ?? picks.positioned[member.index]?.catalogueId,
+                                  ),
+                                },
+                              ],
+                            },
+                          ]}
+                        />
+                      )}
+                    </div>
+                    {main ? null : (
+                      <>
+                        <span
+                          aria-label={`${side} ${member.name} models`}
+                          aria-busy={!combatant.price.data?.units[member.index]}
+                          className="readout w-6 shrink-0 text-center text-sm text-dim"
+                        >
+                          {combatant.price.data?.units[member.index] ? (
+                            member.models
+                          ) : (
+                            <span aria-hidden className="inline-block h-4 w-5 animate-pulse bg-muted align-middle" />
+                          )}
+                        </span>
+                        {survivors}
+                        {loadout}
+                      </>
+                    )}
+                    {!combatant.roster && members.length > 1 ? (
+                      <ControlTooltip label={busy ?? `Remove ${member.name} from the unit`}>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={!ready || optimizer.busy}
+                          aria-label={`Remove ${side.toLowerCase()} ${member.name}`}
+                          onClick={() => combatant.removeMember(member.index)}
+                        >
+                          <X aria-hidden />
+                        </Button>
+                      </ControlTooltip>
+                    ) : null}
+                  </div>
+                  {main ? (
+                    <div className="flex min-h-7 flex-wrap items-center gap-2">
+                      {stepped ? (
+                        <ModelsStepper side={side} combatant={combatant} />
+                      ) : (
+                        <span className="text-dim">
+                          <span className="readout text-bone" aria-label={`${side} models`}>
+                            {member.models}
+                          </span>{' '}
+                          <span>{member.models === 1 ? 'model' : 'models'}</span>
+                        </span>
+                      )}
+                      {survivors}
+                      <div className="ml-auto">{loadout}</div>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+          {rosters && combatant.rosterName && combatant.shared ? (
+            <RosterCaption side={side} name={combatant.rosterName} combatant={combatant} rosters={rosters} />
+          ) : null}
+          {!combatant.roster || optimizer.available ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {combatant.roster ? null : (
+                <DetachmentPicker
+                  side={side}
+                  options={combatant.detachmentOptions ?? []}
+                  value={combatant.detachmentIds}
+                  limit={combatant.limit}
+                  battleSizes={battleSizes}
+                  unavailable={
+                    busy ??
+                    (!combatant.detachmentOptions
+                      ? 'Loading detachments…'
+                      : combatant.detachmentOptions.length
+                        ? undefined
+                        : 'This faction has no detachments')
+                  }
+                  onChange={combatant.selectDetachments}
+                />
+              )}
+              {optimizer.available ? <OptimizeControls side={side} optimizer={optimizer} busy={busy} unscored={unscored} /> : null}
+              {/* Last, as it is known only once the unit loads and would push the others. */}
+              {!combatant.roster && joinable.length ? (
+                <ControlTooltip label={busy ?? 'Add a leader, bodyguard squad or support unit'}>
+                  <SearchableSelect
+                    ariaLabel={`${side} add attached unit`}
+                    placeholder="Add member"
+                    searchPlaceholder="Search unit members…"
+                    value=""
+                    disabled={Boolean(busy)}
+                    trigger={
+                      <span className="flex items-center gap-1">
+                        <Plus className="size-3.5" aria-hidden />
+                        {joinable.length > 1 ? 'Add unit' : `Add ${ATTACHMENT_WORDS[joinable[0]!]}`}
+                      </span>
+                    }
+                    className="h-7 w-auto shrink-0 rounded-md px-2 text-sm"
+                    onValueChange={combatant.addAttachment}
+                    groups={joinable.map((kind) => ({
+                      label: kind === 'bodyguard' ? 'Squads' : kind === 'leader' ? 'Leaders' : 'Support',
+                      items: attachmentOptions
+                        .filter((option) => option.kind === kind)
+                        .map((option) => ({
+                          value: option.entryId,
+                          label: option.name,
+                          icon: factionIcon(option.factionSlug ?? option.catalogueId),
+                        })),
+                    }))}
+                  />
+                </ControlTooltip>
+              ) : null}
             </div>
-          ))}
+          ) : null}
+          {!unit && unavailable && !failed ? (
+            <p className="text-sm text-faint">This unit cannot be configured. Choose another unit.</p>
+          ) : null}
         </div>
-        {rosters && combatant.rosterName && combatant.shared ? (
-          <RosterCaption side={side} name={combatant.rosterName} combatant={combatant} rosters={rosters} />
-        ) : null}
-        {!unit && unavailable && !failed ? (
-          <p className="text-sm text-faint">This unit cannot be configured. Choose another unit.</p>
-        ) : null}
-      </div>
+      ) : null}
       {optimizer.error ? <Problem className="mt-2 text-xs">{optimizer.error}</Problem> : null}
       {optimizer.notice ? (
         <output aria-live="polite" className="mt-2 block text-xs text-dim">
@@ -374,8 +411,6 @@ export function CombatantCard({
             count={battleUnit.wounds - combatant.damage}
             onRemove={combatant.damage < battleUnit.wounds - 1 ? () => combatant.setHealth({ damage: combatant.damage + 1 }) : undefined}
             onAdd={combatant.damage > 0 ? () => combatant.setHealth({ damage: combatant.damage - 1 }) : undefined}
-            blocked="No wounds lost"
-            reasonBeside
             choices={modelCountChoices({ min: 1, max: battleUnit.wounds })}
             onChoose={(left) => battleUnit.wounds && combatant.setHealth({ damage: battleUnit.wounds - left })}
           />

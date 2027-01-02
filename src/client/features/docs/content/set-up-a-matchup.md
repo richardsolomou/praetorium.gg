@@ -2,16 +2,16 @@ See how one unit does against another. You don't need an account.
 
 1. Open the [simulator](/simulator).
 2. Choose a unit under **Attacker**.
-3. Choose a unit under **Defender**.
-4. Set how many models each has.
+3. Choose a unit under **Defender**, or press a benchmark unit.
+4. Set how many models each has. **Max** fills the squad.
 
 **Try an example** loads a matchup you can change.
 
 ## Add a Leader or Support model
 
-Press **+** beside **Attacker** or **Defender**. It lists only what can join.
+Press **Add leader** under the unit. It lists only what can join, and says **Add squad** or **Add support** where that is what fits.
 
-![The attacker card with a Captain and a Lieutenant attached to an Intercessor Squad.](screenshot:compare-loadouts-add-member 'The + adds a Leader or Support unit')
+![The attacker card with a Captain attached to an Intercessor Squad and the button to add another unit.](screenshot:compare-loadouts-add-member 'The button names what can still join')
 
 ## Attack with several units
 
@@ -21,8 +21,8 @@ Turn a Stratagem on for one attacker only. Attack modifiers such as **Cover** ap
 
 ## Field a unit in its detachments
 
-Press the detachment button beside the unit and tick one or more. Their rules, Stratagems and Enhancements become available.
+Press **Detachment** under the unit and tick one or more. Their rules, Stratagems and Enhancements become available.
 
 ## Use a unit from a roster
 
-Signed in, choose **From a roster** in the unit picker, then the roster and the unit. It brings its wargear, Enhancements and leaders.
+Signed in, choose **From a roster**, then the roster and the unit. It brings its wargear, Enhancements and leaders.

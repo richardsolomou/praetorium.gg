@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { rosterSourceKey } from '../../../contracts/simulatorState'
 import { SimulatorBody } from '../simulator/CombatSimulator'
 import { CombatDialog } from '../simulator/RosterCombatDialog'
@@ -32,7 +31,6 @@ export function SealedEventCombatDialog({
   opponentId: string
   onClose: () => void
 }) {
-  const [comparing, setComparing] = useState(true)
   const keyOf = (userId: string) => rosterSourceKey({ sealedEvent: { token, eventToken, userId } })
   const context: SimulatorContext = {
     group: 'Revealed rosters',
@@ -40,7 +38,7 @@ export function SealedEventCombatDialog({
   }
   const pairing = sealedEventCombatPairing(teams, viewerId, opponentId)
   return (
-    <CombatDialog onClose={onClose} wide={comparing}>
+    <CombatDialog onClose={onClose}>
       <SimulatorBody
         entryPoint="roster"
         context={context}
@@ -48,7 +46,6 @@ export function SealedEventCombatDialog({
         startWithRosters
         sessionKey={`sealed-event:${token}:${eventToken}:${viewerId}:${opponentId}`}
         eventPairing
-        onComparingChange={setComparing}
         inDialog
       />
     </CombatDialog>

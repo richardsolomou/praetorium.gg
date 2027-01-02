@@ -272,12 +272,12 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
   await page.getByRole('link', { name: /^Combat simulator/ }).click()
   await expect(page.getByRole('heading', { name: 'Combat simulator', exact: true })).toBeVisible()
   const swap = page.getByRole('button', { name: 'Swap attacker and defender' })
-  await expect(swap).toBeDisabled()
+  await expect(swap).toHaveCount(0)
   await matchup(page)
   await closeCombatBreakdown(page)
   await atWidths(page, [390], async () => {
-    // Uncapped damage names its unit beside the points, which takes a second line on a phone; the bar grows by no more than that.
-    expect(await page.getByLabel('Results summary').evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(180)
+    // One line of figures and their labels, so a phone keeps its room to scroll.
+    expect(await page.getByLabel('Results summary').evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(90)
     const shootingEstimate = await combatEstimate(page, 'Shooting')
     await expect(shootingEstimate.locator('h3 svg')).toBeVisible()
     expect(
@@ -461,7 +461,7 @@ test('what a player opens or sets while a new unit loads stays once its figures 
   await page.goto('/simulator')
   await matchup(page)
   const summary = page.locator('[data-results-summary]')
-  const breakdown = summary.locator('details')
+  const breakdown = summary.locator('details').first()
   const estimate = summary.locator('[aria-label="Combined estimate"]')
   const figures = estimate.locator('[data-result-numbers]')
   const cover = page.locator('button', { hasText: 'Cover (−1 BS)' })
@@ -514,17 +514,15 @@ test('simulator first frame reserves its layout', async ({ browser, baseURL }) =
   await page.goto(`${baseURL}/simulator`)
   await expect(page.getByRole('heading', { name: 'Combat simulator', exact: true })).toBeVisible()
   const initialAttacker = page.getByRole('region', { name: 'Attacker', exact: true })
-  for (const name of ['Fewer attacker models', 'More attacker models', 'Loadout', 'Optimize']) {
-    await expect(initialAttacker.getByRole('button', { name, exact: true })).toBeDisabled()
-  }
   for (const side of ['Attacker', 'Defender']) {
     const card = page.getByRole('region', { name: side, exact: true })
-    await expect(card.getByLabel(`${side} models`, { exact: true })).toHaveAttribute('aria-busy', 'false')
-    await expect(card.getByLabel(`${side} models`, { exact: true })).toHaveText('—')
     await expect(card.getByRole('combobox', { name: `${side} unit`, exact: true })).toContainText('Choose a unit')
+    // Nothing that only a chosen unit could use.
+    await expect(card.getByRole('button')).toHaveText(['From a roster', 'Benchmark targets'])
     await expect(card.locator('.animate-pulse, .animate-spin')).toHaveCount(0)
   }
-  await expect(initialAttacker.getByRole('combobox', { name: 'Attacker add attached unit', exact: true })).toBeDisabled()
+  await expect(page.getByLabel('Results summary')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Shooting results' })).toHaveCount(0)
   const interactive = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   await interactive.goto(`${baseURL}/simulator`)
   for (const width of [1440, 390, 860, 1024]) {
@@ -537,7 +535,6 @@ test('simulator first frame reserves its layout', async ({ browser, baseURL }) =
       return element.getBoundingClientRect().width - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight)
     })
     expect((await page.getByLabel('Combat matchup').boundingBox())?.width).toBe(contentWidth)
-    expect((await page.getByLabel('Results summary').boundingBox())?.width).toBe(contentWidth)
     const serverBounds = await initialAttacker.boundingBox()
     await screenshot(page, `simulator-first-frame-${width}.png`, { fullPage: true })
     await retryUntilVisible(interactive.getByPlaceholder('Search units…'), () =>
@@ -752,6 +749,13 @@ test("the loadout editor shows each option's odds against the defender", async (
   await screenshot(page, 'simulator-loadout-estimates.png')
 })
 
+/** The result stands beside what sets it, or below the last of it, and never over it. */
+async function clearOfResults(page: Page) {
+  const inputs = (await page.getByRole('region', { name: 'Applied modifiers' }).boundingBox())!
+  const result = (await page.getByLabel('Results summary').boundingBox())!
+  expect(inputs.x + inputs.width <= result.x || inputs.y + inputs.height <= result.y).toBe(true)
+}
+
 test('the simulator leads with one outcome and reveals its controls', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/simulator')
@@ -767,15 +771,16 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
   const combined = page.getByRole('region', { name: 'Combined estimate' })
   await expect(combined).toContainText('17.3%')
   await expect(combined).toContainText('9.20')
-  await expect(page.getByRole('region', { name: 'Shooting estimate' })).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Shooting estimate' })).toBeVisible()
+  await atWidths(page, [390], async () => {
+    await expect(page.getByRole('region', { name: 'Shooting estimate' })).toBeHidden()
+  })
   await expect(page.locator('[data-manual-modifiers]')).toHaveAttribute('open')
   await expect(page.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('region', { name: 'Applied modifiers' })).toBeVisible()
-  await atWidths(page, [1440, 390], async (width) => {
-    // As above, a phone gives the points line a second row.
-    expect(await summary.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(width === 390 ? 180 : 160)
+  await atWidths(page, [1000, 390], async () => {
+    expect(await summary.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(90)
   })
-  await expect(page.locator('[data-results-space]')).toHaveCount(0)
   const defender = page.getByRole('region', { name: 'Defender buffs', exact: true })
   await expect(page.locator('[data-combat-buffs]')).toHaveCount(1)
   await expect(page.locator('[data-combat-buffs]')).toHaveAttribute('open')
@@ -818,9 +823,7 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
   )
   await atWidths(page, [1440, 390], async () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    expect(
-      await page.getByRole('region', { name: 'Applied modifiers' }).evaluate((element) => element.getBoundingClientRect().bottom),
-    ).toBeLessThanOrEqual(await summary.evaluate((element) => element.getBoundingClientRect().top))
+    await clearOfResults(page)
   })
   await page
     .getByRole('region', { name: 'Shooting estimate' })
@@ -840,7 +843,7 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
     await expect(distribution).toBeHidden()
   })
   await openCombatBreakdown(page)
-  await summary.locator('details > summary').click()
+  await closeCombatBreakdown(page)
   await expect(combined).toContainText('17.3%')
   await atWidths(page, [1440, 390], async (width) => {
     await noOverflow(page)
@@ -853,9 +856,7 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
   const footer = page.locator('[data-web-app-footer]')
   await atWidths(page, [1440, 390], async (width) => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    expect(
-      await page.getByRole('region', { name: 'Applied modifiers' }).evaluate((element) => element.getBoundingClientRect().bottom),
-    ).toBeLessThanOrEqual(await summary.evaluate((element) => element.getBoundingClientRect().top))
+    await clearOfResults(page)
     await expect
       .poll(async () =>
         page.evaluate(() => {
@@ -1000,7 +1001,7 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
   const initial = Number(await headline.locator('.readout').nth(1).textContent())
   await expect(attacker.getByLabel('Attacker Overlord loadout', { exact: true })).toHaveCount(0)
   await expect(attacker.locator('[data-combat-member]')).toHaveCount(1)
-  await expect(attacker.getByRole('button', { name: 'Remove attacker Immortals', exact: true })).toBeDisabled()
+  await expect(attacker.getByRole('button', { name: 'Remove attacker Immortals', exact: true })).toHaveCount(0)
   await expect(attacker).not.toContainText('Attached units')
   await expect(attacker.getByText('Replace unit', { exact: true })).toHaveCount(0)
   await expect(attacker.getByRole('combobox', { name: 'Attacker unit', exact: true })).toContainText('Immortals')
@@ -1067,12 +1068,12 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
   // and Canoptek Tomb Crawlers, support it still, and offers nothing more.
   const addMember = attacker.getByRole('combobox', { name: 'Attacker add attached unit', exact: true })
   await expect(headline).toHaveAttribute('aria-busy', 'false')
-  if (await addMember.isEnabled()) {
+  if (await addMember.count()) {
     await addMember.click()
     await expect(page.getByRole('option')).toHaveText([/^Cryptothralls/, /^Canoptek Tomb Crawlers/])
     await page.keyboard.press('Escape')
     await expect(page.getByRole('option')).toHaveCount(0)
-  } else await expect(addMember).toBeDisabled()
+  }
   await chooseOption(page, 'Defender add attached unit', 'Captain')
   const defender = page.getByRole('region', { name: 'Defender', exact: true })
   await expect(defender.getByLabel('Defender Captain loadout', { exact: true })).toBeVisible()
@@ -1183,7 +1184,7 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
   await expect(attacker.getByLabel('Attacker Plasmancer loadout', { exact: true })).toBeEnabled()
   await attacker.getByRole('button', { name: 'Remove attacker Plasmancer', exact: true }).click()
   await expect(attacker.locator('[data-combat-member]')).toHaveCount(1)
-  await expect(attacker.getByRole('button', { name: `Remove attacker ${replacementName}`, exact: true })).toBeDisabled()
+  await expect(attacker.getByRole('button', { name: `Remove attacker ${replacementName}`, exact: true })).toHaveCount(0)
   await atWidths(page, [1440, 390], async () => noOverflow(page))
 })
 
@@ -1219,7 +1220,6 @@ test('Optimize changes attached character equipment and preserves the whole unit
   await expect(headline).toHaveAttribute('aria-busy', 'false')
   const original = Number(await headline.locator('.readout').nth(1).textContent())
   const optimize = attacker.getByRole('button', { name: 'Optimize', exact: true })
-  await expect(optimize).toHaveText('')
   await optimize.hover()
   await expect(page.getByRole('tooltip')).toContainText('Optimize the whole unit’s loadout')
   // Bounds are compared at the top of the page because resizing moves the scroll position.
@@ -1267,24 +1267,86 @@ test('Optimize changes attached character equipment and preserves the whole unit
   })
 })
 
+test('a phone keeps the opened result open while another unit loads', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.goto('/simulator')
+  await matchup(page)
+  await openCombatBreakdown(page)
+  // Scrolled clear of the opened result, as a player would; Playwright counts a picker behind it as in view.
+  await page
+    .getByRole('combobox', { name: 'Defender unit', exact: true })
+    .evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 120))
+  await chooseCatalogueUnit(page, 'Defender', 'Necrons', 'Necron Warriors')
+  await expect(page.getByLabel('Defender models', { exact: true })).toHaveText('10')
+  await expect(page.getByRole('region', { name: 'Combined estimate' })).toHaveAttribute('aria-busy', 'false')
+  await expect(page.locator('[data-breakdown-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('region', { name: 'Shooting estimate' })).toBeVisible()
+})
+
+test('a waiting defender fields a benchmark unit in one press, and Max fills a squad and empties it again', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.goto('/simulator')
+  const defender = page.getByRole('region', { name: 'Defender', exact: true })
+  const targets = defender.getByRole('region', { name: 'Benchmark units', exact: true })
+  await expect(targets).toHaveCount(0)
+  await chooseCatalogueUnit(page, 'Attacker', 'Necrons', 'Immortals')
+  await expect(targets).toBeVisible()
+  // What only a matchup uses waits for its second unit.
+  for (const region of ['Shooting results', 'Modifiers', 'Combined estimate'])
+    await expect(page.getByRole('region', { name: region, exact: true })).toHaveCount(0)
+  await targets.getByRole('button', { name: 'Terminator Assault Squad', exact: true }).click()
+  await expect(defender.getByRole('combobox', { name: 'Defender unit', exact: true })).toContainText('Terminator Assault Squad')
+  await expect(targets).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Combined estimate' }).locator('[data-combat-wipe]')).toHaveText(KILL_CHANCE)
+  const models = defender.getByLabel('Defender models', { exact: true })
+  const full = defender.getByRole('button', { name: 'Max 10', exact: true })
+  await expect(models).toHaveText('5')
+  await full.click()
+  await expect(models).toHaveText('10')
+  await expect(full).toHaveAttribute('aria-pressed', 'true')
+  await full.click()
+  await expect(models).toHaveText('5')
+  await noOverflow(page)
+})
+
+test('benchmark targets attack an empty defender’s choice, and one with its own size defends at it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/simulator')
+  const comparison = page.getByRole('region', { name: 'Roster comparison', exact: true })
+  const benchmarks = page
+    .getByRole('region', { name: 'Attacker', exact: true })
+    .getByRole('button', { name: 'Benchmark targets', exact: true })
+  await retryUntilVisible(comparison, () => benchmarks.click())
+  await expect(page.getByRole('group', { name: 'Attacking with', exact: true })).toContainText('Benchmark targets')
+  // Nothing to fight yet, rather than the targets themselves.
+  await expect(page.getByRole('group', { name: 'Defending with', exact: true })).toContainText('Choose units or rosters')
+  await comparison.getByRole('button', { name: 'Edit targets', exact: true }).click()
+  await comparison.getByRole('button', { name: 'Edit Necron Warriors #2 benchmark', exact: true }).click()
+  const size = page.getByRole('spinbutton', { name: 'Necron Warriors #2 benchmark models', exact: true })
+  await size.fill('20')
+  await size.press('Enter')
+  await expect(comparison.getByRole('button', { name: 'Reset to starter set' })).toBeVisible()
+  await page.goto('/simulator')
+  await chooseCatalogueUnit(page, 'Attacker', 'Necrons', 'Immortals')
+  await page
+    .getByRole('region', { name: 'Benchmark units', exact: true })
+    .getByRole('button', { name: 'Necron Warriors', exact: true })
+    .click()
+  await expect(page.getByLabel('Defender models', { exact: true })).toHaveText('20')
+  // The press took its own button away, so the keyboard goes on from the unit it chose.
+  await expect(page.getByRole('combobox', { name: 'Defender unit', exact: true })).toBeFocused()
+})
+
 test('initial unit loading reserves every member control', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/simulator')
   const attacker = page.getByRole('region', { name: 'Attacker', exact: true })
-  for (const side of ['Attacker', 'Defender']) {
-    const card = page.getByRole('region', { name: side, exact: true })
-    await expect(card.getByLabel(`${side} models`, { exact: true })).toHaveText('—')
-    await expect(card.getByLabel(`${side} models`, { exact: true })).toHaveAttribute('aria-busy', 'false')
-    await expect(card.locator('.animate-pulse, .animate-spin')).toHaveCount(0)
-  }
   const controls = [
     attacker.getByRole('combobox', { name: 'Attacker unit', exact: true }),
     attacker.getByLabel('Attacker models', { exact: true }),
     attacker.getByRole('button', { name: 'Fewer attacker models', exact: true }),
     attacker.getByRole('button', { name: 'More attacker models', exact: true }),
     attacker.getByRole('button', { name: 'Loadout', exact: true }),
-    attacker.getByRole('button', { name: /^Remove attacker / }),
-    attacker.getByRole('combobox', { name: 'Attacker add attached unit', exact: true }),
     attacker.getByRole('button', { name: 'Optimize', exact: true }),
   ]
   // Bounds are compared at the top of the page because resizing moves the scroll position.
@@ -1293,9 +1355,6 @@ test('initial unit loading reserves every member control', async ({ page }) => {
     return Promise.all(controls.map((control) => control.boundingBox()))
   }
   const before = new Map<number, Awaited<ReturnType<typeof bounds>>>()
-  await atWidths(page, [1440, 390], async (width) => {
-    before.set(width, await bounds())
-  })
   const { promise: gate, resolve: release } = Promise.withResolvers<void>()
   await page.route('**/*', async (route) => {
     if (route.request().method() === 'POST' && route.request().url().includes('/_serverFn/')) await gate
@@ -1309,7 +1368,7 @@ test('initial unit loading reserves every member control', async ({ page }) => {
     await expect(attacker.getByRole('button', { name: 'Loadout', exact: true })).toBeDisabled()
     await expect(attacker).not.toContainText('Loading loadout…')
     await atWidths(page, [1440, 390], async (width) => {
-      expect(await bounds()).toEqual(before.get(width))
+      before.set(width, await bounds())
       await noOverflow(page)
       await screenshot(attacker, `simulator-member-placeholders-${width}.png`)
     })
@@ -1397,7 +1456,7 @@ test('defender can add a squad to a standalone Captain', async ({ page }) => {
   })
   await defender.getByRole('button', { name: 'Remove defender Intercessor Squad', exact: true }).click()
   await expect(defender.locator('[data-combat-member]')).toHaveCount(1)
-  await expect(defender.getByRole('button', { name: 'Remove defender Captain', exact: true })).toBeDisabled()
+  await expect(defender.getByRole('button', { name: 'Remove defender Captain', exact: true })).toHaveCount(0)
   await expect(defender.getByRole('button', { name: 'Loadout', exact: true })).toBeEnabled()
   await page.reload()
   await atWidths(page, [1440, 390], async () => {
@@ -1410,27 +1469,14 @@ test('defender can add a squad to a standalone Captain', async ({ page }) => {
   await expect(defender.getByLabel('Defender Captain loadout', { exact: true })).toBeEnabled()
   await defender.getByRole('button', { name: 'Remove defender Captain', exact: true }).click()
   await expect(defender.locator('[data-combat-member]')).toHaveCount(1)
-  await expect(defender.getByRole('button', { name: 'Remove defender Intercessor Squad', exact: true })).toBeDisabled()
+  await expect(defender.getByRole('button', { name: 'Remove defender Intercessor Squad', exact: true })).toHaveCount(0)
   await atWidths(page, [1440, 390], async () => noOverflow(page))
 })
 
-/** A unit row's control sits beside its picker on a wide card, and beside or wholly below it on a narrow one. */
-function expectBesideOrBelow(picker: { y: number; height: number }, control: { y: number; height: number }, beside: boolean) {
-  const centred = Math.abs(picker.y + picker.height / 2 - control.y - control.height / 2) < 2
-  expect(beside ? centred : centred || control.y >= picker.y + picker.height - 1).toBe(true)
-}
-
-test('unit controls sit beside pickers until a name would be cut short', async ({ page }) => {
+test('a unit’s controls sit under its picker and an attached unit’s beside it', async ({ page }) => {
   const widths = [1280, 320, 690]
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.goto('/simulator')
-  await atWidths(page, widths, async (width) => {
-    for (const side of ['Attacker', 'Defender']) {
-      const picker = page.getByRole('combobox', { name: `${side} unit`, exact: true })
-      const models = page.getByRole('button', { name: `Fewer ${side.toLowerCase()} models`, exact: true })
-      expectBesideOrBelow((await picker.boundingBox())!, (await models.boundingBox())!, width >= 1280)
-    }
-  })
   await chooseCombatUnit(page, 'Attacker', 'Necrons', 'Immortals')
   await chooseOption(page, 'Attacker add attached unit', 'Overlord')
   await chooseCombatUnit(page, 'Defender', 'Space Marines', 'Intercessor Squad')
@@ -1441,7 +1487,7 @@ test('unit controls sit beside pickers until a name would be cut short', async (
     for (const side of ['Attacker', 'Defender']) {
       const card = page.getByRole('region', { name: side, exact: true })
       const actions = card.getByLabel(`${side} unit actions`, { exact: true })
-      await expect(actions.getByRole('combobox', { name: `${side} add attached unit`, exact: true })).toBeVisible()
+      await expect(card.getByRole('combobox', { name: `${side} add attached unit`, exact: true })).toBeVisible()
       const actionBounds = await actions.boundingBox()
       const pickerBounds = await card.getByRole('combobox', { name: `${side} unit`, exact: true }).boundingBox()
       expect(actionBounds!.y + actionBounds!.height).toBeLessThanOrEqual(pickerBounds!.y)
@@ -1450,18 +1496,20 @@ test('unit controls sit beside pickers until a name would be cut short', async (
         const totals = await actions.getByText(/^\d+ models$/).boundingBox()
         expect(Math.abs(heading!.y + heading!.height / 2 - totals!.y - totals!.height / 2)).toBeLessThan(2)
       }
-      if (side === 'Attacker') await expect(actions.getByRole('button', { name: 'Optimize', exact: true })).toBeEnabled()
-      for (const row of await card.locator('[data-combat-member]').all()) {
+      if (side === 'Attacker') await expect(card.getByRole('button', { name: 'Optimize', exact: true })).toBeEnabled()
+      for (const [at, row] of (await card.locator('[data-combat-member]').all()).entries()) {
         const picker = await row.getByRole('combobox', { name: / unit$/ }).boundingBox()
         const loadout = row.getByRole('button', { name: /loadout/i })
         await expect(loadout).toBeEnabled()
-        expectBesideOrBelow(picker!, (await loadout.boundingBox())!, width >= 1280)
+        const control = (await loadout.boundingBox())!
+        if (at) expect(Math.abs(picker!.y + picker!.height / 2 - control.y - control.height / 2)).toBeLessThan(2)
+        else expect(control.y).toBeGreaterThanOrEqual(picker!.y + picker!.height)
       }
     }
     const picker = page.getByRole('combobox', { name: 'Attacker unit', exact: true })
     await retryUntilVisible(page.getByPlaceholder('Search units…'), () => picker.click())
     const dropdown = page.locator('[data-slot="combobox-content"]')
-    if (width >= 860) expect((await dropdown.boundingBox())!.width).toBeGreaterThan((await picker.boundingBox())!.width)
+    if (width >= 860) expect((await dropdown.boundingBox())!.width).toBeGreaterThanOrEqual((await picker.boundingBox())!.width)
     await noOverflow(page)
     await screenshot(page, `simulator-member-dropdown-${width}.png`)
     await page.keyboard.press('Escape')

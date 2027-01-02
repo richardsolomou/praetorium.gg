@@ -21,4 +21,4 @@ Cover, range and conditional buffs are off.
 
 ## Benchmarks
 
-**Benchmark targets** runs from light infantry to heavy tanks. Add or remove units to make it yours. It's saved in this browser.
+**Benchmark targets** runs from light infantry to heavy tanks. Press **Edit targets** to add, remove or resize units. It's saved in this browser.

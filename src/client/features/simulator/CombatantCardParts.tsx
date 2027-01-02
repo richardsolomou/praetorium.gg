@@ -34,12 +34,7 @@ export function UnitTotals({ combatant, models }: { combatant: Combatant; models
       <span className="h-4 w-14 animate-pulse bg-muted" />
       <span className="h-4 w-12 animate-pulse bg-muted" />
     </span>
-  ) : (
-    <span className="flex min-h-5 items-center gap-2 text-xs text-dim">
-      <span className="w-14">— models</span>
-      <span className="readout w-12 text-sm text-dim">— pts</span>
-    </span>
-  )
+  ) : null
 }
 
 type OptimizeControlsProps = {
@@ -62,13 +57,15 @@ export function OptimizeControls({ side, optimizer, busy, unscored }: OptimizeCo
         }
       >
         <Button
+          variant="outline"
           size="sm"
-          className="relative h-7 w-12 shrink-0 overflow-hidden rounded-r-none px-1 tabular-nums"
+          className="w-24 shrink-0 rounded-r-none tabular-nums"
           disabled={!optimizer.enabled && !optimizer.busy}
           onClick={() => (optimizer.busy ? optimizer.cancel() : void optimizer.optimize())}
-          aria-label={optimizer.busy ? `Cancel optimization, approximately ${optimizer.progress}% complete` : 'Optimize'}
+          aria-label={optimizer.busy ? `Cancel optimization, approximately ${optimizer.progress}% complete` : undefined}
         >
-          {optimizer.busy ? <span>{optimizer.progress}%</span> : <WandSparkles className="size-4" aria-hidden />}
+          <WandSparkles aria-hidden />
+          {optimizer.busy ? `${optimizer.progress}%` : 'Optimize'}
         </Button>
       </ControlTooltip>
       <ControlTooltip label={busy ?? unscored ?? 'Optimize for ranged or melee only'}>
@@ -76,8 +73,9 @@ export function OptimizeControls({ side, optimizer, busy, unscored }: OptimizeCo
           <DropdownMenuTrigger
             render={
               <Button
+                variant="outline"
                 size="sm"
-                className="h-7 w-6 rounded-l-none border-l border-background/30 px-0"
+                className="w-7 rounded-l-none border-l-0 px-0"
                 aria-label="Optimization options"
                 disabled={!optimizer.enabled || optimizer.busy}
               />
@@ -95,16 +93,12 @@ export function OptimizeControls({ side, optimizer, busy, unscored }: OptimizeCo
   )
 }
 
-/** Resizes a lone unit, or says how many of a battle's unit still stand. */
+/** Resizes a lone unit, its largest size one press away, or says how many of a battle's unit still stand. */
 export function ModelsStepper({ side, combatant }: CombatantProps) {
   const { unit, pick, pickIndex, battleUnit, models, edit } = combatant
   const current = unit?.entryId === pick?.entryId ? unit : undefined
   const sizeLimit = battleUnit?.startingModels ?? unit?.size.max ?? 0
   const maximum = Math.min(MAX_COMBAT_MODELS, sizeLimit)
-  const maximumReason =
-    sizeLimit > MAX_COMBAT_MODELS
-      ? `Simulator max ${MAX_COMBAT_MODELS} models`
-      : `${battleUnit ? 'Started with' : 'Max'} ${countLabel(maximum, 'model')}`
   const nextSize = (count: number, direction: -1 | 1) =>
     !battleUnit && unit?.size.options
       ? ((direction === 1 ? unit.size.options.find((size) => size > count) : unit.size.options.findLast((size) => size < count)) ?? count)
@@ -115,17 +109,31 @@ export function ModelsStepper({ side, combatant }: CombatantProps) {
   const more = nextSize(shown, 1)
   const fewer = nextSize(shown, -1)
   return (
-    <Stepper
-      label={`${side.toLowerCase()} models`}
-      countLabel={`${side} models`}
-      count={pick ? shown : null}
-      loading={Boolean(pick) && !unit}
-      onRemove={current && fewer < shown && fewer >= (battleUnit ? 1 : current.size.min) ? () => resize(fewer) : undefined}
-      onAdd={current && more > shown && more <= maximum ? () => resize(more) : undefined}
-      blocked={current ? maximumReason : null}
-      choices={current ? modelCountChoices(battleUnit ? { min: 1, max: maximum } : { ...current.size, max: maximum }) : undefined}
-      onChoose={resize}
-    />
+    <div className="flex items-center gap-2">
+      <Stepper
+        label={`${side.toLowerCase()} models`}
+        countLabel={`${side} models`}
+        count={shown}
+        loading={!unit}
+        onRemove={current && fewer < shown && fewer >= (battleUnit ? 1 : current.size.min) ? () => resize(fewer) : undefined}
+        onAdd={current && more > shown && more <= maximum ? () => resize(more) : undefined}
+        choices={current ? modelCountChoices(battleUnit ? { min: 1, max: maximum } : { ...current.size, max: maximum }) : undefined}
+        onChoose={resize}
+      />
+      {!current ? null : battleUnit ? (
+        <span className="text-xs text-dim">of {maximum}</span>
+      ) : current.size.min < maximum ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className={shown >= maximum ? 'border-primary text-primary' : ''}
+          aria-pressed={shown >= maximum}
+          onClick={() => resize(shown >= maximum ? current.size.min : maximum)}
+        >
+          Max {maximum}
+        </Button>
+      ) : null}
+    </div>
   )
 }
 

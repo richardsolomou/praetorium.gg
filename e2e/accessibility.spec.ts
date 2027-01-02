@@ -216,6 +216,7 @@ test.describe('a touch device', () => {
     await page.waitForLoadState('networkidle')
     await doubleText(page)
     await chooseCombatUnit(page, 'Attacker', 'Necrons', 'Immortals')
+    await chooseCombatUnit(page, 'Defender', 'Space Marines', 'Intercessor Squad')
     const labels = page.locator('p.eyebrow', { hasText: /^Range$/ }).filter({ visible: true })
     await expect(labels.first()).toBeVisible()
     const headingsOverlap = await labels.evaluateAll((ranges) =>
@@ -232,7 +233,6 @@ test.describe('a touch device', () => {
       }),
     )
     expect(headingsOverlap).toBe(false)
-    await chooseCombatUnit(page, 'Defender', 'Space Marines', 'Intercessor Squad')
     await screenshot(page, 'simulator-large-text-controls.png')
     await expect.poll(() => new URL(page.url()).searchParams.get('s')).not.toBeNull()
     const summary = page.locator('[data-results-summary]')

@@ -6,7 +6,7 @@ The simulator can't calculate that weapon's rule. Switch the weapon off to see t
 
 ### "See Breakdown" appears instead of a destruction chance
 
-One phase couldn't be calculated. The other is in **Breakdown**.
+One phase couldn't be calculated. The other is shown below it, or behind the arrow on a phone.
 
 ### "Choose the attacker's surviving models and weapons to calculate attacks."
 

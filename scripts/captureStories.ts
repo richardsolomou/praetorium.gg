@@ -92,7 +92,7 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
   },
   'damage-breakdown': async (page, origin) => {
     await page.goto(`${origin}/simulator`)
-    const breakdown = page.locator('[data-results-summary] details summary')
+    const breakdown = page.locator('[data-breakdown-toggle]')
     await press(page.getByRole('button', { name: 'Try an example', exact: true }), () => breakdown.waitFor({ timeout: 15_000 }))
     const weapons = page.getByRole('region', { name: 'Shooting by weapon', exact: true })
     await press(breakdown, () => weapons.waitFor({ timeout: 5_000 }))

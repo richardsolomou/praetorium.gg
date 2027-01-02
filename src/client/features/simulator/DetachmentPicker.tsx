@@ -62,16 +62,13 @@ export function DetachmentPicker({
         <ComboboxTrigger
           aria-label={`${side} detachments`}
           className={cn(
-            'relative flex size-7 shrink-0 items-center justify-center rounded-lg border p-0 outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50 [&>svg:last-child]:hidden',
+            'flex h-7 max-w-48 min-w-0 items-center gap-1.5 rounded-md border px-2 text-sm outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50 [&>svg:last-child]:hidden',
             selected.length ? 'border-primary text-primary' : 'border-input text-dim',
           )}
         >
-          <Layers3 className="size-4" aria-hidden />
-          {selected.length > 1 ? (
-            <span className="absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full bg-primary text-[0.625rem] font-bold text-primary-foreground">
-              {selected.length}
-            </span>
-          ) : null}
+          <Layers3 className="size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">{selected[0]?.name ?? 'Detachment'}</span>
+          {selected.length > 1 ? <span className="shrink-0">+{selected.length - 1}</span> : null}
         </ComboboxTrigger>
         <ComboboxContent title="Detachments" long align="end" className={cn('w-80 max-w-[calc(100vw-2rem)]', PICKER_POPUP)}>
           <ComboboxInput placeholder="Search detachments…" />

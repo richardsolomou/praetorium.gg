@@ -37,6 +37,8 @@ const roomy = () => roomyAtLoad
 
 const LONE_MATCHUP: FieldedMatchup = { key: '', reversed: false, attacker: '', defender: '' }
 
+const BOTH_CHOSEN = { attacker: true, defender: true }
+
 const byPhase = <T,>(value: (phase: CombatPhase) => T) =>
   Object.fromEntries(phases.map(([phase]) => [phase, value(phase)])) as Record<CombatPhase, T>
 
@@ -61,6 +63,7 @@ export type FieldedMatchup = { key: string; reversed: boolean; attacker: string;
 export function CombatMatchup({
   entryPoint = 'standalone',
   fielded = LONE_MATCHUP,
+  chosen: { attacker: hasAttacker, defender: hasDefender } = BOTH_CHOSEN,
   attacker,
   defender,
   pending = false,
@@ -87,6 +90,8 @@ export function CombatMatchup({
   entryPoint?: CombatEntryPoint
   /** The matchup these units make, which moves on once both have loaded. */
   fielded?: FieldedMatchup
+  /** Which sides have a unit, loaded or not: what only a matchup uses waits for both. */
+  chosen?: { attacker: boolean; defender: boolean }
   attacker: CombatantSnapshot | null
   defender: CombatantSnapshot | null
   pending?: boolean
@@ -357,8 +362,16 @@ export function CombatMatchup({
       ) : null,
     [combinedError, several, retryable, retryCalculation],
   )
+  const both = hasAttacker && hasDefender
   return (
-    <>
+    // Where there is room, the result has a column of its own beside everything that sets it.
+    <div
+      className={cn(
+        'min-w-0',
+        both &&
+          '@min-[56rem]/simulator:grid @min-[56rem]/simulator:grid-cols-[minmax(0,1fr)_19rem] @min-[56rem]/simulator:items-start @min-[56rem]/simulator:gap-x-6',
+      )}
+    >
       {/* A dialog's body names its padding as `--gutter`, so a phone's section rules run to its edges as
           they do to a page's. */}
       <div className="@container min-w-0 space-y-3" aria-label="Combat matchup">
@@ -367,7 +380,7 @@ export function CombatMatchup({
             <LoadoutOddsContext.Provider value={loadoutOdds}>
               <LoadoutOptimizationContext.Provider value={viewedOptimization}>{attackerControl}</LoadoutOptimizationContext.Provider>
             </LoadoutOddsContext.Provider>
-            <CombatDefences unit={viewed.attacker} />
+            {hasAttacker ? <CombatDefences unit={viewed.attacker} /> : null}
             {buffsUnderUnits ? <UnitBuffs initiallyOpen={buffsOpen === true}>{attackerBuffs}</UnitBuffs> : null}
             {otherAttackers}
           </section>
@@ -377,110 +390,115 @@ export function CombatMatchup({
             className="phone-bleed min-w-0 border-t border-edge bleed-px-0 @xl:border-t-0"
           >
             {defenderControl}
-            <CombatDefences
-              unit={viewed.defender}
-              feelNoPain={feelNoPain}
-              configured={configuredDefences}
-              onAllocateEarlier={allocateEarlier}
-            />
+            {hasDefender ? (
+              <CombatDefences
+                unit={viewed.defender}
+                feelNoPain={feelNoPain}
+                configured={configuredDefences}
+                onAllocateEarlier={allocateEarlier}
+              />
+            ) : null}
             {buffsUnderUnits ? <UnitBuffs initiallyOpen={buffsOpen === true}>{defenderBuffs}</UnitBuffs> : null}
           </section>
         </div>
 
-        <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">
-          {!pending && !failed && (invalidatedPreferences || invalidatedChoice) ? (
-            <output className="mb-3 block text-xs text-dim">
-              Some previous weapon choices no longer apply to this equipment. Current profiles are used.
-            </output>
-          ) : null}
-          {attacker?.allocationRequired ? (
-            <p role="alert" className="mb-3 text-sm text-discarded">
-              {invalidAttachments.attacker
-                ? 'Fix the attacker’s attachments to calculate attacks.'
-                : "Choose the attacker's surviving models and weapons to calculate attacks."}
-            </p>
-          ) : null}
-          {target?.error ? (
-            <Problem className="mb-3">
-              {invalidAttachments.defender ? 'Fix the defender’s attachments to calculate attacks against it.' : target.error}
-            </Problem>
-          ) : null}
-          <div className="grid gap-x-3 gap-y-6 @xl:grid-cols-2">
-            {phases.map(([phase]) => (
-              <PhaseWeapons
-                key={phase}
-                phase={phase}
-                plan={plans[phase]}
-                hitRolls={hitRolls[phase]}
-                statAdjustment={statAdjustments[phase]}
-                options={viewedScenarios[phase]?.options}
-                attacker={viewed.attacker}
-                busy={Boolean(scenarios[phase]) && weaponsBusy && !failed}
-                error={currentOutcome?.answer[phase]?.error}
-                excluded={excludedWeapons[phase]}
-                onRetry={retryCalculation}
-                onChoose={chooseWeapon}
-                onIncludedChange={includeWeapon[phase]}
+        {both ? (
+          <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">
+            {!pending && !failed && (invalidatedPreferences || invalidatedChoice) ? (
+              <output className="mb-3 block text-xs text-dim">
+                Some previous weapon choices no longer apply to this equipment. Current profiles are used.
+              </output>
+            ) : null}
+            {attacker?.allocationRequired ? (
+              <p role="alert" className="mb-3 text-sm text-discarded">
+                {invalidAttachments.attacker
+                  ? 'Fix the attacker’s attachments to calculate attacks.'
+                  : "Choose the attacker's surviving models and weapons to calculate attacks."}
+              </p>
+            ) : null}
+            {target?.error ? (
+              <Problem className="mb-3">
+                {invalidAttachments.defender ? 'Fix the defender’s attachments to calculate attacks against it.' : target.error}
+              </Problem>
+            ) : null}
+            <div className="grid gap-x-6 gap-y-6 @xl:grid-cols-2">
+              {phases.map(([phase]) => (
+                <PhaseWeapons
+                  key={phase}
+                  phase={phase}
+                  plan={plans[phase]}
+                  hitRolls={hitRolls[phase]}
+                  statAdjustment={statAdjustments[phase]}
+                  options={viewedScenarios[phase]?.options}
+                  attacker={viewed.attacker}
+                  busy={Boolean(scenarios[phase]) && weaponsBusy && !failed}
+                  error={currentOutcome?.answer[phase]?.error}
+                  excluded={excludedWeapons[phase]}
+                  onRetry={retryCalculation}
+                  onChoose={chooseWeapon}
+                  onIncludedChange={includeWeapon[phase]}
+                />
+              ))}
+            </div>
+            {buffsUnderUnits ? null : (
+              <details
+                data-combat-buffs
+                className={cn('group/buffs phone-bleed mt-3 border-t border-edge bleed-px-0', hydrated || UNSIZED_FOLD)}
+                open={buffsOpen ?? startOpen}
+                onToggle={(event) => event.currentTarget.open !== (buffsOpen ?? startOpen) && setBuffsOpen(event.currentTarget.open)}
+              >
+                <summary className="flex scroll-mt-header cursor-pointer list-none items-center gap-2 py-3 font-display text-lg font-semibold text-bone outline-none hover:text-bone focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+                  <DisclosureChevron />
+                  Rules & buffs
+                </summary>
+                <div className="grid gap-x-6 gap-y-4 pb-3 @xl:grid-cols-2">
+                  {attackerBuffs}
+                  {defenderBuffs}
+                </div>
+              </details>
+            )}
+            <section aria-label="Modifiers" className="phone-bleed border-t border-edge bleed-px-0">
+              <ManualModifiers
+                matchup={viewed.matchup}
+                adjustments={adjustments}
+                onAdjustmentsChange={setAdjustments}
+                modifiers={modifiers}
+                unsized={!hydrated}
+                initiallyOpen={Boolean(Object.keys(initialSettings?.adjustments ?? {}).length)}
+                startOpen={startOpen}
+                onReset={resetModifiers}
               />
-            ))}
+              <AppliedModifiers
+                attacker={viewed.attacker}
+                defender={viewed.defender}
+                plans={plans}
+                excludedWeapons={excludedWeapons}
+                scenarios={viewedScenarios}
+                phaseSummary={modifiers.phaseSummary}
+              />
+            </section>
           </div>
-          {buffsUnderUnits ? null : (
-            <details
-              data-combat-buffs
-              className={cn('group/buffs phone-bleed mt-3 border-t border-edge bleed-px-0', hydrated || UNSIZED_FOLD)}
-              open={buffsOpen ?? startOpen}
-              onToggle={(event) => event.currentTarget.open !== (buffsOpen ?? startOpen) && setBuffsOpen(event.currentTarget.open)}
-            >
-              <summary className="flex scroll-mt-header cursor-pointer list-none items-center gap-2 py-3 font-display text-lg font-semibold text-bone outline-none hover:text-bone focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
-                <DisclosureChevron />
-                Rules & buffs
-              </summary>
-              <div className="grid gap-4 pb-3 @xl:grid-cols-2">
-                {attackerBuffs}
-                {defenderBuffs}
-              </div>
-            </details>
-          )}
-          <section aria-label="Modifiers" className="phone-bleed border-t border-edge bleed-px-0">
-            <ManualModifiers
-              matchup={viewed.matchup}
-              adjustments={adjustments}
-              onAdjustmentsChange={setAdjustments}
-              modifiers={modifiers}
-              unsized={!hydrated}
-              initiallyOpen={Boolean(Object.keys(initialSettings?.adjustments ?? {}).length)}
-              startOpen={startOpen}
-              onReset={resetModifiers}
-            />
-            <AppliedModifiers
-              attacker={viewed.attacker}
-              defender={viewed.defender}
-              plans={plans}
-              excludedWeapons={excludedWeapons}
-              scenarios={viewedScenarios}
-              phaseSummary={modifiers.phaseSummary}
-            />
-          </section>
-        </div>
+        ) : null}
         {several ? null : combinedProblem}
       </div>
-      <CombatResults
-        ranged={scenarios.ranged ? outcome?.answer.ranged?.result : undefined}
-        melee={scenarios.melee ? outcome?.answer.melee?.result : undefined}
-        combined={combined}
-        without={without}
-        weapons={shown.weapons}
-        efficiency={efficiency}
-        fightsBack={shown.fightsBack}
-        attackers={sequence?.shares}
-        alone={several ? { name: shown.attacker ?? 'Attacker', combined: own } : undefined}
-        refused={several ? combinedProblem : undefined}
-        updating={resultsUpdating}
-        failed={failed || Boolean(joining?.failed)}
-        inDialog={inDialog}
-        selected={Boolean(attacker && defender)}
-        supported={several ? !focusFire?.error : Boolean(scenarios.ranged && scenarios.melee)}
-      />
-    </>
+      {both ? (
+        <CombatResults
+          ranged={scenarios.ranged ? outcome?.answer.ranged?.result : undefined}
+          melee={scenarios.melee ? outcome?.answer.melee?.result : undefined}
+          combined={combined}
+          without={without}
+          weapons={shown.weapons}
+          efficiency={efficiency}
+          fightsBack={shown.fightsBack}
+          attackers={sequence?.shares}
+          alone={several ? { name: shown.attacker ?? 'Attacker', combined: own } : undefined}
+          refused={several ? combinedProblem : undefined}
+          updating={resultsUpdating}
+          failed={failed || Boolean(joining?.failed)}
+          inDialog={inDialog}
+          supported={several ? !focusFire?.error : Boolean(!attacker || !defender || (scenarios.ranged && scenarios.melee))}
+        />
+      ) : null}
+    </div>
   )
 }

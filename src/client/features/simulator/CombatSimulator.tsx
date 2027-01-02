@@ -45,7 +45,7 @@ import { combatUnitsQuery, factionIndexQuery, matchupEstimateQuery } from '../..
 import { useOfferedSides } from './offeredSides'
 import { rosterTitle } from '../rosters/RosterSummary'
 import { exampleMatchup, useRememberMatchup } from './matchupHistory'
-import { RecentSimulations } from './RecentSimulations'
+import { StartingMatchups } from './StartingMatchups'
 import { loadRosterSource } from './rosterSearch'
 import { friendSealedEventLabel, friendSealedEventSource, useRosterOwners, useSimulatorRosters } from './rosterOwners'
 import {
@@ -101,26 +101,6 @@ export const CombatSimulator = memo(function CombatSimulator({
         factions={(compared ?? sides).split(' ').flatMap((id) => index?.factions.find((entry) => entry.id === id) ?? [])}
         title="Combat simulator"
         help={<GuideHelp task="simulator">First matchup guide</GuideHelp>}
-        description="Compare shooting and melee between units or whole rosters. Try an editable example of led Intercessors against Lychguard, or choose your own matchup."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              className="min-h-11"
-              disabled={!example}
-              onClick={() => {
-                if (!example) return
-                posthog.capture('combat_simulator_example_started')
-                restore(encodeSimulatorState(example))
-              }}
-            >
-              Try an example
-            </Button>
-            {!units.isPending && !example ? (
-              <p className="w-full text-sm text-dim">Example unavailable. Choose your own units below.</p>
-            ) : null}
-          </div>
-        }
       />
       <PageContent>
         <SimulatorBody
@@ -129,7 +109,18 @@ export const CombatSimulator = memo(function CombatSimulator({
           onChange={share}
           onArmies={setCompared}
           reference={reference}
-          footer={<RecentSimulations onOpen={restore} />}
+          footer={
+            <StartingMatchups
+              example={example}
+              loading={units.isPending}
+              onOpen={restore}
+              onExample={() => {
+                if (!example) return
+                posthog.capture('combat_simulator_example_started')
+                restore(encodeSimulatorState(example))
+              }}
+            />
+          }
         />
       </PageContent>
     </main>
@@ -182,6 +173,9 @@ export function SimulatorBody({
   const settings = useRef(initial?.matchup)
   const readSettings = useCallback(() => settings.current, [])
   const rosterRequests = useRef<number[]>([])
+  const body = useRef<HTMLDivElement>(null)
+  /** The side last replaced, whose new card takes the focus its old one held. */
+  const replaced = useRef<number | null>(null)
   const newRequest = (index: number) => (rosterRequests.current[index] = (rosterRequests.current[index] ?? 0) + 1)
   const [problem, setProblem] = useState<string | null>(null)
   const queryClient = useQueryClient()
@@ -223,6 +217,18 @@ export function SimulatorBody({
     const roster = fieldedRoster(side)
     return { side: side?.roster && !roster ? null : side, roster }
   })
+  const waiting = loadingRoster || offered.pending
+  useEffect(() => {
+    const index = replaced.current
+    if (index === null || waiting) return
+    replaced.current = null
+    // The press was on a control the new matchup took away, unless the player has moved on since.
+    if (!document.activeElement?.contains(body.current)) return
+    const attacks = index === (session.state?.swapped ? 1 : 0)
+    body.current
+      ?.querySelector<HTMLElement>(`[data-onboarding='simulator-${attacks ? 'attacker' : 'defender'}'] [data-slot=combobox-trigger]`)
+      ?.focus({ preventScroll: true })
+  }, [session, waiting])
   // A linked roster this player does not otherwise list, such as another player's roster they opened.
   const listed = new Set([
     ...contextKeys,
@@ -244,6 +250,7 @@ export function SimulatorBody({
   /** Places 0 and 1 are the two sides, and those after them the units attacking beside the attacker. */
   const setSide = (index: number, side: SessionSide | null) => {
     newRequest(index)
+    if (index < 2) replaced.current = index
     // The two sides are as they were for a unit beside the attacker, so the matchup between them keeps its settings.
     if (index < 2) settings.current = undefined
     setSession((current) => {
@@ -392,9 +399,10 @@ export function SimulatorBody({
           field: (attacker, defender) => void fieldUnits(attacker, defender),
         },
         matchup: (
-          <div className="space-y-6 [&>[aria-label='Combat_matchup']>:first-child]:border-t-0">
+          // Named here, over the recent matchups too, so the result's column and bar read one width.
+          <div ref={body} className="@container/simulator space-y-6 [&_[aria-label='Combat_matchup']>:first-child]:border-t-0">
             {problem ? <output className="block text-sm text-dim">{problem}</output> : null}
-            {loadingRoster || offered.pending ? (
+            {waiting ? (
               <p className="part p-4 text-sm text-dim">{loadingRoster ? 'Loading roster…' : 'Loading units…'}</p>
             ) : (
               <CombatSimulatorMatchup
@@ -561,6 +569,7 @@ export function CombatSimulatorMatchup({
     <CombatMatchup
       entryPoint={source}
       fielded={displayed}
+      chosen={{ attacker: Boolean(attacker.pick), defender: Boolean(defender.pick) }}
       settings={settings.read}
       onSettingsChange={reportSettings}
       onCompleted={() => {
@@ -605,28 +614,28 @@ export function CombatSimulatorMatchup({
           combatant={attacker}
           rosters={reversed ? secondRosters : firstRosters}
           headingAction={
-            <ControlTooltip
-              label={
-                !attacker.snapshot || !defender.snapshot
-                  ? 'Choose both units first'
-                  : failed
+            attacker.pick && defender.pick ? (
+              <ControlTooltip
+                label={
+                  failed
                     ? 'Unit data could not load'
                     : !attacker.ready || !defender.ready
                       ? 'Loading the units…'
                       : 'Swap attacker and defender'
-              }
-            >
-              <Button
-                variant="outline"
-                size="icon-sm"
-                className="bg-panel text-dim active:not-aria-[haspopup]:translate-y-0"
-                aria-label="Swap attacker and defender"
-                onClick={() => setReversed((current) => !current)}
-                disabled={!attacker.snapshot || !defender.snapshot || !attacker.ready || !defender.ready || failed}
+                }
               >
-                <ArrowLeftRight aria-hidden />
-              </Button>
-            </ControlTooltip>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  className="bg-panel text-dim active:not-aria-[haspopup]:translate-y-0"
+                  aria-label="Swap attacker and defender"
+                  onClick={() => setReversed((current) => !current)}
+                  disabled={!attacker.snapshot || !defender.snapshot || !attacker.ready || !defender.ready || failed}
+                >
+                  <ArrowLeftRight aria-hidden />
+                </Button>
+              </ControlTooltip>
+            ) : null
           }
         />
       }
@@ -658,7 +667,14 @@ export function CombatSimulatorMatchup({
           <OtherAttackers others={others} defender={defender} fieldedRoster={fieldedRoster} rosters={otherRosters} />
         ) : null
       }
-      defenderControl={<CombatantCard side="Defender" combatant={defender} rosters={reversed ? firstRosters : secondRosters} />}
+      defenderControl={
+        <CombatantCard
+          side="Defender"
+          combatant={defender}
+          rosters={reversed ? firstRosters : secondRosters}
+          offerTargets={Boolean(attacker.pick)}
+        />
+      }
       buffsUnderUnits={joined.length > 0}
       attackerBuffs={
         <CombatBuffControls

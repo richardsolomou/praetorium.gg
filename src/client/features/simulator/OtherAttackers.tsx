@@ -41,7 +41,7 @@ export function OtherAttackers({ others, defender, fieldedRoster, rosters }: Pro
           </p>
         ) : null}
         {joined.length < MAX_FOCUS_FIRE_ATTACKERS - 1 ? (
-          <Button variant="outline" data-add-attacker className="max-sm:h-11" onClick={add}>
+          <Button variant="outline" size="sm" data-add-attacker onClick={add}>
             <Plus aria-hidden />
             Add another attacker
           </Button>
