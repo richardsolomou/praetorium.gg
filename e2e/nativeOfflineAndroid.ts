@@ -33,6 +33,22 @@ async function buildApp() {
   await run('./gradlew', [':app:assembleRelease', '--no-daemon', `-PreactNativeArchitectures=${abi}`], { cwd: android, env: environment })
 }
 
+/** A busy emulator drops a connection now and then, and `adb root` restarts the service that answers, so this tries again. */
+async function connect(serverPort: string) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      // Root reads the app's own storage, where the saved copy lands. Becoming root drops forwarded ports, so it comes first.
+      await adb('root')
+      await adb('wait-for-device')
+      await adb('reverse', `tcp:${DEVICE_PORT}`, `tcp:${serverPort}`)
+      return
+    } catch (error) {
+      if (attempt === 10) throw error
+      await delay(2_000)
+    }
+  }
+}
+
 async function waitForSavedApp() {
   const origin = Array.from(publicUrl, (character) => character.charCodeAt(0).toString(16)).join('')
   for (let attempt = 0; attempt < 180; attempt += 1) {
@@ -56,10 +72,7 @@ async function openOffline() {
   const stack = startNativeStack(ports, { LOCAL_PUBLIC_URL: publicUrl })
   try {
     await stack.healthy
-    // Root reads the app's own storage, where the saved copy lands; it restarts adbd, which drops forwarded ports.
-    await adb('root')
-    await adb('wait-for-device')
-    await adb('reverse', `tcp:${DEVICE_PORT}`, `tcp:${ports.PLAYWRIGHT_PORT}`)
+    await connect(ports.PLAYWRIGHT_PORT)
     await adb('install', '-r', path.join(android, 'app/build/outputs/apk/release/app-release.apk'))
     await shell(`pm clear ${appId}`)
     await maestro('native-offline-save-android')
