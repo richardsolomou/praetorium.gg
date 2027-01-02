@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.18.10 (2027-01-02)
+
+### Patch Changes
+
+- f49c06e: [reference] Each secondary mission's page now lists the others, so you can open another card from there.
+
 ## 1.18.9 (2027-01-02)
 
 ### Patch Changes
