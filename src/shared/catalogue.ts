@@ -807,6 +807,7 @@ export function withVsListGrants(
   const weaponGrants = grantedWeaponAbilities(context, loaded)
   const keywords = sheet.keywords.map((keyword) => keyword.replace(/^Faction: /, ''))
   const shown = vsShownChanges(loaded, context, catalogueId, keywords, sheet.modelKeywords)
+  const definitions = context.vsDefinitions ?? vsDefinitionsOf(loaded)
   const carriedBy = new Map<string, Set<string>>()
   for (const carrier of carriers)
     for (const weapon of carrier.weapons)
@@ -819,6 +820,8 @@ export function withVsListGrants(
       addGrantedWeaponAbilities(profile.values, profile.type, weaponGrants),
       {
         ...profile,
+        // An older download can hold the wargear link without the linked name on every mode.
+        equipmentName: profile.equipmentName ?? (profile.wargear ? definitions?.get('wargear', profile.wargear)?.name : undefined),
         carriers: carriedBy.get(profile.id) ?? anyModel,
       },
       shown,
