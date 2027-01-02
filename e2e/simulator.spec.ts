@@ -1572,8 +1572,9 @@ test('Defiler can optimize ranged attacks instead of its stronger combined loado
     await screenshot(page, `simulator-optimize-mode-${width}.png`)
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
-    // The click leaves the pointer on the button, and its tooltip would stay where it was through the next resize.
+    // The pointer and the focus the menu hands back both hold the button's tooltip open through the next resize.
     await page.mouse.move(0, 0)
+    await options.blur()
     await expect(page.getByRole('tooltip')).toHaveCount(0)
   })
   await options.click()

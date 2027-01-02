@@ -74,6 +74,8 @@ test('an unopened rule from an older download stays readable throughout hosted r
     delete window.PraetoriumOfflineDownloadDelayMs
   })
   await page.goto('/')
+  // A tap before the page has read its saved download waits for the service instead.
+  await waitForOfflineApp(page)
   const { promise: held, resolve: release } = Promise.withResolvers<void>()
   await page.route('**/_serverFn/**', async (route) => {
     await held
