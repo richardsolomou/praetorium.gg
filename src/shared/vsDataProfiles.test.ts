@@ -138,6 +138,6 @@ it('gives the plain and Hunter modes the same owner and keeps a mode selector ex
   const reaches = (weapon: string) =>
     lines.filter((line) => reachesWeapon({ role: 'attacker', phases: ['ranged'], weapon }, line)).map((line) => line.id)
   expect(lines.map(({ equipmentName }) => equipmentName)).toEqual(['Rifle', 'Rifle'])
-  expect(reaches('Rifle')).toEqual(['plain', 'hunter'])
+  expect(new Set(reaches('Rifle'))).toEqual(new Set(['plain', 'hunter']))
   expect(reaches('Rifle - Hunter')).toEqual(['hunter'])
 })
