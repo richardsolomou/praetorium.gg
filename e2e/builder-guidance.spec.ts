@@ -233,20 +233,21 @@ test('a picker favourite stays selected throughout a delayed save', async ({ pag
 })
 
 test('a long roster name swipes to its end on a phone and is edited with a tap', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
   await signUp(page, 'Long name')
   await seededRoster(page, {
     faction: 'Necrons',
     detachment: 'Awakened Dynasty',
     name: 'Six Feet Under · The one with the two big bugs and no Maleceptor',
   })
+  // A phone opens a new, empty roster on its unit picker, which would cover the name.
+  await page.setViewportSize({ width: 390, height: 844 })
   const field = page.getByLabel('List name')
   const name = page.locator('[data-slot="roster-name-swipe"]')
-  const box = (await name.boundingBox())!
   const touch = await page.context().newCDPSession(page)
-  const y = box.y + box.height / 2
-  const x = box.x + box.width - 20
   await expect(async () => {
+    const box = (await name.boundingBox())!
+    const y = box.y + box.height / 2
+    const x = box.x + box.width - 20
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
     for (let step = 1; step <= 10; step++)
       await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - step * 18, y }] })
