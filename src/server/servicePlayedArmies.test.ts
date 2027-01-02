@@ -179,3 +179,8 @@ it('ends a filtered page after the dozen battles that fill it, and continues fro
   const page = await service.battleFeedService.playedArmies(null, null, [], (armies) => older(armies) as typeof armies)
   expect({ armies: page.armies.length, nextCursor: page.nextCursor }).toEqual({ armies: 24, nextCursor: { at: 17, id: 'battle-23' } })
 })
+
+it('ends at a cursor whose remaining battles have since left the feed', async () => {
+  const { service } = await feed(3)
+  expect(await service.battleFeedService.playedArmies(null, { at: 1, id: 'battle-2' })).toEqual({ armies: [], nextCursor: null })
+})

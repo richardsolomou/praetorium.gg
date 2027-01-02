@@ -122,7 +122,11 @@ it('names a player who renamed while the group’s battles are unchanged', async
   const repository = repositoryFor()
   const service = serviceOf(repository)
   await rows(service)
-  repository.profilesByIds.mockResolvedValue(new Map([[ALICE, { id: ALICE, name: 'Alicia', image: null }]]))
+  const group = groupRecord([ALICE, BOB], 'private', '1:1')
+  repository.groupByToken.mockResolvedValue({
+    ...group,
+    members: group.members.map((member) => (member.userId === ALICE ? { ...member, name: 'Alicia' } : member)),
+  })
   expect((await service.groupResultsService.groupStandings('group', ALICE))?.table.rows[0]?.name).toBe('Alicia')
 })
 

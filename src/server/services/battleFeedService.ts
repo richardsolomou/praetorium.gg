@@ -229,6 +229,8 @@ export class BattleFeedService {
         before: cursor,
         viewerId,
       })
+      cursor = nextCursor ?? undefined
+      if (!battles.length && !cursor) break
       const fielded = battles.flatMap((card) =>
         playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)).map((army) => ({
           ...army,
