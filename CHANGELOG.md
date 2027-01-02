@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.18.7 (2027-01-02)
+
+### Patch Changes
+
+- 79b85bf: [rosters] Weapons a unit always carries no longer look like choices you can tap.
+- 79b85bf: [app] Unit keywords with nothing to explain no longer look tappable.
+
 ## 1.18.6 (2027-01-02)
 
 ### Patch Changes
