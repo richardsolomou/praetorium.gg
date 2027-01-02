@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.17.3 (2027-01-02)
+
+### Patch Changes
+
+- 86248e1: [app] Open rosters and battles from your lists without waiting for the page to download first.
+
 ## 1.17.2 (2027-01-02)
 
 ### Patch Changes
