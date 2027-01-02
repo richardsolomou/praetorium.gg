@@ -7,7 +7,7 @@ export function parseSavedReference(value: unknown): SavedReference | null {
     typeof pack.html !== 'string' ||
     !pack.html.startsWith('<!doctype html>') ||
     !pack.html.includes('window.PraetoriumOffline=') ||
-    new TextEncoder().encode(pack.html).byteLength > MAX_OFFLINE_BYTES ||
+    pack.html.length > MAX_OFFLINE_BYTES ||
     typeof pack.savedAt !== 'number' ||
     !Number.isFinite(pack.savedAt)
   )

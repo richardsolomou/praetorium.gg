@@ -1,4 +1,4 @@
 {
   "platforms": ["apple"],
-  "apple": { "modules": ["PraetoriumWebSwipeModule"] }
+  "apple": { "modules": ["PraetoriumWebSwipeModule"], "appDelegateSubscribers": ["WebWarmup"] }
 }

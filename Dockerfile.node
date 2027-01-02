@@ -10,6 +10,7 @@ WORKDIR /app
 # dependency changes, so a release builds, pushes and pulls the application alone.
 FROM toolchain AS manifests
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches patches
 COPY mobile/package.json mobile/package.json
 RUN node -e "for (const file of ['package.json', 'mobile/package.json']) fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), version: undefined }))"
 
