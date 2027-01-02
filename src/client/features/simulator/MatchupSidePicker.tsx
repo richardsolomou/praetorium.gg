@@ -10,6 +10,7 @@ import { factionFor } from '../../factions'
 import { factionIndexQuery } from '../../queries'
 import { NOTHING_LISTED, type RosterGroup, type RosterOption, useRosterGroups } from './RosterPicker'
 import { PICKER_POPUP } from './CombatControls'
+import { useOwnFactionsFirst } from './ownFactionsFirst'
 import { useRosterSearch } from './rosterSearch'
 import { LevelLink, RosterUnits } from './SideUnitPicker'
 import type { CombatRoster } from './useCombatant'
@@ -30,6 +31,8 @@ export type UnitSources = {
   /** A roster the simulator holds rather than opens, such as a battle army with its losses. */
   held?: (key: string) => CombatRoster | undefined
 }
+
+const NO_BOOKS: UnitSources['catalogue'] = []
 
 type Level = { kind: 'list' } | { kind: 'datasheets' } | { kind: 'roster'; key: string }
 
@@ -73,6 +76,7 @@ export function MatchupSidePicker({
     if (found) onFound?.(found)
   }
   const factions = useQuery(factionIndexQuery())
+  const index = useOwnFactionsFirst(units?.catalogue ?? NO_BOOKS)
   const [level, setLevel] = useState<Level | null>(null)
   const factionIcon = (catalogueId: string | undefined) => {
     const faction = catalogueId ? factionFor(factions.data, catalogueId) : undefined
@@ -111,7 +115,7 @@ export function MatchupSidePicker({
         <UnitPicker
           {...shared}
           searchPlaceholder="Search units…"
-          index={units.catalogue}
+          index={index}
           selected={current?.kind === 'datasheet' ? current : undefined}
           header={back}
           onUnitChange={(catalogueId, entryId) =>

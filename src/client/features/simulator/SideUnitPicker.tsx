@@ -8,6 +8,7 @@ import type { SessionSide } from './simulatorSession'
 import { PICKER_POPUP } from './CombatControls'
 import { RosterPicker, type RosterOption } from './RosterPicker'
 import type { RosterOwner } from './rosterOwners'
+import { useOwnFactionsFirst } from './ownFactionsFirst'
 import { unitPick } from './battleUnits'
 import type { Combatant, CombatRoster } from './useCombatant'
 import { countLabel, formationLabel, formatList } from '../../text'
@@ -65,6 +66,7 @@ export function SideUnitPicker({
   const [opened, setOpened] = useState(false)
   const [found, setFound] = useState<RosterOption | null>(null)
   const compare = useContext(CompareRostersContext)
+  const books = useOwnFactionsFirst(catalogue.index)
   const role = side === 'Attacker' ? 0 : 1
   const shown = level ?? home
   const go = (next: Level) => {
@@ -95,6 +97,7 @@ export function SideUnitPicker({
         {...shared}
         searchPlaceholder="Search units…"
         {...catalogue}
+        index={books}
         header={
           // Any player's public roster can be searched for, so the way in is there even with none listed.
           rosters ? (
