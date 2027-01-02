@@ -5,6 +5,7 @@ import { fieldsUnits, matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from
 import { inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { fieldsLoadout } from '../core/fieldedUnits'
 import { listedEntriesOf } from '../core/listedUnits'
+import { remember } from '../core/collections'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize, type TournamentDiscoveryCursor, type tournamentDiscoverySchema } from '../core/tournamentDiscovery'
 import { recordBand, recordRank } from '../core/tournamentRecord'
@@ -16,6 +17,14 @@ type Faction = ReturnType<typeof factionIndexFor>['factions'][number]
 const listCursor = ({ id, record, event }: WinningList): TournamentDiscoveryCursor => ({ id, rank: recordRank(record), date: event.date })
 const compare = (a: TournamentDiscoveryCursor, b: TournamentDiscoveryCursor) =>
   b.date.localeCompare(a.date) || a.rank - b.rank || a.id.localeCompare(b.id)
+
+type Placed = { list: WinningList; cursor: TournamentDiscoveryCursor }
+const placedOrder = new WeakMap<readonly WinningList[], Placed[]>()
+/** The lists are one array until they next change. */
+const inOrder = (lists: readonly WinningList[]) =>
+  remember(placedOrder, lists, () =>
+    lists.map((list) => ({ list, cursor: listCursor(list) })).sort((left, right) => compare(left.cursor, right.cursor)),
+  )
 
 export function matchesTournamentSearch(list: WinningList, faction: Faction | undefined, q: string) {
   const detachments = faction?.detachments.filter(({ id }) => list.detachmentIds.includes(id)).map(({ name }) => name) ?? []
@@ -31,10 +40,10 @@ export function tournamentDiscoveryPage(
   indexed: ReadonlyMap<string, Faction>,
   { before, ...filter }: z.output<typeof tournamentDiscoverySchema>,
 ) {
-  const matching = []
-  for (const list of lists) {
+  const page: Placed[] = []
+  for (const placed of inOrder(lists)) {
+    const { list, cursor } = placed
     if (!facetMatches(filter.faction, [listFamilyId(list)])) continue
-    const cursor = listCursor(list)
     if (before && compare(cursor, before) <= 0) continue
     if (
       !inDiscoveryScope(list, filter, indexed) ||
@@ -52,11 +61,8 @@ export function tournamentDiscoveryPage(
     )
       continue
     if (filter.q && !matchesTournamentSearch(list, indexed.get(list.catalogueId), filter.q)) continue
-    matching.push({ list, cursor })
+    if (page.length === ROSTER_DISCOVERY_PAGE_SIZE) return { lists: page.map((shown) => shown.list), nextCursor: page.at(-1)!.cursor }
+    page.push(placed)
   }
-  const page = matching.sort((a, b) => compare(a.cursor, b.cursor)).slice(0, ROSTER_DISCOVERY_PAGE_SIZE)
-  return {
-    lists: page.map(({ list }) => list),
-    nextCursor: matching.length > page.length ? (page.at(-1)?.cursor ?? null) : null,
-  }
+  return { lists: page.map(({ list }) => list), nextCursor: null }
 }

@@ -684,6 +684,7 @@ export function assumeWarlord<T extends Crowned>(picks: readonly T[], errors?: (
     const found = errors!()
     crown(pick, 0)
     if (found < fewest) [best, fewest] = [pick, found]
+    if (!fewest) break
   }
   crown(best, 1)
 }

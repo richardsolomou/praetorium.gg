@@ -6,14 +6,15 @@ import {
   eliminationWinners,
   standingPicks,
 } from '../../core/leagueElimination'
+import { byId } from '../../core/collections'
 import { hiddenFromViewer } from '../../core/group'
 import { groupSummary } from '../../core/groupSummary'
 import type { BattleFilter, BattleOrder } from '../../core/battleFilter'
 import { leagueStandings, type LeagueMatch } from '../../core/leagueStandings'
-import { battleOutcome, sideScore, standings, type StandingBattle } from '../../core/standings'
+import { battleOutcome, overallRatings, ranked, sideScore, type StandingBattle } from '../../core/standings'
 import type { BattlesCursor } from '../../contracts/battles'
 import type { BattleMissionRules } from '../../shared/rules'
-import type { BattleFaction } from '../../shared/battleSummary'
+import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
 import type { BattleCard, RepositoryPort } from '../productRepository'
 import type { BattleFeedService, FeedPage } from './battleFeedService'
 import { isSeated } from './battleHistory'
@@ -26,6 +27,8 @@ const STANDINGS_PAGES = 20
 const GROUP_BATTLES_HELD = STANDINGS_PAGES * STANDINGS_PAGE
 const GROUP_RECENT_BATTLES = 6
 
+type HeldBattles = { battles: BattleCard[]; partial: boolean }
+
 type VisibleGroup = NonNullable<Awaited<ReturnType<GroupService['groupWithLeague']>>>
 
 const activePlayerIds = (league: { players: readonly { userId: string; withdrawn: boolean }[] }) =>
@@ -36,10 +39,8 @@ const byRecord = (one: { won: number; lost: number }, other: { won: number; lost
   other.won - other.lost - (one.won - one.lost) || other.won - one.won
 
 export class GroupResultsService {
-  private readonly groupBattlesHeld = new Map<
-    string,
-    { revision: string; size: number; read: Promise<{ battles: BattleCard[]; partial: boolean }> }
-  >()
+  private readonly groupBattlesHeld = new Map<string, { revision: string; size: number; read: Promise<HeldBattles> }>()
+  private readonly tallies = new WeakMap<HeldBattles, ReturnType<typeof tallyOf>>()
 
   constructor(
     private readonly repository: RepositoryPort,
@@ -112,39 +113,55 @@ export class GroupResultsService {
     factions: readonly BattleFaction[],
     rules: BattleMissionRules | null = null,
   ) {
-    const memberIds = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
-    const [{ battles: histories, partial }, practice] = await Promise.all([
-      this.heldGroupBattles(group.token, battlesRevision),
-      this.repository.practiceOpponents(),
-    ])
-    const gameOf = new Map<string, string>()
-    const counted = this.battleFeedService.battleSummaries(groupBattlesOf({ ...group, id }, histories, gameOf), viewerId, rules, factions)
-    const exclude = practice.map((opponent) => opponent.id)
-    const tables = standings(counted, { exclude, now: this.clock() })
-    const rows = tables.overall.filter((row) => memberIds.has(row.id)).toSorted(byRecord)
-    const recent = counted.filter((battle) => battle.status === 'finished').slice(0, GROUP_RECENT_BATTLES)
-    const active = viewerId ? counted.filter((battle) => battle.status !== 'finished' && battle.playerIds.includes(viewerId)) : []
+    const [held, exclude] = await Promise.all([this.heldGroupBattles(group.token, battlesRevision), this.repository.practiceOpponentIds()])
+    const { counted, gameOf, ratings, summaryAt, finished, playing } = this.tally(held, { ...group, id }, exclude, factions)
+    const now = this.clock()
+    const members = new Map(acceptedMembers(group).map((member) => [member.userId, member]))
+    const rows = ranked(
+      ratings.flatMap(({ skill, row }) => {
+        const member = members.get(row.id)
+        return member ? [{ skill, row: { ...row, name: member.name, image: member.image, colour: member.colour } }] : []
+      }),
+      now,
+    ).toSorted(byRecord)
+    const recent = counted.filter(({ digest }) => digest.status === 'finished').slice(0, GROUP_RECENT_BATTLES)
+    const active = viewerId
+      ? counted.filter(({ digest, players }) => digest.status !== 'finished' && players.some((player) => player.id === viewerId))
+      : []
+    const shown = this.battleFeedService.battleSummaries(await this.named([...recent, ...active]), viewerId, rules, factions)
     return {
       table: { faction: null, players: rows.length, rows },
-      finished: counted.filter((battle) => battle.status === 'finished').length,
-      summary: groupSummary(counted, { members: memberIds, exclude, now: this.clock() }),
-      recent,
-      active,
+      finished,
+      summary: summaryAt(now),
+      recent: shown.slice(0, recent.length),
+      active: shown.slice(recent.length),
       games: Object.fromEntries(
-        [...recent, ...active].flatMap((battle) => {
+        shown.flatMap((battle) => {
           const game = gameOf.get(battle.token)
           return game ? [[battle.token, game]] : []
         }),
       ),
-      playing: [...new Set(counted.flatMap((battle) => (battle.status === 'finished' ? [] : (gameOf.get(battle.token) ?? []))))],
-      partial,
+      playing,
+      partial: held.partial,
     }
   }
 
-  /**
-   * Read again only once `revision` has moved; the seats are named afresh each time, so a renamed player shows under their new
-   * name.
-   */
+  /** Counted once for each change to the group's battles, members or games, and the armies' names. */
+  private tally(
+    held: HeldBattles,
+    group: VisibleGroup['group'] & { id: string },
+    exclude: readonly string[],
+    factions: readonly BattleFaction[],
+  ) {
+    const key = tallyKey(group, exclude)
+    const known = this.tallies.get(held)
+    if (known?.key === key && known.factions === factions) return known
+    const tally = tallyOf(key, held, group, exclude, factions)
+    this.tallies.set(held, tally)
+    return tally
+  }
+
+  /** Read again only once `revision` has moved, so its seats' names are as old as that; `named` names them afresh. */
   private async heldGroupBattles(token: string, revision: string) {
     let held = this.groupBattlesHeld.get(token)
     this.groupBattlesHeld.delete(token)
@@ -158,7 +175,7 @@ export class GroupResultsService {
     }
     // Reinserted last, so the first key is always the group read longest ago.
     this.groupBattlesHeld.set(token, held)
-    const { battles, partial } = await held.read
+    const read = await held.read
     let size = 0
     for (const entry of this.groupBattlesHeld.values()) size += entry.size
     for (const [oldest, entry] of this.groupBattlesHeld) {
@@ -166,20 +183,21 @@ export class GroupResultsService {
       size -= entry.size
       this.groupBattlesHeld.delete(oldest)
     }
-    const profiles = await this.repository.profilesByIds(battles.flatMap((battle) => battle.players.map((player) => player.id)))
-    return {
-      battles: battles.map((battle) => ({
-        ...battle,
-        players: battle.players.map((player) => {
-          const profile = profiles.get(player.id)
-          return profile ? { ...player, name: profile.name, image: profile.image, colour: profile.colour } : player
-        }),
-      })),
-      partial,
-    }
+    return read
   }
 
-  private async readGroupBattles(token: string) {
+  private async named(battles: readonly BattleCard[]): Promise<BattleCard[]> {
+    const profiles = await this.repository.profilesByIds(battles.flatMap((battle) => battle.players.map((player) => player.id)))
+    return battles.map((battle) => ({
+      ...battle,
+      players: battle.players.map((player) => {
+        const profile = profiles.get(player.id)
+        return profile ? { ...player, name: profile.name, image: profile.image, colour: profile.colour } : player
+      }),
+    }))
+  }
+
+  private async readGroupBattles(token: string): Promise<HeldBattles> {
     const battles: BattleCard[] = []
     let before: BattlesCursor | undefined
     for (let page = 0; page < STANDINGS_PAGES; page++) {
@@ -201,16 +219,10 @@ export class GroupResultsService {
     factions: readonly BattleFaction[] = [],
     rules: BattleMissionRules | null = null,
   ) {
-    const { id, group } = (await this.visibleGroup(token, viewerId)) ?? {}
-    if (!id || !group) return { battles: [], nextCursor: null, games: {} }
+    const visible = await this.visibleGroup(token, viewerId)
+    if (!visible) return { battles: [], nextCursor: null, games: {} }
     const gameOf = new Map<string, string>()
-    const found = await this.battleFeedService.filteredFeed(
-      (read) => this.groupFeed({ ...group, id }, read, gameOf),
-      page,
-      viewerId,
-      rules,
-      factions,
-    )
+    const found = await this.battleFeedService.filteredFeed(await this.groupFeed(visible, gameOf), page, viewerId, rules, factions)
     return {
       ...found,
       games: Object.fromEntries(
@@ -221,14 +233,19 @@ export class GroupResultsService {
 
   /** Null to a reader the group hides its battles from, or past one count's walk. */
   async groupBattleCounts(token: string, viewerId: string | null, filter: BattleFilter, factions: readonly BattleFaction[] = []) {
-    const { id, group } = (await this.visibleGroup(token, viewerId)) ?? {}
-    if (!id || !group) return null
-    return this.battleFeedService.feedCounts((read) => this.groupFeed({ ...group, id }, read, new Map()), filter, viewerId, null, factions)
+    const visible = await this.visibleGroup(token, viewerId)
+    if (!visible) return null
+    return this.battleFeedService.feedCounts(await this.groupFeed(visible, new Map()), filter, viewerId, null, factions)
   }
 
-  private async groupFeed(group: Parameters<typeof groupBattlesOf>[0], read: FeedPage, gameOf: Map<string, string>) {
-    const { battles, nextCursor } = await this.repository.battlesByGroup(group.token, read)
-    return { battles: groupBattlesOf(group, battles, gameOf), nextCursor }
+  /** From the group's held battles, unless it has more than are held. */
+  private async groupFeed({ id, group, battlesRevision }: VisibleGroup, gameOf: Map<string, string>) {
+    const held = await this.heldGroupBattles(group.token, battlesRevision)
+    const stored = held.partial ? null : await this.named(held.battles)
+    return async (read: FeedPage) => {
+      const { battles, nextCursor } = stored ? pageOf(stored, read) : await this.repository.battlesByGroup(group.token, read)
+      return { battles: groupBattlesOf({ ...group, id }, battles, gameOf), nextCursor }
+    }
   }
 
   /** Only organizers see a draft's fixtures, which are theirs to review. */
@@ -463,6 +480,56 @@ function leagueMatch({ aId, bId, battleToken }: FixtureBattle, byToken: Readonly
     outcome: outcome === 'won' ? 'a' : outcome === 'lost' ? 'b' : 'draw',
     vp: [sideScore(battle, sideA), sideScore(battle, sideB)],
   }
+}
+
+const acceptedMembers = (group: VisibleGroup['group']) => group.members.filter((member) => member.status === 'accepted')
+
+/** Everything `tallyOf` reads besides the battles and the armies' names. */
+const tallyKey = (group: VisibleGroup['group'] & { id: string }, exclude: readonly string[]) =>
+  JSON.stringify([
+    group.id,
+    group.token,
+    group.formerToken,
+    group.games.map((game) => game.token),
+    acceptedMembers(group).map((member) => member.userId),
+    exclude,
+  ])
+
+/** What a group's page counts from its battles whoever reads it and whenever, so it names no player. */
+function tallyOf(
+  key: string,
+  held: HeldBattles,
+  group: VisibleGroup['group'] & { id: string },
+  exclude: readonly string[],
+  factions: readonly BattleFaction[],
+) {
+  const gameOf = new Map<string, string>()
+  const counted = groupBattlesOf(group, held.battles, gameOf)
+  const factionsById = byId(factions)
+  const battles = counted.map((card) => battleSummary(card, card.digest, null, null, factionsById))
+  const members = new Set(acceptedMembers(group).map((member) => member.userId))
+  return {
+    key,
+    factions,
+    counted,
+    gameOf,
+    ratings: overallRatings(battles, exclude),
+    summaryAt: groupSummary(battles, { members, exclude }),
+    finished: battles.filter((battle) => battle.status === 'finished').length,
+    playing: [...new Set(battles.flatMap((battle) => (battle.status === 'finished' ? [] : (gameOf.get(battle.token) ?? []))))],
+  }
+}
+
+/** The page `battle_feed` would answer from battles already read newest first. */
+function pageOf(battles: readonly BattleCard[], { limit, before, order }: FeedPage) {
+  const oldest = order === 'oldest'
+  const ordered = oldest ? battles.toReversed() : battles
+  const past = ({ at, battle: { id } }: BattleCard) =>
+    !before || (oldest ? at > before.at || (at === before.at && id > before.id) : at < before.at || (at === before.at && id < before.id))
+  const found = ordered.filter(past)
+  const page = found.slice(0, limit)
+  const last = page.at(-1)
+  return { battles: page, nextCursor: found.length > limit && last ? { at: last.at, id: last.battle.id } : null }
 }
 
 /** A game's battles name its event; one from before battles recorded events names only its sealed event, now this group. */

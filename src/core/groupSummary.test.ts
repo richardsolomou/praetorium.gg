@@ -17,7 +17,7 @@ const duel = (winner: string, loser: string, lastActivity: number, over: Partial
 })
 
 const summary = (battles: StandingBattle[], members = ['alice', 'bob', 'cara']) =>
-  groupSummary(battles, { members: new Set(members), exclude: [], now: 0 })
+  groupSummary(battles, { members: new Set(members), exclude: [] })(0)
 
 describe('groupSummary', () => {
   it('counts one army once whichever rules version each game used', () => {
@@ -58,8 +58,7 @@ describe('groupSummary', () => {
     const { live } = groupSummary([playing(10 * day - 8 * day), playing(10 * day - day)], {
       members: new Set(['alice', 'bob']),
       exclude: [],
-      now: 10 * day,
-    })
+    })(10 * day)
     expect(live).toBe(1)
   })
 

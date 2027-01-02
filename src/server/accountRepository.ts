@@ -181,7 +181,8 @@ export class AccountRepository {
     const rows = await this.database
       .select(profileColumns)
       .from(user)
-      .where(inArray(user.id, [...new Set(ids)]))
+      // One bound array, as a parameter for each of thousands of players costs more to build than to answer.
+      .where(sql`${user.id} = any(${sql.param([...new Set(ids)])})`)
     return byId(rows)
   }
 

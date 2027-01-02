@@ -1,7 +1,7 @@
 import type { AdminUserPage, AdminUsersRequest } from '../../admin'
 import type { AccountRepository } from '../accountRepository'
 import type { KofiSupporter } from '../kofiSupporters'
-import { forwarding, profileOf, type RepositoryBase } from './area'
+import { forwarding, type RepositoryBase } from './area'
 
 export function withAccounts<B extends RepositoryBase>(Base: B) {
   return class AccountArea extends forwarding([
@@ -97,12 +97,6 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
 
     async playerIdsNamed(query: string, viewerId: string | null) {
       return (await this.accounts.searchPlayerRows(viewerId ?? '', query, null, 100)).map((row) => row.id)
-    }
-
-    async practiceOpponents() {
-      const ids = await this.product.practiceOpponentIds()
-      const profiles = await this.accounts.profilesByIds(ids)
-      return ids.map((id) => profileOf(profiles, id, 'Practice opponent'))
     }
   }
 }

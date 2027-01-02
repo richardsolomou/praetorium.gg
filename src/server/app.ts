@@ -64,6 +64,7 @@ import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { catalogueEditionId } from '../core/catalogueEdition'
+import { remember } from '../core/collections'
 import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion, withCurrentAlliedBooks } from './rosterUsage'
 import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -534,24 +535,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     collectionUnitsFor: async () => getInstance().collectionUnits(),
     factionIndexFor: async () => {
       const data = editions.factions()
-      return data
-        ? {
-            revision: data.revision,
-            battleSizes: battleSizesByEdition(data.factions),
-            factions: data.factions.map(
-              ({
-                armyRules: _armyRules,
-                referenceDetachmentIds: _referenceDetachmentIds,
-                battleSizes: _battleSizes,
-                detachments,
-                ...faction
-              }) => ({
-                ...faction,
-                detachments: detachments.map(({ id, name, referenceRoute }) => ({ id, name, referenceRoute })),
-              }),
-            ),
-          }
-        : null
+      return data && remember(factionIndexes, data, () => factionIndexOf(data))
     },
     factionsFor: async () => editions.factions(),
     factionFor: async (catalogueId: string) => (await editions.factionForRequest(catalogueId)) ?? null,
@@ -564,6 +548,21 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     searchIndexFor: async () => loaded.searchIndex(),
   }
 }
+
+type Factions = ReturnType<typeof factionsFor>
+/** One index per faction list, as readers hold what they work out from it by its identity. */
+const factionIndexes = new WeakMap<Factions, ReturnType<typeof factionIndexFor>>()
+
+const factionIndexOf = ({ revision, factions }: Factions): ReturnType<typeof factionIndexFor> => ({
+  revision,
+  battleSizes: battleSizesByEdition(factions),
+  factions: factions.map(
+    ({ armyRules: _armyRules, referenceDetachmentIds: _referenceDetachmentIds, battleSizes: _battleSizes, detachments, ...faction }) => ({
+      ...faction,
+      detachments: detachments.map(({ id, name, referenceRoute }) => ({ id, name, referenceRoute })),
+    }),
+  ),
+})
 
 /** Everything an instance reads from one catalogue directory, replaced together when the directory changes. */
 const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catalogueLoaders>) => ({

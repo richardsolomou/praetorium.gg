@@ -1,4 +1,4 @@
-import { byId } from '../core/collections'
+import { byId, remember } from '../core/collections'
 import { catalogueEditionId, editionFamilyId } from '../core/catalogueEdition'
 import { listFaction } from '../shared/listFaction'
 import { app } from './app'
@@ -18,13 +18,19 @@ export async function listFactionsFor(indexed: ReadonlyMap<string, Indexed>, cat
   }
 }
 
+const listed = new WeakMap<readonly Indexed[], ReadonlyMap<string, Indexed>>()
+
 /**
  * The Faction and Rules version filters read a list through this, so a list on a bare book ID the index leaves out
  * falls under the version it reads as.
  */
 export async function listedFactions(factions: readonly Indexed[]): Promise<ReadonlyMap<string, Indexed>> {
+  const known = listed.get(factions)
+  if (known) return known
   const indexed = byId(factions)
   const bare = [...new Set(factions.map(({ id }) => editionFamilyId(id)))].filter((id) => !indexed.has(id))
   const filed = await Promise.all(bare.map(async (id) => [id, listFaction(indexed, id, await app().factionFor(id))] as const))
-  return new Map([...indexed, ...filed.flatMap(([id, faction]) => (faction ? [[id, faction] as const] : []))])
+  const found = new Map([...indexed, ...filed.flatMap(([id, faction]) => (faction ? [[id, faction] as const] : []))])
+  // Two first reads at once answer with one map.
+  return remember(listed, factions, () => found)
 }
