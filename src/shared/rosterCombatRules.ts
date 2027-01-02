@@ -1004,6 +1004,7 @@ function rosterCombatRules(
       ...rule,
       ...(targets?.length ? { choiceTargets: targets.map(({ rule: name, ruleRecord }) => ({ rule: name, ruleRecord })) } : {}),
       ...(vsFacts?.recordsUnitOption ? { recordsUnitOption: true } : {}),
+      ...(vsFacts?.requiresOption ? { requiresOption: vsFacts.requiresOption } : {}),
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
         (kind) =>
           modelProfiles.length &&

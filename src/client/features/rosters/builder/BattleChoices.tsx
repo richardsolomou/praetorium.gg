@@ -153,6 +153,16 @@ export function useBattleChoices({
   // The limits the list froze and the army's clock, which the panel reads its picks by too.
   const unit = armyUses?.unit
   const clock = unit?.clock ?? null
+  const [switches, setSwitches] = useState<Readonly<Record<string, boolean>>>({})
+  const dependentSwitch = (choice: BattleChoice) => {
+    const required = choice.rule.requiresOption
+    if (!battle || !required || !isSwitch(choice)) return undefined
+    const picked = unit && armyUses && clock ? unitOptionAt(armyUses.uses, required.ruleRecord, unit.keys, clock.now) : undefined
+    return {
+      key: JSON.stringify([scope, unit?.key ?? pickIndex, menuKey(choice.rule), clock?.now, picked?.unitOptionId]),
+      on: picked?.unitOptionId === required.optionId,
+    }
+  }
   const loggedUnit = (choice: BattleChoice) => Boolean(armyUses && unit && recordsUnitUses(choice))
   const pickedUnit = (choice: BattleChoice) =>
     armyUses && unit && clock ? unitOptionAt(armyUses.uses, combatChoiceRule(choice.rule).ruleRecord, unit.keys, clock.now) : undefined
@@ -162,6 +172,8 @@ export function useBattleChoices({
     // What is active as the panel shows it, picks that build up and ended ones alike (`armyPickShown`).
     if (logged(choice)) return armyPickShown(choice, armyUses!.uses, unit?.limits, clock)
     if (loggedUnit(choice)) return unitOptionLabels(choice, pickedUnit(choice)?.unitOptionId)
+    const dependent = dependentSwitch(choice)
+    if (dependent) return (switches[dependent.key] ?? dependent.on) ? [choice.options[0]!.label] : []
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length
@@ -261,6 +273,11 @@ export function useBattleChoices({
     choose: (rule: string, options: readonly string[]) => {
       const choice = choices.find((candidate) => menuKey(candidate.rule) === rule)
       if (!choice) return
+      const dependent = dependentSwitch(choice)
+      if (dependent) {
+        setSwitches((current) => ({ ...current, [dependent.key]: options.length > 0 }))
+        return
+      }
       const target = combatChoiceRule(choice.rule)
       if (loggedUnit(choice)) {
         const recorded = pickedUnit(choice)

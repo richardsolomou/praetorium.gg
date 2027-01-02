@@ -101,6 +101,7 @@ type UnitReach = { to: 'unit' | 'friendly'; keywords?: string[] }
 export type TextFacts = {
   /** The option its holder must choose for an alert to apply. */
   alertOption?: MenuOption
+  requiresOption?: MenuOption
   /** Another record's alert reads the logged choice of this menu. */
   recordsUnitOption?: true
   /** Linked unit menus whose status this ability can renew outside a fixed window. */

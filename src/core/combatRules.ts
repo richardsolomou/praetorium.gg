@@ -91,6 +91,7 @@ export type CombatRule = {
   /** Menus this rule's named activations can reach, from its typed picks. */
   choiceTargets?: ChoiceRule[]
   recordsUnitOption?: true
+  requiresOption?: MenuOption
   /** The number and companion option the unit's own rules allow for this menu. */
   choiceAllowance?: ReturnType<typeof choiceAllowance>
   /** A player's own ability (`customAbilityRules`), by its writer and place, which no namesake stands for. */
@@ -107,6 +108,8 @@ export type CombatRule = {
   sourcePicks?: number[]
   /** The options the battle recorded for the unit, which the simulator starts on (`withBattlePicks`). */
   battlePick?: BattlePick
+  /** The existing switch starts on because this unit recorded its prerequisite. */
+  battleDefault?: 1
 }
 /** Named options of one rule a unit has together, with what they give it. */
 export type BattlePick = { options: string[]; selections?: ChoiceOption[]; effects: CombatRuleEffect[] }
@@ -746,6 +749,18 @@ export type RecordedCombatPick = ChoiceRule & { options: readonly string[]; sele
 /** Loads the options on which each rule starts (`battlePickOf`). */
 export function withBattlePicks(rules: readonly CombatRule[], picks: readonly RecordedCombatPick[] | undefined): CombatRule[] {
   return rules.map((rule) => {
+    const required = rule.requiresOption
+    // Only the typed selections read from the unit's battle log establish a prerequisite.
+    if (
+      required &&
+      combatRuleChoices(rule).length === 1 &&
+      picks?.some(
+        ({ ruleRecord, selections }) =>
+          ruleRecord === required.ruleRecord &&
+          selections?.some(({ ruleRecord: menu, optionId }) => menu === ruleRecord && optionId === required.optionId),
+      )
+    )
+      return { ...rule, battleDefault: 1 }
     const target = combatChoiceRule(rule)
     const pick = rule.scope === 'stratagem' ? undefined : picks?.find((saved) => sameChoiceRule(saved, target, exactChoiceName))
     const options = pick?.selections ?? pick?.options
@@ -870,6 +885,7 @@ export function combatRuleAppliesTo(rule: CombatRule, role: CombatRuleEffect['ro
 export function combatRuleDefault(rule: CombatRule) {
   if (rule.battlePick) return BATTLE_PICK
   if (rule.included) return 0
+  if (rule.battleDefault) return rule.battleDefault
   const compiled = compiledRule(rule)
   if (compiled) return compiled.defaultChoice
   return rule.reading?.legacyDefault ?? 0

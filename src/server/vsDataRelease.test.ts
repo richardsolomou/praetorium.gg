@@ -1107,6 +1107,7 @@ it('joins option activations only to their menu and reads earlier saved labels',
         },
       ],
       alert: { rule: menu, id: first.id },
+      requiresOption: { rule: menu, id: second.id },
     },
   }
   const { effects } = compacted([
@@ -1149,6 +1150,11 @@ it('joins option activations only to their menu and reads earlier saved labels',
 
   const kept = effects['ability:test.activator']
   expect(textFactsOfVsData(kept).alertOption).toEqual({ ruleRecord: 'ability:test.stances', optionId: first.id, label: first.label })
+  expect(textFactsOfVsData(kept).requiresOption).toEqual({
+    ruleRecord: 'ability:test.stances',
+    optionId: second.id,
+    label: second.label,
+  })
   expect(textFactsOfVsData(effects['ability:test.stances']).recordsUnitOption).toBe(true)
   expect(textFactsOfVsData(effects['ability:test.other-stances']).recordsUnitOption).toBeUndefined()
   expect(textFactsOfVsData(effects['ability:test.reopen-menu']).reopensUnitOptions).toEqual(['ability:test.stances'])
