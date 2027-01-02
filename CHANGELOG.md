@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.16.5 (2027-01-02)
+
+### Patch Changes
+
+- ff87c3b: [battles] See and press everything on your side of a battle while you hold your phone sideways.
+
 ## 1.16.4 (2027-01-02)
 
 ### Patch Changes
