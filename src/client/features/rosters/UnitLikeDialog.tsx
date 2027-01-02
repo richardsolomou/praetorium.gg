@@ -153,7 +153,7 @@ function UnitLikeBuilder({
   initial,
   onFind,
   onDone,
-}: Omit<Props, 'onClose'> & { onDone: () => void }) {
+}: Omit<Props, 'open' | 'onClose'> & { onDone: () => void }) {
   // The unit the loadout starts from, until the player picks another; its first member is whichever datasheet stays.
   const [base, setBase] = useState(() => unitOf(initial))
   // A loadout being edited is replayed through the edits a player makes, once each unit it starts from is priced.

@@ -19,6 +19,7 @@ import { DetachmentReference } from '../reference/factions/DetachmentReference'
 import { FavouriteDetachmentToggle } from '../reference/factions/FavouriteDetachmentToggle'
 import { FavouriteFactionToggle } from '../reference/factions/FavouriteFactionToggle'
 import { factionSelectGroups } from './builder/factions'
+import { detachmentChoice } from './setupChanges'
 import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
 
 /** The detachment reference open over the picker, which a picker in a popover must not close along with it. */
