@@ -51,7 +51,7 @@ export function RosterVariantMenu({
   const labels = variantLabels(variants)
   const compareFor = (id: string) => compareWith(variants, against, id)
   return (
-    <DropdownMenu live={grouped} onOpenChange={onOpenChange}>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger render={<Button variant={comparing ? 'secondary' : 'ghost'} size="xs" className="text-bone" />}>
         <Layers aria-hidden />
         <span>Variants</span>

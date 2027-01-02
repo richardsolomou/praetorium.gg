@@ -1,5 +1,6 @@
 import { useRouter, type AnyRouter, type RouterHistory } from '@tanstack/react-router'
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { requestNativeHaptic } from './nativeBridge'
 
 /** The index of the entry a dialog took, not a flag, because entries stacked on it copy its state. */
 type DialogState = { dialogEntry?: number }
@@ -230,7 +231,7 @@ export function usePageHistory() {
 }
 
 type Actions = { close: () => void }
-type ChangeDetails = { isCanceled: boolean }
+type ChangeDetails = { isCanceled: boolean; reason: string }
 
 export type BackCloses = {
   /** False for a dialog whose page already holds it in history, or that nothing closes. */
@@ -238,6 +239,9 @@ export type BackCloses = {
   /** What Back does where it doesn't close the dialog. */
   onBack?: () => void
 }
+
+/** Closed by a finger on no control, which `PressHaptics` doesn't feel. */
+const CLOSED_BY_HAND = new Set(['outside-press', 'swipe'])
 
 /** The root props that let Back close what a Base UI root opens. */
 export function useBackCloses<A extends Actions, D extends ChangeDetails>({
@@ -264,7 +268,9 @@ export function useBackCloses<A extends Actions, D extends ChangeDetails>({
     actionsRef,
     onOpenChange: (next: boolean, details: D) => {
       onOpenChange?.(next, details)
-      if (!details.isCanceled) setOwnOpen(next)
+      if (details.isCanceled) return
+      setOwnOpen(next)
+      if (!next && CLOSED_BY_HAND.has(details.reason)) requestNativeHaptic('selection')
     },
   }
 }

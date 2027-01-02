@@ -1,8 +1,8 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Dialog, DialogContent, useOpenedOnPhone } from './Dialog'
 
-/** What a menu's, a select's and a popover's own change details share with a sheet's. */
-export type OpenChangeDetails = {
+/** What a popover's own change details share with a sheet's. */
+type OpenChangeDetails = {
   isCanceled: boolean
   cancel: () => void
   allowPropagation: () => void
@@ -11,7 +11,7 @@ export type OpenChangeDetails = {
 }
 
 /** The name of what opened something, for its title where nothing else says what it acts on. */
-export function triggerLabel(trigger: Element): string {
+function triggerLabel(trigger: Element): string {
   const labelledBy = trigger.getAttribute('aria-labelledby')?.split(' ')[0]
   const field = trigger instanceof HTMLButtonElement ? trigger.labels[0] : undefined
   const named = trigger.getAttribute('aria-label') ?? (field ?? (labelledBy ? document.getElementById(labelledBy) : null))?.textContent
