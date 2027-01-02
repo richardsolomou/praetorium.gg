@@ -114,6 +114,7 @@ export function Pane({
   const pane = useRef<HTMLElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement>(null)
+  const covering = useRef(false)
   const compactLoadout = !useMediaQuery(LOADOUT_INLINE, true) && variant === 'loadout'
   /* Compact, the loadout is a screen, not a dialog: keeping `aria-modal` and a focus trap would hide tabs a thumb can reach. */
   const screen = useCompactChrome() && compactLoadout
@@ -135,6 +136,7 @@ export function Pane({
     const paneElement = pane.current
     const closeElement = closeButton.current
     if (!open || !compactLoadout || !paneElement) return
+    covering.current = true
     const active = document.activeElement
     if (active instanceof HTMLElement && !paneElement.contains(active)) returnFocus.current = active
     const focusTarget = returnFocus.current
@@ -166,12 +168,13 @@ export function Pane({
     if (!screen) document.addEventListener('keydown', containFocus)
     return () => {
       closed = true
+      covering.current = false
       document.removeEventListener('keydown', containFocus)
       // The page looks the same inert or not, so it is painted before both restyle it.
       void afterPaint().then(() => {
         restoreBackground?.()
-        // A pane opened again meanwhile has taken the focus, or is about to.
-        if (focusTarget?.isConnected && !paneElement.getClientRects().length) focusTarget.focus()
+        // A pane covering the roster again has taken the focus, or is about to.
+        if (focusTarget?.isConnected && !covering.current) focusTarget.focus()
       })
     }
   }, [compactLoadout, open, screen])
