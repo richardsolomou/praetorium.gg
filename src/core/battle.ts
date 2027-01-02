@@ -46,6 +46,7 @@ import {
   onTheTable,
   embarkedCapacityError,
   unitFormationRefusal,
+  movedUnit,
   redeploysToReserves,
   movedReserveError,
   strategicReserveSideError,
@@ -363,6 +364,8 @@ export type UnitState = SubmittedUnit & {
   placed?: true
   /** It entered reserves after deployment, which exempts it from the starting cap. */
   postDeploymentReserve?: boolean
+  /** Who was aboard as a rule redeployed this transport, so a unit that boards it later still counts. By key, as a changed split refields a half. */
+  redeployedWith?: string[]
   /** A rule moved it off the table into reserves during the battle, so round 3 ending never destroys it. */
   repositioned?: true
   /** The rules the player picked this unit for, and whether the pick added the ability it gives. */
@@ -503,7 +506,7 @@ export type Command =
   /** `delta` is the change in wounds left, so damage is negative. */
   | ({ kind: 'damage-unit'; unitKey: string; delta: number; line?: number } & OnBehalfOf)
   | ({ kind: 'deploy-unit'; unitKey: string; deployed: boolean } & OnBehalfOf)
-  | ({ kind: 'set-unit-formation'; unitKey: string; formation: UnitFormation; transportKey?: string } & OnBehalfOf)
+  | ({ kind: 'set-unit-formation'; unitKey: string; formation: UnitFormation; transportKey?: string; redeploys?: true } & OnBehalfOf)
   /**
    * Places the units of an army where its starting plan has them, sent by whoever reads that plan (`planReader`). It holds the accepted
    * placements themselves, so a reader never sent the plan folds the same battle; a planned unit that didn't fit is told to that player
@@ -2000,7 +2003,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'set-first-turn': {
       if (!state.firstPlayerId) {
         for (const candidate of state.players) {
-          for (const unit of candidate.units) unit.deployedAtRollOff = unit.formation === 'battlefield'
+          // One already redeployed was deployed too, so a move back to the battlefield doesn't lose its redeploy.
+          for (const unit of candidate.units)
+            unit.deployedAtRollOff = unit.formation === 'battlefield' || unit.postDeploymentReserve === true
         }
       }
       state.firstPlayerId = command.firstPlayerId
@@ -2089,10 +2094,10 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     }
     case 'set-unit-formation': {
       const attached = attachedUnits(player.units, command.unitKey)
-      const redeployed = redeploysToReserves(state, attached, command.formation)
+      const redeployed = redeploysToReserves(state, attached, command.formation, command.redeploys)
       for (const unit of attached) {
         const repositioned = state.status === 'playing' && command.formation === 'strategic-reserves' && onTheTable(unit)
-        Object.assign(unit, changedFormation(unit, command.formation, redeployed, command.transportKey))
+        Object.assign(unit, movedUnit(player.units, unit, command.formation, redeployed, command.transportKey))
         if (repositioned) unit.repositioned = true
         else if (command.formation === 'battlefield') delete unit.repositioned
       }

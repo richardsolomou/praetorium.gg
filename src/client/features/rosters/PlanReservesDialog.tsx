@@ -179,6 +179,9 @@ function StartSection({ group, ...moves }: { group: StartGroup } & Moves) {
   return (
     <section aria-label={label} data-start-group={formation}>
       <StartHeading formation={formation} label={label} points={points} count={count} />
+      {formation === 'redeploy' ? (
+        <p className="pt-1 text-sm text-dim">After both armies deploy. Needs a rule, and stays out of the limit.</p>
+      ) : null}
       <ul className="phone-bleed divide-y divide-edge border-b border-edge">
         {entries.map((entry) => (
           <StartItem key={entry.row.unitKey} entry={entry} {...moves} />
@@ -277,13 +280,13 @@ function MoveMenu({ row, busy, onMove }: { row: StartRow; busy: boolean; onMove:
             if (choice && choice.value !== row.value) onMove(row, choice)
           }}
         >
-          {places.map(({ value, label, reason }, at) => (
+          {places.map(({ value, label, reason, start }, at) => (
             <DropdownMenuRadioItem
               key={value}
               value={value}
               closeOnClick
               aria-label={label}
-              aria-describedby={reason ? `${id}-${at}` : undefined}
+              aria-describedby={reason || start?.redeploys ? `${id}-${at}` : undefined}
               disabled={busy || (reason !== null && value !== row.value)}
               className="items-start data-disabled:opacity-100"
             >
@@ -292,6 +295,10 @@ function MoveMenu({ row, busy, onMove }: { row: StartRow; busy: boolean; onMove:
                 {reason ? (
                   <span id={`${id}-${at}`} className="mt-0.5 block text-2xs text-discarded">
                     {asSentence(reason)}
+                  </span>
+                ) : start?.redeploys ? (
+                  <span id={`${id}-${at}`} className="mt-0.5 block text-2xs text-dim">
+                    Needs a rule such as Tremor Senses.
                   </span>
                 ) : null}
               </span>

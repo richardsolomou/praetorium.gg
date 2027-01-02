@@ -166,7 +166,7 @@ A unit's customisation (`custom` on the pick, read only through `isCustomPick` i
 
 A pick has no lasting ID, and two alike can't be told apart, so whatever is saved about a unit apart from its pick stores what every unit was then. A deployment plan keeps its `lineup` (`unitIdentities`) and follows it with `unitsAfter`: check it against deleting, moving, resizing and copying a unit, with twins in the list and with a plan saved before `lineup`.
 
-A unit's start in reserves (`startsIn` on the pick, beside `embarkedIn`, and only one of the two) is kept the same way, by `startingPlans` and `picksKeepingStarts`, except where the older app embarked the unit or joined it to another; an exchange code holding one is format 7. `startingPlanShown`, who sees where units start, is kept by any save that leaves it out, and the builder and a setup review send it only where the player changed it there (`editedDraft`).
+A unit's start in reserves (`startsIn` on the pick, beside `embarkedIn`, and only one of the two) is kept the same way, by `startingPlans` and `picksKeepingStarts`, except where the older app embarked the unit or joined it to another; an exchange code holding one is format 7. A unit a rule redeploys into reserves is saved as `strategic-reserves` beside `redeploys`, so an app from before it still reads the list and counts the unit in the reserve limit; what that app saves loses the mark. `startingPlanShown`, who sees where units start, is kept by any save that leaves it out, and the builder and a setup review send it only where the player changed it there (`editedDraft`).
 
 ## Version history
 

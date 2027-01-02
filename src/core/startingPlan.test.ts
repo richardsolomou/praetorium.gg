@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, commandRefusal, type LoggedCommand, reduceBattle, senderRefusal, type SubmittedUnit } from './battle'
-import { plannedPlacements } from './battleUnits'
+import { plannedPlacements, strategicReservePoints } from './battleUnits'
 import { ALICE, append, attachedRoster, BOB, fold, log, NAMES, PLAYERS, roster, text } from './battle.fixtures'
 import { battleDigest } from './battleDigest'
 import { screenChanges } from './battleParts'
@@ -117,6 +117,73 @@ describe('using a starting plan', () => {
     expect(standing(append(history, ALICE, usePlan(history)))[SQUAD]).toBe('battlefield')
   })
 
+  it('leaves a unit that redeploys on the battlefield, then lets it into full reserves before the first-turn roll', () => {
+    const redeploy: PlannedStart = { formation: 'strategic-reserves', redeploys: true }
+    const history = fielded({ [SQUAD]: EMBARKED, [TERMINATORS]: { formation: 'deep-strike' }, [RHINO]: redeploy }, { limit: 170 })
+    expect(planOf(history).refused).toEqual([])
+    const used = append(history, ALICE, usePlan(history))
+    expect(standing(used)).toMatchObject({ [TERMINATORS]: 'deep-strike', [RHINO]: 'battlefield' })
+
+    const hold: Command = { kind: 'set-unit-formation', unitKey: RHINO, formation: 'strategic-reserves' }
+    expect(refusalOf(used, hold)).toBe('reserves-over-limit')
+    // Its passengers go with it and stay out of the limit too.
+    expect(refusalOf(used, { ...hold, redeploys: true })).toBeNull()
+    const redeployed = append(used, ALICE, { ...hold, redeploys: true })
+    expect(standing(redeployed)).toMatchObject({ [RHINO]: 'strategic-reserves', [SQUAD]: `in ${RHINO}` })
+    expect(refusalOf(redeployed, { kind: 'begin-battle', firstPlayerId: ALICE })).not.toBe('reserves-over-limit')
+
+    // Brought back after the roll, it was still deployed before it, so it may redeploy again.
+    const rolled = append(redeployed, ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE })
+    const back = append(rolled, ALICE, { kind: 'set-unit-formation', unitKey: RHINO, formation: 'battlefield' })
+    expect(refusalOf(back, hold)).toBeNull()
+  })
+
+  it('counts a unit that boards a transport after it redeployed, as it was never deployed itself', () => {
+    const history = append(fielded({}, { limit: 170 }), ALICE, {
+      kind: 'set-unit-formation',
+      unitKey: RHINO,
+      formation: 'strategic-reserves',
+      redeploys: true,
+    })
+    const held = append(history, ALICE, { kind: 'set-unit-formation', unitKey: TERMINATORS, formation: 'deep-strike' })
+    const board: Command = { kind: 'set-unit-formation', unitKey: SQUAD, formation: 'embarked', transportKey: RHINO }
+    expect(refusalOf(held, board)).toBe('reserves-over-limit')
+  })
+
+  it('keeps both halves of a split unit redeployed when the split changes', () => {
+    const split = (models: number): Command => ({
+      kind: 'split-unit',
+      unitKey: SQUAD,
+      split: { transportKey: VENOM, models: [models], joined: [] },
+    })
+    const redeploy = (unitKey: string): Command => ({
+      kind: 'set-unit-formation',
+      unitKey,
+      formation: 'strategic-reserves',
+      redeploys: true,
+    })
+    const held: Command = { kind: 'set-unit-formation', unitKey: TERMINATORS, formation: 'deep-strike' }
+    const redeployed = [held, split(3), redeploy(VENOM), redeploy('0-half-2')].reduce(
+      (history, command) => append(history, ALICE, command),
+      fielded({}, { limit: 170 }),
+    )
+    expect(refusalOf(redeployed, split(2))).toBeNull()
+    const changed = append(redeployed, ALICE, split(2))
+    expect(standing(changed)).toMatchObject({ [SQUAD]: `in ${VENOM}`, '0-half-2': 'strategic-reserves' })
+    expect(strategicReservePoints(reduceBattle(PLAYERS, changed).players[0]!.units)).toBe(170)
+  })
+
+  it('counts a unit that was never on the battlefield however it asks to redeploy', () => {
+    const history = append(fielded({}, { limit: 100 }), ALICE, {
+      kind: 'set-unit-formation',
+      unitKey: TERMINATORS,
+      formation: 'embarked',
+      transportKey: RHINO,
+    })
+    const asked: Command = { kind: 'set-unit-formation', unitKey: TERMINATORS, formation: 'strategic-reserves', redeploys: true }
+    expect(refusalOf(history, asked)).toBe('reserves-over-limit')
+  })
+
   it('counts units riding in a reserved transport against the limit as it places them one after another', () => {
     const plan = { [SQUAD]: EMBARKED, [RHINO]: { formation: 'strategic-reserves' }, [TERMINATORS]: { formation: 'deep-strike' } } as const
     // The Terminators' 170 points come first; the Rhino would bring its 75 and its passengers' 200.
@@ -191,6 +258,7 @@ describe('a plan nobody but its player may read', () => {
     const planned: RosterPick[] = [
       { entryId: 'marines', nickname: 'First', embarkedIn: 41 },
       { entryId: 'terminators', startsIn: 'deep-strike' },
+      { entryId: 'rhino', startsIn: 'strategic-reserves', redeploys: true },
     ]
     const command = army()
     Object.assign(command.roster.built!, { picks: planned, printedDefaults: true })
@@ -199,10 +267,10 @@ describe('a plan nobody but its player may read', () => {
       const attached = visibleBattleLog(SEATS, history, viewerId)[0]!.command as Attach
       return [viewOf(history, viewerId).players[0]!.roster!.built!.picks, attached.roster.built!.picks]
     }
-    const plain = [{ entryId: 'marines', nickname: 'First' }, { entryId: 'terminators' }]
+    const plain = [{ entryId: 'marines', nickname: 'First' }, { entryId: 'terminators' }, { entryId: 'rhino' }]
     for (const viewer of [BOB, 'spectator']) {
       expect(picksFor(viewer)).toEqual([plain, plain])
-      expect(JSON.stringify(picksFor(viewer))).not.toMatch(/embarkedIn|startsIn|41|deep-strike/)
+      expect(JSON.stringify(picksFor(viewer))).not.toMatch(/embarkedIn|startsIn|redeploys|41|deep-strike/)
     }
     expect(picksFor(ALICE)).toEqual([planned, planned])
   })
@@ -374,6 +442,13 @@ describe('a save from an app that can’t read a start in reserves', () => {
     // Told by its nickname where its loadout changed too, and by its loadout where it has no nickname.
     expect(kept([{ ...second, models: 10 }], stored)).toEqual([start])
     expect(kept([squad({ models: 10 })], [squad({ models: 5 }), squad({ models: 10, ...RESERVED })])).toEqual([start])
+  })
+
+  it('keeps that a unit redeploys with its start', () => {
+    const stored = [squad({ ...RESERVED, redeploys: true })]
+    expect(JSON.parse(picksKeepingStarts(JSON.stringify([squad({ models: 10 })]), JSON.stringify(stored), 'list'))).toEqual([
+      squad({ models: 10, ...RESERVED, redeploys: true }),
+    ])
   })
 
   it('tells squads apart by neither the places they name nor what that app drops', () => {

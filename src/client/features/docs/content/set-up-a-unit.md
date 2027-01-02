@@ -59,6 +59,8 @@ Plan which units start in a transport, in deep strike or in strategic reserves.
 
 You can also embark a unit from its card.
 
+If a rule such as **Grand Illusion** or **Tremor Senses** redeploys a unit into reserves, pick **Redeploy to reserves**. Its points stay out of the reserve limit. Check the rule for which units can go, and how many.
+
 Only you see the plan, even on a shared list. **Show to others** adds it to the roster, its exports and its prints.
 
 Nothing starts there until you press [Use starting plan](/docs/set-up-the-table#deploy-the-armies) at the table.

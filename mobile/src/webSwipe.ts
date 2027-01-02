@@ -3,6 +3,7 @@ import { requireOptionalNativeModule, type NativeModule } from 'expo'
 declare class WebSwipe extends NativeModule {
   setBackSwipe(enabled: boolean): Promise<boolean>
   setCover(covered: boolean): Promise<void>
+  warmUp(): Promise<void>
 }
 
 const webSwipe = requireOptionalNativeModule<WebSwipe>('PraetoriumWebSwipe')
@@ -20,4 +21,9 @@ export async function setBackSwipe(enabled: boolean) {
 
 export async function setScreenCover(covered: boolean) {
   await webSwipe?.setCover(covered).catch(() => undefined)
+}
+
+/** The next web view's process starts while the caller prepares what it will show. */
+export function warmUpWebView() {
+  void webSwipe?.warmUp().catch(() => undefined)
 }

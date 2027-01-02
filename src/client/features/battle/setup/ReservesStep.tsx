@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnits, joinedWith } from '../../../../core/attachedUnits'
@@ -26,6 +27,7 @@ import { SideLabel } from './SideSwitch'
 import { halfModels, type SplitCommand, splitsOpen, SplitUnitPanel, transportsSplitting } from './SplitUnit'
 import { useMovedRow } from './useMovedRow'
 import { asSentence, countLabel } from '../../../text'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../../components/Menu'
 import { Problem } from '../../../components/Problem'
 import { PointsChip } from '../../rosters/builder/PointsChip'
 import { LoadLine, StartHeading } from '../../rosters/builder/StartParts'
@@ -117,6 +119,7 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
       {unitless(army) ? <p className="text-sm text-dim">{NO_UNITS}</p> : null}
       <DroppedEmbarks army={army} units={units} />
       <StartingPlan army={army} units={units} moves={moves} />
+      <PlannedRedeploys army={army} units={units} moves={moves} />
       {groups.map(({ entries, ...heading }) => (
         <section key={heading.formation} aria-label={heading.label}>
           <StartHeading {...heading} />
@@ -127,6 +130,7 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
           </ul>
         </section>
       ))}
+      <RedeployMenu army={army} units={units} moves={moves} />
     </article>
   )
 }
@@ -189,6 +193,83 @@ function StartingPlan({ army, units, moves }: { army: Army; units: readonly Rese
   )
 }
 
+const redeployOf = (army: Army, { host }: ReserveUnit): FormationCommand => ({
+  kind: 'set-unit-formation',
+  unitKey: host.key,
+  formation: 'strategic-reserves',
+  redeploys: true,
+  playerId: army.playerId,
+})
+
+/** As private as the plan it comes from, and a part of it that waits: a redeploy comes once both armies are down. */
+function PlannedRedeploys({ army, units, moves }: { army: Army; units: readonly ReserveUnit[]; moves: Moves }) {
+  const { view, busy } = moves
+  const waiting = units.filter(
+    ({ host }) =>
+      host.plannedStart?.redeploys &&
+      host.formation === 'battlefield' &&
+      // One off the table at the roll was never deployed, so a rule has nothing to redeploy.
+      (view.firstPlayerId === null || host.deployedAtRollOff),
+  )
+  if (view.status !== 'setup' || !waiting.length) return null
+  return (
+    <SetupNote className="ph-no-capture">
+      <span className="block">Your plan redeploys these units once both armies are deployed. Only you can see it.</span>
+      {waiting.map((unit) => {
+        const name = reserveUnitLabel(army.units, unit)
+        return (
+          <span key={unit.host.key} className="mt-1 flex items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 text-sm text-bone wrap-anywhere">{name}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-bone"
+              disabled={busy}
+              aria-label={`Redeploy ${name}`}
+              onClick={() => moves.move(`${army.playerId}:${unit.host.key}`, redeployOf(army, unit))}
+            >
+              Redeploy
+            </Button>
+          </span>
+        )
+      })}
+    </SetupNote>
+  )
+}
+
+/** Before the first-turn roll; after it, holding back a unit that was on the table is its redeploy. */
+function RedeployMenu({ army, units, moves }: { army: Army; units: readonly ReserveUnit[]; moves: Moves }) {
+  const { view, busy } = moves
+  const noteId = useId()
+  if (view.status !== 'setup' || view.firstPlayerId !== null) return null
+  const deployed = units.filter((unit) => unit.host.formation === 'battlefield' && !formationRefusal(view, redeployOf(army, unit)))
+  if (!deployed.length) return null
+  return (
+    <div className="space-y-1 pt-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger disabled={busy} render={<Button variant="outline" size="sm" aria-describedby={noteId} />}>
+          Redeploy a unit
+          <ChevronDown data-icon="inline-end" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-72">
+          {deployed.map((unit) => (
+            <DropdownMenuItem
+              key={unit.host.key}
+              disabled={busy}
+              onClick={() => moves.move(`${army.playerId}:${unit.host.key}`, redeployOf(army, unit))}
+            >
+              <span className="min-w-0 flex-1 wrap-anywhere">{reserveUnitLabel(army.units, unit)}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <p id={noteId} className="text-xs text-dim">
+        Needs a rule such as Tremor Senses. Its points stay out of the limit.
+      </p>
+    </div>
+  )
+}
+
 const standsIn = (units: readonly ReserveUnit[], unitKey: string) =>
   units.some((unit) => unit.host.key === unitKey && unit.host.formation === 'battlefield')
 
@@ -247,7 +328,7 @@ function UnitFormationRow({
     // A passenger starts where its transport does, so it leaves that before it goes anywhere else.
     if (formation === 'embarked' || ride !== undefined) return false
     // A unit that can Deep Strike starts on the battlefield or in deep strike. Strategic Reserves stays only for a
-    // redeploy after the first-turn roll, which the rules count as a return to Strategic Reserves.
+    // redeploy, which the rules count as a return to Strategic Reserves: here after the first-turn roll, in the menu before it.
     if (formation === 'strategic-reserves') return !unit.formationOptions.includes('deep-strike') || redeploying
     return unit.formationOptions.includes(formation)
   })
@@ -283,6 +364,9 @@ function UnitFormationRow({
           </span>
           {joined.length ? <span className="block text-xs text-dim">{joinedWith(joined)}</span> : null}
           {host.splitFrom ? <span className="block text-xs text-dim">{halfModels(host) ?? countLabel(host.models, 'model')}</span> : null}
+          {view.status === 'setup' && host.postDeploymentReserve ? (
+            <span className="block text-xs text-dim">Redeployed, outside the limit</span>
+          ) : null}
           {unit.prebattleRules.length ? (
             <span className="block text-xs text-discarded">{unit.prebattleRules.map(formationLabel).join(' · ')}</span>
           ) : null}

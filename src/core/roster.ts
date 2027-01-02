@@ -29,6 +29,8 @@ export type RosterPick = {
   embarkedIn?: number
   /** Where it starts off the table, never beside `embarkedIn` and kept on the same unit; both are its player's own (`picksWithoutPlan`). */
   startsIn?: ReserveStart
+  /** Beside `startsIn: 'strategic-reserves'` alone; read it through `plansRedeploy`. */
+  redeploys?: true
   /** Shown beside the datasheet name rather than replacing it. */
   nickname?: string
   /** Private to the owner; see `withoutUnitNotes`. */

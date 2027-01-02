@@ -227,9 +227,15 @@ function halvedUnits(whole: readonly UnitState[], original: SubmittedUnit, split
   return [...units.filter((unit) => !isSecondHalf(unit)), ...seconds.toSorted((left, right) => place(left) - place(right))]
 }
 
-function placedUnits(units: readonly UnitState[], unitKey: string, formation: UnitFormation, transportKey?: string): UnitState[] {
+function placedUnits(
+  units: readonly UnitState[],
+  unitKey: string,
+  formation: UnitFormation,
+  transportKey?: string,
+  redeployed = false,
+): UnitState[] {
   const moving = new Set(attachedUnits(units, unitKey).map((unit) => unit.key))
-  return units.map((unit) => (moving.has(unit.key) ? changedFormation(unit, formation, false, transportKey) : unit))
+  return units.map((unit) => (moving.has(unit.key) ? changedFormation(unit, formation, redeployed, transportKey) : unit))
 }
 
 /** Paired as `unitFormationRefusal` judges a move. */
@@ -240,7 +246,7 @@ function tableWith(state: SplitTable, player: SplitArmy, units: readonly UnitSta
 
 /**
  * The first half embarks in the splitting transport; a changed split keeps each half's deployment picks and the second
- * half's place if it may still start there, while a first split or a rejoin clears the picks, as the unit picked is no
+ * half's place, or its redeploy, if it may still start there, while a first split or a rejoin clears the picks, as the unit picked is no
  * longer there.
  */
 export function unitsAfterSplit(state: SplitTable, player: SplitArmy, original: SubmittedUnit, split: UnitSplit | null): UnitState[] {
@@ -258,9 +264,10 @@ export function unitsAfterSplit(state: SplitTable, player: SplitArmy, original: 
   const previous = player.units.find((unit) => unit.key === second)
   if (!previous || previous.formation === 'battlefield') return units
   const { formation, embarkedIn } = previous
-  return unitFormationRefusal(...tableWith(state, player, units), { unitKey: second, formation, transportKey: embarkedIn })
+  const redeploys = previous.postDeploymentReserve || undefined
+  return unitFormationRefusal(...tableWith(state, player, units), { unitKey: second, formation, transportKey: embarkedIn, redeploys })
     ? units
-    : placedUnits(units, second, formation, embarkedIn)
+    : placedUnits(units, second, formation, embarkedIn, redeploys)
 }
 
 /** A null `split` rejoins the halves; the setup screen asks this of the battle view too. */

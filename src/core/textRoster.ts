@@ -51,6 +51,7 @@ export type TextRosterUnit = {
   allegiance?: string
   embarkTarget?: number
   startsIn?: ReserveStart
+  redeploys?: true
   unread?: string[]
   warlord: boolean
 }

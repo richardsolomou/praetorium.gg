@@ -10,8 +10,17 @@ export const RESERVE_START_NAMES: Record<ReserveStart, string> = {
   'deep-strike': 'Deep Strike',
 }
 
+/**
+ * `redeploys` marks a unit deployed on the battlefield that a rule redeploys into Strategic Reserves once both armies are down, which
+ * leaves its points out of the reserve limit. A reader from before it strips it and sees a unit that starts in Strategic Reserves.
+ */
+export type PlannedReserve = { startsIn?: ReserveStart; redeploys?: true }
+export const plansRedeploy = ({ startsIn, redeploys }: PlannedReserve) => redeploys === true && startsIn === 'strategic-reserves'
+
 /** Where a player plans to start a unit; a unit without one starts on the battlefield. */
-export type PlannedStart = { formation: 'embarked'; transportKey: string } | { formation: ReserveStart; transportKey?: undefined }
+export type PlannedStart =
+  | { formation: 'embarked'; transportKey: string; redeploys?: undefined }
+  | { formation: ReserveStart; transportKey?: undefined; redeploys?: true }
 
 /**
  * A sealed list's plan as its player left it after the reveal, by its frozen units' keys. It replaces the whole plan the list was sealed
@@ -40,7 +49,7 @@ export function planReader(
   return brought ? by : seatId
 }
 
-type PlannedPick = { embarkedIn?: number; startsIn?: ReserveStart; attachedTo?: number }
+type PlannedPick = PlannedReserve & { embarkedIn?: number; attachedTo?: number }
 
 /**
  * The one authority that keeps a starting plan from everybody but its player: every read by somebody else goes through it, before
@@ -48,8 +57,8 @@ type PlannedPick = { embarkedIn?: number; startsIn?: ReserveStart; attachedTo?: 
  */
 export function picksWithoutPlan<T extends PlannedPick>(picks: readonly T[]): T[] {
   return picks.map((pick) => {
-    if (pick.embarkedIn === undefined && pick.startsIn === undefined) return pick
-    const { embarkedIn: _transport, startsIn: _reserves, ...rest } = pick
+    if (pick.embarkedIn === undefined && pick.startsIn === undefined && pick.redeploys === undefined) return pick
+    const { embarkedIn: _transport, startsIn: _reserves, redeploys: _redeploys, ...rest } = pick
     return rest as T
   })
 }
@@ -104,7 +113,7 @@ export function withEntryPlan<T extends Pick<Roster, 'built'>>(roster: T, plan: 
 /** A pick starts in one place, and a character where the unit it joined does. */
 function settledStart<T extends PlannedPick>(pick: T): T {
   if (pick.startsIn === undefined || (pick.embarkedIn === undefined && pick.attachedTo === undefined)) return pick
-  const { startsIn: _reserves, ...rest } = pick
+  const { startsIn: _reserves, redeploys: _redeploys, ...rest } = pick
   return rest as T
 }
 
@@ -119,6 +128,8 @@ export const picksWithOneStart = (picks: string) =>
 export const picksKeepingStarts = (picks: string, stored: string, listCatalogueId: string) =>
   stored.includes('"startsIn"')
     ? withStoredCopies<PlannedPick & { entryId: string }>(picks, stored, listCatalogueId, (sent, own) =>
-        own?.startsIn && sent.startsIn === undefined ? { ...sent, startsIn: own.startsIn } : sent,
+        own?.startsIn && sent.startsIn === undefined
+          ? { ...sent, startsIn: own.startsIn, ...(own.redeploys ? { redeploys: true } : {}) }
+          : sent,
       )
     : picks

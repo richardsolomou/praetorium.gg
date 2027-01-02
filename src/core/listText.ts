@@ -4,7 +4,7 @@ import { groupBy } from './collections'
 import { type CustomUnit, isCustomPick } from './customUnits'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind } from './name'
 import { countLabel } from './text'
-import { RESERVE_START_NAMES, type ReserveStart } from './startingPlan'
+import { plansRedeploy, RESERVE_START_NAMES, type ReserveStart } from './startingPlan'
 import { textNickname } from './textRoster'
 import type { UnitGroup } from './unitGroups'
 import { wargearKey } from './wargearNames'
@@ -56,6 +56,7 @@ export type ListTextUnit = {
   /** The place in `units` of the transport the unit starts the battle in. */
   embarkedIn?: number
   startsIn?: ReserveStart
+  redeploys?: true
   alliedFaction?: string
   nonMatchedPlay?: NonMatchedPlayKind
   enhancements: readonly string[]
@@ -198,7 +199,7 @@ function unitLines(
     ...(unit.warlord ? ['Warlord'] : []),
     ...(joins === undefined ? [] : [`${JOINS[unit.joinRole ?? 'leader'].joiner}: ${nameOf(joins)}`]),
     ...(embarked === undefined ? [] : [`Embarked in: ${nameOf(embarked)}`]),
-    ...(unit.startsIn ? [`Starts in: ${RESERVE_START_NAMES[unit.startsIn]}`] : []),
+    ...(unit.startsIn ? [`${plansRedeploy(unit) ? 'Redeploys to' : 'Starts in'}: ${RESERVE_START_NAMES[unit.startsIn]}`] : []),
     ...joiners.flatMap((joiner) => {
       const host = JOINS[units[joiner]!.joinRole ?? 'leader'].host
       return host && joiner !== at ? [`${host}: ${nameOf(joiner)}`] : []

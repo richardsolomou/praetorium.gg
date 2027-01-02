@@ -1,5 +1,15 @@
 # praetorium
 
+## 1.17.0 (2027-01-02)
+
+### Minor Changes
+
+- 482dd94: [rosters] Plan units that rules like Grand Illusion redeploy into reserves, without counting them in the reserve limit.
+
+### Patch Changes
+
+- 482dd94: [battles] Redeploy units into reserves before the first-turn roll, even when your reserves are already full.
+
 ## 1.16.10 (2027-01-02)
 
 ### Patch Changes

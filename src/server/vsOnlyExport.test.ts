@@ -59,6 +59,7 @@ describe('a list exported with no BSData definitions', () => {
     const units = [
       { ...intercessors, embarkedIn: 1 },
       { ...intercessors, startsIn: 'strategic-reserves' as const },
+      { ...intercessors, startsIn: 'strategic-reserves' as const, redeploys: true as const },
     ]
     const text = (startingPlanShown?: boolean) =>
       pricedRosterExport(
@@ -67,10 +68,13 @@ describe('a list exported with no BSData definitions', () => {
         loaded,
         null,
       )!.file.text
-    expect(text()).not.toMatch(/Embarked in|Starts in/)
-    expect(fromBattleBaseText(text(true))!.units.map(({ embarkTarget, startsIn }) => embarkTarget ?? startsIn)).toEqual([
-      2,
-      'strategic-reserves',
+    expect(text()).not.toMatch(/Embarked in|Starts in|Redeploys to/)
+    expect(
+      fromBattleBaseText(text(true))!.units.map(({ embarkTarget, startsIn, redeploys }) => [embarkTarget ?? startsIn, redeploys]),
+    ).toEqual([
+      [2, undefined],
+      ['strategic-reserves', undefined],
+      ['strategic-reserves', true],
     ])
   })
 

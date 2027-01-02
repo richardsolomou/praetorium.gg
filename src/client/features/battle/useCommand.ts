@@ -153,6 +153,8 @@ export function choiceStands(view: BattleScreen['view'], command: SubmittedComma
       return acting()?.painted === command.painted
     case 'set-unit-formation': {
       const unit = acting()?.units.find((candidate) => candidate.key === command.unitKey)
+      // Held back by another device first, the unit counts in the limit its redeploy would have left.
+      if (command.redeploys && !unit?.postDeploymentReserve) return false
       return unit?.formation === command.formation && unit.embarkedIn === command.transportKey
     }
     case 'use-starting-plan': {

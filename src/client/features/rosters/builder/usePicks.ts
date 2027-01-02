@@ -699,7 +699,7 @@ export function pickEditor(
       editAt(index, (pick) => (targetKey === undefined ? { ...pick, attachedTo: undefined } : joining(pick, targetKey))),
 
     /** Where the unit with this key starts: in the transport with that key, in reserves, or on the battlefield. */
-    startIn: (key: number, start: { embarkedIn?: number; startsIn?: ReserveStart }) =>
+    startIn: (key: number, start: { embarkedIn?: number; startsIn?: ReserveStart; redeploys?: true }) =>
       setPicks((current) => current.map((pick) => (pick.key === key ? { ...onBattlefield(pick), ...start } : pick))),
 
     /** Planned starts the list can no longer hold, put back on the battlefield together. */
@@ -741,7 +741,7 @@ export function pickEditor(
         current.map((pick, at) => {
           const first = context.firstPicks?.get(pick.entryId)
           if (at !== index || !first) return pick
-          const { key, entryId, catalogueId, attachedTo, embarkedIn, startsIn, nickname, note, custom } = pick
+          const { key, entryId, catalogueId, attachedTo, embarkedIn, startsIn, redeploys, nickname, note, custom } = pick
           return {
             key,
             entryId,
@@ -749,6 +749,7 @@ export function pickEditor(
             ...(attachedTo === undefined ? {} : { attachedTo }),
             ...(embarkedIn === undefined ? {} : { embarkedIn }),
             ...(startsIn === undefined ? {} : { startsIn }),
+            ...(redeploys === undefined ? {} : { redeploys }),
             ...(nickname === undefined ? {} : { nickname }),
             ...(note === undefined ? {} : { note }),
             ...(custom === undefined ? {} : { custom }),

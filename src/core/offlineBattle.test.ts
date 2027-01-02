@@ -18,6 +18,11 @@ it('strips personal roster reminders from another player’s downloaded log', ()
   ])
   expect(JSON.stringify(visibleBattleLog(players, history, BOB))).not.toContain('Private note')
 })
+it('matches a retried redeploy with the move an older server logged without it, and no plain move with a logged redeploy', () => {
+  const plain: Command = { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }
+  expect(sameLoggedCommand(plain, { ...plain, redeploys: true })).toBe(true)
+  expect(sameLoggedCommand({ ...plain, redeploys: true }, plain)).toBe(false)
+})
 it('strips unit notes but keeps nicknames in another player’s downloaded log', () => {
   const history = log([
     ALICE,
