@@ -153,14 +153,18 @@ export function useBattleChoices({
   // The limits the list froze and the army's clock, which the panel reads its picks by too.
   const unit = armyUses?.unit
   const clock = unit?.clock ?? null
-  const [switches, setSwitches] = useState<Readonly<Record<string, boolean>>>({})
   const dependentSwitch = (choice: BattleChoice) => {
     const required = choice.rule.requiresOption
     if (!battle || !required || !isSwitch(choice)) return undefined
     const picked = unit && armyUses && clock ? unitOptionAt(armyUses.uses, required.ruleRecord, unit.keys, clock.now) : undefined
+    // Keep an explicit off as well as an on, apart from older switches saved without a battle moment.
+    const target = { rule: JSON.stringify(['requiresOption', menuKey(choice.rule)]) }
+    const moment = JSON.stringify([battle.fielding, clock?.now, picked?.unitOptionId])
+    const saved = place === null ? undefined : unitPicksOf(units, standing, place, target, battle)
     return {
-      key: JSON.stringify([scope, unit?.key ?? pickIndex, menuKey(choice.rule), clock?.now, picked?.unitOptionId]),
-      on: picked?.unitOptionId === required.optionId,
+      target,
+      moment,
+      on: saved?.[0] === moment ? saved.length > 1 : picked?.unitOptionId === required.optionId,
     }
   }
   const loggedUnit = (choice: BattleChoice) => Boolean(armyUses && unit && recordsUnitUses(choice))
@@ -173,7 +177,7 @@ export function useBattleChoices({
     if (logged(choice)) return armyPickShown(choice, armyUses!.uses, unit?.limits, clock)
     if (loggedUnit(choice)) return unitOptionLabels(choice, pickedUnit(choice)?.unitOptionId)
     const dependent = dependentSwitch(choice)
-    if (dependent) return (switches[dependent.key] ?? dependent.on) ? [choice.options[0]!.label] : []
+    if (dependent) return dependent.on ? [choice.options[0]!.label] : []
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length
@@ -275,7 +279,10 @@ export function useBattleChoices({
       if (!choice) return
       const dependent = dependentSwitch(choice)
       if (dependent) {
-        setSwitches((current) => ({ ...current, [dependent.key]: options.length > 0 }))
+        if (place !== null) {
+          const unitPicks = withUnitPicks(units, standing, place, dependent.target, [dependent.moment, ...options], battle)
+          stored.save({ army: stored.picks.army, lineUp, units: unitPicks })
+        }
         return
       }
       const target = combatChoiceRule(choice.rule)
