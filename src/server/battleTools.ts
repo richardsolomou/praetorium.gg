@@ -163,6 +163,8 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
       unitKey: 'A unit key from players[].units[].key.',
       formation: 'battlefield, strategic-reserves, deep-strike, or embarked.',
       transportKey: 'With embarked, the transport’s unit key.',
+      redeploys:
+        'true with strategic-reserves before the first-turn roll, for a unit on the battlefield that an army rule redeploys into reserves; its points stay out of the reserve limit. Ask the player which rule allows it.',
       ...PLAYER_FIELD,
     },
   ),

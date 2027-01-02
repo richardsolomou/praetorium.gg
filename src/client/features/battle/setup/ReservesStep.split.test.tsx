@@ -109,6 +109,22 @@ it('explains an excluded saved reserve plan once and offers the unit for redeplo
   expect(host.textContent).not.toContain('this unit cannot start in Strategic Reserves')
 })
 
+it('redeploys a planned unit from its player’s own note into full reserves, and says it is outside the limit', async () => {
+  const start = builtRoster('Necrons', ['Immortals', 'Warriors', 'Lychguard'])
+  start.roster.built.strategicReserveLimit = 100
+  Object.assign(start.roster.built.units[0]!, { points: 100, formation: 'strategic-reserves', deployed: false })
+  Object.assign(start.roster.built.units[1]!, { points: 90, plannedStart: { formation: 'strategic-reserves', redeploys: true } })
+  await mount(<Setup start={start} viewer={BOB} />)
+  expect(button('Redeploy Warriors')).toBeUndefined()
+  await mount(<Setup key="own" start={start} />)
+  expect(button('Hold back: Warriors')?.disabled).toBe(true)
+  await press('Redeploy Warriors')
+  expect(sent).toEqual([{ kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves', redeploys: true, playerId: ALICE }])
+  expect(button('Redeploy Warriors')).toBeUndefined()
+  expect(host.querySelector('[data-reserve-unit="Warriors"]')?.textContent).toContain('Redeployed, outside the limit')
+  expect(host.textContent).toContain('100/100 reserve points')
+})
+
 it('waits for the unit’s abilities, then sends the transport and the half that keeps the Cherub, and opens a change on both', async () => {
   let answer: (read: unknown) => void = () => {}
   service.combatantDatasheetsRead.mockReturnValue(new Promise((resolve) => (answer = resolve)))

@@ -55,10 +55,10 @@ const LED_SQUAD_ABOARD = [{ embarkedIn: 3 }, { attachedTo: 0 }]
 describe('where each unit may start', () => {
   it('offers deep strike to a unit that has it, strategic reserves to any other, and a transport to those it can carry', () => {
     expect([offered('Intercessors'), offered('Terminators'), offered('Rhino'), offered('Predator')]).toEqual([
-      ['Battlefield', 'Strategic reserves', 'Embarked in Rhino'],
-      ['Battlefield', 'Deep strike', 'Embarked in Rhino'],
-      ['Battlefield', 'Strategic reserves'],
-      ['Battlefield', 'Strategic reserves'],
+      ['Battlefield', 'Strategic reserves', 'Redeploy to reserves', 'Embarked in Rhino'],
+      ['Battlefield', 'Deep strike', 'Redeploy to reserves', 'Embarked in Rhino'],
+      ['Battlefield', 'Strategic reserves', 'Redeploy to reserves'],
+      ['Battlefield', 'Strategic reserves', 'Redeploy to reserves'],
     ])
   })
 
@@ -123,6 +123,17 @@ describe('where each unit may start', () => {
   it('counts units riding in a reserved transport among the reserve points', () => {
     const plan = [{ embarkedIn: 3 }, { attachedTo: 0 }, { startsIn: 'deep-strike' as const }, { startsIn: 'strategic-reserves' as const }]
     expect(startRows(list(plan), 200).reservePoints).toBe(80 + 80 + 170 + 80)
+  })
+
+  it('plans a redeploy into reserves past the limit, with the passengers of a redeployed transport, and counts none of them', () => {
+    const redeploy = { startsIn: 'strategic-reserves' as const, redeploys: true as const }
+    const plan = [...LED_SQUAD_ABOARD, { startsIn: 'deep-strike' as const }, redeploy, redeploy]
+    expect(grouped(plan)).toEqual([
+      { label: 'Deep strike', points: 170, count: 1, entries: [['Terminators', null, []]] },
+      { label: 'Redeploy to reserves', points: 320, count: 3, entries: [['Predator', null, []], ABOARD] },
+    ])
+    expect(startRows(list(plan), 170).reservePoints).toBe(170)
+    expect(offered('Predator', plan, 170)).toContain('Redeploy to reserves')
   })
 })
 
@@ -213,8 +224,9 @@ it('writes a choice by the pick it names, and a whole plan by the units a sealed
   expect([
     pickStart(frozen, { formation: 'embarked', transportKey: '3-Rhino' }, cardOf),
     pickStart(frozen, { formation: 'deep-strike' }, cardOf),
+    pickStart(frozen, { formation: 'strategic-reserves', redeploys: true }, cardOf),
     pickStart(frozen, null, cardOf),
-  ]).toEqual([{ embarkedIn: 103 }, { startsIn: 'deep-strike' }, {}])
+  ]).toEqual([{ embarkedIn: 103 }, { startsIn: 'deep-strike' }, { startsIn: 'strategic-reserves', redeploys: true }, {}])
   expect(entryPlanOf(frozen)).toEqual({ '0-Intercessors': { formation: 'embarked', transportKey: '3-Rhino' } })
 })
 

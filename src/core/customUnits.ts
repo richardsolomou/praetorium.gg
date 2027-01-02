@@ -144,15 +144,17 @@ type MatchedPick = {
   attachedTo?: number
   embarkedIn?: number
   startsIn?: string
+  redeploys?: true
   custom?: CustomUnit
 }
 
 /**
  * What tells two copies of a datasheet apart, the surest first. It leaves out what names places in the list (`attachedTo`, `embarkedIn`),
- * which a deleted unit moves, and what an older app drops (`startsIn`, `custom`).
+ * which a deleted unit moves, and what an older app drops (`startsIn`, `redeploys`, `custom`).
  */
 const COPY_TELLS: readonly ((pick: MatchedPick) => string | null)[] = [
-  ({ attachedTo: _host, embarkedIn: _transport, startsIn: _reserves, custom: _custom, ...told }) => canonicalJson(told),
+  ({ attachedTo: _host, embarkedIn: _transport, startsIn: _reserves, redeploys: _redeploys, custom: _custom, ...told }) =>
+    canonicalJson(told),
   ({ nickname }) => nickname ?? null,
 ]
 

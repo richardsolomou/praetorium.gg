@@ -352,7 +352,10 @@ function importTextRoster(
 
   for (const [source, imported] of sourceToImported) {
     const unit = parsed.units[source]!
-    if (unit.startsIn && units[imported] && units[imported].attachedTo === undefined) units[imported].startsIn = unit.startsIn
+    if (unit.startsIn && units[imported] && units[imported].attachedTo === undefined) {
+      units[imported].startsIn = unit.startsIn
+      if (unit.redeploys) units[imported].redeploys = true
+    }
     if (unit.embarkTarget === undefined) continue
     const transport = sourceToImported.get(sourceOf(unit.embarkTarget))
     if (transport !== undefined && transport !== imported) units[imported]!.embarkedIn = transport

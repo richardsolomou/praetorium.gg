@@ -153,9 +153,11 @@ export const kindLinesSchema = z
   .min(1)
   .max(MODEL_LINES_MAX)
 
+const embarkedStart = z.object({ formation: z.literal('embarked'), transportKey: unitKey })
+const reserveStart = z.object({ formation: z.enum(RESERVE_STARTS) })
 export const plannedStartSchema = z.discriminatedUnion('formation', [
-  z.object({ formation: z.literal('embarked'), transportKey: unitKey }),
-  z.object({ formation: z.enum(RESERVE_STARTS) }),
+  embarkedStart,
+  reserveStart.extend({ redeploys: z.literal(true).optional() }),
 ])
 /** By the sealed list's own unit keys; as many as a frozen army holds. */
 export const entryPlanSchema = z.record(unitKey, plannedStartSchema).refine(atMost(200))
@@ -576,13 +578,16 @@ const wireCommands = z.discriminatedUnion('kind', [
     unitKey,
     formation: z.enum(UNIT_FORMATIONS),
     transportKey: unitKey.optional(),
+    // Asks for a redeploy before the first-turn roll. A reader from before it strips it and counts the unit in the reserve limit.
+    redeploys: z.literal(true).optional(),
     playerId: id.optional(),
   }),
   // Only this command's own placements reach the log, so a device never sent the plan behind it folds the same battle.
   z.object({
     kind: z.literal('use-starting-plan'),
     placements: z
-      .array(plannedStartSchema.and(z.object({ unitKey })))
+      // A unit that redeploys waits on the battlefield, so the plan never places it.
+      .array(z.discriminatedUnion('formation', [embarkedStart, reserveStart]).and(z.object({ unitKey })))
       .min(1)
       .max(200),
     playerId: id.optional(),

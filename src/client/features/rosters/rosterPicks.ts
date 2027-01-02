@@ -51,6 +51,7 @@ export const annotatedPicks = (picks: readonly RosterPick[]): RosterPick[] =>
     ...pick,
     embarkedIn: picks[at]?.embarkedIn,
     startsIn: picks[at]?.startsIn,
+    redeploys: picks[at]?.redeploys,
     nickname: picks[at]?.nickname,
     note: picks[at]?.note,
     custom: savedCustom(picks[at]?.custom),

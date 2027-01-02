@@ -2000,7 +2000,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'set-first-turn': {
       if (!state.firstPlayerId) {
         for (const candidate of state.players) {
-          for (const unit of candidate.units) unit.deployedAtRollOff = unit.formation === 'battlefield'
+          // One already redeployed was deployed too, so a move back to the battlefield doesn't lose its redeploy.
+          for (const unit of candidate.units)
+            unit.deployedAtRollOff = unit.formation === 'battlefield' || unit.postDeploymentReserve === true
         }
       }
       state.firstPlayerId = command.firstPlayerId
@@ -2089,7 +2091,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     }
     case 'set-unit-formation': {
       const attached = attachedUnits(player.units, command.unitKey)
-      const redeployed = redeploysToReserves(state, attached, command.formation)
+      const redeployed = redeploysToReserves(state, attached, command.formation, command.redeploys)
       for (const unit of attached) {
         const repositioned = state.status === 'playing' && command.formation === 'strategic-reserves' && onTheTable(unit)
         Object.assign(unit, changedFormation(unit, command.formation, redeployed, command.transportKey))

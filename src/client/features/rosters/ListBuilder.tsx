@@ -663,7 +663,8 @@ function PointsListBuilder({
       new Map(
         picks.flatMap((pick, at): [number, string][] => {
           const tag = startsShown?.get(pick.key)
-          return tag ? [[at, startTagText(tag)]] : []
+          // One that redeploys is deployed first, so it still needs a place on the board.
+          return tag && !tag.redeploys ? [[at, startTagText(tag)]] : []
         }),
       ),
     [picks, startsShown],

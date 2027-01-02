@@ -20,14 +20,18 @@ import type { KeyedPick } from '../rosterPicks'
  * What a planned unit's card shows; a unit starting on the battlefield shows nothing. `planned` tells a plan from where a battle has it,
  * and `passenger` is the card whose planned embark it shows, an attached unit's by its bodyguard.
  */
-export type StartTag = { label: string; name?: string; planned?: true; passenger?: number }
+export type StartTag = { label: string; name?: string; planned?: true; passenger?: number; redeploys?: true }
 
 /** The transport a unit starts in, by its card. */
 export type Ride = { transport: number; name: string }
 
 export const startTagText = ({ label, name }: StartTag) => (name === undefined ? label : `${label} ${name}`)
 
-const RESERVE_LABELS = { 'strategic-reserves': 'Strategic reserves', 'deep-strike': 'Deep strike' } as const
+const RESERVE_LABELS = {
+  'strategic-reserves': 'Strategic reserves',
+  'deep-strike': 'Deep strike',
+  redeploy: 'Redeploy to reserves',
+} as const
 
 /** Submitted units as a card or dialog names them, an attached unit's card by each of its members. */
 type CardOf = (at: number) => number
@@ -44,10 +48,11 @@ const fieldedWithCards = (submitted: readonly SubmittedUnit[], cardOf: CardOf) =
 
 const named = (fielded: readonly UnitState[], unit: UnitState) => transportLabel(fielded, unit.key) ?? unit.name
 
-type Start = Pick<UnitState, 'formation'> & { transportKey?: string }
+type Start = Pick<UnitState, 'formation'> & { transportKey?: string; redeploys?: true }
 
 const tagOf = (fielded: readonly UnitState[], start: Start): StartTag | null => {
   if (start.formation === 'battlefield') return null
+  if (start.redeploys) return { label: RESERVE_LABELS.redeploy, redeploys: true }
   if (start.formation !== 'embarked') return { label: RESERVE_LABELS[start.formation] }
   const transport = fielded.find((unit) => unit.key === start.transportKey)
   return transport ? { label: 'Embarked in', name: named(fielded, transport) } : null
@@ -140,7 +145,7 @@ export type StartEntry = { row: StartRow; load: Load | null; aboard: StartRow[] 
 
 /** The units that share a start; `points` adds up theirs and their passengers'. */
 export type StartGroup = {
-  formation: Exclude<UnitFormation, 'embarked'>
+  formation: Exclude<UnitFormation, 'embarked'> | 'redeploy'
   label: string
   points: number
   count: number
@@ -158,7 +163,7 @@ export const loadOf = (transport: UnitState, passengers: readonly UnitState[]): 
   }
 }
 
-const RESERVES = ['deep-strike', 'strategic-reserves'] as const
+const RESERVES = ['deep-strike', 'strategic-reserves', 'redeploy'] as const
 
 /**
  * Reserves first and the battlefield last; a start no unit has is left out. A passenger starts wherever its transport does, so it stands
@@ -199,11 +204,17 @@ function startGroups(fielded: readonly UnitState[], rows: readonly StartRow[], l
 const attachedHostKey = (fielded: readonly UnitState[], key: string) => fielded.find((unit) => unit.key === key)?.attachedTo ?? key
 
 const valueOf = (start: PlannedStart | null | undefined) =>
-  start ? (start.formation === 'embarked' ? `embarked:${start.transportKey}` : start.formation) : 'battlefield'
+  start
+    ? start.formation === 'embarked'
+      ? `embarked:${start.transportKey}`
+      : start.redeploys
+        ? 'redeploy'
+        : start.formation
+    : 'battlefield'
 
 /**
  * Each unit with everywhere it may start, in the order the roster's shelves show them. As the battle's Reserves step does, a unit that can
- * Deep Strike is offered deep strike and never strategic reserves; a transport that can never carry a unit is left out, and one with no
+ * Deep Strike is offered deep strike and strategic reserves only as a redeploy; a transport that can never carry a unit is left out, and one with no
  * room is offered greyed out with why.
  */
 export function startRows(submitted: readonly SubmittedUnit[], strategicReserveLimit?: number, cardOf: CardOf = (at) => at) {
@@ -220,6 +231,8 @@ export function startRows(submitted: readonly SubmittedUnit[], strategicReserveL
       const riders = [host, ...joined].some(canTransport) ? [] : transports
       const starts: PlannedStart[] = [
         { formation: formationOptions.includes('deep-strike') ? 'deep-strike' : 'strategic-reserves' },
+        // Any unit: which rules redeploy one, and how many, is the player's to check.
+        { formation: 'strategic-reserves', redeploys: true },
         ...riders.map((transport): PlannedStart => ({ formation: 'embarked', transportKey: transport.key })),
       ]
       // A start its unit is no longer offered stays listed while it stands, so the player sees what to change.
@@ -324,7 +337,7 @@ export function embarkOffers({ rows, loads }: Pick<ReturnType<typeof startRows>,
 /** Where a dialog's choice starts a unit, by the session keys a pick holds. */
 export function pickStart(submitted: readonly SubmittedUnit[], start: PlannedStart | null, cardOf: CardOf) {
   if (!start) return {}
-  if (start.formation !== 'embarked') return { startsIn: start.formation }
+  if (start.formation !== 'embarked') return { startsIn: start.formation, ...(start.redeploys ? { redeploys: true as const } : {}) }
   const at = submitted.findIndex((unit) => unit.key === start.transportKey)
   return at === -1 ? {} : { embarkedIn: cardOf(at) }
 }
@@ -333,7 +346,7 @@ export function pickStart(submitted: readonly SubmittedUnit[], start: PlannedSta
 export const entryPlanOf = (submitted: readonly SubmittedUnit[]) =>
   Object.fromEntries(inertUnits(submitted).flatMap((unit) => (unit.plannedStart ? [[unit.key, unit.plannedStart]] : [])))
 
-const withoutStart = ({ embarkedIn: _embarkedIn, startsIn: _startsIn, ...pick }: KeyedPick) => JSON.stringify(pick)
+const withoutStart = ({ embarkedIn: _embarkedIn, startsIn: _startsIn, redeploys: _redeploys, ...pick }: KeyedPick) => JSON.stringify(pick)
 
 /** The keys of the picks an edit added or changed, leaving out where units start, which only moves them. */
 export function editedPicks(before: readonly KeyedPick[], after: readonly KeyedPick[]) {
