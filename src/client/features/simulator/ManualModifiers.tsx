@@ -523,7 +523,7 @@ const ModifierStep = memo(function ModifierStep<T>(props: StepProps<T>) {
 const InstantChips = memo(function InstantChips<T>(props: FamilyProps<T>) {
   const [value, onChange] = useInstant(props.value, props.onChange)
   return <FamilyChips {...props} value={value} onChange={onChange} />
-}, showsTheSame) as typeof FamilyChips
+}, showsTheSame) as <T>(props: FamilyProps<T>) => ReactNode
 
 function showsTheSame(before: object, after: object) {
   const held = before as Record<string, unknown>
