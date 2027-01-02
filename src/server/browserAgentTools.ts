@@ -11,6 +11,7 @@ import {
   type saveRosterSchema,
   type submitSchema,
 } from '../contracts/schemas'
+import type { AgentToolDescriptor } from '../contracts/agentTools'
 import { currentUser } from './playerSession'
 import { readEvent } from './organisedPlayTools'
 import { additionalAccountApproval } from './additionalAccountTools'
@@ -21,11 +22,13 @@ function browserTools(userId: string | null) {
   return tools
 }
 
+/** Its tools are the same for every reader until the next release, and converting every schema is slow. */
+let registered: AgentToolDescriptor[] | undefined
+
 export async function browserAgentDescriptors() {
   const user = await currentUser()
-  return browserTools(null)
+  registered ??= browserTools(null)
     .descriptors(ACCOUNT_MCP_SCOPES)
-    .filter((tool) => !tool.account || (user && !user.impersonatedBy))
     .map((tool) => ({
       ...tool,
       description: tool.account
@@ -33,6 +36,7 @@ export async function browserAgentDescriptors() {
           (tool.readOnly ? '' : ' Requires the player to approve the proposed change on the page; do not approve it yourself.')
         : tool.description,
     }))
+  return registered.filter((tool) => !tool.account || (user && !user.impersonatedBy))
 }
 
 export async function executeBrowserAgentTool(name: string, input: unknown, expectedUserId: string | null) {

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { battleSizeName, DEFAULT_GAME_LIMIT, detachmentLimit } from '../../../../core/battle'
+import { battleSizeName, DEFAULT_GAME_LIMIT, detachmentLimit } from '../../../../core/battleFormat'
 import {
   Dialog,
   DialogBody,
@@ -17,7 +17,8 @@ import { Problem } from '../../../components/Problem'
 import { BattleSizeField } from '../../../components/SetupPicker'
 import { factionIndexQuery, factionQuery } from '../../../queries/references'
 import { useHistoryDialog } from '../../../useHistoryDialog'
-import { DetachmentsField, detachmentChoice, FactionField } from '../../rosters/ArmyChoiceFields'
+import { DetachmentsField, FactionField } from '../../rosters/ArmyChoiceFields'
+import { detachmentChoice } from '../../rosters/setupChanges'
 import type { RosterAttachment } from '../useCommand'
 
 // The battle size lives with the choice, so a fielded army leaves the next one back at Strike Force.

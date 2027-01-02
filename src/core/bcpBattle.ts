@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { applyEntry, type Command, emptyBattle, importedCommandRefusal, isGameSize, type PlayerId, type Roster } from './battle'
+import { applyEntry, type Command, emptyBattle, importedCommandRefusal, type PlayerId, type Roster } from './battle'
+import { isGameSize } from './battleFormat'
 import { reportedVp } from './commands'
 
 /** Best Coast Pairings' id for Warhammer 40,000. */

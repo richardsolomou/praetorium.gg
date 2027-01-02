@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from '@/lib/utils'
 import type { SendCommand } from './useCommand'
 import type { BattleView } from '../../../core/battleView'
-import { type Side } from '../../sides'
+import type { Side } from '../../sides'
 import { PlayerName } from './PlayerName'
 import { PlayerRatingChange } from './PlayerRatingChange'
 import { ArmyIdentity } from './ArmyIdentity'

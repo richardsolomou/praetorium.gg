@@ -1,23 +1,9 @@
-import {
-  allowsFactionOnly,
-  type BattleMoment,
-  type BattleState,
-  type Command,
-  commandRefusal,
-  missionsOpen,
-  openPlaces,
-  type PlayerId,
-  type PlayerState,
-  type Refusal,
-  type SecondaryMode,
-  setupOpen,
-  sideCaptain,
-  sideDisposition,
-  sideDispositionChoices,
-  sideWarlord,
-  sideWarlordChoices,
-} from './battle'
-import { armiesRefusal, FIXED_SECONDARIES, missionsIn, sideMissionsIn } from './battlePrep'
+import { type BattleMoment, type BattleState, type Command, commandRefusal, type PlayerId, type PlayerState, type Refusal } from './battle'
+import type { SecondaryMode } from './battleLimits'
+import { sideCaptain, sideDisposition, sideDispositionChoices, sideWarlord, sideWarlordChoices } from './battleSides'
+import { allowsFactionOnly, FIXED_SECONDARIES } from './battleFormat'
+import { missionsOpen, openPlaces, setupOpen } from './battleSeats'
+import { armiesRefusal, missionsIn, sideMissionsIn } from './battlePrep'
 import { sidePlayers } from './battlePrimitives'
 
 type Answer = 'in' | 'missing'

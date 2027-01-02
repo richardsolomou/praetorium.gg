@@ -1,13 +1,13 @@
 {
   "name": "praetorium.gg",
-  "version": "1.16.1",
+  "version": "1.16.5",
   "private": true,
   "description": "Build Warhammer 40,000 armies and track games from setup to final score.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "tsx scripts/dev.ts",
-    "build": "vite build && vite build --config vite.seed.config.ts && tsx scripts/compileCatalogueRuntime.ts",
+    "build": "tsx scripts/build.ts",
     "typecheck": "tsc --noEmit && pnpm --dir mobile typecheck",
     "lint": "pnpm lint:files .",
     "lint:files": "oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error",

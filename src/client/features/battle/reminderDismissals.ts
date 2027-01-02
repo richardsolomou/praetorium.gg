@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Phase } from '../../../core/battle'
+import type { Phase } from '../../../core/battlePhases'
 import { ROSTER_REMINDERS_MAX } from '../../../core/reminders'
 import { parseStored } from '../../storedValue'
 

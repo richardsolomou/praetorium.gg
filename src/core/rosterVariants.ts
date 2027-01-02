@@ -1,5 +1,5 @@
 import { groupBy } from './collections'
-import { ROSTER_NAME_MAX_LENGTH } from './battle'
+import { ROSTER_NAME_MAX_LENGTH } from './battleFormat'
 import { compareText } from './text'
 
 /** The base counts as the first. */

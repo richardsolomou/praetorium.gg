@@ -1,8 +1,8 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef } from 'react'
-import { Copy, ExternalLink, Trophy } from 'lucide-react'
+import { Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { type Facet, facetText } from '../../../core/listFilter'
@@ -21,12 +21,10 @@ import { factionIndexQuery, gameReferencesQuery, meQuery, type QueryData, tourna
 import { errorMessage } from '../../queryClient'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel } from '../../text'
-import { RECORD_BANDS, recordLabel } from '../../../core/tournamentRecord'
+import { RECORD_BANDS } from '../../../core/tournamentRecord'
 import { useClientValue } from '../../useClientValue'
 import { EVENT_SIZE_BANDS } from '../../../core/tournamentDiscovery'
 import { VirtualRosterRows } from './VirtualRosterRows'
-import { RosterActivityCounts } from './RosterActivityCounts'
-import type { RosterActivity } from '../../../core/rosterTrending'
 import { useAccountPrompt } from './AccountPrompt'
 import { withFactionsNamed } from './armyAddress'
 import { factionSlugGroups } from './builder/factions'
@@ -35,32 +33,21 @@ import { factionFamilies } from '../../../core/factionFamilies'
 import { peekGuestDraft } from './guestDraft'
 import { useNewRoster } from './newRoster'
 import { RosterImport } from './RosterImport'
-import {
-  ROSTER_ROW,
-  rosterCardStyle,
-  ROSTER_ROW_ACTIONS,
-  ROSTER_ROW_FOOT,
-  ROSTER_ROW_LINK,
-  RosterSummary,
-  rosterTitle,
-  type RosterSummaryFaction,
-} from './RosterSummary'
+import { WinningListCard, type WinningList } from './WinningListCard'
+import type { RosterSummaryFaction } from './RosterSummary'
 import { SectionHeading } from '../../components/SectionHeading'
 import { RostersHeader } from './RostersHeader'
 import { TournamentListSources } from './TournamentListSources'
 import { useDuplicateWinningList } from './duplicateWinningList'
-import type { DiscoverSearch, WinningSearch } from './rosterSearch'
+import type { WinningSearch } from './rosterSearch'
 import { WINNING_FACETS } from '../../../core/winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
-import { SaveListToggle } from './SaveListToggle'
 import { warmOfflineFallbacks } from '../../offline/background'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { holdsTournamentLists, holdTournamentLists, keepTournamentLists, releaseTournamentLists } from './heldTournamentLists'
 import { MoreLists } from './DiscoveredRosterSkeleton'
 import { MostTaken } from './MostTaken'
 import { sharesByFaction, showsShares, tournamentShares } from './tournamentShares'
-
-export type WinningList = NonNullable<QueryData<typeof tournamentListsQuery>['lists']>[number]
 
 export const RECORD_GROUPS = ungrouped(RECORD_BANDS.map(({ value, label }) => ({ value, label })))
 export const PLAYERS_GROUPS = ungrouped(EVENT_SIZE_BANDS.map(({ value, label }) => ({ value, label })))
@@ -345,81 +332,5 @@ function WinningListRows({
         />
       )}
     </VirtualRosterRows>
-  )
-}
-
-export function WinningListCard({
-  list,
-  faction,
-  dispositionName,
-  duplicating,
-  disabled,
-  onDuplicate,
-  discoverySearch,
-  fromSaved,
-  onOpen,
-  activity,
-}: {
-  list: WinningList
-  faction?: RosterSummaryFaction
-  dispositionName?: string
-  duplicating: boolean
-  disabled: boolean
-  onDuplicate: () => void
-  discoverySearch?: DiscoverSearch
-  fromSaved?: boolean
-  onOpen?: () => void
-  /** Null leaves the counts out, for a row shown outside Discover's feed. */
-  activity?: RosterActivity | null
-}) {
-  const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
-  const title = rosterTitle(roster, faction)
-  return (
-    <article data-winning-list={title} className={ROSTER_ROW} style={rosterCardStyle(faction)}>
-      {/* Opening a list imports it on the server, so passing a pointer or a finger over cards must not ask for each. */}
-      <Link
-        to="/rosters/winning/$listId"
-        params={{ listId: list.id }}
-        preload={false}
-        onClick={onOpen}
-        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch, fromSaved })}
-        className={ROSTER_ROW_LINK}
-      >
-        <RosterSummary
-          roster={roster}
-          faction={faction}
-          dispositionName={dispositionName}
-          points={list.points}
-          problem={list.problem}
-          showLock={false}
-          showLegality
-          dateLabel={discoverySearch ? 'event' : 'played'}
-          exactDate
-        />
-      </Link>
-      <div className={ROSTER_ROW_FOOT}>
-        {discoverySearch ? <span className="chip shrink-0">Tournament list</span> : null}
-        <span className="chip shrink-0">{recordLabel(list.record)}</span>
-        {list.event.url ? (
-          <a href={list.event.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 underline">
-            <span className="truncate">{list.event.name}</span>
-            <ExternalLink className="size-3 shrink-0" aria-hidden />
-          </a>
-        ) : (
-          <span className="min-w-0 truncate">{list.event.name}</span>
-        )}
-        {list.event.players ? <span className="shrink-0">{countLabel(list.event.players, 'player')}</span> : null}
-        {list.reportedPoints !== null && list.reportedPoints !== list.points ? (
-          <span className="shrink-0">was {list.reportedPoints} points</span>
-        ) : null}
-        <span className={ROSTER_ROW_ACTIONS}>
-          <SaveListToggle list={{ source: 'tournament', id: list.id }} name={title} />
-          <Button variant="ghost" size="sm" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
-            <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}
-          </Button>
-          {discoverySearch && activity !== null ? <RosterActivityCounts activity={activity} /> : null}
-        </span>
-      </div>
-    </article>
   )
 }

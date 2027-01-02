@@ -1,14 +1,12 @@
 import { CancelledError } from '@tanstack/react-query'
 import { lazyRouteComponent } from '@tanstack/react-router'
-import type { PostHog } from 'posthog-js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const captureException = vi.hoisted(() => vi.fn())
 const capture = vi.hoisted(() => vi.fn())
-const client = vi.hoisted(() => ({ captureException, capture, __loaded: true }))
+const client = vi.hoisted(() => ({ captureException, capture }))
 vi.mock('posthog-js', () => ({ posthog: client }))
 
-import { POSTHOG_BROWSER_OPTIONS } from '../posthog'
 import { CONNECTION_LOST_MESSAGE } from './networkErrors'
 import { OfflineRefusal } from './offline/offlineRefusal'
 import {
@@ -26,7 +24,6 @@ import {
 const replace = vi.fn()
 
 beforeEach(() => {
-  client.__loaded = true
   captureException.mockClear()
   capture.mockClear()
   replace.mockClear()
@@ -287,14 +284,6 @@ it('reports stale-build recovery once the page runs the release it reloaded for'
   expect(capture.mock.calls).toEqual([['route_recovery_completed', { failure_kind: 'stale_build', recovery_attempt: 2 }]])
 })
 
-it('reports stale-build recovery once the SDK loads when the reloaded page renders first', () => {
-  client.__loaded = false
-  completedRouteRecovery('https://praetorium.gg/rosters/1?__build_retry=1234.1.0.177.0', '0.177.0')
-  expect(capture).not.toHaveBeenCalled()
-  POSTHOG_BROWSER_OPTIONS.loaded(client as unknown as PostHog)
-  expect(capture.mock.calls).toEqual([['route_recovery_completed', { failure_kind: 'stale_build', recovery_attempt: 1 }]])
-})
-
 it('removes the stale-build key once the page runs the release it reloaded for', () => {
   expect(completedRouteRecovery('https://praetorium.gg/rosters/1?tab=units&__build_retry=1234.2.0.177.0#wargear', '0.177.0')).toBe(
     '/rosters/1?tab=units#wargear',
@@ -358,14 +347,6 @@ it('keeps unknown words out of a not-found address', () => {
 it('reports the home page address of a not-found page as itself', () => {
   notFoundPage('/', ['/'])
   expect(capture).toHaveBeenCalledWith('page_not_found', { path: '/' })
-})
-
-it('holds a not-found report made before the SDK loads until it loads', () => {
-  client.__loaded = false
-  notFoundPage('/missing', [])
-  expect(capture).not.toHaveBeenCalled()
-  POSTHOG_BROWSER_OPTIONS.loaded(client as unknown as PostHog)
-  expect(capture).toHaveBeenCalledWith('page_not_found', { path: '/:id' })
 })
 
 it('reloads a failed import on a browser that cannot time out the script refresh', async () => {

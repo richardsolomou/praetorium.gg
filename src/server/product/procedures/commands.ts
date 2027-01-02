@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { commandRefusal, pointsBudgetOf, withinArmyPoints } from '../../../core/battle'
+import { commandRefusal } from '../../../core/battle'
+import { pointsBudgetOf, withinArmyPoints } from '../../../core/battleFormat'
 import { clockLimitMinutes, commandSchema, entryPlanSchema, rosterSnapshotOrNull } from '../../../core/commands'
 import { withEntryPlan } from '../../../core/startingPlan'
 import { HIDDEN_LIST_GAME_SIDES, hiddenListGameTimeZoneSchema, isGroupOrganizer } from '../../../core/group'

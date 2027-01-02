@@ -4,7 +4,7 @@ import { posthog, type CaptureResult } from 'posthog-js'
 import { expect, it, vi } from 'vitest'
 import { HttpStatusError } from './networkErrors'
 import { createQueryClient } from './queryClient'
-import './posthog'
+import { startPostHog } from './posthog'
 
 // The build resolves both SDKs to their slim entries (vite.config.ts), which the app's extension classes are made for.
 vi.mock('posthog-js', () => import('posthog-js/dist/module.slim.js'))
@@ -23,6 +23,7 @@ vi.mock('../contracts/posthog', async (importOriginal) => {
 it('counts each read that keeps failing once PostHog accepts it, until it loads again', async () => {
   // happy-dom reports itself as automated, which PostHog drops as a bot.
   Object.defineProperty(navigator, 'webdriver', { configurable: true, get: () => false })
+  await startPostHog()
   // PostHog declines the first failure, as its rate limit does.
   let declined = false
   posthog.set_config({

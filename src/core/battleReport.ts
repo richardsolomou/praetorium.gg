@@ -7,18 +7,18 @@ import {
   type BattleState,
   type BattleStep,
   type Command,
-  commandTarget,
-  type DeployStep,
   emptyBattle,
   type LoggedCommand,
-  type Phase,
   type PlayerId,
   type PlayerState,
   replay,
-  pointsSize,
   type SetupTick,
-  transportLabel,
 } from './battle'
+import type { DeployStep } from './battleLimits'
+import { commandTarget } from './battleSides'
+import { transportLabel } from './battleUnits'
+import { pointsSize } from './battleFormat'
+import type { Phase } from './battlePhases'
 import { NEW_ORDERS, stratagemRuleCost, stratagemRuleOf } from './battleStratagems'
 import { playedSeatNames, playedSeatPlace } from './newBattle'
 import { capitalised, formatList } from './text'

@@ -1,5 +1,5 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { type ArmySummary, playedListing } from '../core/armySummaries'
+import type { ArmySummary } from '../core/armySummaries'
 import { chunks, remember } from '../core/collections'
 import {
   addDiscoverCounts,
@@ -30,8 +30,8 @@ import {
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
 import { HeldRead } from './heldRead'
 import { listedFactions, listFactionsFor } from './listFactions'
-import { playedFingerprint } from './pricingFingerprint'
 import { reportServerFailure } from './serverTelemetry'
+import type { WinningList } from './winningLists'
 import { priceRevisionFor } from './storedRosterPrices'
 
 /** A roster saved during the hold counts after it. */
@@ -75,6 +75,12 @@ type KeptRoster = Omit<ReadRoster['priceable'], 'picks'> & {
   under: string
 }
 let keptRosters: ReadonlyMap<string, KeptRoster> = new Map()
+
+/** Counting keeps what it reads of each row, so an unchanged list keeps its row from one read to the next. */
+const communityRowsKept = new WeakMap<
+  KeptRoster,
+  { ownerName: string; faction: Faction | undefined; summary: ArmySummary; row: CommunityRow }
+>()
 
 const listingOf = ({ id, userId, catalogueId }: Pick<KeptRoster, 'id' | 'userId' | 'catalogueId'>) => ({
   id,
@@ -133,17 +139,12 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: Sum
   )
   const rows: CommunityRow[] = []
   let whole = true
-  for (const { roster, summary } of rosters) {
-    const owner = owners.get(roster.userId)
-    if (!owner) continue
-    // A list a warm-up left unpriced counts from the first read a reader makes.
-    if (!summary) {
-      whole = false
-      continue
-    }
+  const rowOf = (roster: KeptRoster, ownerName: string, faction: Faction | undefined, summary: ArmySummary): CommunityRow => {
+    const known = communityRowsKept.get(roster)
+    if (known?.ownerName === ownerName && known.faction === faction && known.summary === summary) return known.row
     const { name, catalogueId, detachmentIds, limit, disposition } = roster
-    const words = [name, owner.name, ...named(factionOf(catalogueId), detachmentIds)]
-    rows.push({
+    const words = [name, ownerName, ...named(faction, detachmentIds)]
+    const row: CommunityRow = {
       source: 'community',
       ownerId: roster.userId,
       name,
@@ -156,7 +157,19 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: Sum
       points: summary.points,
       problem: summary.problem,
       matches: (q) => words.some((word) => word !== undefined && matchesSearch(word, q)),
-    })
+    }
+    communityRowsKept.set(roster, { ownerName, faction, summary, row })
+    return row
+  }
+  for (const { roster, summary } of rosters) {
+    const owner = owners.get(roster.userId)
+    if (!owner) continue
+    // A list a warm-up left unpriced counts from the first read a reader makes.
+    if (!summary) {
+      whole = false
+      continue
+    }
+    rows.push(rowOf(roster, owner.name, factionOf(roster.catalogueId), summary))
   }
   // Too many to count, but the most recent still serve a reader that can do with some, such as wishlist suggestions.
   const capped = listed.length > COMMUNITY_MAX
@@ -189,50 +202,49 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
  * Less the battles this reader sat in; one read serves every reader for a minute and never after, so a deleted battle
  * or a seat claimed since counts as it is now once the minute is over.
  */
-async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number) {
-  const held = await playedHeld.read(() => readPlayed(indexed, now))
+async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>) {
+  const held = await playedHeld.read(() => readPlayed(indexed))
   if (!held) return null
   return { rows: held.value.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), until: held.until }
 }
 
+type PlayedArmy = Parameters<typeof storedPlayedSummaries>[0][number]
 /**
- * A summary stored under an unchanged fingerprint is never rewritten, as a roster's can be (`currentSummariesRecheck`),
- * so it is kept from one read to the next.
+ * A summary stored under an unchanged fingerprint is never rewritten, as a roster's can be (`currentSummariesRecheck`), so it
+ * is kept from one read to the next while the army, and so its battle's revision, and its prices stay the same.
  */
-let keptPlayed: ReadonlyMap<string, { fingerprint: string; summary: ArmySummary }> = new Map()
+const keptPlayed = new WeakMap<PlayedArmy, { prices: string | null; summary: ArmySummary }>()
+const playedRowsKept = new WeakMap<PlayedArmy, { faction: Faction | undefined; summary: ArmySummary | undefined; row: PlayedRow }>()
 
-/** Reads only armies not kept under their fingerprint; `kept` takes each for the next read. */
-async function playedSummaries(
-  armies: Parameters<typeof storedPlayedSummaries>[0],
-  kept: Map<string, { fingerprint: string; summary: ArmySummary }>,
-) {
-  const listed = armies.map((army) => {
-    const listing = playedListing(army)
-    const fingerprint = playedFingerprint(listing, priceRevisionFor(listing.catalogueId))
-    const held = keptPlayed.get(listing.id)
-    return { id: listing.id, fingerprint, summary: held && held.fingerprint === fingerprint ? held.summary : undefined }
+async function playedSummaries(armies: readonly PlayedArmy[], pricesOf: (catalogueId: string) => string | null) {
+  const held = armies.map((army) => {
+    const kept = keptPlayed.get(army)
+    return kept?.prices === pricesOf(army.copied.catalogueId) ? kept.summary : undefined
   })
-  const unread = listed.flatMap(({ summary }, index) => (summary ? [] : [index]))
+  const unread = held.flatMap((summary, index) => (summary ? [] : [index]))
   const read = unread.length ? await storedPlayedSummaries(unread.map((index) => armies[index]!)) : []
-  for (const [at, index] of unread.entries()) listed[index]!.summary = read[at]
-  for (const { id, fingerprint, summary } of listed) if (summary && fingerprint) kept.set(id, { fingerprint, summary })
-  return listed.map(({ summary }) => summary)
+  for (const [at, index] of unread.entries()) {
+    const army = armies[index]!
+    const summary = read[at]
+    held[index] = summary
+    if (summary) keptPlayed.set(army, { prices: pricesOf(army.copied.catalogueId), summary })
+  }
+  return held
 }
 
 /**
  * Takes no battle log and prices nothing, so an army the summaries job has not reached counts under every filter its
  * digest answers and under none that needs its price, legality or units.
  */
-async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
+async function readPlayed(indexed: ReadonlyMap<string, Faction>) {
   const instance = app()
   const rows: PlayedRow[] = []
-  const kept = new Map<string, { fingerprint: string; summary: ArmySummary }>()
-  // Past the shared feed cache, whose entry for a battle turned private without a battle signal could otherwise outlive
-  // into this read's minute.
-  for await (const { armies: walked } of instance.service.battleFeedService.playedArmyPages(await instance.battleFactionsFor(), false)) {
+  const prices = new Map<string, string | null>()
+  const pricesOf = (catalogueId: string) => remember(prices, catalogueId, () => priceRevisionFor(catalogueId))
+  for await (const { armies: walked } of instance.service.battleFeedService.playedArmyPages(await instance.battleFactionsFor())) {
     const summaries = await playedSummaries(
       walked.map(({ army }) => army),
-      kept,
+      pricesOf,
     )
     const factionOf = await listFactionsFor(
       indexed,
@@ -241,7 +253,12 @@ async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
     for (const [index, { army, seated }] of walked.entries()) {
       const summary = summaries[index]
       const faction = factionOf(army.catalogueId) ?? factionOf(army.copied.catalogueId)
-      rows.push({
+      const known = playedRowsKept.get(army)
+      if (known && known.faction === faction && known.summary === summary) {
+        rows.push(known.row)
+        continue
+      }
+      const row: PlayedRow = {
         source: 'played',
         catalogueId: army.copied.catalogueId,
         familyId: army.copied.familyId,
@@ -254,17 +271,23 @@ async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
         result: army.outcome.result,
         against: army.against,
         playedAt: army.playedAt,
-        matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
+        // A search alone reads no date, so the time is never asked for.
+        matches: (q) => matchesPlayedArmy(army, { q }, 0, faction?.displayName),
         seated,
-      })
+      }
+      playedRowsKept.set(army, { faction, summary, row })
+      rows.push(row)
     }
   }
-  keptPlayed = kept
   return rows
 }
 
+let tournamentRowsKept: { lists: readonly WinningList[]; indexed: ReadonlyMap<string, Faction>; rows: DiscoverRow[] } | null = null
+
 function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
-  return (app().winningLists.lists().lists ?? []).map((list): DiscoverRow => ({
+  const lists = app().winningLists.lists().lists ?? []
+  if (tournamentRowsKept?.lists === lists && tournamentRowsKept.indexed === indexed) return tournamentRowsKept.rows
+  const rows = lists.map((list): DiscoverRow => ({
     source: 'tournament',
     catalogueId: list.catalogueId,
     familyId: list.familyId,
@@ -278,6 +301,8 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
     players: tournamentEventSize(list.event.players),
     matches: (q) => matchesTournamentSearch(list, indexed.get(list.catalogueId), q),
   }))
+  tournamentRowsKept = { lists, indexed, rows }
+  return rows
 }
 
 /** In slices, so counting thousands of lists never holds up other requests. */
@@ -298,7 +323,7 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
   const factions = (await app().factionIndexFor())?.factions ?? []
   const indexed = await listedFactions(factions)
   const now = Date.now()
-  const { rows, whole, until } = await discoverRowsFor(viewerId, indexed, reading, now)
+  const { rows, whole, until } = await discoverRowsFor(viewerId, indexed, reading)
   if (!whole) return null
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   const counted = await countInSlices(rows, (slice) => discoverCounts(slice, read, indexed, now))
@@ -309,13 +334,8 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
  * `whole` is false while the public rosters are too many, or when the battles' read finished after its minute, which
  * ends at `until`; a reader that can do with some rows, such as wishlist suggestions, takes them either way.
  */
-export async function discoverRowsFor(
-  viewerId: string | null,
-  indexed: ReadonlyMap<string, Faction>,
-  reading: SummaryReading = {},
-  now = Date.now(),
-) {
-  const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now)])
+export async function discoverRowsFor(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, reading: SummaryReading = {}) {
+  const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed)])
   // The community read can outlast the Played read's minute, so the Played rows are checked against it once more.
   const playedCurrent = played && Date.now() < played.until ? played.rows : null
   // As Discover shows them: only community lists that spend their points.
@@ -336,7 +356,7 @@ export async function rosterViewCountsFor(filter: RosterViewCountsFilter, viewer
   const indexed = await listedFactions(factions)
   const now = Date.now()
   if (filter.view === 'played') {
-    const played = await playedRows(viewerId, indexed, now)
+    const played = await playedRows(viewerId, indexed)
     const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
     if (!played) return null
     const counted = await countInSlices(played.rows, (slice) => rosterViewCounts(slice, read, indexed, now))

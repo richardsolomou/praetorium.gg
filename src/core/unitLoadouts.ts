@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { attachedUnits } from './attachedUnits'
-import { idSchema, rosterPickSchema, vsPickSchema } from './commands'
+import { rosterPickSchema, vsPickSchema } from './pickSchemas'
+import { idSchema } from './idSchemas'
 import { sentRosterIds } from './retiredCatalogueIds'
 import type { RosterPick } from './roster'
 

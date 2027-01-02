@@ -10,14 +10,12 @@ import { productActions, signedInAction } from '../productActions'
 import { mutationRpc, rpc } from '../rpc'
 import { combatCalculationPool } from '../combatCalculationPool'
 import { servedFactionIds } from '../preferenceIds'
-import { servedVsDataUnits } from '../servedVsData'
 import { standaloneSnapshot } from '../../core/combatantSnapshot'
 import { settleMatchup, type CombatAnswer, type CombatRequest } from '../../core/combatMatchup'
 import { chunks } from '../../core/collections'
 import { combatRuleSelections } from '../../core/combatRules'
 import { matchupInputs } from '../../shared/matchupInputs'
-import { datasheetCombatant } from '../../shared/rosterCombatRules'
-import { withVsDataSaves } from '../../shared/vsDataSaves'
+import { servedDatasheetCombatant } from '../heldCombatants'
 
 const servedFactions = async () => servedFactionIds((await app().factionsFor())?.factions ?? [])
 
@@ -60,9 +58,8 @@ const MAX_JOINED = 7
 /** As the simulator's screen fields it from `combatantDatasheet`'s answer for the same unit. */
 async function matchupSide({ rules, ...data }: z.output<typeof matchupEstimateSchema>['attacker']) {
   const loaded = await app().catalogueFor(data.catalogueId)
-  const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
-  if (!combatant || combatant.companions.length > MAX_JOINED) return null
-  const read = withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId))
+  const read = loaded && (await servedDatasheetCombatant(loaded, data))
+  if (!read || read.companions.length > MAX_JOINED) return null
   return standaloneSnapshot(
     read,
     { picks: data.picks, pickIndex: data.pickIndex, models: read.models },

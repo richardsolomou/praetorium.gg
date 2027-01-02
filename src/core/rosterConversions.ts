@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { rosterPickSchema } from './commands'
+import { rosterPickSchema } from './pickSchemas'
 
 export const ROSTER_CONVERSIONS_MAX = 20
 

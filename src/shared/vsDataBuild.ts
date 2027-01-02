@@ -3,7 +3,7 @@ import type { BattleSize } from '../core/battleFormat'
 import { type BuiltUnit, buildVsUnit, type RosterPick, type Selection } from '../core/roster'
 import { type ChoiceOptions, type UnitChoice, vsFirstPick, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { type VsBuiltUnit } from '../core/vsDataBuild'
+import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { vsResized } from '../core/vsDataUnit'
 import {
   carried,

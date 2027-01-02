@@ -20,7 +20,8 @@ import { BattleFeedService } from '../src/server/services/battleFeedService'
 import { RosterService } from '../src/server/services/rosterService'
 import { StandingsRefresh } from '../src/server/standingsRefresh'
 import { pickedArmies, publicRostersOn, type SummarisedArmy } from '../src/server/summarisedArmies'
-import { calculateRosterAssessment, savedRosterPriceInput } from '../src/shared/pricing'
+import { calculateRosterAssessment } from '../src/shared/pricing'
+import { savedRosterPriceInput } from '../src/shared/rosterPriceInput'
 import { snapshotEditions } from './lib/snapshotEditions'
 
 /**

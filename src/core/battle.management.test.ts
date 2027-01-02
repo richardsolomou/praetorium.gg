@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { type Command, importedCommandRefusal, reduceBattle, sidePaintedPoints, validate } from './battle'
 import {
-  type Command,
-  importedCommandRefusal,
-  reduceBattle,
-  sidePaintedPoints,
   strategicReservePoints,
   transportLabel,
   transportLoadOf,
   unitFormationRefusal,
-  validate,
-} from './battle'
-import { plannedPlacements, unitsArriving } from './battleUnits'
+  plannedPlacements,
+  unitsArriving,
+} from './battleUnits'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import {

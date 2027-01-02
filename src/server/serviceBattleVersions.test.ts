@@ -23,7 +23,7 @@ it.each([{ id: 'preview', name: 'Custodes codex', status: 'preview' as const }, 
       battlesByUser: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor: null }),
       battleChanges: vi.fn().mockResolvedValue({ cursor: 0, battleIds: [] }),
       profilesByIds: vi.fn().mockResolvedValue(new Map()),
-      practiceOpponents: vi.fn().mockResolvedValue([]),
+      practiceOpponentIds: vi.fn().mockResolvedValue([]),
     } as unknown as RepositoryPort
     const service = new PraetoriumService(
       repository,
@@ -60,7 +60,7 @@ it('names each listed battle by the version a device saves its copy at', async (
     battleHistoryByToken: vi.fn().mockResolvedValue(history),
     battleChanges: vi.fn().mockResolvedValue({ cursor: 0, battleIds: [] }),
     profilesByIds: vi.fn().mockResolvedValue(new Map()),
-    practiceOpponents: vi.fn().mockResolvedValue([]),
+    practiceOpponentIds: vi.fn().mockResolvedValue([]),
   } as unknown as RepositoryPort
   const service = new PraetoriumService(
     repository,

@@ -7,6 +7,6 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        expected="$(pnpm exec tsx scripts/browserTestBuildKey.ts)"
+        expected="$(node --import tsx scripts/browserTestBuildKey.ts)"
         stored="$(cat data-dev/e2e-build/fingerprint)"
         test "$expected" = "$stored"

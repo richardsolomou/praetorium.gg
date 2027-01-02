@@ -47,10 +47,6 @@ jobs:
           if [ -n "$baselines" ]; then
             printf '### Changed screenshot baselines\n\n```text\n%s\n```\n' "$baselines" >> "$GITHUB_STEP_SUMMARY"
           fi
-      # Not `setup-js`: it restores the whole pnpm store, which the dependency cache below makes useless, and every runner waits.
-      - uses: pnpm/action-setup@v6
-        with:
-          run_install: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: package.json
@@ -58,24 +54,26 @@ jobs:
       - name: Record the build's Node version
         id: node
         run: node -p "'version=' + process.version" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/e2e-dependencies
-      - uses: ./.github/actions/catalogue-sync
-        with:
-          r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
-          r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
-      - name: Decide which browser specs the change can affect
-        id: scope
-        env:
-          HEAD_SHA: ${{ github.sha }}
-        run: BASE_SHA="$(git rev-parse "$HEAD_SHA^1")" node scripts/laneScope.ts e2e
+      # Not `setup-js`: it restores the whole pnpm store, which this cache makes useless, and every runner waits.
+      - uses: ./.github/actions/dependencies
+      - parallel:
+          - uses: ./.github/actions/catalogue-sync
+            with:
+              r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+              r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+              r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+          - name: Decide which browser specs the change can affect
+            id: scope
+            env:
+              HEAD_SHA: ${{ github.sha }}
+            run: BASE_SHA="$(git rev-parse "$HEAD_SHA^1")" node scripts/laneScope.ts e2e
       - name: Require the terrain geometry
         if: steps.scope.outputs.needed == 'true'
-        run: pnpm catalogue:terrain
+        run: node --import tsx scripts/checkTerrain.ts
       - name: Fingerprint the browser-test build
         if: steps.scope.outputs.needed == 'true'
         id: browser-build
-        run: echo "key=$(pnpm exec tsx scripts/browserTestBuildKey.ts)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(node --import tsx scripts/browserTestBuildKey.ts)" >> "$GITHUB_OUTPUT"
       - name: Restore the browser-test build
         if: steps.scope.outputs.needed == 'true'
         uses: actions/cache@v6
@@ -84,7 +82,7 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-browser-build-${{ steps.browser-build.outputs.key }}
       - name: Build or restore the browser-test build
         if: steps.scope.outputs.needed == 'true'
-        run: pnpm exec tsx scripts/browserTestBuild.ts
+        run: node --import tsx scripts/browserTestBuild.ts
       - uses: ./.github/actions/verify-browser-build
         if: steps.scope.outputs.needed == 'true'
       - uses: actions/upload-artifact@v7
@@ -122,29 +120,28 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # Beside the setup below. The seed starts these images and finishes a pull still under way, and it names their copies
-      # itself rather than wait for ci.yml's service-images job.
-      - name: Start pulling the service images
+      # The seed names the images' copies itself rather than wait for ci.yml's service-images job.
+      - name: Name the service images
         env:
           IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
-        run: |
-          echo "SERVICE_IMAGES=$(node scripts/mirrorImages.ts names)" >> "$GITHUB_ENV"
-          node scripts/mirrorImages.ts names | jq -r '.[]' | xargs -n 1 -P 3 docker pull --quiet > /dev/null 2>&1 &
-      - uses: pnpm/action-setup@v6
-        with:
-          run_install: false
-      - uses: ./.github/actions/e2e-dependencies
-      - name: Decide which browser specs the change can affect
-        id: scope
-        env:
-          HEAD_SHA: ${{ github.sha }}
-        run: BASE_SHA="$(git rev-parse "$HEAD_SHA^1")" node scripts/laneScope.ts e2e
-      - uses: ./.github/actions/catalogue-sync
-        if: steps.scope.outputs.needed == 'true'
-        with:
-          r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
-          r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+        run: echo "SERVICE_IMAGES=$(node scripts/mirrorImages.ts names)" >> "$GITHUB_ENV"
+      # The seed starts these images and finishes a pull still under way, so a failed one here costs only time.
+      - name: Pull the service images
+        background: true
+        continue-on-error: true
+        run: jq -r '.[]' <<< "$SERVICE_IMAGES" | xargs -n 1 -P 3 docker pull --quiet
+      - uses: ./.github/actions/dependencies
+      - parallel:
+          - uses: ./.github/actions/catalogue-sync
+            with:
+              r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+              r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+              r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+          - name: Decide which browser specs the change can affect
+            id: scope
+            env:
+              HEAD_SHA: ${{ github.sha }}
+            run: BASE_SHA="$(git rev-parse "$HEAD_SHA^1")" node scripts/laneScope.ts e2e
       # Both run here once rather than on every runner: listing loads every spec, and seeding takes about 15 seconds where
       # restoring its dump takes one. Without a dump each runner seeds its own database, so a seed that fails or hangs here
       # costs time and hides nothing. The first runner always seeds its own, through the built bundle that previews run.
@@ -162,9 +159,9 @@ jobs:
           set -euo pipefail
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
-          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/e2e-tests.json" pnpm exec playwright test --list --reporter=json "${specs[@]}" > /dev/null &
+          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/e2e-tests.json" node_modules/.bin/playwright test --list --reporter=json "${specs[@]}" > /dev/null &
           listing=$!
-          if ! timeout 180 pnpm exec tsx scripts/browserTestSeed.ts "$RUNNER_TEMP/e2e-shards/seed"; then
+          if ! timeout 180 node --import tsx scripts/browserTestSeed.ts "$RUNNER_TEMP/e2e-shards/seed"; then
             rm -rf "$RUNNER_TEMP/e2e-shards/seed"
             echo '::warning::The players could not be seeded once, so each browser runner seeds its own.'
           fi

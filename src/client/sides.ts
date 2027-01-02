@@ -1,6 +1,5 @@
-import { pointsSpent } from '../core/battle'
+import { pointsSpent, FIXED_SECONDARIES } from '../core/battleFormat'
 import type { ClaimCpGain, DueCpGain, EventCpGain, ExemptCpGain } from '../core/battleCp'
-import { FIXED_SECONDARIES } from '../core/battlePrep'
 import type { BattleView } from '../core/battleView'
 
 type ViewPlayer = BattleView['players'][number]
@@ -25,7 +24,7 @@ export type SideMission = {
 export const NO_UNITS = 'No units recorded'
 
 /** A faction-only army has a built roster without an ID or units. A saved roster keeps its ID even with zero units. */
-export { isFactionOnlyArmy as unitless } from '../core/battle'
+export { isFactionOnlyArmy as unitless } from '../core/battleFormat'
 
 /**
  * One player's own list, units and battle-ready bonus; a 2v1 side fields two, and what the side shares lives on `Side`.

@@ -1,6 +1,6 @@
 import { Input } from '@/components/ui/input'
 import { sealedEventArmyPointsError, sealedEventFormat, type SealedEventAllowance } from '../../../core/sealedEvent'
-import { pointsBudgetError } from '../../../core/battle'
+import { pointsBudgetError } from '../../../core/battleFormat'
 import type { TableShape } from '../../../core/tableShape'
 import { ClockLimitField } from '../../components/ClockLimitChoice'
 import { FieldRow, FieldRows } from '../../components/FieldRow'

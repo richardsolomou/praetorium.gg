@@ -19,7 +19,7 @@ function verify(stored: string | null, fingerprintFails = false) {
   directories.push(directory)
   const bin = path.join(directory, 'bin')
   fs.mkdirSync(bin)
-  fs.writeFileSync(path.join(bin, 'pnpm'), fingerprintFails ? '#!/bin/sh\nexit 1\n' : '#!/bin/sh\necho current-inputs\n', { mode: 0o755 })
+  fs.writeFileSync(path.join(bin, 'node'), fingerprintFails ? '#!/bin/sh\nexit 1\n' : '#!/bin/sh\necho current-inputs\n', { mode: 0o755 })
   if (stored !== null) {
     fs.mkdirSync(path.join(directory, 'data-dev/e2e-build'), { recursive: true })
     fs.writeFileSync(path.join(directory, 'data-dev/e2e-build/fingerprint'), stored)

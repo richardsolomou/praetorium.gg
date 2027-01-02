@@ -1,6 +1,6 @@
 import { COMBAT_PATROL_MATCHUP_ID, COMBAT_PATROL_PACK_ID, KOTC_MATCHUP_ID, type TerrainLayout } from '../../../contracts/terrain'
 import { battlefieldMatchupIds, terrainMatchupIds } from '../../../contracts/terrainReference'
-import { isKotcLimit } from '../../../core/battle'
+import { isKotcLimit } from '../../../core/battleFormat'
 import type { BattleView } from '../../../core/battleView'
 import { currentMissionId, sameMissionId } from '../../../core/legacyIds'
 import { compareText } from '../../../core/text'

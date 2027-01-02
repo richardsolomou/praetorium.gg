@@ -1,5 +1,5 @@
 import { byId } from './collections'
-import { idSchema } from './commands'
+import { idSchema } from './idSchemas'
 import { csv, parseCsv } from './csv'
 import { countsAsList, MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, type CollectionEntry } from './collection'
 

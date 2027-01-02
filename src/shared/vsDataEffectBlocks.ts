@@ -415,6 +415,8 @@ export const reminderEventSchema = z
   .strictObject({
     at: z.enum([
       'battle-shock-step',
+      'during-command-phase',
+      'unit-selected-to-move',
       'after-shooting',
       'after-fighting',
       'after-fight-attacks',
@@ -428,7 +430,7 @@ export const reminderEventSchema = z
     ]),
     turn: turnSchema.optional(),
   })
-  .refine(({ at, turn }) => at !== 'battle-shock-step' || turn !== undefined)
+  .refine(({ at, turn }) => (at !== 'battle-shock-step' && at !== 'during-command-phase') || turn !== undefined)
 const reminderSchema = z
   .strictObject({
     timings: z.array(timingSchema).optional(),

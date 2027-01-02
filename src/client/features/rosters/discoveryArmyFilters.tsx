@@ -1,5 +1,5 @@
 import { useQueries } from '@tanstack/react-query'
-import { GAME_SIZES } from '../../../core/battle'
+import { GAME_SIZES } from '../../../core/battleFormat'
 import { byId, chunks, groupBy } from '../../../core/collections'
 import { isLoadout } from '../../../core/fieldedUnits'
 import type { Facet } from '../../../core/listFilter'

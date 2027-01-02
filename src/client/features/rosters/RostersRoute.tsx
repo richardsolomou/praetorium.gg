@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { meQuery } from '../../queries'
-import { BuilderFrame, ClaimGuestRoster, useGuestDraft } from './GuestRoster'
+import { BuilderFrame, ClaimGuestRoster, useGuestDraft } from './guestDraftViews'
 import { RosterDiscoveryPage } from './RosterDiscoveryPage'
 import { RosterLibraryPage } from './RosterLibraryPage'
 import { WinningListsPage } from './WinningListsPage'

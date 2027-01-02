@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  battlePointsBudget,
-  battleSizeText,
-  type BuiltRoster,
-  type Command,
-  reduceBattle,
-  rosterBattleFormat,
-  shortSides,
-  validate,
-} from './battle'
+import { type BuiltRoster, type Command, reduceBattle, validate } from './battle'
+import { battlePointsBudget, battleSizeText, rosterBattleFormat, shortSides } from './battleFormat'
 import { ALICE, BOB, builtRoster, CAROL, configureBattle, log, PLAYERS, roster } from './battle.fixtures'
 
 const configure = (limit: number | null = null) => configureBattle({ limit })

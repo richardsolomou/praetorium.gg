@@ -65,8 +65,7 @@ export async function playedArmiesPage(
             matchesPlayedArmy(army, played, now, (factionOf(army.catalogueId) ?? factionOf(army.copied.catalogueId))?.displayName),
         )
       : armies
-    // The Unit filter reads the picks themselves, so it leaves every army to its log.
-    const stored = facetActive(filter.unit) ? [] : await currentSummaries(scoped, viewerId)
+    const stored = await currentSummaries(scoped, viewerId)
     const unstored = scoped.filter((army, index) => {
       const summary = stored[index]
       if (summary) summarised.set(army, summary)
@@ -79,7 +78,7 @@ export async function playedArmiesPage(
       ? shown.filter((army) =>
           fieldsUnits(
             filter.unit,
-            picked.get(army)!.picks.map((pick) => pick.entryId),
+            (summarised.get(army)?.fielded ?? picked.get(army)!.picks).map(({ entryId }) => entryId),
             listedEntriesOf(indexed, army.copied),
           ),
         )

@@ -1,12 +1,20 @@
 import { remember } from '../core/collections'
 import { detachmentNameVariants } from '../core/detachmentName'
 import { matchedPlayName, nonMatchedPlayKind, normalizedNameVariants } from '../core/name'
-import { DETACHMENTS_MAX, type OptionalRuleId } from '../core/battleFormat'
+import {
+  DETACHMENTS_MAX,
+  type OptionalRuleId,
+  allowsPointsBudget,
+  customPointsBudget,
+  GAME_SIZES,
+  isGameSize,
+  pointsBudgetError,
+  ROSTER_NAME_MAX_LENGTH,
+} from '../core/battleFormat'
 import { listForgeSimpleBaseNames } from '../core/listForge'
 import { textNote, type TextRoster, type TextRosterUnit } from '../core/textRoster'
 import { PATROL_LIMIT, patrolPick } from '../core/combatPatrol'
 import { combatPatrolsFor } from './combatPatrols'
-import { allowsPointsBudget, customPointsBudget, GAME_SIZES, isGameSize, pointsBudgetError, ROSTER_NAME_MAX_LENGTH } from '../core/battle'
 import { factionDisplayName, vsFactionOf } from './factionNames'
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
@@ -676,6 +684,7 @@ export function assumeWarlord<T extends Crowned>(picks: readonly T[], errors?: (
     const found = errors!()
     crown(pick, 0)
     if (found < fewest) [best, fewest] = [pick, found]
+    if (!fewest) break
   }
   crown(best, 1)
 }

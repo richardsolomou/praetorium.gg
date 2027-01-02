@@ -10,7 +10,7 @@ import type {
   trendingRostersQuery,
 } from '../../queries'
 import { SCREEN_ROWS } from './DiscoveredRosterSkeleton'
-import type { WinningList } from './WinningListsPage'
+import type { WinningList } from './WinningListCard'
 
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
 type DiscoveredEntry = DiscoveredPage['rosters'][number]

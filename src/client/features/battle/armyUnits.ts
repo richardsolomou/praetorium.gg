@@ -1,5 +1,6 @@
 import { remainingUnits } from '../../../core/attachedUnits'
-import { isSecondHalf, type UnitState } from '../../../core/battle'
+import type { UnitState } from '../../../core/battle'
+import { isSecondHalf } from '../../../core/battleUnits'
 import { frozenAttaches, rosterShelves } from '../rosters/builder/shelves'
 
 /**
