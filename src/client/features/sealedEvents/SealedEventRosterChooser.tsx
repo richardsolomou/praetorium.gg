@@ -25,7 +25,7 @@ import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { SectionHeading } from '../../components/SectionHeading'
 import type { SavedRoster } from '../rosters/rosterLibrary'
 import { Problem } from '../../components/Problem'
-import { battleSizeName, fitsBattleSize, pointsLabel, pointsSize } from '../../../core/battle'
+import { battleSizeName, fitsBattleSize, pointsLabel, pointsSize } from '../../../core/battleFormat'
 import { isPatrolList } from '../../../core/combatPatrol'
 import { PATROL_EVENTS } from '../../../core/rosterUse'
 

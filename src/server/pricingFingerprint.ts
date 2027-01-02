@@ -9,7 +9,7 @@ import entryNames from '../../catalogue/legacy-ids/entry-names.json' with { type
 import sharedOptions from '../../catalogue/legacy-ids/options-shared.json' with { type: 'json' }
 import retiredIds from '../../catalogue/retired-ids.json' with { type: 'json' }
 import rosterMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
-import { savedRosterPriceInput } from '../shared/pricing'
+import { savedRosterPriceInput } from '../shared/rosterPriceInput'
 import nativeUnits from '../shared/vsNativeUnits.json' with { type: 'json' }
 
 /**

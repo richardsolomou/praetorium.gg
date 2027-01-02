@@ -3,14 +3,8 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import {
-  type DeployStep,
-  battleSizeLabel,
-  battleSizeText,
-  battlePointsBudget,
-  battleSizeOptionLabel,
-  battleSizeTitle,
-} from '../../../../core/battle'
+import type { DeployStep } from '../../../../core/battleLimits'
+import { battleSizeLabel, battleSizeText, battlePointsBudget, battleSizeOptionLabel, battleSizeTitle } from '../../../../core/battleFormat'
 import { isPatrolList } from '../../../../core/combatPatrol'
 import { isPracticeSeat } from '../../../../core/newBattle'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'

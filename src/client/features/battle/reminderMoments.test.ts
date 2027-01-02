@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Phase } from '../../../core/battle'
+import type { Phase } from '../../../core/battlePhases'
 import { passedMoments, type SeenMoment } from './reminderMoments'
 
 const yours = (phase: Phase): SeenMoment => ({ round: 2, activePlayerId: 'player:one', phase, turn: 'your-turn', order: 2 })

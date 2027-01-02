@@ -7,7 +7,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { ScreenHydration } from './features/shell/ScreenHydration'
 import { FIRST_PAGE_SCRIPT } from './firstPage'
 import { pageTranslated } from './pageTranslation'
-import { hydrate } from './posthog'
+import { hydrate, startPostHog } from './posthog'
 import { noteRouteError } from './routeErrors'
 
 // The build resolves both SDKs to their slim entries (vite.config.ts), which the app's extension classes are made for.
@@ -50,6 +50,7 @@ async function capturedExceptions(run: () => Promise<void>) {
   const stopListening = posthog.on('eventCaptured', (event: CaptureResult) => {
     if (event.event === '$exception') exceptions.push(event)
   })
+  await startPostHog()
   await run()
   stopListening()
   return exceptions

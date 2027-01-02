@@ -13,10 +13,14 @@ import { errorMessage } from '../../queryClient'
 import { requestNativeHaptic } from '../../nativeBridge'
 import { isFetchNetworkFailure } from '../../networkErrors'
 import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrites'
-import { forgetWaitingPress, predictedBattle, savedBattleAt, saveWaitingPress } from '../../offline/battleFunctions'
 import { asSentence, formatList } from '../../text'
 import { confirmedSeq, confirmPrediction, isPrediction, markPrediction, retirePrediction } from '../../battlePredictions'
 import { standingSplit } from './setup/reservesModel'
+
+type DeviceBattles = typeof import('../../offline/battleFunctions')
+let device: DeviceBattles | undefined
+/** Loaded after the page responds to taps: every rule a battle folds with comes along. */
+const loadDevice = async () => (device ??= await import('../../offline/battleFunctions'))
 
 /** An army the server builds before it is attached: a saved list it prices and freezes, or one from a faction alone. */
 export type RosterAttachment = Extract<z.infer<typeof submitSchema>['command'], { kind: 'attach-saved-roster' | 'attach-army-only' }>
@@ -59,11 +63,11 @@ type QueuedCommand = {
   /** How many times a stale later step was sent again (`holds`). */
   tries?: number
   /** A press made while another waited on its answer, saved on the device under the operation ID it is sent with. */
-  saved?: ReturnType<typeof saveWaitingPress>
+  saved?: ReturnType<DeviceBattles['saveWaitingPress']>
   /** Answered or dropped, so whatever the screen shows by now already accounts for it. */
   settled?: boolean
 }
-type Prediction = NonNullable<Awaited<ReturnType<typeof predictedBattle>>>
+type Prediction = NonNullable<Awaited<ReturnType<DeviceBattles['predictedBattle']>>>
 /** The newest screen worked out on this device as the cache holds it, and the service's screen to return to if a command throws. */
 type Projection = { battle: Prediction; shown: unknown; confirmed: unknown }
 
@@ -195,7 +199,7 @@ function drop(item: QueuedCommand) {
   item.settled = true
   item.complete?.(false)
   const { saved } = item
-  if (saved) void saved.saving.then(() => forgetWaitingPress(saved.operationId)).catch(() => {})
+  if (saved) void saved.saving.then(() => device?.forgetWaitingPress(saved.operationId)).catch(() => {})
 }
 
 /**
@@ -367,6 +371,7 @@ export async function showPrediction(
   const key = battleQuery(token).queryKey
   const held = queryClient.getQueryData(key)
   if (held?.kind !== 'battle') return false
+  const { predictedBattle, savedBattleAt } = await loadDevice()
   const base = projection.current?.shown === held ? projection.current.battle : await savedBattleAt(token, held.view.seq)
   const battle = base && (await predictedBattle(base, command))
   // The service answered meanwhile, so its screen stays.
@@ -424,6 +429,10 @@ export function useCommand(token: string, seq: number) {
   const slow = useRef<number>(undefined)
   /** Whether the controls are disabled until the service answers, because the result could not show ahead of it. */
   const awaiting = useRef(false)
+
+  useEffect(() => {
+    void loadDevice().catch(() => {})
+  }, [])
 
   useEffect(() => {
     seen.current = Math.max(seen.current, seq)
@@ -485,7 +494,7 @@ export function useCommand(token: string, seq: number) {
       }
       // Saved now, against the history the command ahead leaves, rather than only when its turn to send
       // comes.
-      if (draining.current) item.saved = saveWaitingPress(token, command, options?.onlyAt)
+      if (draining.current) item.saved = device?.saveWaitingPress(token, command, options?.onlyAt)
       queued.current.push(item)
       // Disabling the controls re-renders the screen before the command goes out, so they disable only when
       // its result cannot show ahead of the service.
@@ -518,7 +527,7 @@ export function useCommand(token: string, seq: number) {
       new Promise<boolean>((complete) => {
         const item: QueuedCommand = { command, basedOn: seq, complete }
         // Saved behind a press still waiting on its answer, as `send` saves one, so the presses after it follow it.
-        if (draining.current) item.saved = saveWaitingPress(token, command)
+        if (draining.current) item.saved = device?.saveWaitingPress(token, command)
         queued.current.push(item)
         setProblem(null)
         setPending(true)

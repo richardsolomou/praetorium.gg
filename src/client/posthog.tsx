@@ -1,21 +1,53 @@
 import { PostHogErrorBoundary, PostHogProvider, setupReactErrorHandler } from '@posthog/react'
 import { posthog } from 'posthog-js'
-import type { ReactNode } from 'react'
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { bundledPostHog } from '../contracts/posthog'
-import { applicationPostHogOptions } from '../posthog'
+import { abandonPostHog, postHogConnected, watchPostHog } from './deferredPostHog'
 import { leftBeforeHydrated } from './firstPage'
 import { pageTranslated } from './pageTranslation'
-import { postHogOptions } from './posthogOptions'
 import { shownByRoute } from './routeErrors'
 
-// Initialized when the browser first loads this module, before hydration, so effects in any component can capture.
-if (bundledPostHog && typeof window !== 'undefined' && !posthog.__loaded) {
-  posthog.init(bundledPostHog.projectToken, {
-    ...postHogOptions(bundledPostHog, window.location.hostname),
-    ...applicationPostHogOptions(window.location.pathname),
-  })
+let starting: Promise<void> | undefined
+
+/** Downloads the SDK and hands it every call made so far. */
+export function startPostHog() {
+  if (!bundledPostHog) return undefined
+  const environment = bundledPostHog
+  starting ??= import('./posthogSdk')
+    .then(({ startPostHogSdk }) => startPostHogSdk(environment))
+    .catch(abandonPostHog)
+    .finally(() => {
+      window.removeEventListener('error', captureEarly)
+      window.removeEventListener('unhandledrejection', captureEarly)
+    })
+  return starting
 }
+
+/** Stands in for exception autocapture, and starts the SDK at once since a failed page may never hydrate. */
+function captureEarly(event: ErrorEvent | PromiseRejectionEvent) {
+  const error: unknown = 'reason' in event ? event.reason : event.error
+  if (!error) return
+  posthog.captureException(error)
+  void startPostHog()
+}
+
+if (bundledPostHog && typeof window !== 'undefined') {
+  window.addEventListener('error', captureEarly)
+  window.addEventListener('unhandledrejection', captureEarly)
+}
+
+function startWhenIdle() {
+  if (!window.requestIdleCallback) {
+    const timer = setTimeout(startPostHog, 500)
+    return () => clearTimeout(timer)
+  }
+  const idle = window.requestIdleCallback(() => void startPostHog(), { timeout: 2_000 })
+  return () => window.cancelIdleCallback(idle)
+}
+
+/** Reading or changing who PostHog knows the browser as needs the SDK itself. */
+export const usePostHogConnected = () => useSyncExternalStore(watchPostHog, postHogConnected, () => false)
 
 /** React's own words for a page that differs from the server's, as development and production builds print them. */
 const HYDRATION_MISMATCH = /^(Hydration failed|Minified React error #418;)/
@@ -30,7 +62,7 @@ function alreadyExplained(error: unknown) {
 }
 
 /**
- * Hydrates the server's page once PostHog is set up, which importing this module does. Each error React recovers from,
+ * Hydrates the server's page. Each error React recovers from,
  * such as a hydration mismatch, goes to PostHog with the component stack that names where it happened. React's default
  * reporting raises it on `window` too, where exception autocapture would send it a second time, so it is only logged.
  */
@@ -47,6 +79,7 @@ export function hydrate(container: Document | Element, children: ReactNode) {
  * `errorComponent` when PostHog is on.
  */
 export function PostHogIntegration({ children }: { children: ReactNode }) {
+  useEffect(startWhenIdle, [])
   return (
     <PostHogProvider client={posthog}>
       {bundledPostHog ? (

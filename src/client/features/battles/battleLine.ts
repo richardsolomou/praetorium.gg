@@ -1,6 +1,6 @@
 import type { BattleOutcome } from '../../../core/standings'
 import type { Battle } from './battle'
-import { readerSides } from './BattleCard'
+import { readerSides } from '../../battleSummary'
 import { sideWon } from '../../battleStage'
 import { formatList } from '../../text'
 

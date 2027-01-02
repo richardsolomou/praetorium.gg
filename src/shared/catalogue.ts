@@ -1,5 +1,13 @@
 import { boughtDetachmentIds } from './rosterDetachments'
-import type { AbilityRemoval, CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponChange } from '../core/textFacts'
+import {
+  type AbilityRemoval,
+  type CharacteristicChange,
+  type PickedGrant,
+  type StatChange,
+  type UnitKeywordPath,
+  type WeaponChange,
+  grantedOutright,
+} from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
@@ -17,16 +25,15 @@ import type { Selection } from '../core/roster'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 import type { ModelLine } from '../core/battle'
 import { modelKindLines, modelLineDrafts } from '../core/modelLines'
-import { grantedOutright } from '../core/textFacts'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywords'
-import { type LoadedCatalogue } from './catalogueIndex'
+import type { LoadedCatalogue } from './catalogueIndex'
 import { grantLocalKey, heldPerModel, onBearers, parsedAbilityGrants } from './catalogueAbilityGrants'
 import type { GrantedAbility } from './rosterDeployment'
 import { removesAbility } from './removedAbilities'
 import type { Datasheet } from '../contracts/catalogue'
-import { type VsStatValues } from './vsDataProfiles'
+import type { VsStatValues } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitDefinitionOf } from './vsDataBuild'
 import { vsDataBook, vsRecordFactsOf } from './vsDataLegality'
 import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'

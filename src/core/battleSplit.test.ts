@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Command, reduceBattle, splitOriginKey, type SubmittedUnit, validate } from './battle'
+import { type Command, reduceBattle, type SubmittedUnit, validate } from './battle'
+import { splitOriginKey } from './battleUnits'
 import { ALICE, attachedRoster, BOB, CAROL, log, NAMES, PLAYERS, text } from './battle.fixtures'
 import { battleReport } from './battleReport'
 import { battleView } from './battleView'

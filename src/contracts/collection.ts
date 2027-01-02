@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { imageDataUrlMaxLength } from '../core/base64'
-import { entryIdSchema } from '../core/commands'
+import { entryIdSchema } from '../core/idSchemas'
 import { MAX_COLLECTION_MODELS, MAX_COLLECTION_DATASHEETS } from '../core/collection'
 import { MAX_DATASHEET_PHOTOS } from '../core/collectionPhotos'
 

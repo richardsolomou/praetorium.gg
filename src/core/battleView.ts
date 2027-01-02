@@ -1,40 +1,31 @@
 import { opposingSide, sameSide, playsSide } from './battlePrimitives'
 import {
-  BATTLE_ROUNDS,
   type BattleEndReason,
   type BattleSettings,
   type BattleState,
   type ArmyChoiceUse,
-  sideDisposition,
-  sideDispositionChoices,
-  sideWarlord,
-  sideWarlordChoices,
   sidePaintedPoints,
   type PlayerId,
   PRIMARY_GUIDE,
   type Roster,
   SECONDARY_GUIDE,
-  secondaryDrawTarget,
-  type TurnScope,
   type Secondary,
-  type SecondaryMode,
   type SecondaryStatus,
-  type Phase,
-  sideCaptain,
-  splitOriginKey,
-  type DeployStep,
   deployStepsTicked,
   type SubmittedUnit,
   type UnitState,
   validate,
-  atBattleEnd,
   type BattleMoment,
-  missedMoments,
   type BuiltRoster,
-  undrawnSecondaries,
-  refereeSeat,
   type Refusal,
 } from './battle'
+import type { SecondaryMode, DeployStep } from './battleLimits'
+import { missedMoments } from './battleMoments'
+import { secondaryDrawTarget, atBattleEnd, undrawnSecondaries } from './battleSecondaries'
+import { sideDisposition, sideDispositionChoices, sideWarlord, sideWarlordChoices, sideCaptain } from './battleSides'
+import { splitOriginKey } from './battleUnits'
+import { refereeSeat } from './battleSeats'
+import { BATTLE_ROUNDS, type TurnScope, type Phase } from './battlePhases'
 import {
   dueAbilityCpGains,
   type DueCpGain,

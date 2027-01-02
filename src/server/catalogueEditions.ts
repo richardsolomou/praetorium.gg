@@ -7,7 +7,7 @@ import { bookIdsOf, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { editionDirectory, readCatalogueComposition } from './catalogueComposition'
 import { readPricesRevisions } from './pricesRevisions'
 import { loadRules, loadRulesSteps } from './rules'
-import { type LoadedRules } from '../shared/rules'
+import type { LoadedRules } from '../shared/rules'
 import { factionsFor } from '../shared/factionReferences'
 import {
   CANONICAL_CATALOGUE_COMPILER_VERSION,

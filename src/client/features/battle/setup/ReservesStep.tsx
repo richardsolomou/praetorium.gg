@@ -2,10 +2,9 @@ import { useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnits, joinedWith } from '../../../../core/attachedUnits'
 import { uniqueBy } from '../../../../core/collections'
+import { type Command, grantPickRefusal } from '../../../../core/battle'
 import {
   canTransport,
-  type Command,
-  grantPickRefusal,
   isFirstHalf,
   plannedPlacements,
   strategicReservePoints,
@@ -15,7 +14,7 @@ import {
   transportLabel,
   UNIT_FORMATIONS,
   unitFormationRefusal,
-} from '../../../../core/battle'
+} from '../../../../core/battleUnits'
 import type { BattleView } from '../../../../core/battleView'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'

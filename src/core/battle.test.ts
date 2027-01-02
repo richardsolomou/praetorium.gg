@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { type BattleState, type Command, commandRefusal, type LoggedCommand, reduceBattle, type SetupTick, validate } from './battle'
+import { sideDisposition, sideWarlord, sideDispositionChoices } from './battleSides'
 import {
-  type BattleState,
   borrowedDispositionError,
-  type Command,
-  commandRefusal,
-  type LoggedCommand,
   optionalRules,
   pickedOptionalRules,
   isKotcLimit,
@@ -16,14 +14,8 @@ import {
   kotcUnitExclusions,
   pointsBudgetError,
   waivedFormatRules,
-  reduceBattle,
-  type SetupTick,
-  sideDisposition,
-  sideWarlord,
-  sideDispositionChoices,
-  validate,
-  actingSeat,
-} from './battle'
+} from './battleFormat'
+import { actingSeat } from './battleSeats'
 import { battleView } from './battleView'
 import { guestSeatId } from './newBattle'
 import {

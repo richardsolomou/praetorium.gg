@@ -9,7 +9,7 @@ import { tournamentDiscoverySchema } from '../../core/tournamentDiscovery'
 import { tournamentDiscoveryPage } from '../tournamentDiscoveryPage'
 import { withRosterEngagement } from '../rosterEngagement'
 import { heldListBookSchema } from '../../contracts/schemas'
-import { entryIdSchema } from '../../core/commands'
+import { entryIdSchema } from '../../core/idSchemas'
 
 /** As many as the first import has checked, and whether it still is. */
 export const winningLists = createServerFn({ method: 'GET' }).handler(() => rpc(async () => app().winningLists.lists()))

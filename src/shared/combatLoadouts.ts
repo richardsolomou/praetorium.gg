@@ -1,8 +1,8 @@
 import { vsActingAbilities } from '../core/vsDataRoster'
 import { canonicalJson } from '../core/text'
 import { toBase64 } from '../core/base64'
-import { type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
-import { type BuiltUnit, type RosterPick, type VsPick } from '../core/roster'
+import type { LoadoutBatch, LoadoutCandidate, LoadoutOption, LoadoutSpace } from '../core/combatLoadouts'
+import type { BuiltUnit, RosterPick, VsPick } from '../core/roster'
 import {
   isLegacyUnitCompositionChoice,
   type UnitChoice,

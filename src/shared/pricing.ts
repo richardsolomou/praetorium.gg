@@ -1,3 +1,4 @@
+import { RETIRED_DATASHEET_NAME, SAVED_DATASHEET_UNAVAILABLE } from './retiredDatasheet'
 import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
 import {
   type AttachmentIndex,
@@ -12,19 +13,12 @@ import {
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { vsPickReadIn } from '../core/vsPickUpgrade'
-import {
-  borrowedDispositionError,
-  detachmentPointBudget,
-  detachmentPointsError,
-  enforces,
-  type HeldWargear,
-  isKotcLimit,
-  type ModelLine,
-} from '../core/battle'
+import type { HeldWargear, ModelLine, GrantPick } from '../core/battle'
+import { borrowedDispositionError, detachmentPointBudget, detachmentPointsError, enforces, isKotcLimit } from '../core/battleFormat'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
-import { type BuiltUnit, type Selection } from '../core/roster'
+import type { BuiltUnit, Selection } from '../core/roster'
 import { ARRIVAL_ROUNDS } from '../core/battleUnits'
-import type { TextFacts } from '../core/textFacts'
+import type { TextFacts, PickedGrant } from '../core/textFacts'
 import { countedEnhancements, holdsAutomatically, leadsByOwnRule, vsActingAbilities, vsHeldAbilities } from '../core/vsDataRoster'
 import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
@@ -62,8 +56,6 @@ import { type CombatCarrier, defendingCarrier } from '../core/combatLoadout'
 import { onVsLines, vsCharacteristicGrants } from './vsCarrierProfiles'
 import { defendingSheet } from '../core/datasheetStructure'
 import { matchesKeywordSelector } from '../core/keywords'
-import type { GrantPick } from '../core/battle'
-import type { PickedGrant } from '../core/textFacts'
 import { describedEnhancements } from './catalogueDescriptions'
 import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
@@ -99,7 +91,7 @@ import { listedAsIn, vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } fro
 import { inBook, pickBookOf, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { transportSizedModels } from './vsDataAttachments'
-import { type LoadedCatalogue } from './catalogueIndex'
+import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
@@ -385,13 +377,8 @@ function vsSpecials(
   }
 }
 
-export const RETIRED_DATASHEET_NAME = 'A retired unit'
-
 /** Keeps a list holding a pick VS Data builds but never prices from being legal. */
 export const UNPRICED_PICK = 'has no points cost in this rules version; choose a current unit or size'
-
-/** Its error is matched by entry ID, never by name. */
-export const SAVED_DATASHEET_UNAVAILABLE = 'this saved datasheet is no longer available; choose a current unit'
 
 /**
  * The same ID can be named differently in each rules version, so the pick's own version names it
@@ -639,32 +626,6 @@ export function calculateRosterTotals(
         limit: data.limit,
         units: labelUnitsOf(picked, unitPoints),
       }),
-  }
-}
-
-/**
- * Callers pass the saved list rather than their own literal, which can silently drop a field: a
- * missing borrow makes `resolveDisposition` drop the borrowed card without reporting anything.
- */
-export function savedRosterPriceInput(saved: {
-  catalogueId: string
-  detachmentIds: readonly string[]
-  disposition: string | null
-  limit: number
-  picks: PriceInput['units']
-  waivedRules?: PriceInput['waivedRules']
-  optionalRules?: PriceInput['optionalRules']
-  borrowedDetachmentId?: string | null
-}): PriceInput {
-  return {
-    catalogueId: saved.catalogueId,
-    detachmentIds: [...saved.detachmentIds],
-    disposition: saved.disposition,
-    borrowedDetachmentId: saved.borrowedDetachmentId ?? null,
-    limit: saved.limit,
-    units: saved.picks,
-    waivedRules: saved.waivedRules,
-    optionalRules: saved.optionalRules,
   }
 }
 

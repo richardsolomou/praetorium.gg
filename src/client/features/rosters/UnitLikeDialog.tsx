@@ -43,7 +43,7 @@ const LIMIT = 2_000
 
 type Props = {
   open: boolean
-  onOpenChange: (open: boolean) => void
+  onClose: () => void
   books: ComponentProps<typeof UnitPicker>['index']
   offered: readonly OfferedUnit[]
   detachmentsOf: (catalogueId: string) => string[]
@@ -58,15 +58,15 @@ type Props = {
  * Asks for one unit of the datasheet holding everything changed from the unit as it is first added, each part of which
  * the player can let go.
  */
-export function UnitLikeDialog({ open, onOpenChange, ...props }: Props) {
+export function UnitLikeDialog({ open, onClose, ...props }: Props) {
   return (
-    <Dialog sheet="tall" open={open} onOpenChange={onOpenChange}>
+    <Dialog sheet="tall" open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent size="md">
         <DialogHeader className="py-3">
           <DialogTitle>Loadout</DialogTitle>
           <DialogDescription>Lists match when they field a unit with what you change here.</DialogDescription>
         </DialogHeader>
-        {open ? <UnitLikeBuilder {...props} onDone={() => onOpenChange(false)} /> : null}
+        {open ? <UnitLikeBuilder {...props} onDone={onClose} /> : null}
       </DialogContent>
     </Dialog>
   )
@@ -153,7 +153,7 @@ function UnitLikeBuilder({
   initial,
   onFind,
   onDone,
-}: Omit<Props, 'open' | 'onOpenChange'> & { onDone: () => void }) {
+}: Omit<Props, 'onClose'> & { onDone: () => void }) {
   // The unit the loadout starts from, until the player picks another; its first member is whichever datasheet stays.
   const [base, setBase] = useState(() => unitOf(initial))
   // A loadout being edited is replayed through the edits a player makes, once each unit it starts from is priced.

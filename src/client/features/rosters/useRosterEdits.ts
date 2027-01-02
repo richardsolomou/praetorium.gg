@@ -14,7 +14,7 @@ import {
   useState,
 } from 'react'
 import { attachedUnitCount } from '../../../core/attachedUnits'
-import { canTransport } from '../../../core/battle'
+import { canTransport } from '../../../core/battleUnits'
 import type { RosterPick } from '../../../core/roster'
 import { frozenUnits } from '../../../core/rosterSnapshot'
 import { unitBattleDetailsQuery } from '../../queries'

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { fieldedPlace, isSecondHalf, type UnitState } from '../../../core/battle'
+import type { UnitState } from '../../../core/battle'
+import { fieldedPlace, isSecondHalf } from '../../../core/battleUnits'
 import type { BattleChoicePick } from '../../../core/battleChoices'
 import { type PickArmy, type PickGiver, type PickLine, unitChoiceKeys } from '../../../core/unitChoicePicks'
 import { storedBattleToken } from '../../../contracts/battles'

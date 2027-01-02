@@ -1,5 +1,5 @@
 import type { PreviewFaction } from '../contracts/linkPreview'
-import { battleSizeText } from '../core/battle'
+import { battleSizeText } from '../core/battleFormat'
 import type { BattleView } from '../core/battleView'
 import { battleColours } from '../core/playerColours'
 import { capitalised } from '../core/text'

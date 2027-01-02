@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { fromBase64Url, toBase64Url } from '../core/base64'
 import { COMBAT_PHASES, MAX_FOCUS_FIRE_ATTACKERS } from '../core/combat'
 import { combatAdjustmentsSchema } from '../core/combatAdjustments'
-import { idSchema, rosterPickSchema } from '../core/commands'
+import { rosterPickSchema } from '../core/pickSchemas'
+import { idSchema } from '../core/idSchemas'
 import { picksWithoutPlan } from '../core/startingPlan'
 
 const key = z.string().max(400)

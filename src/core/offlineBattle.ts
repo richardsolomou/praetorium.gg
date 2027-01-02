@@ -1,4 +1,6 @@
-import { reduceBattle, commandArmy, undrawnSecondaries, validate, type Command, type HeldWargear, type LoggedCommand } from './battle'
+import { reduceBattle, validate, type Command, type HeldWargear, type LoggedCommand } from './battle'
+import { undrawnSecondaries } from './battleSecondaries'
+import { commandArmy } from './battleSides'
 import { planReader, rosterWithoutPlan } from './startingPlan'
 import { rosterWithoutUnitNotes } from './unitNotes'
 import { canonicalJson } from './text'

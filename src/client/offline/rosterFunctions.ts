@@ -3,7 +3,19 @@ import { requireReviewedRoster, type ReviewedServerSave } from './reviewedRoster
 import { projectBattles } from './battleFunctions'
 import { OfflineRefusal } from './offlineRefusal'
 import { accountChanged, accountGuard, cachedRead, isOffline } from './reads'
-import { hasLocalChanges, localOwner, syncLocalWork } from './localRuntime'
+import {
+  hasLocalChanges,
+  localOwner,
+  syncLocalWork,
+  localClient,
+  localDocument,
+  localEngine,
+  queueLocal,
+  attemptLocalSync,
+  rememberDocument,
+  type LocalRoster,
+  type RosterInput,
+} from './localRuntime'
 import { byId } from '../../core/collections'
 import { isPatrolList } from '../../core/combatPatrol'
 import { lockedRosterRefusal } from '../../core/rosterLock'
@@ -17,17 +29,8 @@ import { type OlderCopy, olderCopyOf } from '../../core/savedRoster'
 import * as server from './sharedReads'
 import { syncRoster } from '../../server/functions/offline'
 import { builtConstruction, hasLocalConstruction, localConstruction } from './construction'
-import {
-  localClient,
-  localDocument,
-  localEngine,
-  queueLocal,
-  attemptLocalSync,
-  rememberDocument,
-  type LocalRoster,
-  type RosterInput,
-} from './localRuntime'
-import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
+import { calculateRosterPrice } from '../../shared/pricing'
+import { savedRosterPriceInput } from '../../shared/rosterPriceInput'
 import { rosterLoadoutDatasheets, savedPickRead } from '../../shared/rosterReads'
 import { rosterFaction } from '../../shared/rosterFaction'
 import { variantUnitName } from '../../shared/variantNames'
