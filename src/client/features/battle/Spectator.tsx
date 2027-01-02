@@ -11,6 +11,7 @@ import type { ReportEntry } from '../../../core/battleReport'
 import type { ReplayPoint } from '../../../core/battleReplay'
 import { expandReplayFrames } from '../../../core/replayFrames'
 import type { BattleView } from '../../../core/battleView'
+import { requestNativeHaptic } from '../../nativeBridge'
 import { replayBattleBatch } from '../../functions'
 import { deploymentFor } from '../../battleSummary'
 import { replayPreloadBatches } from '../../replayPrefetch'
@@ -272,13 +273,16 @@ function ReplayTimeline({
     position: points.findIndex((point) => point.round === round),
   }))
   const roundName = selected.round > 0 ? `Round ${selected.round}` : 'Setup'
+  const bucketSize = Math.max(1, Math.ceil(points.length / 100))
   const choose = (next: number) => onSelect(points[next]!.seq)
   const chooseAt = (clientX: number, input: HTMLInputElement) => {
     const bounds = input.getBoundingClientRect()
-    const next = Math.round(((clientX - bounds.left) / bounds.width) * (points.length - 1))
-    choose(Math.max(0, Math.min(points.length - 1, next)))
+    const at = Math.round(((clientX - bounds.left) / bounds.width) * (points.length - 1))
+    const next = Math.max(0, Math.min(points.length - 1, at))
+    // By the bar, as a long battle has an event under every pixel.
+    if (Math.floor(next / bucketSize) !== Math.floor(index / bucketSize)) requestNativeHaptic('selection')
+    choose(next)
   }
-  const bucketSize = Math.max(1, Math.ceil(points.length / 100))
   const bars = chunks(points, bucketSize)
   return (
     <nav

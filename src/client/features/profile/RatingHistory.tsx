@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { RatingPoint } from '../../../core/standings'
+import { requestNativeHaptic } from '../../nativeBridge'
 import { useDateFormatting } from '../../dates'
 import { RatingChange } from '../../components/RatingChange'
 
@@ -49,7 +50,10 @@ export function RatingHistory({ points }: { points: readonly RatingPoint[] }) {
           style={{ height: HEIGHT }}
           onPointerMove={(event) => {
             const box = event.currentTarget.getBoundingClientRect()
-            setPointed(Math.max(1, Math.round(((event.clientX - box.left) / box.width) * points.length)))
+            const along = Math.round(((event.clientX - box.left) / box.width) * points.length)
+            const next = Math.max(1, Math.min(points.length, along))
+            if (next !== pointed) requestNativeHaptic('selection')
+            setPointed(next)
           }}
           onPointerLeave={() => setPointed(null)}
         >
