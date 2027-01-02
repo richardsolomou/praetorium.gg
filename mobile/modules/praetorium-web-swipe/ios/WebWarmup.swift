@@ -17,6 +17,8 @@ func warmUpWebView() {
   let configuration = WKWebViewConfiguration()
   let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
   configuration.applicationNameForUserAgent = "\(configuration.applicationNameForUserAgent ?? "") PraetoriumNative/\(version)"
+  // The shell leaves inline playback off, which an iPad would otherwise turn on.
+  configuration.allowsInlineMediaPlayback = false
   configuration.allowsAirPlayForMediaPlayback = false
   configuration.mediaTypesRequiringUserActionForPlayback = .all
   (NSClassFromString("RNCWebViewImpl") as? NSObject.Type)?.perform(NSSelectorFromString("warmUp:"), with: configuration)
