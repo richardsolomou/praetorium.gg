@@ -2,22 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { createContext, useContext, useEffect } from 'react'
 import { toast } from 'sonner'
+import type { Command, SetupTick } from '../../../../core/battle'
+import { type DeployStep, SETUP_STEP_MAX } from '../../../../core/battleLimits'
 import {
   allowsFactionOnly,
   armyPointsFor,
-  type Command,
-  type DeployStep,
   GAME_SIZES,
-  openPlaces,
   pointsLabel,
   rosterBattleFormat,
-  SETUP_STEP_MAX,
-  type SetupTick,
   sharedSidePoints,
   shortSides,
-  stillFilling,
   teamArmyProblems,
-} from '../../../../core/battle'
+} from '../../../../core/battleFormat'
+import { openPlaces, stillFilling } from '../../../../core/battleSeats'
 import type { BattleView } from '../../../../core/battleView'
 import { uniqueBy } from '../../../../core/collections'
 import { sameMissionId } from '../../../../core/legacyIds'

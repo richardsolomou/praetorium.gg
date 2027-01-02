@@ -1,4 +1,4 @@
-import { DEFAULT_GAME_LIMIT, isGameSize } from './battle'
+import { DEFAULT_GAME_LIMIT, isGameSize } from './battleFormat'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from './savedRoster'
 
 /** What a player's new rosters and battles start with; each can still be changed where it is made. */

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { BATTLE_STATUSES, PHASES } from '../core/battle'
+import { BATTLE_STATUSES } from '../core/battleLimits'
+import { PHASES } from '../core/battlePhases'
 import { clockMs, runsIn, type BattleClock } from '../core/battleClock'
 import type { BattleView } from '../core/battleView'
 import { uniqueBy } from '../core/collections'

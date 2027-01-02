@@ -44,6 +44,8 @@ const fightStart = duringTiming({ phase: 'fight', turn: 'any' })
 /** The phase alerts the tracker shows for rules that are played at an event within a phase. */
 const EVENT_ALERTS: Record<ReminderEvent['at'], PhaseReminderTiming> = {
   'battle-shock-step': duringTiming({ phase: 'command', turn: 'any' }),
+  'during-command-phase': duringTiming({ phase: 'command', turn: 'any' }),
+  'unit-selected-to-move': duringTiming({ phase: 'movement', turn: 'own' }),
   'after-shooting': phaseEnd('shooting', 'your-turn'),
   'after-fighting': fightEnd,
   'after-fight-attacks': fightEnd,

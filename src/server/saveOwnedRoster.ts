@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { ROSTER_NAME_MAX_LENGTH } from '../core/battle'
+import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
 import type { RosterPick } from '../core/roster'
 import type { RosterSession } from '../core/rosterRevisions'
 import { variantName } from '../core/rosterVariants'

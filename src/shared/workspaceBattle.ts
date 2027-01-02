@@ -1,5 +1,6 @@
 import type { BattleWorkspace } from '../contracts/battleWorkspace'
-import { actingSeat, senderRefusal, type Command } from '../core/battle'
+import { senderRefusal, type Command } from '../core/battle'
+import { actingSeat } from '../core/battleSeats'
 import { battleClock } from '../core/battleClock'
 import { battleReport } from '../core/battleReport'
 import { battleTimeline } from '../core/battleReplay'

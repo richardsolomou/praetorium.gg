@@ -47,12 +47,11 @@ export class ProductClient {
     })
   }
 
-  /** `shared: false` reads past the shared answer cache, for background work that must see every commit. */
-  protected async read<S extends z.ZodType>(name: string, arguments_: unknown[], schema: S, shared = true): Promise<z.output<S>> {
-    return schema.parse(await this.call(name, arguments_, shared))
+  protected async read<S extends z.ZodType>(name: string, arguments_: unknown[], schema: S): Promise<z.output<S>> {
+    return schema.parse(await this.call(name, arguments_))
   }
 
-  protected async call(name: string, arguments_: unknown[], shared = true): Promise<unknown> {
+  protected async call(name: string, arguments_: unknown[]): Promise<unknown> {
     const context = offlineContext.getStore()
     if (context && SYNC_PRODUCT_ACTIONS.has(name)) {
       if (context.wrote) throw new Error('A saved action must commit in one transaction.')
@@ -88,7 +87,7 @@ export class ProductClient {
           })
         }
       })
-    const scopes = shared && this.cache && SHARED_READS[name]?.(arguments_)
+    const scopes = this.cache && SHARED_READS[name]?.(arguments_)
     return scopes ? this.cache.read(`${name}:${JSON.stringify(arguments_)}`, scopes, SHARED_ANSWER_SECONDS, run) : run()
   }
 }

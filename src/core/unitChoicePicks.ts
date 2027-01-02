@@ -3,7 +3,8 @@ import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from './armyC
 import { armyPickShown, choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
 import { attachedUnits } from './attachedUnits'
 import { armyChoiceClock, type ChoiceBattle } from './armyChoicePress'
-import type { ArmyChoiceUse, Phase, PlayerId, UnitState } from './battle'
+import type { ArmyChoiceUse, PlayerId, UnitState } from './battle'
+import { type Phase, PHASES } from './battlePhases'
 import type { StratagemLimit } from './battleStratagems'
 import {
   type BattleChoice,
@@ -13,7 +14,6 @@ import {
   savedBattleChoice,
   type StratagemChoicePick,
 } from './battleChoices'
-import { PHASES } from './battlePhases'
 import { combatTextKey } from './combatRuleText'
 import { matchesKeywordSelector } from './keywords'
 

@@ -94,11 +94,17 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects'], r
         ...(activates ? { activates: labelLinks(rule, activates) } : {}),
       }
     })
-    const alert = identity?.alert && optionOf(identity.alert.rule, identity.alert)
+    const menuOptionOf = (ref: Key & { rule: RecordRef }) => {
+      const { ruleRecord, optionId, label } = optionOf(ref.rule, ref)
+      return { ruleRecord, optionId, label }
+    }
+    const alert = identity?.alert && menuOptionOf(identity.alert)
+    const requiresOption = identity?.requiresOption && menuOptionOf(identity.requiresOption)
     effects[source]!.optionIdentity = {
       ...(choices ? { choices } : {}),
       ...(links ? { links } : {}),
-      ...(alert ? { alert: { ruleRecord: alert.ruleRecord, optionId: alert.optionId, label: alert.label } } : {}),
+      ...(alert ? { alert } : {}),
+      ...(requiresOption ? { requiresOption } : {}),
       ...(alertMenus.has(source) ? { recordsUnitOption: true } : {}),
       ...(reopens.length ? { reopensUnitOptions: reopens } : {}),
     } satisfies CompactOptionIdentity

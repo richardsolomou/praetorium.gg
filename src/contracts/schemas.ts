@@ -15,6 +15,7 @@ import { collectionCount, collectionModels } from './collection'
 import { PUSH_PLATFORMS } from '../core/notificationConfig'
 import { sentLoadoutIds, unitLoadoutNameSchema, unitLoadoutSchema } from '../core/unitLoadouts'
 import { pushTokenSchema, webPushSubscriptionSchema } from '../core/notifications'
+import { SECONDARIES_MAX } from '../core/battleLimits'
 import {
   customPointsBudget,
   FORMAT_RULE_IDS,
@@ -26,23 +27,21 @@ import {
   POINTS_BUDGET_MIN,
   pointsBudgetError,
   ROSTER_NAME_MAX_LENGTH,
-  SECONDARIES_MAX,
-} from '../core/battle'
+} from '../core/battleFormat'
 import { STRATAGEMS_MAX } from '../core/battleStratagems'
-import { clockLimitMinutes, entryPlanSchema, ruleIdSchema } from '../core/commands'
-import { abilityReminderSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from '../core/reminders'
-import { scoringDraftSchema } from '../core/scoringDraft'
-import { rosterRevisionNameSchema, rosterSessionSchema } from '../core/rosterRevisions'
+import { clockLimitMinutes, entryPlanSchema, commandSchema, stratagemSchema } from '../core/commands'
+import { rosterPickSchema } from '../core/pickSchemas'
 import {
-  commandSchema,
+  ruleIdSchema,
   detachmentIdSchema,
   entryIdSchema,
   idSchema as id,
   nameSchema,
   rosterLimitSchema as rosterLimit,
-  rosterPickSchema,
-  stratagemSchema,
-} from '../core/commands'
+} from '../core/idSchemas'
+import { abilityReminderSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from '../core/reminders'
+import { scoringDraftSchema } from '../core/scoringDraft'
+import { rosterRevisionNameSchema, rosterSessionSchema } from '../core/rosterRevisions'
 import {
   currentBattleDetachmentIds,
   currentCatalogueId,

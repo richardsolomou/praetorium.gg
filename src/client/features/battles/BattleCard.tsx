@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { pointsLabel } from '../../../core/battle'
+import { pointsLabel } from '../../../core/battleFormat'
 import { factionColour } from '../../../core/factionColours'
 import { playerColour, sideColour } from '../../../core/playerColours'
 import { battleStage, sideLost, sideWon, viewerStage } from '../../battleStage'
-import { deploymentName, summarySides, type SummarySide } from '../../battleSummary'
+import { deploymentName, readerSides, type SummarySide } from '../../battleSummary'
 import { TimeAgo } from '../../components/TimeAgo'
 import { deploymentsQuery, gameReferencesQuery } from '../../queries'
 import { FactionMark } from '../../components/FactionMark'
@@ -40,11 +40,6 @@ function rim(side?: SummarySide) {
   return faction
     ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} calc(25% + var(--rim-lift)), var(--color-edge))`
     : 'color-mix(in oklab, var(--color-runner-hi) var(--rim-lift), var(--color-edge))'
-}
-
-export function readerSides(battle: Battle, viewerId?: string) {
-  const sides = summarySides(battle)
-  return sides[1]?.seats.some(({ player }) => player.id === viewerId) ? [sides[1], sides[0]] : sides
 }
 
 /**

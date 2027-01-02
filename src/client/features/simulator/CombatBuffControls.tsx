@@ -80,7 +80,9 @@ export function CombatBuffControls({
   const fielded = combatant.snapshot ? [combatant.snapshot, ...(combatant.snapshot.companions ?? [])] : []
   const ranged = fielded.flatMap(({ sheet, carriers }) =>
     combatWeapons(sheet, opposingKeywords ?? [], 'ranged').flatMap(({ profile, weapon }) =>
-      weapon?.range && carriers.some((carrier) => carriedCount(carrier, profile) > 0) ? [{ name: profile.name, range: weapon.range }] : [],
+      weapon?.range && carriers.some((carrier) => carriedCount(carrier, profile) > 0)
+        ? [{ name: profile.name, equipmentName: profile.equipmentName, range: weapon.range }]
+        : [],
     ),
   )
   const rules = combatant.allRules

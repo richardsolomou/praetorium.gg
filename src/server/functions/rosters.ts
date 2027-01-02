@@ -36,7 +36,7 @@ import { currentCatalogueFamilyId, currentEntryId } from '../../core/retiredCata
 import { byId, groupBy, chunks } from '../../core/collections'
 import type { RosterPick } from '../../core/roster'
 import { ownRosterSuggestions as suggestFromOwnRosters, wishlistSuggestions as suggestFromRosters } from '../../core/wishlistSuggestions'
-import { ROSTER_NAME_MAX_LENGTH } from '../../core/battle'
+import { ROSTER_NAME_MAX_LENGTH } from '../../core/battleFormat'
 import { rosterPlayHistory, type RosterPlayHistory } from '../../core/rosterPlays'
 import { playedBattle } from '../standingsRefresh'
 import { reportServerFailure } from '../serverTelemetry'

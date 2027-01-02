@@ -1,5 +1,6 @@
 import { attachedUnitList, attachedUnitName, attachmentHost, standingAttachments } from '../../../core/attachedUnits'
-import { onTheTable, splitOriginKey, type SubmittedUnit, type UnitFormation, type UnitState } from '../../../core/battle'
+import type { SubmittedUnit, UnitState } from '../../../core/battle'
+import { onTheTable, splitOriginKey, type UnitFormation } from '../../../core/battleUnits'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { combatSurvivors, combatSurvivorSheet, lineSurvivors } from '../../../core/combatSurvivors'
 import { activeCombatRules, type CombatRule, combatRuleProfiles } from '../../../core/combatRules'

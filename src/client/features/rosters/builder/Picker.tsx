@@ -4,8 +4,7 @@ import { Fragment, memo, startTransition, useCallback, useId, useMemo, useOptimi
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Toggle } from '@/components/ui/toggle'
-import type { FormatRuleId } from '../../../../core/battle'
-import { enforces, formatRules } from '../../../../core/battle'
+import { type FormatRuleId, enforces, formatRules } from '../../../../core/battleFormat'
 import type { UnitSummary } from '../../../../contracts/catalogue'
 import type { NonMatchedPlayKind } from '../../../../core/name'
 import type { RosterPick } from '../../../../core/roster'
@@ -24,6 +23,7 @@ import {
   meQuery,
   topFinishUnitCountsQuery,
   unitsQuery,
+  type priceQuery,
 } from '../../../queries'
 import { usableDatasheets } from '../../../../core/collection'
 import { shortName } from './factions'
@@ -34,7 +34,6 @@ import { batchFits, canAddCopy, type LimitUnlocks, type ListedAs, nextCopyPoints
 import { Problem } from '../../../components/Problem'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { loadoutPicks } from '../../../../core/rosterCopies'
-import type { priceQuery } from '../../../queries'
 import { LoadoutNameDialog } from './LoadoutNameDialog'
 import { LoadoutRow } from './LoadoutRow'
 import { isAttachedUnit, loadoutNoun, type PickerLoadout, pickerFilterCounts, pickerRows, shownKind, unitRows } from './pickerRows'

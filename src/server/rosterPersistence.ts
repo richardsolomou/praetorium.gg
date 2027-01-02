@@ -1,4 +1,4 @@
-import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, type FormatRuleId, type OptionalRuleId } from '../core/battle'
+import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, type FormatRuleId, type OptionalRuleId } from '../core/battleFormat'
 import { picksSchema, savedPrepSchema } from '../contracts/schemas'
 import type { ProductOperator } from './productOperator'
 import { flooredPicks } from '../core/printedDefaults'

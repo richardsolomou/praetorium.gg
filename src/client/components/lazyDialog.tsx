@@ -1,6 +1,6 @@
 import { posthog } from 'posthog-js'
 import { type ComponentType, createElement, useEffect, useState } from 'react'
-import { type useRouter } from '@tanstack/react-router'
+import type { useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isModuleLoadFailure } from '../networkErrors'

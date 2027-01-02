@@ -1,4 +1,4 @@
-import { type BattleSize, detachmentLimit, detachmentPointBudget, detachmentPointsError, type FormatRuleId } from '../../core/battle'
+import { type BattleSize, detachmentLimit, detachmentPointBudget, detachmentPointsError, type FormatRuleId } from '../../core/battleFormat'
 import { routeSlug } from '../../core/slug'
 import { countLabel } from '../text'
 

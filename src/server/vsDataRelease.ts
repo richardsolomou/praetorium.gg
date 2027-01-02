@@ -2,7 +2,7 @@ import { scoutsTransportSchema } from '../core/scoutsTransport'
 import { compactOptionIdentities } from './vsDataOptionIdentity'
 import { COMMAND_PHASE_CP, PAINTED_ARMY_POINTS } from '../core/battle'
 import { BONUS_CP_PER_ROUND } from '../core/battleCp'
-import { FIXED_SECONDARIES } from '../core/battlePrep'
+import { FIXED_SECONDARIES } from '../core/battleFormat'
 import { NEW_ORDERS } from '../core/battleStratagems'
 import { BATTLE_ROUNDS } from '../core/battlePhases'
 import { TACTICAL_HAND_SIZE } from '../core/battleSecondaries'
@@ -703,7 +703,9 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       blocks.stratagemTarget = target && target.side !== 'enemy' ? target : { unresolved: 'No typed friendly reserve target' }
     else if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (blocks.combat || blocks.stratagemTarget) {
-      const hasAddressedEffects = fields.combatMetadata !== undefined || fields.combatAttackerScopes !== undefined
+      const metadata = combatMetadataSchema.safeParse(fields.combatMetadata).data
+      const hasAddressedEffects =
+        fields.combatAttackerScopes !== undefined || metadata?.some((choice) => Boolean(choice.effects?.length)) === true
       const timing = combatTimingOf(target, fields.detail, hasAddressedEffects, fields.stratagemTargetRemainders)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }

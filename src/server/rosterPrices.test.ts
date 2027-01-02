@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bookOf } from './catalogue.fixtures'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput } from '../shared/pricing'
+import { calculateRosterPrice } from '../shared/pricing'
+import { savedRosterPriceInput } from '../shared/rosterPriceInput'
+import { SAVED_DATASHEET_UNAVAILABLE } from '../shared/retiredDatasheet'
 import {
   cachedRosterAssessmentsFor,
   cachedRosterPrice,

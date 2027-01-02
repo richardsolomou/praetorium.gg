@@ -12,9 +12,16 @@ import { stratagemTiming } from '../../../core/reminders'
 import { nicknamedUnit } from '../../../core/unitNotes'
 import { customTextParts } from '../../../core/listText'
 import { savedCustom } from './customUnitPicks'
-import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
+import {
+  type FormatRuleId,
+  type OptionalRuleId,
+  enforces,
+  pickedOptionalRules,
+  pointsBudgetOf,
+  waivedFormatRules,
+} from '../../../core/battleFormat'
 import { blockingErrors } from '../../../core/rosterLegality'
-import { enforces, fieldedUnits, pickedOptionalRules, plannedList, pointsBudgetOf, waivedFormatRules } from '../../../core/battle'
+import { fieldedUnits, plannedList } from '../../../core/battleUnits'
 import { factionQuery, detachmentRulesQuery, loadoutDatasheetsQuery, priceQuery, unitBattleDetailsQuery } from '../../queries'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import {

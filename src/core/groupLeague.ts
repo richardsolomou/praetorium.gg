@@ -1,4 +1,4 @@
-import type { BattleStatus } from './battle'
+import type { BattleStatus } from './battleLimits'
 import { seededRandom, shuffle } from './seededRandom'
 
 /**

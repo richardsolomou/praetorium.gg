@@ -1,4 +1,4 @@
-import { battleSizeOptionLabel, GAME_SIZES, pointsLabel } from '../../../core/battle'
+import { battleSizeOptionLabel, GAME_SIZES, pointsLabel } from '../../../core/battleFormat'
 import { COMBAT_PATROL, isPatrolList, listSizeKey } from '../../../core/combatPatrol'
 import type { RosterGroup, RosterGrouping } from '../../../core/rosterGrouping'
 import type { QueryData, savedRosterPlaysQuery } from '../../queries'

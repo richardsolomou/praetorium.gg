@@ -1,9 +1,17 @@
 import { boughtDetachmentIds } from './rosterDetachments'
-import type { AbilityRemoval, CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponChange } from '../core/textFacts'
+import {
+  type AbilityRemoval,
+  type CharacteristicChange,
+  type PickedGrant,
+  type StatChange,
+  type UnitKeywordPath,
+  type WeaponChange,
+  grantedOutright,
+} from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
-import { adjustedCharacteristic } from '../core/combatRules'
+import { adjustedCharacteristic, matchesWeaponName } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleText'
 import {
   combatKeyword,
@@ -17,16 +25,15 @@ import type { Selection } from '../core/roster'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 import type { ModelLine } from '../core/battle'
 import { modelKindLines, modelLineDrafts } from '../core/modelLines'
-import { grantedOutright } from '../core/textFacts'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywords'
-import { type LoadedCatalogue } from './catalogueIndex'
+import type { LoadedCatalogue } from './catalogueIndex'
 import { grantLocalKey, heldPerModel, onBearers, parsedAbilityGrants } from './catalogueAbilityGrants'
 import type { GrantedAbility } from './rosterDeployment'
 import { removesAbility } from './removedAbilities'
 import type { Datasheet } from '../contracts/catalogue'
-import { type VsStatValues } from './vsDataProfiles'
+import type { VsStatValues } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitDefinitionOf } from './vsDataBuild'
 import { vsDataBook, vsRecordFactsOf } from './vsDataLegality'
 import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'
@@ -807,6 +814,7 @@ export function withVsListGrants(
   const weaponGrants = grantedWeaponAbilities(context, loaded)
   const keywords = sheet.keywords.map((keyword) => keyword.replace(/^Faction: /, ''))
   const shown = vsShownChanges(loaded, context, catalogueId, keywords, sheet.modelKeywords)
+  const definitions = context.vsDefinitions ?? vsDefinitionsOf(loaded)
   const carriedBy = new Map<string, Set<string>>()
   for (const carrier of carriers)
     for (const weapon of carrier.weapons)
@@ -818,8 +826,9 @@ export function withVsListGrants(
     const values = withShownWeaponChanges(
       addGrantedWeaponAbilities(profile.values, profile.type, weaponGrants),
       {
-        type: profile.type,
-        names: [profile.name, ...(profile.equipmentName ? [profile.equipmentName] : [])],
+        ...profile,
+        // An older download can hold the wargear link without the linked name on every mode.
+        equipmentName: profile.equipmentName ?? (profile.wargear ? definitions?.get('wargear', profile.wargear)?.name : undefined),
         carriers: carriedBy.get(profile.id) ?? anyModel,
       },
       shown,
@@ -1457,25 +1466,16 @@ function vsShownChanges(
   return [...led, ...held, ...army]
 }
 
-/** Without the mode a profile of several prints after it. */
-const weaponNameKey = (name: string) =>
-  plainQuotes(name)
-    .replace(/^➤\s*/, '')
-    .replace(/\s+-\s+.*$/, '')
-    .trim()
-    .toLowerCase()
-
 /**
  * A change lands only on a weapon every model carrying it takes it for; `carriers` names the models
  * that could take one none carries.
  */
 function withShownWeaponChanges(
   values: Datasheet['profiles'][number]['values'],
-  weapon: { type: string; names: readonly string[]; carriers: ReadonlySet<string> },
+  weapon: Pick<Datasheet['profiles'][number], 'type' | 'name' | 'equipmentName'> & { carriers: ReadonlySet<string> },
   shown: readonly ShownChanges[],
 ) {
   let current = values
-  const names = new Set(weapon.names.map(weaponNameKey))
   const weaponKeywords = () =>
     new Set(splitWeaponKeywords(current.find((value) => value.name === 'Keywords')?.value ?? '').map((keyword) => keyword.toLowerCase()))
   // By kind, as the simulator asks (Melta 3 and Melta 6 are both Melta), or by name where no kind
@@ -1524,7 +1524,7 @@ function withShownWeaponChanges(
     .toSorted((one, other) => Number(one.change.characteristic?.set === undefined) - Number(other.change.characteristic?.set === undefined))
   for (const { rule, change } of changes) {
     if (!change.profileTypes.includes(weapon.type)) continue
-    if (change.weapon && !names.has(weaponNameKey(change.weapon))) continue
+    if (change.weapon && !matchesWeaponName(change.weapon, weapon)) continue
     if (change.weaponHas && !weaponHas(change.weaponHas)) continue
     if (change.weaponLacks && weaponHas(change.weaponLacks)) continue
     const limited = Boolean(change.bearerOnly || change.modelKeywords || change.excludedModelKeywords)

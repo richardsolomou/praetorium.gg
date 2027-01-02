@@ -1,4 +1,5 @@
-import { reduceBattle, refereeSeat } from '../../core/battle'
+import { reduceBattle } from '../../core/battle'
+import { refereeSeat } from '../../core/battleSeats'
 import { battleFoldArgs } from '../../core/offlineBattle'
 import type { BattleHistory, BattleSeats, RepositoryPort } from '../productRepository'
 

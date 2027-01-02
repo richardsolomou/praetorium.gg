@@ -5,7 +5,8 @@
  * to a battle that has already begun. Imported only by tests, so nothing here ships.
  */
 
-import { type Command, type LoggedCommand, reduceBattle, type UnitFormation } from './battle'
+import { type Command, type LoggedCommand, reduceBattle } from './battle'
+import type { UnitFormation } from './battleUnits'
 import type { battleReport } from './battleReport'
 
 export const ALICE = 'alice'

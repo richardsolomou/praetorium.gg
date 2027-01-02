@@ -1,14 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS, type CombatOptions } from '../src/core/combat'
-import { type CombatFacts } from '../src/core/combatReading'
+import { defaultSnapshot } from '../src/core/combatantSnapshot'
+import type { CombatFacts } from '../src/core/combatReading'
 import { combatRuleChoices } from '../src/core/combatRules'
-import { combatAttacks } from '../src/core/combatScenario'
+import { attackerRuleProfiles, combatAttacks } from '../src/core/combatScenario'
 import { combatUnitTarget } from '../src/core/combatUnit'
-import { type RosterPick } from '../src/core/roster'
+import type { RosterPick } from '../src/core/roster'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { combatLoadoutCandidates, EXHAUSTIVE_STATES } from '../src/shared/combatLoadouts'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { rosterDatasheet } from '../src/shared/rosterReads'
 import { vsFirstPickOf, vsOfferedPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { unitSearchKey } from './lib/bookDatasheets'
@@ -60,6 +62,48 @@ describe.skipIf(!holdsSummaries(directory))('simulator catalogue projections', (
     }).meanDamage
   /** A weapon profile's name without the "➤" the BSData tree and VS Data each print before some profiles of a weapon. */
   const profileName = (name: string) => name.replace(/^➤\s*/, '')
+
+  it('starts on the roster allegiance and recovers the linked name from an older weapon index', () => {
+    const book = bookNamed('Chaos Daemons')
+    const unitId = 'chaos-daemons.daemon-prince-of-chaos'
+    const stock = pickOf(book, 'Daemon Prince of Chaos')
+    const { catalogue, rules } = snapshot
+    const data = (choice?: string) => ({
+      catalogueId: book.catalogueId,
+      detachmentIds: [],
+      entryId: stock.entryId,
+      picks: [choice ? { ...stock, vs: { ...stock.vs!, allegiance: `chaos-daemons.daemonic-allegiance.${choice}` } } : stock],
+      pickIndex: 0,
+    })
+    const values = (sheet: NonNullable<ReturnType<typeof rosterDatasheet>>) =>
+      [
+        ['strike', 'S'],
+        ['sweep', 'S'],
+        ['infernal-cannon', 'A'],
+      ].map(
+        ([profile, stat]) =>
+          sheet.profiles.find(({ id }) => id === `${unitId}.${profile}`)?.values.find(({ name }) => name === stat)?.value,
+      )
+    const fought = (choice?: string) => {
+      const combatant = rosterCombatant(catalogue, rules, data(choice), undefined, { attachmentChoices: false })!
+      return values(attackerRuleProfiles(defaultSnapshot(combatant), { keywords: [], rules: [] })[0]!)
+    }
+
+    expect(fought()).toEqual(['8', '6', '3'])
+    expect(fought('khorne')).toEqual(['10', '8', '3'])
+    expect(fought('tzeentch')).toEqual(['8', '6', '6'])
+
+    const vsProfiles = catalogue.vsProfiles!
+    const line = vsProfiles.lines[unitId]!
+    const older = {
+      ...catalogue,
+      vsProfiles: {
+        ...vsProfiles,
+        lines: { ...vsProfiles.lines, [unitId]: { ...line, weapons: line.weapons.map(({ equipmentName: _omitted, ...rest }) => rest) } },
+      },
+    }
+    expect(values(rosterDatasheet(older, data('khorne'), false, rules)!)).toEqual(['10', '8', '3'])
+  })
 
   // A record stating no combat block is no word that the rule takes no part: the simulator keeps listing it as not calculated.
   // VS Data v0.1.6 states Eagle's Eye's extra Wound, so the test drops that block to stand for a record without one.

@@ -1,4 +1,4 @@
-import { posthog, type BeforeSendFn, type CaptureLogOptions, type PostHogConfig, type Properties } from 'posthog-js'
+import { posthog, type BeforeSendFn, type CaptureLogOptions, type PostHogConfig } from 'posthog-js'
 import { version } from '../package.json'
 import { nativeAppUpdate, nativeBridgeVersion } from './client/nativeBridge'
 
@@ -279,14 +279,6 @@ export function setImpersonating(value: boolean) {
 export const dropWhileImpersonating: BeforeSendFn = (event) =>
   impersonating && event?.event !== 'admin_impersonation_stopped' ? null : event
 
-const held: [event: string, properties: Properties][] = []
-
-/** Captures now or once the SDK loads: the provider initialises it in an effect, after its children's effects on the first render. */
-export function captureWhenLoaded(event: string, properties: Properties) {
-  if (posthog.__loaded) posthog.capture(event, properties)
-  else held.push([event, properties])
-}
-
 const POSTHOG_SERVICE = { serviceName: 'praetorium', serviceVersion: version, environment: import.meta.env.MODE }
 
 export const POSTHOG_BROWSER_OPTIONS = {
@@ -301,9 +293,6 @@ export const POSTHOG_BROWSER_OPTIONS = {
   // Browser logs and metrics have always reported as `praetorium`, which saved log views and alerts filter on.
   logs: { ...POSTHOG_SERVICE, beforeSend: [dropBotLogs, maskLogUrls] },
   metrics: POSTHOG_SERVICE,
-  loaded: (client) => {
-    for (const [event, properties] of held.splice(0)) client.capture(event, properties)
-  },
 } satisfies Partial<PostHogConfig>
 
 export const STREAM_OVERLAY = /^\/battles\/[^/]+\/overlay\/?$/

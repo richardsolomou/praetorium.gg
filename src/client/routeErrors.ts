@@ -1,7 +1,6 @@
 import { CancelledError } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { version } from '../../package.json'
-import { captureWhenLoaded } from '../posthog'
 import { CONNECTION_LOST_MESSAGE, isFetchNetworkFailure, isModuleLoadFailure } from './networkErrors'
 import { OfflineRefusal } from './offline/offlineRefusal'
 import { newerRelease } from './releaseUpdate'
@@ -232,11 +231,11 @@ export function completedRouteRecovery(href: string, current = version) {
   const moduleAttempt = moduleRecoveryAttempt(href)
   if (moduleAttempt) {
     url.searchParams.delete(RECOVERY_PARAM)
-    captureWhenLoaded('route_recovery_completed', { failure_kind: 'module_load', recovery_attempt: moduleAttempt })
+    posthog.capture('route_recovery_completed', { failure_kind: 'module_load', recovery_attempt: moduleAttempt })
   }
   if (readSessionValue(ROUTER_RECOVERY_SESSION_KEY) !== null) {
     writeSessionValue(ROUTER_RECOVERY_SESSION_KEY, null)
-    captureWhenLoaded('route_recovery_completed', { failure_kind: 'module_load', trigger: 'router' })
+    posthog.capture('route_recovery_completed', { failure_kind: 'module_load', trigger: 'router' })
   }
   const inAddress = staleBuildMarker(href)
   const stale = inAddress ?? storedStaleBuildMarker()
@@ -244,7 +243,7 @@ export function completedRouteRecovery(href: string, current = version) {
   if (staleResolved) {
     url.searchParams.delete(STALE_BUILD_PARAM)
     writeSessionValue(STALE_BUILD_SESSION_KEY, null)
-    captureWhenLoaded('route_recovery_completed', { failure_kind: 'stale_build', recovery_attempt: stale.attempt })
+    posthog.capture('route_recovery_completed', { failure_kind: 'stale_build', recovery_attempt: stale.attempt })
   }
   return moduleAttempt || (staleResolved && inAddress) ? url.pathname + url.search + url.hash : null
 }
@@ -256,5 +255,5 @@ export function completedRouteRecovery(href: string, current = version) {
 export function notFoundPage(pathname: string, routePaths: readonly string[]) {
   const words = new Set(routePaths.flatMap((path) => path.split('/').filter((segment) => segment && !/[${]/.test(segment))))
   const segments = pathname.split('/').filter(Boolean)
-  captureWhenLoaded('page_not_found', { path: `/${segments.map((segment) => (words.has(segment) ? segment : ':id')).join('/')}` })
+  posthog.capture('page_not_found', { path: `/${segments.map((segment) => (words.has(segment) ? segment : ':id')).join('/')}` })
 }

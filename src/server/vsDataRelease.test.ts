@@ -1107,6 +1107,7 @@ it('joins option activations only to their menu and reads earlier saved labels',
         },
       ],
       alert: { rule: menu, id: first.id },
+      requiresOption: { rule: menu, id: second.id },
     },
   }
   const { effects } = compacted([
@@ -1149,6 +1150,11 @@ it('joins option activations only to their menu and reads earlier saved labels',
 
   const kept = effects['ability:test.activator']
   expect(textFactsOfVsData(kept).alertOption).toEqual({ ruleRecord: 'ability:test.stances', optionId: first.id, label: first.label })
+  expect(textFactsOfVsData(kept).requiresOption).toEqual({
+    ruleRecord: 'ability:test.stances',
+    optionId: second.id,
+    label: second.label,
+  })
   expect(textFactsOfVsData(effects['ability:test.stances']).recordsUnitOption).toBe(true)
   expect(textFactsOfVsData(effects['ability:test.other-stances']).recordsUnitOption).toBeUndefined()
   expect(textFactsOfVsData(effects['ability:test.reopen-menu']).reopensUnitOptions).toEqual(['ability:test.stances'])
@@ -1230,6 +1236,38 @@ it('preserves the incomplete target of a scoped Stratagem without addressed dura
   })
   expect(effects.stratagemCombat).toEqual({ target: 'friendly', targetIncomplete: true })
   expect(textFactsOfVsData(effects).stratagemCombat).toEqual({ target: 'friendly', targetIncomplete: true, duration: 'phase' })
+})
+
+it('keeps a Stratagem’s option identity without marking its target as incomplete', () => {
+  const menu = { kind: 'ability', id: 'test.stances' }
+  const option = { id: 'hold', label: 'Hold' }
+  const { effects } = compacted([
+    statingRecord(menu.id, {
+      combat: {
+        readings: [
+          {
+            choices: [
+              {
+                option: option.label,
+                conditions: [{ kind: 'option' }],
+                effects: [{ role: 'attacker', attacks: ['ranged'], weaponAbility: 'LETHAL HITS' }],
+              },
+            ],
+            default: 0,
+          },
+        ],
+        trees: [[{ reading: 0 }]],
+        contexts: { 'stratagem-shooting.one.known': 0 },
+      },
+      combatMetadata: [{ reading: 0, choice: 0, optionRef: { rule: menu, id: option.id } }],
+      optionIdentity: { choices: [option] },
+      stratagem: { target: { side: 'friendly', entity: 'unit', count: 1, more: true } },
+    }),
+  ])
+  expect(effects['ability:test.stances'].combatMetadata).toEqual([
+    { reading: 0, choice: 0, option: { ruleRecord: 'ability:test.stances', optionId: option.id, label: option.label } },
+  ])
+  expect(textFactsOfVsData(effects['ability:test.stances']).stratagemCombat).toEqual({ target: 'friendly' })
 })
 
 it('allows selection-only target remainders only at every incomplete friendly leaf', () => {

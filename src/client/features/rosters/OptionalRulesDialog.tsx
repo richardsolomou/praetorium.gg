@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { type OptionalRule, plays } from '../../../core/battle'
+import { type OptionalRule, plays } from '../../../core/battleFormat'
 import { Problem } from '../../components/Problem'
 
 type BorrowableDetachment = { id: string; name: string; points: number | null }

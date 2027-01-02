@@ -12,17 +12,37 @@ permissions:
   contents: read
 
 jobs:
-  unit:
+  unit-suites:
+    name: unit suites (${{ matrix.machine }})
     if: inputs.runtime
     runs-on: ubuntu-latest
+    strategy:
+      # Both machines finish, so one run reports every failing suite.
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          fetch-depth: 0
-      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: ./.github/actions/dependencies
       - uses: ./.github/actions/catalogue-sync
         with:
           r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
-      - run: pnpm test:unit
+      - run: node_modules/.bin/vitest run --config vitest.unit.config.ts --shard ${{ matrix.machine }}/2
+
+  unit:
+    # The check main requires by this name. It always reports, since a skipped check passes: a machine that failed, was
+    # cancelled or never ran has to fail it.
+    if: always() && inputs.runtime
+    needs: unit-suites
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every machine's suites
+        env:
+          RESULT: ${{ needs.unit-suites.result }}
+        run: test "$RESULT" = success

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type BattleState, type Command, commandRefusal, reduceBattle, stillFilling, undrawnSecondaries } from './battle'
+import { type BattleState, type Command, commandRefusal, reduceBattle } from './battle'
+import { undrawnSecondaries } from './battleSecondaries'
+import { stillFilling } from './battleSeats'
 import { battleDigest } from './battleDigest'
 import { rebasesOver } from './battleRebase'
 import { battleReport } from './battleReport'

@@ -69,8 +69,9 @@ export const legacyBattleScribeSchema = z.object({
   pointsTypeId: z.string(),
 })
 
-export const legacyIds = (raw: unknown) => {
-  const ids = new Map(Object.entries(legacyIdsSchema.parse(raw).ids))
+/** A test checks the maps read here against `legacyIdsSchema`, as doing it at load would hold up every page. */
+export const legacyIds = (raw: { ids: Readonly<Record<string, string>> }) => {
+  const ids = new Map(Object.entries(raw.ids))
   return (id: string) => ids.get(id) ?? id
 }
 

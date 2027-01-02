@@ -1,4 +1,4 @@
-import { isGameSize } from '../../../core/battle'
+import { isGameSize } from '../../../core/battleFormat'
 import { searchFlag } from '../../searchParams'
 
 export type MissionReference = 'mission-pack' | 'mission-matchup'

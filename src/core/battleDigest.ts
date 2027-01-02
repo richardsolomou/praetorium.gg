@@ -1,13 +1,6 @@
 import { listUnitCount } from './attachedUnits'
-import {
-  type BattleState,
-  type BuiltRoster,
-  type LoggedCommand,
-  type PlayerId,
-  sideCaptain,
-  sideDisposition,
-  sidePaintedPoints,
-} from './battle'
+import { type BattleState, type BuiltRoster, type LoggedCommand, type PlayerId, sidePaintedPoints } from './battle'
+import { sideCaptain, sideDisposition } from './battleSides'
 import { opposingSide } from './battlePrimitives'
 import { copiedArmy } from './rosterCopies'
 

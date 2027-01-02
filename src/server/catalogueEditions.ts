@@ -7,7 +7,7 @@ import { bookIdsOf, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { editionDirectory, readCatalogueComposition } from './catalogueComposition'
 import { readPricesRevisions } from './pricesRevisions'
 import { loadRules, loadRulesSteps } from './rules'
-import { type LoadedRules } from '../shared/rules'
+import type { LoadedRules } from '../shared/rules'
 import { factionsFor } from '../shared/factionReferences'
 import {
   CANONICAL_CATALOGUE_COMPILER_VERSION,
@@ -128,6 +128,9 @@ export function catalogueEditionLoaders(
   // Read per key and never held whole, so reading one version's package keeps no other version's reference alive.
   const packagedCanonical = (key: string) => loadEditionCanonicalCatalogue(directory, key)
   let factions: ReturnType<typeof factionsFor> | null | undefined
+  type Advertised = ReturnType<typeof factionsFor>['factions']
+  /** The same array until either list it joins is replaced, as readers hold what they work out from it by its identity. */
+  let battleFactions: { advertised: Advertised; books: LoadedCatalogue['factions']; named: Advertised } | undefined
   const loading = new Map<string, Stepwise<EditionContext>>()
   let prices: Record<string, string> | null | undefined
   let every: string | undefined
@@ -556,12 +559,15 @@ export function catalogueEditionLoaders(
     },
     battleFactions: () => {
       const advertised = allFactions()?.factions ?? []
+      const books = base()?.factions ?? []
+      if (battleFactions?.advertised === advertised && battleFactions.books === books) return battleFactions.named
       const ids = new Set(advertised.map(({ id }) => id))
-      const historical = (base()?.factions ?? []).flatMap(({ id }) => {
+      const historical = books.flatMap(({ id }) => {
         const faction = ids.has(id) ? null : factionFor(id)
         return faction ? [faction] : []
       })
-      return [...advertised, ...historical]
+      battleFactions = { advertised, books, named: [...advertised, ...historical] }
+      return battleFactions.named
     },
     catalogueFor: (catalogueId: string) => {
       const id = resolve(catalogueId)

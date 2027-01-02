@@ -4,7 +4,8 @@ import path from 'node:path'
 import type { z } from 'zod'
 import rawPin from '../shared/savedPicks.pin.json' with { type: 'json' }
 import rawBattlePin from '../shared/battlePicks.pin.json' with { type: 'json' }
-import { type BuiltRoster, fieldedPicks, type LoggedCommand, type Roster } from '../core/battle'
+import type { BuiltRoster, LoggedCommand, Roster } from '../core/battle'
+import { fieldedPicks } from '../core/printedDefaults'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'

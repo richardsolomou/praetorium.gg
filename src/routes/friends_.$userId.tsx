@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { FriendPage } from '../client/features/friends/FriendPage'
-import { battlesWithQuery } from '../client/features/friends/PlayedWith'
+import { battlesWithQuery } from '../client/features/friends/playedWithQueries'
 import { sitePageHead } from '../client/linkPreview'
 import { deploymentsQuery, friendshipsQuery, meQuery, playerProfileQuery } from '../client/queries'
 

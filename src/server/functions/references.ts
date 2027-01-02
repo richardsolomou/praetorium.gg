@@ -13,11 +13,11 @@ import { terrainMatchupIds } from '../../contracts/terrainReference'
 import { type GlobalSearchResult, searchEverything } from '../globalSearch'
 import { mutationRpc, rpc } from '../rpc'
 import { abilityFieldsIn, OWN_SEARCH_BATTLES, ownSearchLists, type OwnSearchData } from '../../core/referenceSearch'
-import { datasheetCombatant, weaponAbilityRulesIn } from '../../shared/rosterCombatRules'
+import { weaponAbilityRulesIn } from '../../shared/rosterCombatRules'
+import { servedDatasheetCombatant } from '../heldCombatants'
 import { frozenBattleCombatants } from '../battleCombatants'
-import { servedVsDataSummaries, servedVsDataUnits } from '../servedVsData'
+import { servedVsDataSummaries } from '../servedVsData'
 import { abilitySummariesById, ruleSummaryFinder } from '../referenceSummaries'
-import { withVsDataSaves } from '../../shared/vsDataSaves'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
 import type { VsDataUnits } from '../../shared/vsData'
 import { vsOfferedPicksOf } from '../../shared/vsDataPicks'
@@ -219,8 +219,7 @@ export const combatantDatasheet = createServerFn({ method: 'POST' })
       // reads it again; an older tab reads the unit bare.
       const answer = async () => {
         if (frozen !== undefined) return frozen && { ...frozen, ...(loaded ? { weaponAbilityRules: weaponAbilityRulesIn(loaded) } : {}) }
-        const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
-        return combatant && withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId))
+        return loaded && servedDatasheetCombatant(loaded, data)
       }
       const combatant = await answer()
       return data.freezeStatus ? { combatant, ...(read === 'pending' ? { pending: true as const } : {}) } : combatant

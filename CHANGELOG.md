@@ -1,5 +1,33 @@
 # praetorium
 
+## 1.16.5 (2027-01-02)
+
+### Patch Changes
+
+- ff87c3b: [battles] See and press everything on your side of a battle while you hold your phone sideways.
+
+## 1.16.4 (2027-01-02)
+
+### Patch Changes
+
+- 69cd0d9: [rosters] Discover's filters, counts and tournament lists answer sooner, so you find a list to copy with less waiting.
+- 69cd0d9: [events] A group's leaderboard and battles open sooner, even for a group with hundreds of games played.
+- 69cd0d9: [app] A link's preview picture shows sooner when several people or apps open the same link.
+- 69cd0d9: [simulator] Running a matchup again, or going back to a unit you just compared, answers almost at once.
+
+## 1.16.3 (2027-01-02)
+
+### Patch Changes
+
+- 5eb9a0b: [app] Pages load far less code before they respond to taps, most of all battles, home and your rosters.
+
+## 1.16.2 (2027-01-02)
+
+### Patch Changes
+
+- b7972c3: [battles] Start the Favoured Ka’tah: Salvus switch on when the unit picked Salvus in the battle.
+- c24da22: [simulator] Damage estimates now count weapon mode bonuses, replacement abilities, and each Daemon Prince's chosen allegiance.
+
 ## 1.16.1 (2027-01-01)
 
 ### Patch Changes
@@ -2207,205 +2235,3 @@
 ### Patch Changes
 
 - 8fefef2: [app] Support reply emails now show the team's formatting, links and lists cleanly instead of stray backslashes and Markdown marks.
-
-## 0.347.1 (2026-12-19)
-
-### Patch Changes
-
-- 60806c0: [app] The privacy policy now explains that emails about a reply to your feedback can carry the reply, and who handles them.
-
-## 0.347.0 (2026-12-19)
-
-### Minor Changes
-
-- e42bffd: [app] Our answers to your feedback can be replied to by email
-
-## 0.346.5 (2026-12-19)
-
-### Patch Changes
-
-- 21efc00: [app] A datasheet's page now groups its abilities as the roster editor does: core and faction abilities as chips, then the datasheet's own abilities, then its keywords.
-- ca47241: [app] A datasheet page's Model photos and Something wrong? buttons are now icons, named in their tooltips.
-
-## 0.346.4 (2026-12-19)
-
-### Patch Changes
-
-- a811098: [app] Supporters get the Discord Supporter role again even when one Ko-fi payment has no matching Discord member.
-
-## 0.346.3 (2026-12-19)
-
-### Patch Changes
-
-- 4384902: [app] Supporters with a linked Discord account now get the Supporter role in the Praetorium Discord server.
-
-## 0.346.2 (2026-12-19)
-
-### Patch Changes
-
-- 45a0140: [reference] The Orders box on Ciaphas Cain, Sergeant Harker, Iron Hand Straken, Hell's Last, the Front-line Commander and the Sentinel Commander is no longer empty: it says how many Orders each can give, and to which units.
-- 45a0140: [simulator] Fangs of the Brood, Touch of the Arkifane and the Death Guard Plague Drones' Death's Heads now count in the simulator.
-
-## 0.346.1 (2026-12-19)
-
-### Patch Changes
-
-- 0bea5c4: [app] Signing out of the app now stops notifications on that phone even when the app could not unregister it first, and turning them off in the phone's settings unregisters it at the next launch.
-
-## 0.346.0 (2026-12-19)
-
-### Minor Changes
-
-- e910007: [battles] Battles can use the Combat Patrol mission pack, where each side scores its own patrol's primary
-
-## 0.345.6 (2026-12-19)
-
-### Patch Changes
-
-- 77ac888: [reference] A transport's Firing Deck now shows the same number in its abilities and its Transport section, and a printed Transport ability no longer repeats the capacity below it.
-
-## 0.345.5 (2026-12-19)
-
-### Patch Changes
-
-- 5847923: [rosters] Black Templars Gladiator Valiants charge for their two standard multi-meltas again, as the current rules price them: 165 points, not 145.
-
-## 0.345.4 (2026-12-19)
-
-### Patch Changes
-
-- 0f9f4d1: [reference] Each Combat Patrol primary mission names the Detachment that plays it, so the two Adeptus Custodes primaries read apart.
-- 0f9f4d1: [reference] The Thousand Sons Kairos Fateweaver sheet shows its own One Head Looks Forward, not the Index sheet's Tactical Leader.
-- 8a60b37: [simulator] In a Khorne Daemonkin army, Blood Legions units now get Blessings of Khorne once Blood Tithe's Might of Khorne is active.
-- 8a60b37: [reference] Strategic Commander now says you get no Command point while your Warlord is destroyed.
-- 0f9f4d1: [simulator] Thundercharge's switch names the wargear it needs, the bellatus reaper chainsword and the thundershock spear.
-- 8a60b37: [reference] The World Eaters page now lists Pact of Blood, the army rule that keeps Blood Legions from being chosen as your Army Faction.
-
-## 0.345.3 (2026-12-19)
-
-### Patch Changes
-
-- 30fcc1e: [battles] Drawing cards just before closing the app on a phone now syncs the next time you open it, along with any changes made after it.
-
-## 0.345.2 (2026-12-19)
-
-### Patch Changes
-
-- ff50c70: [reference] Datasheets now show the army rules a unit carries that the imported datasheet leaves out, such as Pact of Blood on World Eaters daemons. A Watch Master or Watch Captain Artemis as Warlord now gains 1CP each battle round from Transhuman Strategist, and Valerian from Aquila Commander.
-
-## 0.345.1 (2026-12-19)
-
-### Patch Changes
-
-- 6f22fe8: [app] A shared link to Praetorium or one of its pages now shows the app on a phone, and chat apps load the new picture instead of an old saved one.
-- 5a7a0b0: [app] Shared army lists, players and datasheets now show their points and record the way the app does, with the Praetorium name on top.
-
-## 0.345.0 (2026-12-19)
-
-### Minor Changes
-
-- a8bcbf7: [rosters] Four more units to build with, including the Corsair Reaver Band and Chaos Lord on Steed of Slaanesh
-
-## 0.344.9 (2026-12-19)
-
-### Patch Changes
-
-- df6beb7: [battles] Several quick battle changes made just before closing the app on a phone now all sync, in order, the next time you open it.
-
-## 0.344.8 (2026-12-19)
-
-### Patch Changes
-
-- 8c81d07: [reference] Links to the core rules inside a rule's summary are now underlined, so they read as links without relying on colour.
-- b35b794: [reference] Datasheet pages now show what each ability does, and assistants get the same summaries for Enhancements and upgrades in search, unit options, unit lists and enhancement comparisons, and are told which argument names a tool takes when a call gets one wrong.
-
-## 0.344.7 (2026-12-19)
-
-### Patch Changes
-
-- 4e7e728: [reference] Combat Patrol has its own mission pack page, listing the primary mission each Detachment plays, and search finds those primaries.
-
-## 0.344.6 (2026-12-19)
-
-### Patch Changes
-
-- 9435c25: [battles] A battle change made just before closing the app on a phone now syncs the next time you open it, rather than being lost.
-- f84a004: [assistant] Connected apps' access tokens now work only under the approval that issued them, so an assistant may ask you to sign in to Praetorium again once.
-- ae927df: [reference] Datasheets get the latest unit data updates again, and an older version of the app shows unit compositions and loadouts offline once it updates.
-- d464e4e: [battles] Under a mission twist that gives both sides one primary, Start battle now waits until you choose or roll that primary, and the setup bar lists it as what is left.
-- 4e0de61: [simulator] A Knight Destrier gets Thundercharge only while it carries both its bellatus reaper chainsword and its thundershock spear.
-
-## 0.344.5 (2026-12-19)
-
-### Patch Changes
-
-- 9745056: [app] In the mobile app, a shelf count you change after moving wanted models now waits for that move to sync, and waits for your review if the move is refused and you discard it.
-- 8968e79: [rosters] A unit carrying two of a piece of wargear that adds to its bearer's characteristics now counts both, so a Commander in Coldstar Battlesuit with two Shield Drones has 8 Wounds on its datasheet and in the combat simulator.
-
-## 0.344.4 (2026-12-19)
-
-### Patch Changes
-
-- 0327257: [rosters] A unit whose saved loadout can no longer be read now asks you to reset its options, even where it kept older choices, instead of quietly showing a different loadout.
-- 9195117: [rosters] A unit's datasheet in your list now shows the keywords its wargear and detachment change, such as Tzeentch and Fly on a Daemonic Charioteer with Daemon of Change in place of Slaanesh.
-
-## 0.344.3 (2026-12-19)
-
-### Patch Changes
-
-- 733e902: [battles] **Skip setup with sample armies** on a new draft starts a practice battle at round 1 with the sample armies, kept out of your record.
-
-## 0.344.2 (2026-12-19)
-
-### Patch Changes
-
-- 88e6e13: [reference] Datasheets now say whether the unit has the keyword an army rule is named for, so a Trygon listing Synapse no longer reads as a SYNAPSE unit.
-- 2b90f7f: [battles] A Dedicated Transport carrying only units with Scouts now shows Scouts in your list and can make the Scouts move before the first turn.
-
-## 0.344.1 (2026-12-19)
-
-### Patch Changes
-
-- ac3d2fe: [app] A collection file exported from Praetorium now imports back with the datasheets that are no longer in the rules.
-- f6794be: [app] Moving wanted models onto your shelf now stops at the shelf's 10,000-model limit instead of losing the rest, and says so beside the button when the move fails.
-- bc66a31: [app] A player with only a wishlist now shows a Collection tab to visitors, who read that the shelf is empty rather than a prompt to fill it.
-
-## 0.344.0 (2026-12-19)
-
-### Minor Changes
-
-- 8ed3508: [battles] CP from a roll or an event can be claimed under the rule that gives it, and the battle report names it
-
-### Patch Changes
-
-- a583cbd: [assistant] Assistants comparing two rosters can now switch on a Detachment rule that reads differently on different units, such as Cold Fervour, by naming its options instead of being refused.
-- fb2f93c: [assistant] Connected apps now shows when a reconnected app was last used from its first request, even straight after an account recovery or a quick disconnect.
-- 6941760: [assistant] Assistants now take an enhancement by any name Praetorium prints for it, such as Dread Majesty or Dread Majesty (Aura), and the roster builder and assistants no longer offer Null Nodules or other enhancements the current rules retired, while lists that already hold one keep it.
-- 9a0e67b: [simulator] Against a single model, a unit's weapons now attack in the order that does the most damage, which can raise its average damage slightly.
-- ff1eb88: [assistant] Assistants now see what each transport carries when reading unit options, and checking a roster flags a unit saved as starting in a transport that can't carry it.
-- 5aa3e90: [simulator] A unit with four or more weapons in a phase now gets the same result however its datasheet lists them, which can move its numbers slightly either way.
-
-## 0.343.30 (2026-12-19)
-
-### Patch Changes
-
-- 858e038: [simulator] Switching off a leader's rule that gives its unit a weapon ability, such as a Deathwing Strikemaster's Tactical Precision, now takes that ability away from the whole unit in combat estimates.
-- a46926e: [simulator] A weapon's Hunter mode now reads the same way for every weapon, such as "Multi-melta HUNTER:Monster/Vehicle", in the simulator's mode choices and on datasheets.
-- b428f49: [battles] Leaving a battle just after the last army joins no longer marks it Needs review once you are back online.
-- 79240e9: [assistant] The reference API's description now lists every field its answers include, such as who may take each Enhancement.
-- e0700fe: [reference] Wargear options on datasheets now say every limit on a choice, such as a smaller maximum in a smaller unit, a choice every model must take alike, a choice that needs another one first, and only one of several choices.
-
-## 0.343.29 (2026-12-19)
-
-### Patch Changes
-
-- 31a48e6: [assistant] When an assistant edits a unit you saved before its current army data, such as renaming it, the unit now keeps its wargear instead of saving without it.
-- 993788c: [battles] A pick you make for a whole unit on a device still running an older version of the app now shows everywhere, and a pick you make for part of a unit no longer clears that list's picks in your other battles.
-
-## 0.343.28 (2026-12-19)
-
-### Patch Changes
-
-- ecb0eed: [battles] **See a sample** on Battles opens a game already under way, so you can try the battle tracker without setting one up or signing in.
-- 8fcae49: [reference] In Plan deployment, a large unit's sight shade now fills in a few models at a time on slower phones, and follows a move or a switch to one model without waiting for the whole unit first.
-- d643908: [rosters] In the iOS app, a library sort or grouping you set back to its default now stays that way after the app restarts or updates.

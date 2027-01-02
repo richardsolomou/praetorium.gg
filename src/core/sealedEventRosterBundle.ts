@@ -1,5 +1,6 @@
 import { joiningKind } from './attachmentRows'
-import { type BuiltRoster, battleSizeTitle, builtDetachments, pointsSpent, type Roster, type SubmittedUnit } from './battle'
+import type { BuiltRoster, Roster, SubmittedUnit } from './battle'
+import { battleSizeTitle, pointsSpent, builtDetachments } from './battleFormat'
 import { type ListTextRoster, type ListTextUnit, readableWargear, toListText } from './listText'
 
 export const SEALED_COPIES_NOTICE = 'Sealed copies as revealed; later edits to players’ saved rosters are not included.'

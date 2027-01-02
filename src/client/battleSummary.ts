@@ -87,3 +87,9 @@ export function summarySides(battle: BattleSummary): SummarySide[] {
     }
   })
 }
+
+/** The reader's side first. */
+export function readerSides(battle: BattleSummary, viewerId?: string) {
+  const sides = summarySides(battle)
+  return sides[1]?.seats.some(({ player }) => player.id === viewerId) ? [sides[1], sides[0]] : sides
+}

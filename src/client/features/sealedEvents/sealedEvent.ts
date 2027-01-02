@@ -9,7 +9,7 @@ import {
   type SealedEventAllowance,
   type SealedEventEntryView,
 } from '../../../core/sealedEvent'
-import { pointsLabel } from '../../../core/battle'
+import { pointsLabel } from '../../../core/battleFormat'
 import type { TableShape } from '../../../core/tableShape'
 import type { openSealedEvent } from '../../functions'
 import { sealedEventReadsKey, sealedEventsKey, outdatedSealedEventEntriesKey } from '../../queries'

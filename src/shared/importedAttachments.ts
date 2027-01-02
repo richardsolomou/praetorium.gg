@@ -81,6 +81,7 @@ export function attachGroups(
   // Judged in the whole list with each unit's loadout, since a Leader's wargear gives or takes away
   // hosts, and read at each unit's place, before pricing says each message once.
   const refusalsOf = (linked: readonly RosterPick[]) => {
+    if (!linked.length) return []
     const places = new Set(linked.map((member) => units.indexOf(member)))
     return rosterAttachmentErrors({ ...list, disposition: null, waivedRules: ['warlord'], limit: 2000, units }, loaded).filter(
       (error) => error.kind === 'link' && places.has(error.position),
