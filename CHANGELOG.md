@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.18.11 (2027-01-02)
+
+### Patch Changes
+
+- b263d1d: [rosters] Tap anywhere on a section heading to fold or open it.
+
 ## 1.18.10 (2027-01-02)
 
 ### Patch Changes
