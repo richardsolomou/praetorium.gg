@@ -173,6 +173,9 @@ export function SimulatorBody({
   const settings = useRef(initial?.matchup)
   const readSettings = useCallback(() => settings.current, [])
   const rosterRequests = useRef<number[]>([])
+  const body = useRef<HTMLDivElement>(null)
+  /** The side last replaced, whose new card takes the focus its old one held. */
+  const replaced = useRef<number | null>(null)
   const newRequest = (index: number) => (rosterRequests.current[index] = (rosterRequests.current[index] ?? 0) + 1)
   const [problem, setProblem] = useState<string | null>(null)
   const queryClient = useQueryClient()
@@ -214,6 +217,18 @@ export function SimulatorBody({
     const roster = fieldedRoster(side)
     return { side: side?.roster && !roster ? null : side, roster }
   })
+  const waiting = loadingRoster || offered.pending
+  useEffect(() => {
+    const index = replaced.current
+    if (index === null || waiting) return
+    replaced.current = null
+    // The press was on a control the new matchup took away, unless the player has moved on since.
+    if (!document.activeElement?.contains(body.current)) return
+    const attacks = index === (session.state?.swapped ? 1 : 0)
+    body.current
+      ?.querySelector<HTMLElement>(`[data-onboarding='simulator-${attacks ? 'attacker' : 'defender'}'] [data-slot=combobox-trigger]`)
+      ?.focus({ preventScroll: true })
+  }, [session, waiting])
   // A linked roster this player does not otherwise list, such as another player's roster they opened.
   const listed = new Set([
     ...contextKeys,
@@ -235,6 +250,7 @@ export function SimulatorBody({
   /** Places 0 and 1 are the two sides, and those after them the units attacking beside the attacker. */
   const setSide = (index: number, side: SessionSide | null) => {
     newRequest(index)
+    if (index < 2) replaced.current = index
     // The two sides are as they were for a unit beside the attacker, so the matchup between them keeps its settings.
     if (index < 2) settings.current = undefined
     setSession((current) => {
@@ -384,9 +400,9 @@ export function SimulatorBody({
         },
         matchup: (
           // Named here, over the recent matchups too, so the result's column and bar read one width.
-          <div className="@container/simulator space-y-6 [&_[aria-label='Combat_matchup']>:first-child]:border-t-0">
+          <div ref={body} className="@container/simulator space-y-6 [&_[aria-label='Combat_matchup']>:first-child]:border-t-0">
             {problem ? <output className="block text-sm text-dim">{problem}</output> : null}
-            {loadingRoster || offered.pending ? (
+            {waiting ? (
               <p className="part p-4 text-sm text-dim">{loadingRoster ? 'Loading roster…' : 'Loading units…'}</p>
             ) : (
               <CombatSimulatorMatchup

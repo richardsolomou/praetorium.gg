@@ -1333,6 +1333,8 @@ test('benchmark targets attack an empty defender’s choice, and one with its ow
     .getByRole('button', { name: 'Necron Warriors', exact: true })
     .click()
   await expect(page.getByLabel('Defender models', { exact: true })).toHaveText('20')
+  // The press took its own button away, so the keyboard goes on from the unit it chose.
+  await expect(page.getByRole('combobox', { name: 'Defender unit', exact: true })).toBeFocused()
 })
 
 test('initial unit loading reserves every member control', async ({ page }) => {
