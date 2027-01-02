@@ -179,7 +179,7 @@ export function ChoiceCard({
         points={change ?? option.points}
         each={bodies > 1 && (mode !== 'whole' || change === undefined)}
         optional={lone || mode === 'toggle'}
-        muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
+        muted={!taken && !open}
         annotation={
           <>
             {allows}

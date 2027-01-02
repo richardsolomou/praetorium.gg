@@ -48,6 +48,7 @@ type Described = { abilities: Datasheet['abilities']; rules: Datasheet['keywordR
 /** A choice the player can change is the only thing in the loadout drawn as a card; what it only reads sits on hairlines. */
 const OPTION = 'overflow-hidden rounded-lg border'
 const PICKED = 'border-parchment/70 bg-parchment/5'
+const READ_ONLY = 'border-t border-edge'
 
 export function PoolStepper({
   name,
@@ -241,7 +242,7 @@ export function WargearRow({
       data-fallen={fallen || undefined}
       data-taken={count > 0 || undefined}
       data-sought={standing?.sought(carries) || undefined}
-      className={`${OPTION} scroll-mt-2.5 print:break-inside-avoid ${count && highlightSelection ? PICKED : 'border-edge'} ${fallen || muted ? 'opacity-50' : ''} ${optional ? 'border-dashed' : ''} ${onSelect ? 'cursor-pointer hover:bg-raised' : ''}`}
+      className={`${highlightSelection || onSelect ? `${OPTION} ${count && highlightSelection ? PICKED : 'border-edge'}` : READ_ONLY} scroll-mt-2.5 print:break-inside-avoid ${fallen || muted ? 'opacity-50' : ''} ${optional ? 'border-dashed' : ''} ${onSelect ? 'cursor-pointer hover:bg-raised' : ''}`}
       {...(onSelect
         ? {
             role: 'button',

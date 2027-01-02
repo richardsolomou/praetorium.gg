@@ -143,8 +143,8 @@ it('names the class of an unexplained failure, never its message', async () => {
 })
 
 it('counts a read that ran out of time as a timeout', async () => {
-  await failedRead(['release'], new DOMException('signal timed out', 'TimeoutError'))
-  expect(capture).toHaveBeenCalledWith('query_load_failed', { query: 'release', reason: 'timeout', offline: false })
+  await failedRead(['faction'], new DOMException('signal timed out', 'TimeoutError'))
+  expect(capture).toHaveBeenCalledWith('query_load_failed', { query: 'faction', reason: 'timeout', offline: false })
 })
 
 it('counts a refused response with its status', async () => {
@@ -157,10 +157,13 @@ it('counts a refused response with its status', async () => {
   })
 })
 
-it('does not count a release check the connection dropped', async () => {
-  await failedRead(['release'], new TypeError('Load failed'))
-  expect(capture).not.toHaveBeenCalled()
-})
+it.each([new TypeError('Load failed'), new DOMException('signal timed out', 'TimeoutError')])(
+  'does not count a release check the connection dropped or outlasted: %s',
+  async (error) => {
+    await failedRead(['release'], error)
+    expect(capture).not.toHaveBeenCalled()
+  },
+)
 
 it('does not count a read refused for a lapsed session', async () => {
   await failedRead(['me'], new Error(SIGN_IN_REQUIRED))
