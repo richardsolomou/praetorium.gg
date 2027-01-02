@@ -44,6 +44,7 @@ type BuilderUnitCardProps = {
   alliedFaction: ComponentProps<typeof UnitCard>['alliedFaction']
   selected: boolean
   alertCount?: number
+  onPress?: (index: number) => void
   onSelect: (index: number) => void
   onDetach: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
@@ -120,6 +121,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   alliedFaction,
   selected,
   alertCount,
+  onPress,
   onSelect,
   onDetach,
   onAttach,
@@ -139,6 +141,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       status={status}
       alliedFaction={alliedFaction}
       selected={selected}
+      onPress={onPress && (() => onPress(index))}
       onSelect={() => onSelect(index)}
       {...rosterUnitMenu(index, menu)}
       joined={joined.map((row) => ({ ...row, onAct: () => onDetach(row.detach) }))}

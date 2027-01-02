@@ -57,9 +57,11 @@ export function PoolStepper({
   onAdd,
   onRemove,
   blocked,
+  range,
 }: {
   name: string
   count: number
+  range?: { min: number; max: number }
   editable: boolean
   disabled?: boolean
   onAdd?: () => void
@@ -77,6 +79,7 @@ export function PoolStepper({
     <Stepper
       label={name}
       count={count}
+      eager={range}
       onAdd={disabled ? undefined : onAdd}
       onRemove={disabled ? undefined : onRemove}
       blocked={disabled ? null : blocked}
@@ -644,6 +647,7 @@ export function SpreadChoice({
               <PoolStepper
                 name={option.name}
                 count={option.count}
+                range={option}
                 editable={editable}
                 disabled={controlsDisabled}
                 onAdd={changeBy(more(option), choice.key, onSpread)}

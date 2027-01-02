@@ -31,12 +31,15 @@ export function RosterListRow({
   points,
   start,
   selected,
+  onPress,
   onSelect,
 }: {
   members: ListMember[]
   points: number
   start?: StartTag
   selected: number | null
+  /** Told as a press on a unit begins, which may yet become a scroll. */
+  onPress?: (index: number) => void
   onSelect?: (index: number) => void
 }) {
   const current = members.some((member) => member.index === selected)
@@ -65,6 +68,7 @@ export function RosterListRow({
           className="absolute inset-0 cursor-pointer"
           aria-label={host.name}
           aria-pressed={host.index === selected}
+          onPointerDown={onPress && (() => onPress(host.index))}
           onClick={() => onSelect(host.index)}
         />
       ) : null}
@@ -72,7 +76,7 @@ export function RosterListRow({
         {members.map((member, at) => (
           <Fragment key={member.index}>
             {at ? <span className="text-faint"> + </span> : null}
-            <Member member={member} selected={member.index === selected} onSelect={named} />
+            <Member member={member} selected={member.index === selected} onPress={onPress} onSelect={named} />
           </Fragment>
         ))}
         {start ? (
@@ -106,7 +110,17 @@ export function RosterListRow({
   )
 }
 
-function Member({ member, selected, onSelect }: { member: ListMember; selected: boolean; onSelect?: (index: number) => void }) {
+function Member({
+  member,
+  selected,
+  onPress,
+  onSelect,
+}: {
+  member: ListMember
+  selected: boolean
+  onPress?: (index: number) => void
+  onSelect?: (index: number) => void
+}) {
   const label = (
     <>
       {member.warlord ? <Crown className="mr-1 inline size-3 -translate-y-px fill-current text-info" aria-label="Warlord" /> : null}
@@ -123,6 +137,7 @@ function Member({ member, selected, onSelect }: { member: ListMember; selected: 
           type="button"
           className={`cursor-pointer text-left hover:text-parchment print:inline! ${selected ? 'text-parchment' : 'text-bone'}`}
           aria-pressed={selected}
+          onPointerDown={onPress && (() => onPress(member.index))}
           onClick={() => onSelect(member.index)}
         >
           {label}

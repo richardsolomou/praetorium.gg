@@ -1,11 +1,11 @@
 import { isWarlordToggle } from '../../../core/unitChoices'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CompactLoadout } from './builder/compactLoadout'
-import { useRouterState } from '@tanstack/react-router'
+import { useRouter, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { flushSync } from 'react-dom'
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, startTransition, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnitCount } from '../../../core/attachedUnits'
 import type { BuiltRoster, Secondary } from '../../../core/battle'
@@ -21,13 +21,14 @@ import type { Datasheet } from '../../../contracts/catalogue'
 import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { factionIndexQuery, factionQuery, type Fielded, meQuery, setupPriceQuery, unitsQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
+import { afterInitialScreen } from '../../offline/background'
 import { readStoredValue, useStoredValue, writeStoredValue } from '../../storedValue'
 import { DatasheetPanel } from './builder/DatasheetPanel'
 import { Picker } from './builder/Picker'
 import { shownKind } from './builder/pickerRows'
 import { usePickerFilters } from './usePickerFilters'
 import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
-import { Pane } from './builder/Pane'
+import { Pane, type PaneHandle } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
 import { canAddCopy, draftModels, heldCopies, nextCopyPoints, unitLimitMessage, unitLimitNote, usePicks } from './builder/usePicks'
@@ -193,6 +194,8 @@ export type FrozenRoster = {
 }
 
 const READ_ONLY_PREFERENCE = 'praetorium.roster-read-only'
+/** How long a touch is down before it is taken for a press: one that scrolls is cancelled by about then. */
+const SCROLL_TELLS_MS = 40
 const NO_VARIANTS: readonly RosterVariant[] = []
 
 const leaveRead = () => writeStoredValue(READ_ONLY_PREFERENCE, 'false')
@@ -208,9 +211,9 @@ function announceSwitchToEdit(unitName: string) {
 }
 
 /** A Combat Patrol is a fixed force, read on a screen of its own; every other list is built here. */
-export function ListBuilder(props: Props) {
+export const ListBuilder = memo(function ListBuilder(props: Props) {
   return isPatrolList(props.initial) && !props.frozen ? <PatrolRoster {...props} /> : <PointsListBuilder {...props} />
-}
+})
 
 function PointsListBuilder({
   prep,
@@ -277,6 +280,7 @@ function PointsListBuilder({
     showing,
     setShowing,
     wideWorkspace,
+    loadoutInline,
     workspaceMeasured,
     paneHistory,
     closePane,
@@ -314,7 +318,9 @@ function PointsListBuilder({
   const compactLoadout = useCompactLoadout()
   const frozenReference = Boolean(frozen) || (!editable && !resolvePersistedRoster)
   const pickerOpen = editable && (wideWorkspace || showing === 'picker')
-  const pickerEnabled = workspaceMeasured && pickerOpen
+  const [pickerAhead, setPickerAhead] = useState(false)
+  const pickerDrawn = pickerOpen || (pickerAhead && building)
+  const pickerEnabled = workspaceMeasured && pickerDrawn
 
   const savedId = initial.id
   const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(
@@ -330,6 +336,14 @@ function PointsListBuilder({
     writeStoredValue(READ_ONLY_PREFERENCE, String(next))
     if (next && showing === 'picker') closePane()
   }
+  const [pressed, setPressed] = useState<number | null>(null)
+  /** The unit whose drawing ahead is under way, and whether the press on it has since ended in a tap. */
+  const drawing = useRef<{ index: number; tapped: boolean } | null>(null)
+  const pressTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // What the unit pane holds: the unit open in it, or behind a phone's roster the one being pressed, drawn before the press ends.
+  const ahead = !loadoutInline && showing !== 'loadout' && pressed !== null
+  const paneIndex = ahead ? pressed : selected
+  const panePreview = ahead ? null : preview
   const toggleWaivedRule = useCallback(
     (rule: FormatRuleId) => setSetup((current) => ({ ...current, waivedRules: withMember(current.waivedRules, rule) })),
     [],
@@ -364,7 +378,16 @@ function PointsListBuilder({
 
   const deviceCopyTakenIn = useDeviceCopyTakenIn(me && editable && !guest ? savedId : undefined, initial.updatedAt)
   const fielding = useMemo((): Fielded => (frozen ? { at: frozen.fieldedAt } : false), [frozen])
-  const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks, settles: deviceCopyTakenIn })
+  const price = useRosterPrice({
+    setup,
+    picks,
+    positioned,
+    editable,
+    frozen: fielding,
+    selected: paneIndex,
+    setPicks,
+    settles: deviceCopyTakenIn,
+  })
   const {
     priced,
     units,
@@ -380,6 +403,7 @@ function PointsListBuilder({
     firstPicks,
     evaluatedPicks,
   } = price
+  const askPriceAgain = useCallback(() => void retryPrice(), [retryPrice])
   // A price that settled with nothing, as when the catalogue can't be read, is as failed as one that errored.
   const priceUnanswered = priceFailed || (!priceLoading && !pricePending && priced === null)
   const held = useMemo(() => heldCopies(picks, listedAs), [picks, listedAs])
@@ -463,6 +487,17 @@ function PointsListBuilder({
     onLend: editable && guest ? () => account.ask('lend') : savedId && (editable || locked) ? () => setLending(true) : undefined,
   }
   const rosterLoading = !frozen && priceLoading && picks.length > 0
+  const router = useRouter()
+  const drawsPickerAhead = building && workspaceMeasured && !wideWorkspace && !pickerAhead && Boolean(priced)
+  useEffect(() => {
+    if (!drawsPickerAhead) return
+    return afterInitialScreen(router, () => startTransition(() => setPickerAhead(true)), 500)
+  }, [drawsPickerAhead, router])
+  const drawsUnitAhead = workspaceMeasured && !loadoutInline && showing === null && pressed === null && !frozen && units.length > 0
+  useEffect(() => {
+    if (!drawsUnitAhead) return
+    return afterInitialScreen(router, () => startTransition(() => setPressed((current) => current ?? 0)), 1_000)
+  }, [drawsUnitAhead, router])
   // The pencils beside a unit's size and loadout switch to Edit, and so does adding a unit.
   const reading = editable && !building
   // Reads the stored preference rather than `reading`, because a page opened on an add request can add before hydration
@@ -521,10 +556,52 @@ function PointsListBuilder({
   )
   const priceLoadouts = useCallback((loadouts: readonly RosterPick[]) => setupPriceQuery(setup, loadouts), [setup])
   const factions = factionIndex?.factions
-  const selection = useRef({ picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions })
+  const loadoutPane = useRef<PaneHandle>(null)
+  const pickerPane = useRef<PaneHandle>(null)
+  const drawnAhead = ahead ? pressed : null
+  const selection = useRef({ picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions, ahead: drawnAhead })
   useLayoutEffect(() => {
-    selection.current = { picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions }
-  }, [picks, updateLoadoutHistory, workspacePath, pickUnits, faction, factions])
+    selection.current = { picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions, ahead: drawnAhead }
+  }, [picks, updateLoadoutHistory, workspacePath, pickUnits, faction, factions, drawnAhead])
+  const prepareUnit = useCallback((index: number) => {
+    if (drawing.current?.tapped) return
+    clearTimeout(pressTimer.current)
+    pressTimer.current = setTimeout(() => {
+      if (selection.current.ahead === index) return
+      drawing.current = { index, tapped: false }
+      startTransition(() => setPressed(index))
+    }, SCROLL_TELLS_MS)
+    window.addEventListener('pointercancel', () => clearTimeout(pressTimer.current), { once: true })
+  }, [])
+  const openUnit = useCallback(
+    (index: number, byPress = false) => {
+      setPressed(index)
+      setPreview(null)
+      setSelected(index)
+      setShowing('loadout')
+      const { picks: currentPicks, updateLoadoutHistory: updateHistory, workspacePath: currentWorkspace } = selection.current
+      const selectedKey = currentPicks[index]?.key
+      if (selectedKey !== undefined) updateHistory({ workspace: currentWorkspace, pane: 'loadout', selectedKey }, byPress)
+    },
+    [setPreview, setSelected, setShowing],
+  )
+  const showDrawnUnit = useCallback(
+    (index: number) => {
+      loadoutPane.current?.show()
+      startTransition(() => openUnit(index, true))
+    },
+    [openUnit],
+  )
+  useLayoutEffect(() => {
+    if (drawnAhead === null || drawing.current?.index !== drawnAhead) return
+    const { tapped } = drawing.current
+    drawing.current = null
+    if (tapped) showDrawnUnit(drawnAhead)
+  }, [drawnAhead, showDrawnUnit])
+  const showPicker = useCallback(() => {
+    if (!wideWorkspace) pickerPane.current?.show()
+    openPicker()
+  }, [openPicker, wideWorkspace])
   const inspect = useCallback(
     (previewCatalogueId: string, entryId: string, unitName: string) => {
       const nextPreview = { catalogueId: previewCatalogueId, entryId, name: unitName }
@@ -574,23 +651,35 @@ function PointsListBuilder({
   )
   const selectUnit = useCallback(
     (index: number) => {
-      setPreview(null)
-      setSelected(index)
-      setShowing('loadout')
+      clearTimeout(pressTimer.current)
+      if (selection.current.ahead === index) showDrawnUnit(index)
+      // Shown as soon as the drawing under way is done, which starting over would only put off.
+      else if (drawing.current?.index === index) drawing.current.tapped = true
+      else {
+        drawing.current = null
+        openUnit(index, true)
+      }
       // The roster guide's loadout steps need a unit open, so choosing one is how its unit card step carries on.
       advanceOnboarding('roster-editor', 'roster-unit-card', 'roster-attach')
-      const { picks: currentPicks, updateLoadoutHistory: updateHistory, workspacePath: currentWorkspace } = selection.current
-      const selectedKey = currentPicks[index]?.key
-      if (selectedKey !== undefined) updateHistory({ workspace: currentWorkspace, pane: 'loadout', selectedKey })
     },
-    [setPreview, setSelected, setShowing],
+    [openUnit, showDrawnUnit],
+  )
+  /** From a menu or dialog, where the unit has to be open in the same render as what is asked of it. */
+  const selectUnitNow = useCallback(
+    (index: number) => {
+      clearTimeout(pressTimer.current)
+      drawing.current = null
+      openUnit(index)
+      advanceOnboarding('roster-editor', 'roster-unit-card', 'roster-attach')
+    },
+    [openUnit],
   )
   const { customising, doneCustomising, paneDrawn, customise, removeCustom, removeDialog } = useUnitCustomising({
     picks,
     takenIn,
     open: showing === 'loadout' && preview === null ? selected : null,
     enabled: building && !frozen,
-    onSelect: selectUnit,
+    onSelect: selectUnitNow,
     onRemove: (index) => edit.customise(index, undefined),
   })
   const reportUnit = useCallback(
@@ -764,8 +853,8 @@ function PointsListBuilder({
     priceFailed: priceUnanswered,
     retryPrice,
   })
-  const selectedUnit = selected === null ? null : (pickUnits[selected] ?? null)
-  const selectedPick = selected === null ? null : (picks[selected] ?? null)
+  const selectedUnit = paneIndex === null ? null : (pickUnits[paneIndex] ?? null)
+  const selectedPick = paneIndex === null ? null : (picks[paneIndex] ?? null)
   const evaluatedPick = selectedPick ? (evaluatedPicks.current.get(selectedPick.key) ?? null) : null
   const selectedModels = selectedPick && selectedUnit ? draftModels(selectedPick, selectedUnit) : undefined
   const loadoutConstraintsPending = Boolean(selectedUnit && selectedModels !== undefined && selectedModels !== selectedUnit.size.models)
@@ -797,21 +886,21 @@ function PointsListBuilder({
 
   // The shelves draw a card per datasheet; the header counts units by the same fold as the library and the battle.
   const fieldedUnitCount = frozen ? attachedUnitCount(frozen.units) : attachedUnitCount(picks)
-  const frozenSelected = frozen && selected !== null ? (frozen.units[selected] ?? null) : null
+  const frozenSelected = frozen && paneIndex !== null ? (frozen.units[paneIndex] ?? null) : null
   // A log written without selections leaves nothing to apply a datasheet to, so its cards open nothing.
   const loadoutAvailable = !frozen || picks.length > 0
   // The units the selected transport starts with whose Scouts move it makes, by where the plan starts them.
   const selectedScoutsFor =
-    selected === null ? undefined : frozen ? frozenStarts?.scoutsFor.get(selected) : starts?.scoutsFor?.get(selectedPick?.key ?? -1)
+    paneIndex === null ? undefined : frozen ? frozenStarts?.scoutsFor.get(paneIndex) : starts?.scoutsFor?.get(selectedPick?.key ?? -1)
   // A frozen unit its rules version can no longer build reads as the battle recorded it.
   const fieldedFallback = frozenSelected && (priceFailed || (!priceLoading && !pricePending && !selectedUnit)) ? frozenSelected : null
-  const selectedUnitUnpriced = selected !== null && !selectedUnit && !fieldedFallback && !frozen && priceUnanswered
-  const selectedUnitLoading = selected !== null && !selectedUnit && !fieldedFallback && !selectedUnitUnpriced
+  const selectedUnitUnpriced = paneIndex !== null && !selectedUnit && !fieldedFallback && !frozen && priceUnanswered
+  const selectedUnitLoading = paneIndex !== null && !selectedUnit && !fieldedFallback && !selectedUnitUnpriced
   const waivers = waivedFormatRules(limit, waivedRules, pointsBudget)
   // A unit the data requires as Warlord holds the crown, so no other unit can claim it and it cannot be given up.
   const requiredWarlord = units.find((unit) => unit.toggles.some((toggle) => isWarlordToggle(toggle) && toggle.required && toggle.selected))
-  const inspectedEntryId = preview?.entryId ?? optimisticUnit?.entryId ?? null
-  const previewFacts = preview && !frozen ? previewFactsOf(preview) : undefined
+  const inspectedEntryId = panePreview?.entryId ?? optimisticUnit?.entryId ?? null
+  const previewFacts = panePreview && !frozen ? previewFactsOf(panePreview) : undefined
   const referenceRoute = reference?.entryId === inspectedEntryId ? reference.route : undefined
   const limitFailure = priceFailed ? (
     <div role="alert" className="border-b border-edge px-3 py-2 text-xs text-discarded">
@@ -851,8 +940,8 @@ function PointsListBuilder({
     </div>
   )
 
-  const loadoutCatalogueId = selected === null ? catalogueId : (picks[selected]?.catalogueId ?? catalogueId)
-  const datasheetCatalogueId = preview?.catalogueId ?? loadoutCatalogueId
+  const loadoutCatalogueId = paneIndex === null ? catalogueId : (picks[paneIndex]?.catalogueId ?? catalogueId)
+  const datasheetCatalogueId = panePreview?.catalogueId ?? loadoutCatalogueId
   const loadout = selectedUnitUnpriced ? (
     <Problem className="p-3 text-xs text-discarded">
       Could not check this unit, so its loadout can’t be shown. It is still saved.{' '}
@@ -867,7 +956,8 @@ function PointsListBuilder({
       unitCatalogueId={loadoutCatalogueId}
       unit={optimisticUnit}
       loading={selectedUnitLoading}
-      selected={selected}
+      ahead={ahead}
+      selected={paneIndex}
       custom={selectedPick?.custom}
       picks={positioned}
       detachmentIds={detachmentIds}
@@ -882,7 +972,7 @@ function PointsListBuilder({
       savedRow={editable || !resolvePersistedRoster ? undefined : savedId}
       edit={edit}
       onEdit={toEdit}
-      reminders={building && selected !== null ? reminders.controls : undefined}
+      reminders={building && paneIndex !== null ? reminders.controls : undefined}
       onBases={setPickBases}
       hiddenAttachmentSources={hiddenSources}
       onInspect={inspect}
@@ -896,20 +986,20 @@ function PointsListBuilder({
     <DatasheetPanel
       catalogueId={datasheetCatalogueId}
       listCatalogueId={catalogueId}
-      entryId={preview?.entryId ?? selectedUnit?.entryId ?? null}
+      entryId={panePreview?.entryId ?? selectedUnit?.entryId ?? null}
       detachmentIds={detachmentIds}
       picks={previewPicks ?? positioned}
-      pickIndex={preview ? (previewPicks ? positioned.length : null) : selected}
+      pickIndex={panePreview ? (previewPicks ? positioned.length : null) : paneIndex}
       // A preview's pick holds only the default loadout, but the player is choosing whether to take the unit at all.
-      everyWeapon={Boolean(preview)}
+      everyWeapon={Boolean(panePreview)}
       hiddenAttachmentSources={editable ? hiddenSources : undefined}
       onRelationshipSelect={(entryId, unitName) => inspect(datasheetCatalogueId, entryId, unitName)}
       onReferenceRoute={setReference}
-      abilityReminders={building && !preview && selected !== null ? reminders.controls : undefined}
+      abilityReminders={building && !panePreview && paneIndex !== null ? reminders.controls : undefined}
       detachmentRules={detachmentRules}
       detachmentRuleOwners={ruleOwners}
       fielded={fielding}
-      scoutsFor={preview ? undefined : selectedScoutsFor}
+      scoutsFor={panePreview ? undefined : selectedScoutsFor}
     />
   )
 
@@ -1121,7 +1211,7 @@ function PointsListBuilder({
             }}
             onSelectUnit={(pick) => {
               const at = conversionPick(picks, pick, takenIn)
-              if (at !== undefined) selectUnit(at)
+              if (at !== undefined) selectUnitNow(at)
             }}
             carrierChecks={cards.flatMap((card) => {
               const check = checks[card.index]
@@ -1166,6 +1256,7 @@ function PointsListBuilder({
             <div className="contents roster-wide:flex roster-wide:min-h-0 roster-wide:min-w-0">
               <Pane
                 variant="picker"
+                handle={pickerPane}
                 open={pickerOpen}
                 drawer={!wideWorkspace}
                 title="Add units"
@@ -1183,7 +1274,7 @@ function PointsListBuilder({
                 }
                 onClose={closePane}
                 actions={
-                  selectedUnit ? (
+                  selected !== null && pickUnits[selected] ? (
                     <Button
                       variant="ghost"
                       size="xs"
@@ -1200,7 +1291,7 @@ function PointsListBuilder({
                   ) : null
                 }
               >
-                {pickerOpen ? picker : null}
+                {pickerDrawn ? picker : null}
               </Pane>
             </div>
           ) : null}
@@ -1225,9 +1316,10 @@ function PointsListBuilder({
                 building={building}
                 loading={rosterLoading}
                 priceFailed={!frozen && priceUnanswered}
-                onRetryPrice={() => void retryPrice()}
+                onRetryPrice={askPriceAgain}
                 showReadiness={Boolean(me && !frozen && !guest && !print)}
                 reminderCounts={reminders.countsByUnit}
+                onPress={loadoutInline ? undefined : prepareUnit}
                 onSelect={selectUnit}
                 onRemove={drop}
                 onDuplicate={duplicate}
@@ -1240,7 +1332,7 @@ function PointsListBuilder({
                 onAttach={attach}
                 onStartIn={startIn}
                 startsPending={startsPending}
-                onChooseUnit={openPicker}
+                onChooseUnit={showPicker}
                 onReselect={pricePending ? undefined : edit.reselect}
                 canReselect={edit.canReselect}
                 marks={history.open ? history.marks : variantCompare.marks}
@@ -1252,17 +1344,19 @@ function PointsListBuilder({
           {loadoutAvailable ? (
             <Pane
               variant="loadout"
+              handle={loadoutPane}
+              closes={!paneShown}
               open={paneShown || (showing === 'loadout' && Boolean(selected !== null || preview))}
               threeColumn={editable}
-              customising={!paneShown && customising && !preview}
+              customising={!paneShown && customising && !panePreview}
               title={
                 historyShown
                   ? 'Version history'
                   : variantsShown
                     ? 'Variants'
-                    : (preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')
+                    : (panePreview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')
               }
-              ariaLabel={historyShown ? 'Version history' : variantsShown ? 'Variants' : preview ? 'Datasheet' : 'Loadout'}
+              ariaLabel={historyShown ? 'Version history' : variantsShown ? 'Variants' : panePreview ? 'Datasheet' : 'Loadout'}
               backLabel={
                 paneShown ? undefined : paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined
               }
@@ -1287,21 +1381,21 @@ function PointsListBuilder({
                       </Button>
                     ) : null}
                     <LoadoutPaneActions
-                      preview={preview}
+                      preview={panePreview}
                       building={building}
-                      canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
+                      canAdd={panePreview !== null && canAddCopy(panePreview.entryId, held[panePreview.entryId] ?? 0, unitLimits)}
                       previewFacts={previewFacts}
-                      onAdd={(entryId) => preview && addUnit(entryId, preview.name)}
+                      onAdd={(entryId) => panePreview && addUnit(entryId, panePreview.name)}
                       pickBases={pickBases}
                       unit={optimisticUnit}
                       frozenUnit={frozenSelected}
-                      selected={selected}
+                      selected={paneIndex}
                       requiredWarlord={requiredWarlord}
                       edit={edit}
                       onEdit={toEdit}
                       custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
                       customisation={
-                        selected === null
+                        paneIndex === null
                           ? undefined
                           : frozen
                             ? // A frozen list's picks keep each customisation whole, so its cost reads as customised too.
@@ -1309,11 +1403,11 @@ function PointsListBuilder({
                             : {
                                 custom: selectedPick?.custom,
                                 // After a failed price the kept one may be for other models or wargear, so its points take no typed total.
-                                onChange: customising && !priceOutOfDate ? (custom) => edit.customise(selected, custom) : undefined,
+                                onChange: customising && !priceOutOfDate ? (custom) => edit.customise(paneIndex, custom) : undefined,
                                 settled: !pricePending,
                               }
                       }
-                      onDone={customising && !preview ? doneCustomising : undefined}
+                      onDone={customising && !panePreview ? doneCustomising : undefined}
                     />
                   </>
                 )
@@ -1322,20 +1416,20 @@ function PointsListBuilder({
                 paneShown ? undefined : (
                   <LoadoutPaneTools
                     frozen={Boolean(frozen)}
-                    preview={preview}
-                    selected={selected}
+                    preview={panePreview}
+                    selected={paneIndex}
                     combatDisabled={!selectedUnit}
                     onCombat={(pickIndex) => openCombat(pickIndex, false)}
                     showReference={Boolean(inspectedEntryId)}
                     referenceRoute={referenceRoute}
-                    unitName={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name}
-                    compactLoadout={building && !preview && selected !== null ? compactLoadout : undefined}
+                    unitName={panePreview?.name ?? frozenSelected?.name ?? selectedUnit?.name}
+                    compactLoadout={building && !panePreview && paneIndex !== null ? compactLoadout : undefined}
                     annotations={
-                      building && !preview && selected !== null && selectedPick
+                      building && !panePreview && paneIndex !== null && selectedPick
                         ? {
                             nickname: selectedPick.nickname,
                             note: selectedPick.note,
-                            onChange: (field, value) => edit.annotate(selected, field, value),
+                            onChange: (field, value) => edit.annotate(paneIndex, field, value),
                           }
                         : undefined
                     }
@@ -1358,16 +1452,16 @@ function PointsListBuilder({
                   onShowOpen={variantCompare.inline ? undefined : () => variantCompare.setPanelShown(false)}
                   onOpenOther={openOther}
                 />
-              ) : preview ? (
+              ) : panePreview ? (
                 <>
                   {limitFailure}
                   {datasheet}
                 </>
               ) : fieldedFallback ? (
                 <FieldedUnit unit={fieldedFallback} />
-              ) : building && selected !== null && checks[selected] ? (
+              ) : building && paneIndex !== null && checks[paneIndex] ? (
                 <>
-                  <CarrierCheckStrip check={checks[selected]} onKeep={() => edit.keepCarrier(selected)} />
+                  <CarrierCheckStrip check={checks[paneIndex]} onKeep={() => edit.keepCarrier(paneIndex)} />
                   {loadout}
                 </>
               ) : retiredFaction && selectedUnit ? (
@@ -1394,7 +1488,7 @@ function PointsListBuilder({
           unchecked={pointsUnchecked}
           hasUnits={Boolean(cards.length)}
           editable={editable}
-          onAddUnits={openPicker}
+          onAddUnits={showPicker}
           saveFailed={save.isError}
           saving={save.isPending}
           onRetrySave={() => save.mutate()}
