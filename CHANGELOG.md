@@ -1,5 +1,13 @@
 # praetorium
 
+## 1.18.4 (2027-01-02)
+
+### Patch Changes
+
+- cf0b9ac: [app] The offline download carries on by itself after your signal drops for a moment.
+- cf0b9ac: [rosters] Roster lists no longer shift down as each list's details load.
+- cf0b9ac: [simulator] The results no longer jump down the page just after the simulator opens on a computer.
+
 ## 1.18.3 (2027-01-02)
 
 ### Patch Changes
