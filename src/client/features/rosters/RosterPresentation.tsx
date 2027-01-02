@@ -69,7 +69,8 @@ type RosterHeaderProps = {
 }
 
 const ROSTER_MASTHEAD = 'masthead-bleed relative isolate border-b border-edge bg-masthead px-4 pt-3 pb-2.5'
-const ROSTER_NAME = 'h-9 font-display text-[1.4375rem] font-bold tracking-heading md:text-2xl'
+const ROSTER_NAME_FACE = 'h-9 font-display font-bold tracking-heading'
+const ROSTER_NAME = `${ROSTER_NAME_FACE} text-[1.4375rem] md:text-2xl`
 
 /** A phone won't drag text inside a field until it is being edited, so there a label shows the name and swipes until it is tapped. */
 function RosterName({
@@ -108,7 +109,8 @@ function RosterName({
         htmlFor={id ?? ownId}
         aria-hidden
         data-slot="roster-name-swipe"
-        className={`${ROSTER_NAME} absolute inset-0 hidden items-center overflow-x-auto overflow-y-hidden whitespace-pre [scrollbar-width:none] not-print:pointer-coarse:not-peer-focus:flex [&::-webkit-scrollbar]:hidden`}
+        // The size `styles.css` holds every touch field at, so the name doesn't change size as it is tapped.
+        className={`${ROSTER_NAME_FACE} text-[max(1rem,16px)] absolute inset-0 hidden items-center overflow-x-auto overflow-y-hidden whitespace-pre [scrollbar-width:none] not-print:pointer-coarse:not-peer-focus:flex [&::-webkit-scrollbar]:hidden`}
       >
         <span className="shrink-0">{value}</span>
       </label>
