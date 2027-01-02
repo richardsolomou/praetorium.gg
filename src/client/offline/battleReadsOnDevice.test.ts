@@ -92,10 +92,12 @@ function hold(token: string, { synced = history.length, pending = false } = {}):
   return workspace
 }
 
+/** A refusal reads as its message, so a read that throws fails the comparison like a wrong answer. */
+const refused = (error: Error) => error.message
 const reads = {
-  report: async () => (await battleReport({ data: { token: 'token' } })).length > 0,
-  replay: async () => (await replayBattleAt({ data: { token: 'token', seq: 4 } })).kind === 'replay',
-  batch: async () => (await replayBattleBatch({ data: { token: 'token', seqs: [4] } })).kind === 'replay-batch',
+  report: () => battleReport({ data: { token: 'token' } }).then((report) => report.length > 0, refused),
+  replay: () => replayBattleAt({ data: { token: 'token', seq: 4 } }).then((frame) => frame.kind === 'replay', refused),
+  batch: () => replayBattleBatch({ data: { token: 'token', seqs: [4] } }).then((batch) => batch.kind === 'replay-batch', refused),
 }
 it.each([
   { when: 'offline', onLine: false, pending: false, device: true },
@@ -138,7 +140,7 @@ it('replays a full batch on the device', async () => {
   connect(false)
   hold('token')
   const seqs = Array.from({ length: REPLAY_BATCH_SIZE }, () => 4)
-  expect((await replayBattleBatch({ data: { token: 'token', seqs } })).kind).toBe('replay-batch')
+  expect(await replayBattleBatch({ data: { token: 'token', seqs } }).then((batch) => batch.kind, refused)).toBe('replay-batch')
 })
 
 it.each([
@@ -210,8 +212,8 @@ it('refuses a matchup that belongs to a hidden-list game unless the battle is ca
   connect(true)
   store.hiddenListGames = [{ token: 'game' }]
   await expect(createBattle({ data: { opponentId: BOB } })).rejects.toThrow('Start this matchup from its hidden-list game')
-  const casual = await createBattle({ data: { opponentId: BOB, casual: true } })
-  expect(seats(savedBattle(casual.token))).toEqual([
+  const casual = createBattle({ data: { opponentId: BOB, casual: true } })
+  expect(await casual.then((created) => seats(savedBattle(created.token)), refused)).toEqual([
     [ALICE, 0],
     [BOB, 1],
   ])
