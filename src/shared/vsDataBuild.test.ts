@@ -246,10 +246,9 @@ describe('a list holding a pick kept in the rules version it was saved in', () =
     ...more,
   })
   const kept = pickOf('bs-mob', 'host.mob.veteran', { rulesVersion: 'earlier' })
-  const units = [kept, pickOf('bs-mob', 'host.mob.trooper'), pickOf('bs-boss', boss)].map((pick) => ({
-    entryId: pick.entryId,
-    vs: buildPick(loaded, pick, list, {})!.vs,
-  }))
+  const listed = (pick: RosterPick) => ({ entryId: pick.entryId, vs: buildPick(loaded, pick, list, {})!.vs })
+  const keptUnit = listed(kept)
+  const units = [keptUnit, listed(pickOf('bs-mob', 'host.mob.trooper')), listed(pickOf('bs-boss', boss))]
 
   it('prices each pick in its own release, the kept one counting as a copy of its datasheet in the current one', () =>
     expect(Object.fromEntries(vsPickPrices(loaded, roster, units))).toEqual({ 0: 90, 1: 100, 2: 50 }))
@@ -273,7 +272,7 @@ describe('a list holding a pick kept in the rules version it was saved in', () =
   })
 
   it('claims the units a kept pick joins by its own release’s rules', () =>
-    expect(vsOwnSelections(loaded, 'bs-mob', units[0].vs)?.claims?.()).toEqual([
+    expect(vsOwnSelections(loaded, 'bs-mob', keptUnit.vs)?.claims?.()).toEqual([
       { kind: 'support', claim: { names: ['Boss'], kind: 'support' } },
     ]))
 
