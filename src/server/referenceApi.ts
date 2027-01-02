@@ -5,6 +5,7 @@ import { app } from './app'
 import { completeStepsCooperatively } from './canonicalCatalogue'
 import {
   datasheetRoute,
+  listedEntriesAt,
   publishedRevisions,
   referenceCorpusCooperatively,
   referenceDocument,
@@ -45,6 +46,7 @@ import { fixedWindowRateLimit } from './rateLimit'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
+import { listedAsIn } from '../shared/vsDataOffers'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { GLOBAL_SEARCH_INDEX_VERSION } from './globalSearch'
 import { RecentlyUsed } from '../core/collections'
@@ -184,7 +186,8 @@ async function datasheetHomePage(catalogueId: string, slug: string) {
 async function datasheetHomeIn(corpus: ReferenceCorpus, catalogueId: string, slug: string) {
   const loaded = await app().catalogueFor(catalogueId)
   if (!loaded) return null
-  const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
+  const listedAs = Object.fromEntries(listedAsIn(loaded, catalogueId))
+  const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug, listedAs)
   const current = await currentFactionIds()
   // A unit the faction no longer fields, as one whose copy VS Data files under another faction alone.
   const sheet = unit
@@ -380,6 +383,7 @@ const datasheetPage = (corpus: ReferenceCorpus, catalogueId: string, slug: strin
       (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
     ),
     slug,
+    listedEntriesAt(corpus, catalogueId),
   )
 
 function detachmentPage(corpus: ReferenceCorpus, catalogueId: string, slug: string) {
