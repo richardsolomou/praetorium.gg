@@ -82,7 +82,7 @@ import { TournamentShelf } from './TournamentShelf'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
-import { orderVariantGroup, renamedVariant, variantCards, variantGroups } from '../../../core/rosterVariants'
+import { nameInGroup, orderVariantGroup, renamedVariant, variantCards, variantGroups } from '../../../core/rosterVariants'
 import { memberLabel } from './variantCompare'
 import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
@@ -455,7 +455,8 @@ export function RosterLibraryPage({
     const numbered = [...variants].sort((left, right) => placeOf(left.roster) - placeOf(right.roster))
     const headingOf = (roster: SavedRoster) => {
       const at = placeOf(roster)
-      return renamedVariant(group, at) ? rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) : memberLabel(at)
+      if (!renamedVariant(group, at)) return memberLabel(at)
+      return nameInGroup(rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label), group[0]!.name)
     }
     const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (
       <RosterRow

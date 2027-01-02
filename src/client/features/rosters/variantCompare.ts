@@ -10,7 +10,7 @@ import {
   unitsOn,
 } from '../../../core/variantComparison'
 import { extraOf } from '../../../core/rosterDifferences'
-import { renamedVariant } from '../../../core/rosterVariants'
+import { nameInGroup, renamedVariant } from '../../../core/rosterVariants'
 import type { SummaryPart } from '../../../core/variantSummary'
 import type { UnitGroup } from '../../../core/unitGroups'
 import type { rosterVariantComparison } from '../../functions'
@@ -41,7 +41,9 @@ const labelled = new WeakMap<readonly RosterVariant[], string[]>()
 export function variantLabels(group: readonly RosterVariant[]) {
   let labels = labelled.get(group)
   if (!labels) {
-    const named = group.map((variant, index) => (renamedVariant(group, index) ? variant.name || 'Unnamed roster' : memberLabel(index)))
+    const named = group.map((variant, index) =>
+      renamedVariant(group, index) ? nameInGroup(variant.name, group[0]!.name) || 'Unnamed roster' : memberLabel(index),
+    )
     labels = distinctLabels(named)
     labelled.set(group, labels)
   }
