@@ -2,6 +2,7 @@ import { memo, useState, type Dispatch, type ReactNode, type SetStateAction } fr
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RotateCcw } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { COMBAT_PHASES, type CombatOptions } from '../../../core/combat'
 import type { CombatAdjustments, TargetAdjustment, WeaponAdjustment } from '../../../core/combatAdjustments'
 import { Chip, NoEffect, PhaseIcon, PressedChip } from './CombatControls'
@@ -21,6 +22,7 @@ import {
   withDefenderCommandReroll,
 } from './matchupModifiers'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
+import { UNSIZED_FOLD } from './unsizedFold'
 
 export const sustainedAmounts: Record<string, WeaponAdjustment['sustained']> = {
   '1': 1,
@@ -65,6 +67,7 @@ export const ManualModifiers = memo(function ManualModifiers({
   adjustments,
   onAdjustmentsChange: setAdjustments,
   modifiers: { modifierChoiceHasEffect, noEffect, noEffectReason },
+  unsized,
   initiallyOpen,
   startOpen,
   onReset,
@@ -73,6 +76,8 @@ export const ManualModifiers = memo(function ManualModifiers({
   adjustments: CombatAdjustments
   onAdjustmentsChange: Dispatch<SetStateAction<CombatAdjustments>>
   modifiers: MatchupModifiers
+  /** Drawn before the screen's width is known. */
+  unsized: boolean
   initiallyOpen: boolean
   startOpen: boolean
   onReset: () => void
@@ -109,7 +114,7 @@ export const ManualModifiers = memo(function ManualModifiers({
   return (
     <details
       data-manual-modifiers
-      className="group/modifiers"
+      className={cn('group/modifiers', unsized && UNSIZED_FOLD)}
       open={modifiersOpen ?? startOpen}
       onToggle={(event) => event.currentTarget.open !== (modifiersOpen ?? startOpen) && setModifiersOpen(event.currentTarget.open)}
     >

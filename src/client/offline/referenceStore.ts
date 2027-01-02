@@ -1,6 +1,6 @@
 import { decodeReferencePart, isOfflineReferenceData, referenceAssets, type OfflineReferenceData } from '../../contracts/offlineReference'
 import { withTimeout } from '../abortSignals'
-import { DownloadRefused } from './downloadFailure'
+import { DownloadRefused, refreshFailureReason } from './downloadFailure'
 
 const REFERENCE_CACHE = 'praetorium-reference-v3'
 /** The single-file download of earlier releases, deleted once a download replaces it. */
@@ -45,14 +45,26 @@ export async function readPart(asset: string, limit: number, network: boolean): 
   return decodeReferencePart(await gunzippedText(response, limit))
 }
 
+/** A phone's signal often drops for a moment, and giving up on one part ends the whole download. */
+const RETRY_AFTER_MS = [2_000, 8_000]
+
 /** Stored as its compressed response, without decoding it. */
 export async function storePart(asset: string, signal: AbortSignal) {
   const store = await openStore()
   // `keys` rather than `match`: WebKit copies a matched response's whole body into the page's process.
   if ((await store.keys(asset, { ignoreVary: true })).length) return
-  const response = await fetch(asset, { credentials: 'omit', signal: withTimeout(signal, 60_000) })
-  if (!response.ok) throw new DownloadRefused('The reference download is unavailable')
-  await store.put(asset, response)
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const response = await fetch(asset, { credentials: 'omit', signal: withTimeout(signal, 60_000) })
+      if (!response.ok) throw new DownloadRefused('The reference download is unavailable')
+      return await store.put(asset, response)
+    } catch (error) {
+      const wait = RETRY_AFTER_MS[attempt]
+      if (wait === undefined || refreshFailureReason(error) !== 'network') throw error
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      signal.throwIfAborted()
+    }
+  }
 }
 
 export async function savedReference(): Promise<OfflineReferenceData | null> {

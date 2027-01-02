@@ -3,6 +3,7 @@ import { retaliationLines } from './retaliationLines'
 import { invalidWeaponChoices } from './combatPreferences'
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import type { CombatPhase } from '../../../core/combat'
 import { combatMatchup, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
 import { sameDefences } from '../../../core/combatUnit'
@@ -15,13 +16,14 @@ import type { LoadoutSpace } from '../../../core/combatLoadouts'
 import { Problem } from '../../components/Problem'
 import { useLater } from '../../useLater'
 import { useStableValue } from '../../useStableValue'
-import { useClientValue } from '../../useClientValue'
+import { useClientValue, useHydrated } from '../../useClientValue'
 import { AppliedModifiers } from './AppliedModifiers'
 import { CombatDefences } from './CombatDefences'
 import { ManualModifiers } from './ManualModifiers'
 import { type CombatMatchupView, commandRerolled, matchupModifiers, phases, withoutCommandReroll } from './matchupModifiers'
 import { PhaseWeapons } from './PhaseWeapons'
 import { UnitBuffs } from './UnitBuffs'
+import { UNSIZED_FOLD } from './unsizedFold'
 import { useCombatOutcome, type CombatEntryPoint } from './useCombatOutcome'
 import { useFocusFire, type JoiningAttacker, type NamedSide } from './useFocusFire'
 import { damagePerHundredPoints, pointsRemoved, type FieldedPoints } from '../../../core/combatPoints'
@@ -122,7 +124,8 @@ export function CombatMatchup({
   const [initialSettings] = useState(settings)
   const [adjustments, setAdjustments] = useState<CombatAdjustments>(initialSettings?.adjustments ?? {})
   // Both control sections start open where there is room; a phone starts on the results.
-  const startOpen = useClientValue(roomy, false)
+  const startOpen = useClientValue(roomy, true)
+  const hydrated = useHydrated()
   const [buffsOpen, setBuffsOpen] = useState<boolean | null>(null)
   const [excludedWeapons, setExcludedWeapons] = useState<Record<CombatPhase, string[]>>(initialSettings?.excluded ?? noExclusions())
   const [retry, setRetry] = useState(0)
@@ -424,7 +427,7 @@ export function CombatMatchup({
           {buffsUnderUnits ? null : (
             <details
               data-combat-buffs
-              className="group/buffs phone-bleed mt-3 border-t border-edge bleed-px-0"
+              className={cn('group/buffs phone-bleed mt-3 border-t border-edge bleed-px-0', hydrated || UNSIZED_FOLD)}
               open={buffsOpen ?? startOpen}
               onToggle={(event) => event.currentTarget.open !== (buffsOpen ?? startOpen) && setBuffsOpen(event.currentTarget.open)}
             >
@@ -444,6 +447,7 @@ export function CombatMatchup({
               adjustments={adjustments}
               onAdjustmentsChange={setAdjustments}
               modifiers={modifiers}
+              unsized={!hydrated}
               initiallyOpen={Boolean(Object.keys(initialSettings?.adjustments ?? {}).length)}
               startOpen={startOpen}
               onReset={resetModifiers}
