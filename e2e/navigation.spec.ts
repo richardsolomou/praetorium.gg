@@ -813,6 +813,8 @@ async function openedMap(page: Page) {
   await page.goto('/missions/chapter-approved-2026-2027/matchups/purge-the-foe/purge-the-foe')
   const dialog = page.getByRole('dialog')
   await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout B: Tipping Point' }).click())
+  // The dialog grows as it opens, and the map in it.
+  await dialog.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
   const board = dialog.locator('svg[aria-label]').first()
   return { dialog, board, width: async () => Math.round((await board.boundingBox())!.width) }
 }
