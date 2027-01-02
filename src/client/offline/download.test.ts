@@ -64,17 +64,3 @@ it('keeps the styles and logo out of the download record an installed shell inje
   )
   expect(html).toContain(`<script>window.PraetoriumOffline=${referenceJsonExpression(JSON.stringify(data))};</script>`)
 })
-
-it('writes the application without the NUL that ends a page early on Android', async () => {
-  vi.stubGlobal(
-    'fetch',
-    async (address: URL | string) => new Response(new URL(address).pathname.endsWith('.js') ? 'key(`case\0${id}`)' : ''),
-  )
-  const html = await offlineApplication(
-    { version: 2, savedAt: 1, appRevision: 'app', download: version, editions: [] },
-    { revision: 'app', css: '/assets/styles.css', script: '/assets/offline-app.js' },
-    signal,
-    'https://praetorium.gg',
-  )
-  expect(html).toContain('key(`case\\x00${id}`)')
-})

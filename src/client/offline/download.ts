@@ -62,8 +62,7 @@ export async function offlineApplication(data: OfflineReferenceData, version: Of
   const assets: OfflineAssets = { css, logo: await resource(new URL(logoUrl, origin).href, signal) }
   const scriptResponse = await fetchAsset(new URL(version.script, origin), signal)
   if (!scriptResponse.ok) throw new DownloadRefused('The offline app is unavailable. Please try again.')
-  // Android's web view takes a page only up to its first NUL, which bundled dependencies write raw inside strings.
-  const script = (await scriptResponse.text()).replaceAll('\0', '\\x00')
+  const script = await scriptResponse.text()
   // Installed shells can inject the first script's download into hosted pages, so the styles and logo follow apart.
   const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: https:; font-src data:; connect-src 'self' ${origin.replace(/^http/, 'ws')}; worker-src 'self' blob: data:; base-uri 'none'; form-action 'self'"></head><body><script>window.PraetoriumOffline=${referenceJsonExpression(JSON.stringify(data))};</script><script>window.PraetoriumOfflineAssets=${referenceJsonExpression(JSON.stringify(assets))};</script><script type="module">${script.replaceAll('</script', '<\\/script')}</script></body></html>`
   if (new TextEncoder().encode(html).byteLength > MAX_OFFLINE_BYTES) throw new Error('The reference exceeds this device’s download limit.')
