@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.16.8 (2027-01-02)
+
+### Patch Changes
+
+- 69fa3e9: [battles] Removing models, changing points and moving to the next phase respond sooner on phones during a battle.
+- 69fa3e9: [simulator] Changing a modifier, unit size or side in the simulator shows the new odds much sooner on phones.
+
 ## 1.16.7 (2027-01-02)
 
 ### Patch Changes
