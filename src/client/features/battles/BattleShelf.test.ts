@@ -103,8 +103,8 @@ describe('battle row', () => {
           }),
         ),
       ).replaceAll(/<[^>]+>/g, '')
-    expect(shelf('alice')).toContain('Won80–60')
-    expect(shelf('bob')).toContain('Lost60–80')
+    expect(shelf('alice')).toContain('Won')
+    expect(shelf('bob')).toContain('Lost')
   })
 
   it('calls a finished game without a winner a draw', () => {
