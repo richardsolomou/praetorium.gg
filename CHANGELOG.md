@@ -1,5 +1,24 @@
 # praetorium
 
+## 1.18.8 (2027-01-02)
+
+### Patch Changes
+
+- 9e9f6c5: [reference] Choosing a mission in search now opens that mission instead of its mission pack.
+
+## 1.18.7 (2027-01-02)
+
+### Patch Changes
+
+- 79b85bf: [rosters] Weapons a unit always carries no longer look like choices you can tap.
+- 79b85bf: [app] Unit keywords with nothing to explain no longer look tappable.
+
+## 1.18.6 (2027-01-02)
+
+### Patch Changes
+
+- 6c05763: [rosters] A new roster no longer says it isn't legal before you add a unit.
+
 ## 1.18.5 (2027-01-02)
 
 ### Patch Changes

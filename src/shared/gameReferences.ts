@@ -61,6 +61,14 @@ type MatchupMission = { matchups: readonly (readonly ({ id: string } | undefined
 export const matchupMission = <Mission extends MatchupMission>(pack: MatchupPack<Mission>, you: string, opponent: string) =>
   pack.missions.find((mission) => mission.matchups.some((pair) => pair[0]?.id === you && pair[1]?.id === opponent))
 
+/** The first matchup that plays it, or its pack where none does. The matchup page shows both sides' missions, so link to its anchor. */
+export function missionPath(packId: string, mission: MatchupMission) {
+  const [you, opponent] = mission.matchups[0] ?? []
+  return you && opponent ? `/missions/${packId}/matchups/${you.id}/${opponent.id}` : `/missions/${packId}`
+}
+
+export const secondaryPath = (packId: string, card: { slug: string }) => `/missions/${packId}/secondaries/${card.slug}`
+
 export function dispositionMatchups<Disposition extends { id: string }, Pack extends MatchupPack<MatchupMission>>(
   references: { dispositions: readonly Disposition[]; packs: readonly Pack[] },
   dispositionId: string,

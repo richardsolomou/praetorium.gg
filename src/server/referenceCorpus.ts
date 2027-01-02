@@ -27,7 +27,7 @@ import { compileCanonicalDetachments, completeStepsCooperatively } from './canon
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { withEnhancementBearers } from '../shared/detachmentRecords'
 import { enhancementTakenBy } from '../core/vsDataRoster'
-import { dispositionMatchups, gameReferencesFor } from '../shared/gameReferences'
+import { dispositionMatchups, gameReferencesFor, missionPath, secondaryPath } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
 import { KOTC_MATCHUP_ID, type MissionObjective } from '../contracts/terrain'
@@ -382,8 +382,7 @@ function missionDocuments(
       sections: present([matrix, dispositions, limits, ...twists]),
     },
     ...pack.missions.map((mission) => {
-      const [you, opponent] = mission.matchups[0] ?? []
-      const missionUrl = you && opponent ? `/missions/${pack.id}/matchups/${you.id}/${opponent.id}` : url
+      const missionUrl = missionPath(pack.id, mission)
       return {
         ...metadata,
         id: `mission:${pack.id}:${mission.id}`,
@@ -460,7 +459,7 @@ function secondaryDocuments(
   const pack = references.packs[0]
   if (!pack) return []
   return references.secondaries.map((card) => {
-    const url = `/missions/${pack.id}/secondaries/${card.slug}`
+    const url = secondaryPath(pack.id, card)
     return {
       id: `mission:secondary:${card.key}`,
       kind: 'mission',

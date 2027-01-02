@@ -34,6 +34,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient; orig
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+      // Safari on a phone turns long numbers into call links before React reads the page, which then no longer matches.
+      { name: 'format-detection', content: 'telephone=no' },
       { name: 'theme-color', content: '#0f1113' },
       // Safari's own install banner.
       { name: 'apple-itunes-app', content: `app-id=${APP_STORE_ID}` },

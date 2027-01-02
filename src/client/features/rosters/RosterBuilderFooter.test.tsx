@@ -34,7 +34,7 @@ const errors = [
   { entryId: 'old', entryName: 'Old Squad', message: 'is not in this rules version' },
 ]
 const onChooseDetachments = vi.fn<() => void>()
-const footer = (waivedRules: string[], shown: ComponentProps<typeof RosterBuilderFooter>['errors'] = errors) =>
+const footer = (waivedRules: string[], shown: ComponentProps<typeof RosterBuilderFooter>['errors'] = errors, hasUnits = true) =>
   act(async () =>
     root.render(
       <RosterBuilderFooter
@@ -45,7 +45,7 @@ const footer = (waivedRules: string[], shown: ComponentProps<typeof RosterBuilde
         limit={2_000}
         outOfDate={false}
         unchecked={false}
-        hasUnits
+        hasUnits={hasUnits}
         editable
         onAddUnits={() => {}}
         saveFailed={false}
@@ -82,4 +82,9 @@ it('opens the Detachment picker from the problem that asks for one', async () =>
   const choose = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Choose detachments')!
   await act(async () => choose.click())
   expect(onChooseDetachments).toHaveBeenCalledOnce()
+})
+
+it('does not call a roster with no units illegal', async () => {
+  await footer([], [{ entryId: 'army', entryName: 'Army', message: NEEDS_DETACHMENTS }], false)
+  expect(container.textContent).not.toMatch(/not legal|needs one to three/i)
 })
