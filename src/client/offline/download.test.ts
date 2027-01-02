@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { offlineApplication, offlineAppVersion, offlineReferenceVersion } from './download'
-import { embeddedReferenceJson } from '../../contracts/embeddedReference'
+import { referenceJsonExpression } from '../../contracts/embeddedReference'
 import type { OfflineReferenceData, OfflineReferenceVersion } from '../../contracts/offlineReference'
 
 vi.mock('../imageFile', () => ({ dataUrl: async () => 'data:image/svg+xml,logo' }))
@@ -48,7 +48,7 @@ it.each([
   await expect(offlineReferenceVersion(signal)).rejects.toThrow('version is invalid')
 })
 
-it('keeps the styles and logo out of the download record the native shell injects into every page', async () => {
+it('keeps the styles and logo out of the download record an installed shell injects into every page', async () => {
   vi.stubGlobal('fetch', async (address: URL | string) => {
     const url = new URL(address)
     return url.pathname.endsWith('.css')
@@ -62,5 +62,5 @@ it('keeps the styles and logo out of the download record the native shell inject
     signal,
     'https://praetorium.gg',
   )
-  expect(JSON.parse(embeddedReferenceJson(html)!)).toEqual(data)
+  expect(html).toContain(`<script>window.PraetoriumOffline=${referenceJsonExpression(JSON.stringify(data))};</script>`)
 })

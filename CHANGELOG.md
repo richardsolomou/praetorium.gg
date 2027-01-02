@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.16.6 (2027-01-02)
+
+### Patch Changes
+
+- e201401: [app] The Android app now opens without a connection, instead of showing an empty screen.
+
 ## 1.16.5 (2027-01-02)
 
 ### Patch Changes
