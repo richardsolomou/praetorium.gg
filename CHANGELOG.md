@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.18.6 (2027-01-02)
+
+### Patch Changes
+
+- 6c05763: [rosters] A new roster no longer says it isn't legal before you add a unit.
+
 ## 1.18.5 (2027-01-02)
 
 ### Patch Changes
