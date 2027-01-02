@@ -5,7 +5,7 @@ import { useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { flushSync } from 'react-dom'
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, Suspense } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnitCount } from '../../../core/attachedUnits'
 import type { BuiltRoster, Secondary } from '../../../core/battle'
@@ -928,24 +928,17 @@ function PointsListBuilder({
   const aboard = starts?.aboard ?? (picks.some((pick) => pick.embarkedIn !== undefined) ? null : new Map<number, Ride>())
   if (overview === 'phases-print')
     return (
-      <Suspense>
-        <PhaseSheetPrint
-          roster={readRoster}
-          title={shownName || 'Roster'}
-          facts={[faction?.displayName, readRoster.detachments.map(({ name: each }) => each).join(' + '), `${points} / ${budget} pts`]
-            .filter(Boolean)
-            .join(' · ')}
-          warning={illegal ? 'Resolve roster validation messages before playing this list.' : undefined}
-          onClose={() => setOverview(null)}
-        />
-      </Suspense>
+      <PhaseSheetPrint
+        roster={readRoster}
+        title={shownName || 'Roster'}
+        facts={[faction?.displayName, readRoster.detachments.map(({ name: each }) => each).join(' + '), `${points} / ${budget} pts`]
+          .filter(Boolean)
+          .join(' · ')}
+        warning={illegal ? 'Resolve roster validation messages before playing this list.' : undefined}
+        onClose={() => setOverview(null)}
+      />
     )
-  if (printInput)
-    return (
-      <Suspense>
-        <RosterPrintPack input={printInput} onClose={() => setPrintInput(null)} />
-      </Suspense>
-    )
+  if (printInput) return <RosterPrintPack input={printInput} onClose={() => setPrintInput(null)} />
 
   const variantSetup = {
     factionName: faction?.displayName,

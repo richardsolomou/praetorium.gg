@@ -1,7 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
-import { lazy, useEffect } from 'react'
+import { useEffect } from 'react'
 import { lazyDialog } from '../../components/lazyDialog'
-import { afterInitialScreen } from '../../offline/background'
 
 const planner = lazyDialog(() => import('./PlanDeploymentDialog').then((module) => module.PlanDeploymentDialog), {
   title: () => 'Plan deployment',
@@ -19,23 +18,28 @@ const stats = lazyDialog(() => import('./RosterStatsDialog').then((module) => mo
   failed: 'The stats could not load. Check your connection.',
 })
 
+const printPack = lazyDialog(() => import('./RosterPrintPack').then((module) => module.RosterPrintPack), {
+  title: () => 'Print roster',
+  loading: 'Loading the print sheets…',
+  failed: 'The print sheets could not load. Check your connection.',
+})
+const phasePrint = lazyDialog(() => import('./PhaseSheetPrint').then((module) => module.PhaseSheetPrint), {
+  title: () => 'Print phase sheet',
+  loading: 'Loading the phase sheet…',
+  failed: 'The phase sheet could not load. Check your connection.',
+})
+
 export const PlanDeploymentDialog = planner.LazyDialog
 export const PhaseSheetDialog = phases.LazyDialog
 export const RosterStatsDialog = stats.LazyDialog
-
-const loadPrintPack = () => import('./RosterPrintPack')
-const loadPhasePrint = () => import('./PhaseSheetPrint')
-export const RosterPrintPack = lazy(() => loadPrintPack().then((module) => ({ default: module.RosterPrintPack })))
-export const PhaseSheetPrint = lazy(() => loadPhasePrint().then((module) => ({ default: module.PhaseSheetPrint })))
+export const RosterPrintPack = printPack.LazyDialog
+export const PhaseSheetPrint = phasePrint.LazyDialog
 
 /** Held in memory once the builder rests, so a press opens one at once and a lost connection doesn't keep it shut. */
 export function usePreloadedRosterDialogs() {
   const router = useRouter()
   useEffect(() => {
-    const warmPrints = () => {
-      for (const load of [loadPrintPack, loadPhasePrint]) void load().catch(() => undefined)
-    }
-    const stops = [planner.preload(router), phases.preload(router), stats.preload(router), afterInitialScreen(router, warmPrints)]
+    const stops = [planner, phases, stats, printPack, phasePrint].map(({ preload }) => preload(router))
     return () => stops.forEach((stop) => stop())
   }, [router])
 }

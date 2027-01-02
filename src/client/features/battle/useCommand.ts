@@ -64,6 +64,8 @@ type QueuedCommand = {
   tries?: number
   /** A press made while another waited on its answer, saved on the device under the operation ID it is sent with. */
   saved?: ReturnType<DeviceBattles['saveWaitingPress']>
+  /** Waits unsaved, as the device's battle code was still loading, so nothing behind it is saved to sync without it. */
+  unsaved?: boolean
   /** Answered or dropped, so whatever the screen shows by now already accounts for it. */
   settled?: boolean
 }
@@ -465,6 +467,15 @@ export function useCommand(token: string, seq: number) {
     return drainCommands({ token, queryClient, seen, queued, draining, setPending: answered, setProblem, projection, unshown })
   }, [queryClient, setProblem, settle, token])
 
+  const saveBehind = useCallback(
+    (item: QueuedCommand) => {
+      if (!draining.current) return
+      if (!device || queued.current.some(({ unsaved }) => unsaved)) item.unsaved = true
+      else item.saved = device.saveWaitingPress(token, item.command, item.onlyAt)
+    },
+    [token],
+  )
+
   const send: SendCommand = useCallback(
     (command, options) => {
       const held = options?.byHand ? queryClient.getQueryData(battleQuery(token).queryKey) : undefined
@@ -494,7 +505,7 @@ export function useCommand(token: string, seq: number) {
       }
       // Saved now, against the history the command ahead leaves, rather than only when its turn to send
       // comes.
-      if (draining.current) item.saved = device?.saveWaitingPress(token, command, options?.onlyAt)
+      saveBehind(item)
       queued.current.push(item)
       // Disabling the controls re-renders the screen before the command goes out, so they disable only when
       // its result cannot show ahead of the service.
@@ -519,7 +530,7 @@ export function useCommand(token: string, seq: number) {
           })
       void drain()
     },
-    [drain, queryClient, seq, setProblem, settle, token],
+    [drain, queryClient, saveBehind, seq, setProblem, settle, token],
   )
 
   const attachRoster = useCallback(
@@ -527,13 +538,13 @@ export function useCommand(token: string, seq: number) {
       new Promise<boolean>((complete) => {
         const item: QueuedCommand = { command, basedOn: seq, complete }
         // Saved behind a press still waiting on its answer, as `send` saves one, so the presses after it follow it.
-        if (draining.current) item.saved = device?.saveWaitingPress(token, command)
+        saveBehind(item)
         queued.current.push(item)
         setProblem(null)
         setPending(true)
         void drain()
       }),
-    [drain, seq, setProblem, token],
+    [drain, saveBehind, seq, setProblem],
   )
 
   return { send, attachRoster, problem, pending: pending || settling || working }

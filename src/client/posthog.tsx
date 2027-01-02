@@ -3,23 +3,28 @@ import { posthog } from 'posthog-js'
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { bundledPostHog } from '../contracts/posthog'
-import { abandonPostHog, postHogConnected, watchPostHog } from './deferredPostHog'
+import { postHogConnected, watchPostHog } from './deferredPostHog'
 import { leftBeforeHydrated } from './firstPage'
 import { pageTranslated } from './pageTranslation'
 import { shownByRoute } from './routeErrors'
 
 let starting: Promise<void> | undefined
 
-/** Downloads the SDK and hands it every call made so far. */
+const RETRY_MS = 30_000
+
+/** Downloads the SDK and hands it every call made so far; calls keep waiting through a failed download. */
 export function startPostHog() {
   if (!bundledPostHog) return undefined
   const environment = bundledPostHog
   starting ??= import('./posthogSdk')
-    .then(({ startPostHogSdk }) => startPostHogSdk(environment))
-    .catch(abandonPostHog)
-    .finally(() => {
+    .then(({ startPostHogSdk }) => {
+      startPostHogSdk(environment)
       window.removeEventListener('error', captureEarly)
       window.removeEventListener('unhandledrejection', captureEarly)
+    })
+    .catch(() => {
+      starting = undefined
+      setTimeout(startPostHog, RETRY_MS)
     })
   return starting
 }
@@ -37,12 +42,15 @@ if (bundledPostHog && typeof window !== 'undefined') {
   window.addEventListener('unhandledrejection', captureEarly)
 }
 
+/** Soon after the page responds, so the SDK still reads the landing page's address before the player moves on. */
 function startWhenIdle() {
+  if (!bundledPostHog) return undefined
+  void import('./posthogSdk').catch(() => {})
   if (!window.requestIdleCallback) {
     const timer = setTimeout(startPostHog, 500)
     return () => clearTimeout(timer)
   }
-  const idle = window.requestIdleCallback(() => void startPostHog(), { timeout: 2_000 })
+  const idle = window.requestIdleCallback(() => void startPostHog(), { timeout: 500 })
   return () => window.cancelIdleCallback(idle)
 }
 
