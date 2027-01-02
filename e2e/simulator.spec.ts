@@ -633,9 +633,11 @@ test('a failed worker can be retried without reselecting either unit', async ({ 
     Object.assign(window, { failCombatWorkers: true })
     window.Worker = class extends RealWorker {
       override postMessage(message: unknown, options?: StructuredSerializeOptions) {
-        // Only a combat calculation carries a phase; other workers, such as the reference restore, start normally.
+        // Only a combat calculation carries a phase or settles a matchup; other workers, such as the reference restore, start normally.
         const failing = (window as unknown as { failCombatWorkers: boolean }).failCombatWorkers
-        if (failing && message && typeof message === 'object' && 'ranged' in message) {
+        const calculation =
+          message && typeof message === 'object' && ('ranged' in message || ('kind' in message && message.kind === 'settle'))
+        if (failing && calculation) {
           this.terminate()
           throw new Error('Worker startup failure')
         }

@@ -80,6 +80,7 @@ export function SpectatedSetup({
       {view.settings.missionPackId === null ? null : (
         <PrimaryMission
           view={view}
+          choosing={view}
           side={side}
           pending={false}
           send={ignoreCommand}

@@ -43,7 +43,8 @@ import { dueForAdvance, dueFromTheirTurn, ScoringDialog } from './ScoringDialog'
 import { savedAnswers, type ScoringAnswers, type SheetCard, sheetAnswers } from './sheetCards'
 import { BattleCombatDialog } from '../simulator/lazyBattleSimulator'
 import { useCombatSelection } from '../simulator/useCombatSelection'
-import { SidePanel } from './SidePanel'
+import { panelView, SidePanel } from './SidePanel'
+import { useStableValue } from '../../useStableValue'
 import { TurnControl } from './TurnControl'
 import { StratagemDialog } from './StratagemDialog'
 import { reportPlayers } from './Report'
@@ -117,7 +118,9 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   const [discardDrafts, setDiscardDrafts] = useState<ReadonlyMap<string, string[]>>(new Map())
   // Refetches that change nothing keep their identity through the query cache's structural sharing, so
   // these memos hold between commands too.
-  const table = useMemo(() => sides(view, missions), [view, missions])
+  // Each side and the panels' view also hold while a command changes neither, so it redraws only the side it is about.
+  const table = useStableValue(useMemo(() => sides(view, missions), [view, missions]))
+  const panels = useStableValue(useMemo(() => panelView(view), [view]))
   const setup = useBattleSetup({ view, table, send, pending })
   const { settingUp } = setup
   const yours = table.find((side) => side.isViewer)
@@ -169,20 +172,12 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   const oneSided = table.length + vacant.length < 2
   // A side's own mission can state a lower ceiling than its pack's, and the two sides need not be playing
   // the same mission.
-  const guidesBySide = useMemo(
-    () =>
-      new Map(
-        table.map((side) => [
-          side.index,
-          {
-            primary: side.mission?.gameCap ?? view.guides.primary,
-            secondary: side.mission?.secondaryGameCap ?? view.guides.secondary,
-          },
-        ]),
-      ),
-    [table, view.guides.primary, view.guides.secondary],
+  const guides = useStableValue(
+    table.map(({ mission }) => ({
+      primary: mission?.gameCap ?? view.guides.primary,
+      secondary: mission?.secondaryGameCap ?? view.guides.secondary,
+    })),
   )
-  const guidesFor = (side: Side) => guidesBySide.get(side.index) ?? view.guides
   // A referee has no side of their own, so the first side's panel stands where a player's own would.
   const home = yours ?? table[0]
   const shown = (side: Side) => (side === home ? 'yours' : 'theirs')
@@ -539,10 +534,13 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
               </section>
             </div>
 
-            {table.map((side) => (
+            {table.map((side, at) => (
               <SidePanel
                 key={side.index}
-                view={view}
+                view={panels}
+                choosing={
+                  view.missionChoices?.some(({ playerId, canChoose }) => canChoose && playerId === side.captain.id) ? view : undefined
+                }
                 side={side}
                 onSimulate={simulate}
                 coreKeys={coreKeysFor(side)}
@@ -551,7 +549,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                 send={sendAction}
                 referenceFor={referenceFor}
                 writtenFor={writtenFor}
-                guides={guidesFor(side)}
+                guides={guides[at]!}
                 onRecordMissed={missedMoments.length ? recordMissedStratagem : undefined}
                 className={`${focus === shown(side) && !settingUp ? '' : 'hidden lg:block'} ${side.index === 0 ? 'lg:col-start-1' : 'lg:col-start-3'} lg:row-start-1`}
               />

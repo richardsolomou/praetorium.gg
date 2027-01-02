@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef } from 'react'
 import type { RecentMatchup } from '../../../core/recentMatchups'
 import { withoutRecentMatchup, withRecentMatchup } from '../../../contracts/recentMatchups'
 import type { SimulatorState } from '../../../contracts/simulatorState'
@@ -11,21 +12,52 @@ import { noExclusions } from '../../../core/combatMatchup'
 
 type Change = { remember: RecentMatchup } | { forget: string }
 
-export function useMatchupHistory() {
-  const me = useQuery(meQuery())
-  const signedIn = Boolean(me.data)
-  const { data: recent = [] } = useQuery({ ...recentMatchupsQuery(), enabled: signedIn })
+function useHistoryChange() {
+  const signedIn = Boolean(useQuery(meQuery()).data)
   const { mutate } = useOptimisticList<RecentMatchup, Change>(
     recentMatchupsKey(),
     (change) => ('remember' in change ? rememberMatchup({ data: change.remember }) : forgetMatchup({ data: { shared: change.forget } })),
     (previous, change) =>
       'remember' in change ? withRecentMatchup(previous, change.remember) : withoutRecentMatchup(previous, change.forget),
   )
-  return {
-    recent: signedIn ? recent : [],
-    remember: signedIn ? (entry: RecentMatchup) => mutate({ remember: entry }) : undefined,
-    forget: (shared: string) => mutate({ forget: shared }),
-  }
+  return { signedIn, mutate }
+}
+
+export function useMatchupHistory() {
+  const { signedIn, mutate } = useHistoryChange()
+  const { data: recent = [] } = useQuery({ ...recentMatchupsQuery(), enabled: signedIn })
+  return { recent: signedIn ? recent : [], forget: (shared: string) => mutate({ forget: shared }) }
+}
+
+/** How long a matchup stands before it is saved, so a run of presses is saved once, for where it ends. */
+export const REMEMBER_AFTER_MS = 600
+
+/** Saves the last matchup it was given; undefined for a guest. Apart from the list, which each save redraws. */
+export function useRememberMatchup() {
+  const { signedIn, mutate } = useHistoryChange()
+  const waiting = useRef<{ entry: RecentMatchup; timer: number } | null>(null)
+  const save = useCallback(() => {
+    const held = waiting.current
+    if (!held) return
+    window.clearTimeout(held.timer)
+    waiting.current = null
+    mutate({ remember: held.entry })
+  }, [mutate])
+  useEffect(() => {
+    window.addEventListener('pagehide', save)
+    return () => {
+      window.removeEventListener('pagehide', save)
+      save()
+    }
+  }, [save])
+  const remember = useCallback(
+    (entry: RecentMatchup) => {
+      window.clearTimeout(waiting.current?.timer)
+      waiting.current = { entry, timer: window.setTimeout(save, REMEMBER_AFTER_MS) }
+    },
+    [save],
+  )
+  return signedIn ? remember : undefined
 }
 
 // Detachments, the enhancement and rule switches are catalogue ids, which outlast a points update; one that goes stale only drops its part.

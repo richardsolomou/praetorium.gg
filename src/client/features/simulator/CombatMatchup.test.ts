@@ -124,7 +124,7 @@ it('separates sourced re-rolls from explicit manual adjustments in the calculati
       preferences: {},
       onPreferencesChange: () => {},
       ...slots,
-      initialSettings: { adjustments: { all: { hitModifier: 1 } }, preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] },
+      settings: () => ({ adjustments: { all: { hitModifier: 1 } }, preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] }),
     }),
   )
   expect(markup.slice(markup.indexOf('aria-label="Applied modifiers"'))).toContain(
@@ -164,12 +164,12 @@ it('leaves out Sustained Hits a Torrent weapon never scores a Critical Hit for, 
           preferences: {},
           onPreferencesChange: () => {},
           ...slots,
-          initialSettings: {
+          settings: () => ({
             adjustments: { weapons: { ranged: { sustained: 1 } } },
             preferences: {},
             excluded: { ranged: [], melee: [] },
             allocation: [],
-          },
+          }),
         }),
       ),
     )
@@ -353,12 +353,12 @@ it('shows the roll Fire Overwatch hits on, and why modifiers to it do nothing', 
           onPreferencesChange: () => {},
           ...slots,
           // Only shooting modifiers, so the page opens on the Shooting tab, which holds Decline Lethal Hits.
-          initialSettings: {
+          settings: () => ({
             adjustments: { ranged: { hitModifier: 1 } },
             preferences: {},
             excluded: { ranged: [], melee: [] },
             allocation: [],
-          },
+          }),
         }),
       ),
     )

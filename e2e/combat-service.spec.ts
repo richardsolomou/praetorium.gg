@@ -5,12 +5,13 @@ import { screenshot } from './screenshots'
 
 async function countLocalCalculations(page: Page) {
   await page.addInitScript(() => {
-    const observed = { calculations: 0 }
+    const observed = { calculations: 0, settled: 0 }
     Object.assign(window, { combatServiceObservation: observed })
     // eslint-disable-next-line @typescript-eslint/unbound-method -- Reflect.apply binds the saved method to its worker.
     const original = Worker.prototype.postMessage
     Worker.prototype.postMessage = function (message: unknown, ...args: unknown[]) {
       if (message && typeof message === 'object' && 'ranged' in message && 'melee' in message) observed.calculations++
+      if (message && typeof message === 'object' && 'kind' in message && message.kind === 'settle') observed.settled++
       return Reflect.apply(original, this, [message, ...args])
     }
   })
@@ -29,10 +30,13 @@ async function settledBox(locator: Locator) {
   return last!
 }
 
-const localCalculations = (page: Page) =>
-  page.evaluate(() => (window as unknown as { combatServiceObservation: { calculations: number } }).combatServiceObservation.calculations)
+const observation = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { combatServiceObservation: { calculations: number; settled: number } }).combatServiceObservation,
+  )
+const localCalculations = async (page: Page) => (await observation(page)).calculations
 
-test('unit estimates run on the server across reloads and fall back locally when it is unavailable', async ({ page }) => {
+test('unit estimates are asked of the server while the units load, and settled on the device when it is unavailable', async ({ page }) => {
   await countLocalCalculations(page)
   const responses: number[] = []
   page.on('response', (response) => {
@@ -57,8 +61,9 @@ test('unit estimates run on the server across reloads and fall back locally when
   expect(await localCalculations(page)).toBe(0)
   await screenshot(page, 'server-unit-estimate.png')
   await page.route('**/_serverFn/**', (route) => (isCombatCalculationRequest(route.request()) ? route.abort() : route.continue()))
+  const { settled } = await observation(page)
   await page.getByRole('button', { name: 'More defender models', exact: true }).click()
-  await expect.poll(() => localCalculations(page)).toBeGreaterThan(0)
+  await expect.poll(async () => (await observation(page)).settled).toBeGreaterThan(settled)
   await expect(shooting).toHaveAttribute('aria-busy', 'false')
   await expect(damage).toHaveText(/^\d+\.\d{2}$/)
 })

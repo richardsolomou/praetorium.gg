@@ -48,7 +48,7 @@ vi.mock('../../queries', () => ({
   combatLoadoutsQuery: () => ({ kind: 'loadouts' }),
   factionQuery: () => ({ kind: 'faction' }),
 }))
-vi.mock('../../useSettled', () => ({ useSettled: <T>(picks: T) => picks }))
+vi.mock('../../useSettled', () => ({ usePromptlySettled: <T>(picks: T) => picks }))
 // Rules here carry their words, so nothing needs loading.
 vi.mock('../../sourceText', () => ({ useSourceTexts: () => ({ chosen: false, loaded: 0 }), loadedWords: (text: string) => text }))
 vi.mock('@tanstack/react-query', async (actual) => ({

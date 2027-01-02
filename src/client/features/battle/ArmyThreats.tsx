@@ -16,14 +16,21 @@ import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 
 /** `token` is the stored battle whose frozen army the threats read, absent for the sample battle. */
-export function ArmyThreats({ army, side, token, asRow }: { army: Army; side: Side; token: string | undefined; asRow: boolean }) {
+export function ArmyThreats({
+  army,
+  side,
+  token,
+  asRow,
+}: {
+  army: Army
+  side: Pick<Side, 'index'>
+  token: string | undefined
+  asRow: boolean
+}) {
   const [open, setOpen] = useState(false)
   const { rows, data, error, loading } = useSurvivingUnits(army, token, open)
   if (!rows.length) return null
   const action = armyAction(asRow)
-  const threats = armyThreats(rows, data)
-  const arrived = threats.filter(onTheTable)
-  const waiting = threats.filter((threat) => !onTheTable(threat))
 
   return (
     <>
@@ -59,27 +66,47 @@ export function ArmyThreats({ army, side, token, asRow }: { army: Army; side: Si
             ) : error ? (
               <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem>
             ) : null}
-            {arrived.length ? (
-              <section aria-label="On the battlefield" className="space-y-2">
-                <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-dim">
-                  <BarKey mark={<span className="h-1 w-5 bg-bone" />}>Move</BarKey>
-                  <BarKey mark={<span className="h-1 w-5 bg-info" />}>Longest range</BarKey>
-                </p>
-                <ThreatRows threats={arrived} loading={loading} />
-              </section>
-            ) : null}
-            {waiting.length ? (
-              <section className="space-y-2">
-                <div>
-                  <h3 className="font-display text-lg leading-tight font-bold text-bone">Not on the battlefield</h3>
-                  <p className="mt-0.5 text-xs text-dim">Their reach depends on where they arrive.</p>
-                </div>
-                <ThreatRows threats={waiting} loading={loading} />
-              </section>
-            ) : null}
+            <ArmyReach rows={rows} data={data} loading={loading} />
           </DialogBody>
         </BattleDialogContent>
       </BattlePromptDialog>
+    </>
+  )
+}
+
+/** Worked out only once the dialog shows it, as it reads every datasheet in the army. */
+function ArmyReach({
+  rows,
+  data,
+  loading,
+}: {
+  rows: Parameters<typeof armyThreats>[0]
+  data: Parameters<typeof armyThreats>[1]
+  loading: boolean
+}) {
+  const threats = armyThreats(rows, data)
+  const arrived = threats.filter(onTheTable)
+  const waiting = threats.filter((threat) => !onTheTable(threat))
+  return (
+    <>
+      {arrived.length ? (
+        <section aria-label="On the battlefield" className="space-y-2">
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-dim">
+            <BarKey mark={<span className="h-1 w-5 bg-bone" />}>Move</BarKey>
+            <BarKey mark={<span className="h-1 w-5 bg-info" />}>Longest range</BarKey>
+          </p>
+          <ThreatRows threats={arrived} loading={loading} />
+        </section>
+      ) : null}
+      {waiting.length ? (
+        <section className="space-y-2">
+          <div>
+            <h3 className="font-display text-lg leading-tight font-bold text-bone">Not on the battlefield</h3>
+            <p className="mt-0.5 text-xs text-dim">Their reach depends on where they arrive.</p>
+          </div>
+          <ThreatRows threats={waiting} loading={loading} />
+        </section>
+      ) : null}
     </>
   )
 }
