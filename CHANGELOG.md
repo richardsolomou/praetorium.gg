@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.18.9 (2027-01-02)
+
+### Patch Changes
+
+- 619f865: [simulator] The unit list starts with the factions you have rosters for.
+
 ## 1.18.8 (2027-01-02)
 
 ### Patch Changes
