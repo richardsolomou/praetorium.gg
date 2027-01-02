@@ -29,7 +29,6 @@ type Lockfile = {
  */
 export const deliveryToolingPaths = [
   '.github/actions/app-store-connect-key/',
-  '.github/actions/macos-dependencies/',
   '.github/actions/record-mobile-delivery/',
   '.github/workflows/mobile.yml',
   'fastlane/',
