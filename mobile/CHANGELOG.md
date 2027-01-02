@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.7.2
+
+### Patch Changes
+
+- 67ce9ce: [app] Menus in the iPhone app look and work as they do everywhere else again, with points easy to compare.
+
 ## 1.7.1
 
 ### Patch Changes

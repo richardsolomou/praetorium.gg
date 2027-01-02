@@ -1,5 +1,13 @@
 # praetorium
 
+## 1.18.3 (2027-01-02)
+
+### Patch Changes
+
+- 67ce9ce: [app] Holding, dragging and closing things in the phone app now give a small vibration, as pressing buttons does.
+- 9e48d56: [battles] Dragging a finger past the end of the rating chart no longer breaks the page.
+- 67ce9ce: [app] Menus in the iPhone app look and work as they do everywhere else again, with points easy to compare.
+
 ## 1.18.2 (2027-01-02)
 
 ### Patch Changes
