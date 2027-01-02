@@ -226,7 +226,7 @@ function LeagueMenu({ children }: { children?: ReactNode }) {
 
 function ClockItem({ minutes, onClick }: { minutes: number | null; onClick: () => void }) {
   return (
-    <DropdownMenuItem opens onClick={onClick}>
+    <DropdownMenuItem onClick={onClick}>
       <Timer /> {minutes ? 'Change chess clock' : 'Set chess clock'}
     </DropdownMenuItem>
   )
@@ -272,7 +272,7 @@ function DraftLeague({ group, league, viewerId, member, status }: LeagueProps) {
           <Shuffle /> Draw again
         </DropdownMenuItem>
       ) : null}
-      <DropdownMenuItem opens variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
+      <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
         <Trash2 /> Discard
       </DropdownMenuItem>
     </LeagueMenu>
@@ -408,12 +408,12 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
           <>
             <ClockItem minutes={league.clockLimitMinutes} onClick={() => setClocking(true)} />
             {elimination ? null : (
-              <DropdownMenuItem opens onClick={() => setReordering(true)}>
+              <DropdownMenuItem onClick={() => setReordering(true)}>
                 <ArrowUpDown /> Reorder rounds
               </DropdownMenuItem>
             )}
             {(elimination ? rounds.slice(-1) : rounds).map((round) => (
-              <DropdownMenuItem key={round} opens onClick={() => setDeadlineRound(round)}>
+              <DropdownMenuItem key={round} onClick={() => setDeadlineRound(round)}>
                 <CalendarClock /> {league.deadlines[round - 1] == null ? `Set round ${round} deadline` : `Change round ${round} deadline`}
               </DropdownMenuItem>
             ))}
@@ -425,12 +425,12 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
           </DropdownMenuItem>
         )}
         {playing && !league.complete ? (
-          <DropdownMenuItem opens variant="destructive" onClick={() => (withdraw.reset(), setConfirming('withdraw'))}>
+          <DropdownMenuItem variant="destructive" onClick={() => (withdraw.reset(), setConfirming('withdraw'))}>
             <LogOut /> Withdraw
           </DropdownMenuItem>
         ) : null}
         {league.organizer && !league.complete ? (
-          <DropdownMenuItem opens variant="destructive" onClick={() => (end.reset(), setConfirming('end'))}>
+          <DropdownMenuItem variant="destructive" onClick={() => (end.reset(), setConfirming('end'))}>
             <Trash2 /> End game
           </DropdownMenuItem>
         ) : null}

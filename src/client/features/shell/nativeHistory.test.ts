@@ -14,6 +14,10 @@ describe('native history back', () => {
     expect(historyBackStaysInTab(2, openedByTab({ __TSR_index: 0 }))).toBe(true)
   })
 
+  it('does not go back into the tab the player switched from with a dialog open', () => {
+    expect(historyBackStaysInTab(1, openedByTab({ __TSR_index: 1, dialogEntry: 1 }))).toBe(false)
+  })
+
   it('has nothing behind the first screen of the session', () => {
     expect(historyBackStaysInTab(0, {})).toBe(false)
   })

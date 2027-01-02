@@ -17,10 +17,10 @@ export function MoreForBattles() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {/* Where it stays for a player with no roster, whose page asks for one first. */}
-          <DropdownMenuItem opens onClick={() => setStarting(true)}>
+          <DropdownMenuItem onClick={() => setStarting(true)}>
             <Swords /> New battle
           </DropdownMenuItem>
-          <DropdownMenuItem opens onClick={() => setImporting(true)}>
+          <DropdownMenuItem onClick={() => setImporting(true)}>
             <Download /> Import battles
           </DropdownMenuItem>
           <DropdownMenuItem render={<Link to="/battles/sample" />}>

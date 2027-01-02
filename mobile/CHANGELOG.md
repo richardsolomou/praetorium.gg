@@ -1,5 +1,23 @@
 # @praetorium/mobile
 
+## 1.7.2
+
+### Patch Changes
+
+- 67ce9ce: [app] Menus in the iPhone app look and work as they do everywhere else again, with points easy to compare.
+
+## 1.7.1
+
+### Patch Changes
+
+- 3f40ade: Swiping back on iPhone always shows the screen you are returning to, never a blank page or the one you just left.
+
+## 1.7.0
+
+### Minor Changes
+
+- 32b7585: [app] Menus and short pick lists in the iPhone app open as the system's own, beside what you pressed.
+
 ## 1.6.8
 
 ### Patch Changes

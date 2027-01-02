@@ -23,7 +23,7 @@ import { DEFAULT_ROSTER_ROWS, keepRosterNotices, keepRosterRows, useRosterCookie
 import { NO_ROSTER_NOTICES, ROSTER_GROUPING_COOKIE, ROSTER_SORT_COOKIE, type RosterNotices } from '../../../contracts/rosterCookies'
 import { PageContent } from '../../components/Page'
 import { PageState } from '../../components/PageState'
-import { RosterExportDialog } from './RosterExportDialog'
+import { RosterExportDialogs } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { RosterUpdatesNotice } from './RosterUpdatesNotice'
 import { RosterImport } from './RosterImport'
@@ -39,6 +39,7 @@ import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { useHydrated, useNameLocale } from '../../useClientValue'
+import { usePreloadedPages } from '../../usePreloadedPages'
 import { facetActive, facetMatches, facetText, periodBounds, withinPeriod, type Facet } from '../../../core/listFilter'
 import {
   matchesRosterAssessment,
@@ -306,6 +307,7 @@ export function RosterLibraryPage({
   const cards = variantCards([...visible, ...archivedVisible])
   const groups = cards.filter(({ head }) => head.index < visible.length)
   const archivedGroups = cards.filter(({ head }) => head.index >= visible.length)
+  usePreloadedPages(visible.map(({ roster }) => ({ roster: roster.id })))
   const pages = useRosterPages(
     [...visible, ...archivedVisible].map(({ roster }) => roster.id),
     Boolean(me && savedResult.isSuccess),
@@ -436,7 +438,7 @@ export function RosterLibraryPage({
     copied: actions.shareFeedback?.id === roster.id ? actions.shareFeedback.result : null,
     copying: false,
     copyProblem: actions.shareProblem ? `Could not copy the link: ${actions.shareProblem}` : undefined,
-    onExport: () => actions.take.mutate({ roster, title }),
+    onExport: (format) => actions.take.mutate({ roster, title, format }),
     exporting: actions.take.isPending,
     onExchange: () => actions.exchange.mutate({ roster, title }),
     exchanging: actions.exchange.isPending,
@@ -810,7 +812,7 @@ export function RosterLibraryPage({
       ) : null}
       <NewGameDialog source="roster" roster={playing ?? undefined} open={playing !== null} onClose={() => setPlaying(null)} />
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
-      <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
+      <RosterExportDialogs exported={actions.exported} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />
     </main>
   )

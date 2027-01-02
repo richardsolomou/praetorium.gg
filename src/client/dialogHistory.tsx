@@ -1,9 +1,10 @@
 import { useRouter, type AnyRouter, type RouterHistory } from '@tanstack/react-router'
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { requestNativeHaptic } from './nativeBridge'
 
 /** The index of the entry a dialog took, not a flag, because entries stacked on it copy its state. */
 type DialogState = { dialogEntry?: number }
-type OpenDialog = { close: () => void; finished: () => void; index?: number }
+type OpenDialog = { close: () => void; index?: number }
 type DialogEntry = { key: string | undefined; dialog: OpenDialog | null }
 
 /** Long enough for a dialog that closes by changing the address to have closed. */
@@ -16,6 +17,20 @@ const isDialogEntry = (state: unknown) => {
 
 /** Whether going back from here closes a dialog rather than leaving the page. */
 export const backClosesDialog = isDialogEntry
+
+/**
+ * A page opened from a dialog takes the dialog's entry over: left beneath the page, it would be a stop of its own on the
+ * way back, previewed by a back swipe with the dialog open.
+ */
+export function leaveFromDialogs(history: RouterHistory) {
+  const { push } = history
+  history.push = (path, state, options) => {
+    const { location } = history
+    if (!isDialogEntry(location.state) || new URL(path, window.location.origin).pathname === location.pathname)
+      return push(path, state, options)
+    history.replace(path, { ...state, dialogEntry: undefined }, options)
+  }
+}
 
 /**
  * Gives every open dialog a history entry of its own on the page's address, so Back, and a phone's back swipe, closes the
@@ -107,6 +122,9 @@ function createDialogHistory(router: AnyRouter) {
     }
     const samePage = location.pathname === left.pathname
     const top = entries.get(left.state.__TSR_index)
+    // The router would scroll to the top for the browser to scroll back, and from stacked dialogs WebKit draws the page where it
+    // was yet takes taps as if it were at the top.
+    if (samePage && top) router._scroll.n = false
     let page = left.state.__TSR_index
     while (entries.has(page)) page--
     // What the page wrote to its address or state while a dialog was open belongs to the page, not to the dialog's entry.
@@ -138,8 +156,13 @@ function createDialogHistory(router: AnyRouter) {
       window.addEventListener('beforeunload', leave)
       const stop = history.subscribe(({ location, action }) => {
         if (action.type !== 'PUSH' && action.type !== 'REPLACE') return landed(location)
+        const left = last
         last = location
-        if (action.type === 'REPLACE') return
+        if (action.type === 'REPLACE') {
+          // `leaveFromDialogs`, whose entry is a page's from here on.
+          if (location.pathname !== left.pathname && entries.delete(location.state.__TSR_index)) overtaken = returning > 0
+          return
+        }
         for (const index of entries.keys()) if (index >= location.state.__TSR_index) entries.delete(index)
         // Pushed before the browser took a step back, which now lands on the page this left.
         overtaken = returning > 0
@@ -158,12 +181,8 @@ function createDialogHistory(router: AnyRouter) {
       open.push(dialog)
       if (listening) enter(dialog)
     },
-    closed: (dialog: OpenDialog, dismissed: boolean) => {
-      const at = open.indexOf(dialog)
-      const below = open[at - 1]
-      open.splice(at, 1)
-      // Waits, as one dialog often makes way for another.
-      if (!dismissed && below) setTimeout(() => open.at(-1) === below && below.finished())
+    closed: (dialog: OpenDialog) => {
+      open.splice(open.indexOf(dialog), 1)
       const entry = dialog.index === undefined ? undefined : entries.get(dialog.index)
       dialog.index = undefined
       if (entry?.dialog !== dialog) return
@@ -211,49 +230,47 @@ export function usePageHistory() {
   )
 }
 
-type Actions = { close: () => void }
-type ChangeDetails = { isCanceled: boolean }
+export type Actions = { close: () => void }
+export type ChangeDetails = { isCanceled: boolean; reason: string }
 
 export type BackCloses = {
   /** False for a dialog whose page already holds it in history, or that nothing closes. */
   history?: boolean
   /** What Back does where it doesn't close the dialog. */
   onBack?: () => void
-  /** Called when a dialog opened over this one closes because it did its work, not because the reader dismissed it. */
-  onFinished?: () => void
 }
 
-/** The root props that let Back close a Base UI dialog, alert dialog or drawer. */
+/** Closed by a finger on no control, which `PressHaptics` doesn't feel. */
+const CLOSED_BY_HAND = new Set(['outside-press', 'swipe'])
+
+/** The root props that let Back close what a Base UI root opens. */
 export function useBackCloses<A extends Actions, D extends ChangeDetails>({
   open,
   defaultOpen = false,
   onOpenChange,
   history = true,
   onBack,
-  onFinished,
 }: BackCloses & { open?: boolean; defaultOpen?: boolean; onOpenChange?: (open: boolean, details: D) => void }) {
   const dialogs = useContext(DialogHistoryContext)
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
   const actionsRef = useRef<A>(null)
-  const dismissed = useRef(false)
   const close = useEffectEvent(() => (onBack ? onBack() : actionsRef.current?.close()))
-  const finished = useEffectEvent(() => onFinished?.())
   const shown = open ?? ownOpen
   // Before the dialog paints, so a back swipe previews the page without it.
   useLayoutEffect(() => {
     if (!dialogs || !history || !shown) return
-    const dialog: OpenDialog = { close: () => close(), finished: () => finished() }
-    dismissed.current = false
+    const dialog: OpenDialog = { close: () => close() }
     dialogs.opened(dialog)
-    return () => dialogs.closed(dialog, dismissed.current)
+    return () => dialogs.closed(dialog)
   }, [dialogs, history, shown])
   return {
     open: shown,
     actionsRef,
     onOpenChange: (next: boolean, details: D) => {
-      dismissed.current = !next
       onOpenChange?.(next, details)
-      if (!details.isCanceled) setOwnOpen(next)
+      if (details.isCanceled) return
+      setOwnOpen(next)
+      if (!next && CLOSED_BY_HAND.has(details.reason)) requestNativeHaptic('selection')
     },
   }
 }

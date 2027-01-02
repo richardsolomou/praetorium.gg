@@ -2,6 +2,7 @@ import { Minus, Plus } from 'lucide-react'
 import { type ReactNode, type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Point } from '../../../../contracts/terrain'
+import { requestNativeHaptic } from '../../../nativeBridge'
 
 const MAX_ZOOM = 6
 const ZOOM_STEP = 1.5
@@ -194,6 +195,7 @@ export function BoardZoom({
           if (Math.hypot(event.clientX - held.from.clientX, event.clientY - held.from.clientY) < TAP_SLIP) return
           held.slipped = true
           held.move = touch?.drag(held.from, held.base) ?? null
+          if (held.move) requestNativeHaptic('selection')
         }
         if (held?.move) {
           held.move(event)
@@ -211,6 +213,7 @@ export function BoardZoom({
       onPointerUp={(event) => {
         pointers.current.delete(event.pointerId)
         if (press.current && !press.current.slipped) touch?.tap(press.current.from, press.current.base)
+        if (press.current?.move) requestNativeHaptic('selection')
         press.current = null
         startGesture(view)
       }}

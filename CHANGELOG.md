@@ -1,5 +1,51 @@
 # praetorium
 
+## 1.18.3 (2027-01-02)
+
+### Patch Changes
+
+- 67ce9ce: [app] Holding, dragging and closing things in the phone app now give a small vibration, as pressing buttons does.
+- 9e48d56: [battles] Dragging a finger past the end of the rating chart no longer breaks the page.
+- 67ce9ce: [app] Menus in the iPhone app look and work as they do everywhere else again, with points easy to compare.
+
+## 1.18.2 (2027-01-02)
+
+### Patch Changes
+
+- 2e3ce9a: [rosters] Exporting a roster shows progress on the export you picked, without greying out the other one.
+
+## 1.18.1 (2027-01-02)
+
+### Patch Changes
+
+- 3f40ade: [app] On iPhone, buttons keep working after you close a full-screen map or another stacked window.
+- 3f40ade: [rosters] Going back after opening a variant returns straight to your roster, not its variants menu.
+
+## 1.18.0 (2027-01-02)
+
+### Minor Changes
+
+- 32b7585: [app] Menus, short pick lists and small panels on a phone open beside what you pressed instead of rising from the bottom.
+- 32b7585: [app] Menus and short pick lists in the iPhone app open as the system's own, beside what you pressed.
+
+## 1.17.3 (2027-01-02)
+
+### Patch Changes
+
+- 86248e1: [app] Open rosters and battles from your lists without waiting for the page to download first.
+
+## 1.17.2 (2027-01-02)
+
+### Patch Changes
+
+- 39d04be: [simulator] Work out new odds about five times faster when you change a modifier or a unit.
+
+## 1.17.1 (2027-01-02)
+
+### Patch Changes
+
+- 4beb34c: [rosters] Export as text and export to Tabletop Simulator each open on their own, with only the steps you need.
+
 ## 1.17.0 (2027-01-02)
 
 ### Minor Changes

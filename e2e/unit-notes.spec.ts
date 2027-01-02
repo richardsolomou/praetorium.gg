@@ -66,7 +66,7 @@ test(`repeated units keep their own custom names and private notes from the buil
   await shot(owner.locator('[data-roster-builder]'), `unit-annotation-cards.png`)
 
   await chooseRosterAction(owner, 'Export as text')
-  const exported = owner.getByRole('dialog', { name: 'Export roster' })
+  const exported = owner.getByRole('dialog', { name: 'Export as text' })
   await expect(exported.locator('pre')).toContainText('• Custom name: Rot Alpha')
   await expect(exported.locator('pre')).toContainText('• Custom name: Rot Bravo')
   await expect(exported.locator('pre')).not.toContainText(ALPHA_NOTE)

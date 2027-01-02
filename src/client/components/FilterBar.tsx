@@ -350,7 +350,7 @@ function Pill({
   const on = chosen !== null
   return (
     <span className={cn('inline-flex', !on && 'max-sm:hidden')} data-filter={filter}>
-      <Popover>
+      <Popover sheet>
         <PopoverTrigger
           render={<button type="button" aria-label={name} className={cn(pillClass(on), on ? 'rounded-l-lg border-r-0' : 'rounded-lg')} />}
         >

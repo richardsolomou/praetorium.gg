@@ -19,7 +19,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLongSub,
+  DropdownMenuSub,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   MenuSection,
@@ -191,7 +191,7 @@ function StratagemCard({
                 </DropdownMenuItem>
               ))}
               {adjustedUses.length ? (
-                <DropdownMenuLongSub label="Other CP costs" className="w-72">
+                <DropdownMenuSub label="Other CP costs" className="w-72">
                   {adjustedUses.map(({ rule, costs }) => (
                     <MenuSection key={stratagemRuleOptionKey(rule)} label={stratagemRuleOptionLabel(side, rule)}>
                       {costs.map((cost) => (
@@ -201,14 +201,14 @@ function StratagemCard({
                       ))}
                     </MenuSection>
                   ))}
-                </DropdownMenuLongSub>
+                </DropdownMenuSub>
               ) : null}
             </MenuSection>
           ) : null}
           {onRecordMissed ? (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem opens disabled={pending} onClick={onRecordMissed}>
+              <DropdownMenuItem disabled={pending} onClick={onRecordMissed}>
                 Record as missed…
               </DropdownMenuItem>
             </>

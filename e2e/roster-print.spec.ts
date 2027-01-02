@@ -104,7 +104,7 @@ test('a full saved army prints selected equipment, both detachments and every pa
   await page.goto('/rosters/preview-necrons-cursed-skyshroud')
   await expect(page.locator('[data-unit]')).toHaveCount(13)
   await chooseRosterAction(page, 'Export as text')
-  const exportDialog = page.getByRole('dialog', { name: 'Export roster' })
+  const exportDialog = page.getByRole('dialog', { name: 'Export as text' })
   const exported = await exportDialog.locator('pre').innerText()
   await exportDialog.getByRole('button', { name: 'Close', exact: true }).click()
   await page.evaluate(() => {
@@ -210,7 +210,7 @@ test('a saved mixed-equipment pack agrees with export and the fielded army', asy
   await waitForRosterSave(page, () => page.getByRole('option', { name: 'Plague spewer', exact: true }).click())
   const points = await page.locator('[data-stat="points"]').innerText()
   await chooseRosterAction(page, 'Export as text')
-  const dialog = page.getByRole('dialog', { name: 'Export roster' })
+  const dialog = page.getByRole('dialog', { name: 'Export as text' })
   const exported = await dialog.locator('pre').innerText()
   // Each kind of model is one line with what it carries.
   expect(exported).toMatch(carries('3x Plague Marine', 'Boltgun'))

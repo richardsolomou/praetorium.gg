@@ -1,6 +1,7 @@
 import { type PointerEvent, useEffect, useId, useRef } from 'react'
 import type { PlanRange } from '../../../../contracts/deploymentPlans'
 import type { Point } from '../../../../contracts/terrain'
+import { requestNativeHaptic } from '../../../nativeBridge'
 import { type PlacedBase, rangeOutline } from './deploymentPlanModel'
 import { svgPoints } from './terrainGeometry'
 
@@ -137,9 +138,11 @@ export function CircleHandle({
   const element = useRef<SVGGElement>(null)
   useEffect(() => holdTouch(element.current), [])
   // Only the first finger down drags a circle: a second can land on the other hold of the same one, or pick another mid-drag.
-  const drag = useRef<{ pointer: number; last: Point } | null>(null)
+  const drag = useRef<{ pointer: number; last: Point; moved?: boolean } | null>(null)
   const end = (event: PointerEvent) => {
-    if (drag.current?.pointer === event.pointerId) drag.current = null
+    if (drag.current?.pointer !== event.pointerId) return
+    if (drag.current.moved) requestNativeHaptic('selection')
+    drag.current = null
   }
   return (
     <g
@@ -154,12 +157,13 @@ export function CircleHandle({
         event.currentTarget.setPointerCapture(event.pointerId)
         drag.current = { pointer: event.pointerId, last: toBoard(event) }
         onPick()
+        requestNativeHaptic('selection')
       }}
       onPointerMove={(event) => {
         if (drag.current?.pointer !== event.pointerId) return
         const point = toBoard(event)
         onMove({ x: point.x - drag.current.last.x, y: point.y - drag.current.last.y })
-        drag.current.last = point
+        drag.current = { ...drag.current, last: point, moved: true }
       }}
       onPointerUp={end}
       onPointerCancel={end}

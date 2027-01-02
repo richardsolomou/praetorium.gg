@@ -1,5 +1,5 @@
 import { posthog } from 'posthog-js'
-import { Check, Copy, Download, HandHelping, LoaderCircle, Printer, QrCode, Share2, type LucideIcon } from 'lucide-react'
+import { Check, Copy, Dices, FileText, HandHelping, LoaderCircle, Printer, QrCode, Share2, type LucideIcon } from 'lucide-react'
 import { type ReactNode, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
@@ -7,6 +7,7 @@ import { Problem } from '../../components/Problem'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
 import { useNativeShare } from '../../nativeBridge'
 import { shareButtonLabel } from '../../useShareLink'
+import type { RosterExportFormat } from './RosterExportDialog'
 import { VISIBILITY_ICON, VISIBILITY_NAME, visibilityReach } from './visibility'
 
 export type RosterShareChoices = {
@@ -25,7 +26,7 @@ export type RosterShareChoices = {
   copied: 'copied' | 'shared' | null
   copying: boolean
   copyProblem?: ReactNode
-  onExport: () => void
+  onExport: (format: RosterExportFormat) => void
   exporting?: boolean
   onExchange: () => void
   exchanging?: boolean
@@ -150,12 +151,22 @@ export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoice
             </h3>
             <div className="phone-bleed divide-y divide-edge border-y border-edge">
               <CopyTile
-                icon={Download}
-                label="Export"
-                detail="Text to paste anywhere, or a Tabletop Simulator code"
+                icon={FileText}
+                label="Export as text"
+                detail="To paste anywhere"
                 disabled={share.exporting}
-                onClick={handOff(share.onExport)}
+                onClick={handOff(() => share.onExport('readable'))}
               />
+              {/* A Combat Patrol has no Tabletop Simulator file. */}
+              {share.patrol ? null : (
+                <CopyTile
+                  icon={Dices}
+                  label="Export to Tabletop Simulator"
+                  detail="A code for the Yellowscribe mod"
+                  disabled={share.exporting}
+                  onClick={handOff(() => share.onExport('ros'))}
+                />
+              )}
               <CopyTile
                 icon={QrCode}
                 label="Exchange code"

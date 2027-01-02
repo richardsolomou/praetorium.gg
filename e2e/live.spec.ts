@@ -69,7 +69,7 @@ test('a battle stays in step across two devices', async ({ browser }) => {
   await alice.getByRole('button', { name: 'Keep playing' }).click()
   await expect(concession).toBeHidden()
 
-  // The menu it was opened from is still there.
+  await alice.getByRole('button', { name: 'Battle options' }).click()
   await alice.getByRole('menuitem', { name: 'Concede battle', exact: true }).click()
   await players.click()
   await alice.getByRole('option', { name: bobName, exact: true }).click()

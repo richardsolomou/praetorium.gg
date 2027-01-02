@@ -17,6 +17,7 @@ appId: gg.praetorium
       true: ${NATIVE_OFFLINE_VERIFY != '1'}
     commands:
       - tapOn: Praetorium home
+      - tapOn: Notifications.*
       - extendedWaitUntil:
           visible: Allow notifications
           timeout: 30000

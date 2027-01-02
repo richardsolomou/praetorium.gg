@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name = 'PraetoriumWebSwipe'
   s.version = '1.0.0'
-  s.summary = 'Praetorium web view back-swipe gate'
+  s.summary = 'Praetorium web view back swipe'
   s.description = s.summary
   s.license = 'AGPL-3.0-only'
   s.author = 'Praetorium'

@@ -80,10 +80,10 @@ export const LoadoutRow = memo(function LoadoutRow({
             <EllipsisVertical />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem opens onClick={() => onRename(loadout)}>
+            <DropdownMenuItem onClick={() => onRename(loadout)}>
               <Pencil /> Rename {noun}
             </DropdownMenuItem>
-            <DropdownMenuItem opens variant="destructive" onClick={() => onDelete(loadout)}>
+            <DropdownMenuItem variant="destructive" onClick={() => onDelete(loadout)}>
               <Trash2 /> Delete {noun}
             </DropdownMenuItem>
           </DropdownMenuContent>

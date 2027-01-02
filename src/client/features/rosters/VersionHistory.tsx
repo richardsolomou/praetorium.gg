@@ -207,7 +207,6 @@ function PaneEntry({
             {version.current ? null : (
               <>
                 <DropdownMenuItem
-                  opens
                   disabled={history.locked || !history.online || history.saving}
                   onClick={() => history.setRestoring(version)}
                 >

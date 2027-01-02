@@ -564,16 +564,13 @@ test('Back on a phone closes only the dialog on top', async ({ page }) => {
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('alertdialog')).toBeHidden()
-  await expect(page.getByRole('menuitem', { name: 'End game' })).toBeVisible()
-  await page.goBack()
-  await expect(page.getByRole('menuitem', { name: 'End game' })).toBeHidden()
   await expect(page).toHaveURL('/groups/preview-group')
 
   // Neither the dialogs Back closed nor the one Cancel did leaves anything in the way.
   await page.goBack()
   await expect(page).toHaveURL('/friends')
 
-  // Opened from a menu, it goes back to the menu. What it shows while it first loads takes the menu with it, so it loads before.
+  // Opened from a menu, whose own history entry it takes the place of, it goes back to the page.
   await page.goto('/battles', { waitUntil: 'networkidle' })
   await openNewBattle(page)
   await expect(newBattle.getByRole('button', { name: 'Open battle' })).toBeVisible()
@@ -591,7 +588,7 @@ test('Back on a phone closes only the dialog on top', async ({ page }) => {
   await expect(newBattle).toBeVisible()
   await page.goBack()
   await expect(newBattle).toBeHidden()
-  await expect(start).toBeVisible()
+  await expect(page).toHaveURL('/rosters')
 })
 
 test('New battle on Battles starts a round robin for the group picked there', async ({ page }) => {

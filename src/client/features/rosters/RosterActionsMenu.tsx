@@ -5,9 +5,7 @@ import {
   ChartNoAxesColumn,
   CircleHelp,
   Copy,
-  Dices,
   EllipsisVertical,
-  FileText,
   GitBranchPlus,
   Hourglass,
   ListOrdered,
@@ -40,6 +38,7 @@ import {
 import { SEGMENT } from '../../components/Segments'
 import type { AccountReason } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
+import { RosterExportItems } from './RosterExportItems'
 import type { RosterActions } from './useRosterActions'
 import { VisibilityTag } from './VisibilityTag'
 
@@ -109,23 +108,20 @@ export function RosterActionsMenu({
 }) {
   const [playing, setPlaying] = useState(false)
   const shareItem = (
-    <DropdownMenuItem opens onClick={onShare}>
+    <DropdownMenuItem onClick={onShare}>
       <Share2 /> Share…
       {ownsSaved || guest ? <VisibilityTag visibility={visibility} /> : null}
     </DropdownMenuItem>
   )
   const exportItems = (
-    <>
-      <DropdownMenuItem opens disabled={take.isPending || !hasUnits} onClick={() => take.mutate('readable')}>
-        <FileText /> Export as text
-      </DropdownMenuItem>
-      {/* A Combat Patrol has no Tabletop Simulator file. */}
-      {fixed ? null : (
-        <DropdownMenuItem opens disabled={take.isPending || !hasUnits} onClick={() => take.mutate('ros')}>
-          <Dices /> Export to Tabletop Simulator
-        </DropdownMenuItem>
-      )}
-    </>
+    <RosterExportItems
+      Item={DropdownMenuItem}
+      patrol={fixed}
+      disabled={!hasUnits}
+      busy={take.isPending}
+      preparing={take.isPending ? take.variables : undefined}
+      onExport={(format) => take.mutate(format)}
+    />
   )
 
   const manageItems = ownsSaved ? (
@@ -141,14 +137,14 @@ export function RosterActionsMenu({
           </>
         )}
       </DropdownMenuItem>
-      <DropdownMenuItem opens variant="destructive" onClick={onDelete}>
+      <DropdownMenuItem variant="destructive" onClick={onDelete}>
         <Trash2 /> Delete
       </DropdownMenuItem>
     </>
   ) : null
 
   const reservesItem = onPlanReserves ? (
-    <DropdownMenuItem opens disabled={!hasUnits || reservesPending} onClick={chosen('roster_reserves_opened', onPlanReserves)}>
+    <DropdownMenuItem disabled={!hasUnits || reservesPending} onClick={chosen('roster_reserves_opened', onPlanReserves)}>
       <Hourglass /> Plan reserves
     </DropdownMenuItem>
   ) : null
@@ -158,10 +154,10 @@ export function RosterActionsMenu({
       <MenuSection label="Prepare">
         {!frozen ? (
           <>
-            <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
+            <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
               <ChartNoAxesColumn /> List stats
             </DropdownMenuItem>
-            <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_targets_opened', onTestTargets)}>
+            <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_targets_opened', onTestTargets)}>
               <Calculator /> Test targets
             </DropdownMenuItem>
           </>
@@ -169,7 +165,7 @@ export function RosterActionsMenu({
         {/* What starts off the board decides what is left to deploy, as the plan's own tabs have it. */}
         {reservesItem}
         {!frozen ? (
-          <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
+          <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
             <MapPinned /> Plan deployment
           </DropdownMenuItem>
         ) : null}
@@ -181,12 +177,12 @@ export function RosterActionsMenu({
     !frozen || canTrack ? (
       <MenuSection label="Play">
         {!frozen ? (
-          <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
+          <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
             <ListOrdered /> Phase sheet
           </DropdownMenuItem>
         ) : null}
         {canTrack ? (
-          <DropdownMenuItem opens disabled={!hasUnits || saving} onClick={() => (guest ? onAsk('battle') : setPlaying(true))}>
+          <DropdownMenuItem disabled={!hasUnits || saving} onClick={() => (guest ? onAsk('battle') : setPlaying(true))}>
             <Swords /> Track a battle
           </DropdownMenuItem>
         ) : null}
@@ -198,11 +194,7 @@ export function RosterActionsMenu({
   const offered = own || (editable && guest)
   const busy = editable && saving
   const lockItem = offered ? (
-    <DropdownMenuItem
-      opens={!own}
-      disabled={own && (lockRoster.isPending || busy)}
-      onClick={() => (own ? lockRoster.mutate(!locked) : onAsk('lock'))}
-    >
+    <DropdownMenuItem disabled={own && (lockRoster.isPending || busy)} onClick={() => (own ? lockRoster.mutate(!locked) : onAsk('lock'))}>
       {locked ? (
         <>
           <LockOpen /> Unlock roster
@@ -219,7 +211,6 @@ export function RosterActionsMenu({
       {/* The Variants menu above the units makes them, which a visitor's list and a Combat Patrol don't have. */}
       {own && !fixed ? null : (
         <DropdownMenuItem
-          opens={!own}
           disabled={own && (busy || createVariant.isPending)}
           onClick={() => (own ? createVariant.mutate(savedId) : onAsk('variant'))}
         >
@@ -227,7 +218,6 @@ export function RosterActionsMenu({
         </DropdownMenuItem>
       )}
       <DropdownMenuItem
-        opens={!own}
         disabled={own && (busy || duplicateRoster.isPending)}
         onClick={() => (own ? duplicateRoster.mutate() : onAsk('another-roster'))}
       >

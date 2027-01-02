@@ -4,97 +4,55 @@ import { posthog } from 'posthog-js'
 import { type ReactNode, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { Choice } from '../../components/Choice'
 import { nativeBridgeVersion } from '../../nativeBridge'
-import { exportRoster, tabletopCode } from '../../functions'
+import { type exportRoster, tabletopCode } from '../../functions'
 import { Problem } from '../../components/Problem'
 import { abilityKeysNamed, summaryPlainText } from '../../../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../../../shared/vsDataAbilities'
 import type { RosterFileDescription } from '../../../shared/battleScribeXml'
 import type { RuleSummary } from '../../../contracts/rules'
 import type { VsDataUnits } from '../../../shared/vsData'
-import { isPatrolList } from '../../../core/combatPatrol'
 import { catalogueEditionId } from '../../../core/catalogueEdition'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import { CopyRefusal, useCopyText } from '../../useCopyText'
 import { downloadFile, safeFileName } from '../../downloadFile'
 
-type ExportInput = Parameters<typeof exportRoster>[0]['data']
 type Exported = Awaited<ReturnType<typeof exportRoster>>
-export type RosterExportFormat = NonNullable<ExportInput['format']>
-/**
- * The readable export a dialog opens with, and the input it was made from, so the dialog can ask for the file too.
- * `opensOn` is the format the player already chose, which is text where absent.
- */
-export type RosterTextExport = Exported & { input: ExportInput; opensOn?: RosterExportFormat }
+export type RosterExportFormat = NonNullable<Parameters<typeof exportRoster>[0]['data']['format']>
+/** An export and the format it was asked for in, which decides the dialog that shows it. */
+export type RosterExport = Exported & { format: RosterExportFormat }
 
 const YELLOWSCRIBE = 'https://yellowscribe.link'
 const YELLOWSCRIBE_MOD = 'https://steamcommunity.com/sharedfiles/filedetails/?id=2920625970'
 
-/** A roster as readable text, or as the code Yellowscribe loads into Tabletop Simulator. */
-export function RosterExportDialog({ exported, onClose }: { exported: RosterTextExport | null; onClose: () => void }) {
+/** The dialog of whichever export was asked for: readable text, or the code Yellowscribe loads into Tabletop Simulator. */
+export function RosterExportDialogs({ exported, onClose }: { exported: RosterExport | null; onClose: () => void }) {
   return (
-    <Dialog open={exported !== null} onOpenChange={(open) => (open ? null : onClose())}>
-      {/* Held at the top rather than centred, so switching format leaves the choice where it was. */}
-      <DialogContent size="md" className="min-[860px]:top-8 min-[860px]:translate-y-0">
-        <DialogHeader>
-          <DialogTitle className="text-2xl">Export roster</DialogTitle>
-          <DialogDescription>
-            {isPatrolList(exported?.input)
-              ? 'Share your roster as text, or bring it back into Praetorium.'
-              : 'Share your roster as text, bring it back into Praetorium, or load it in Tabletop Simulator.'}
-          </DialogDescription>
-        </DialogHeader>
-        {exported ? <ExportBody exported={exported} /> : null}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={exported?.format === 'readable'} onOpenChange={(open) => (open ? null : onClose())}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle className="text-2xl">Export as text</DialogTitle>
+            <DialogDescription>Send it to an organiser, or import it back into Praetorium.</DialogDescription>
+          </DialogHeader>
+          {exported?.format === 'readable' ? <TextExport exported={exported} /> : null}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={exported?.format === 'ros'} onOpenChange={(open) => (open ? null : onClose())}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle className="text-2xl">Export to Tabletop Simulator</DialogTitle>
+            <DialogDescription>Load your roster with a code for the Yellowscribe mod.</DialogDescription>
+          </DialogHeader>
+          {exported?.format === 'ros' ? <TabletopExport file={exported} /> : null}
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
-/** Mounted for one opening, so the format resets and the file is asked for at most once while the dialog is open. */
-function ExportBody({ exported }: { exported: RosterTextExport }) {
-  const [format, setFormat] = useState<RosterExportFormat>(exported.opensOn ?? 'readable')
-  const [wantsFile, setWantsFile] = useState(exported.opensOn === 'ros')
-  const file = useQuery({
-    queryKey: ['roster-export-file', exported.input],
-    queryFn: () => exportRoster({ data: { ...exported.input, format: 'ros' } }),
-    enabled: wantsFile,
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-  })
-  const omitted = exported.omittedUnitCount + exported.omittedSelectionCount
-  // A Tabletop Simulator file is built from datasheets, which a Combat Patrol's units have none of.
-  const patrol = isPatrolList(exported.input)
-  const formatChoice = patrol ? null : (
-    <Choice
-      label="Export as"
-      value={format}
-      options={[
-        { value: 'readable', name: 'Text', detail: 'For organisers and Praetorium' },
-        { value: 'ros', name: 'Tabletop Simulator', detail: 'A code for the Yellowscribe mod' },
-      ]}
-      onChange={(next) => {
-        if (next === 'ros') setWantsFile(true)
-        setFormat(next)
-      }}
-    />
-  )
-  return format === 'ros' ? (
-    <TabletopExport
-      name={exported.name}
-      file={file.data ?? null}
-      failed={file.isError}
-      onRetry={() => void file.refetch()}
-      omitted={omitted}
-      formatChoice={formatChoice}
-    />
-  ) : (
-    <TextExport exported={exported} omitted={omitted} formatChoice={formatChoice} />
-  )
-}
-
-function Omitted({ count }: { count: number }) {
+function Omitted({ exported }: { exported: Exported }) {
+  const count = exported.omittedUnitCount + exported.omittedSelectionCount
   return count ? (
     <Problem>
       {count} unresolved {count === 1 ? 'unit, detachment or option is' : 'units, detachments or options are'} left out. Resolve them in the
@@ -103,7 +61,7 @@ function Omitted({ count }: { count: number }) {
   ) : null
 }
 
-function TextExport({ exported, omitted, formatChoice }: { exported: Exported; omitted: number; formatChoice: ReactNode }) {
+function TextExport({ exported }: { exported: Exported }) {
   const { copy: copyText, copied, problem } = useCopyText()
   const copy = async () => {
     if (await copyText(exported.text, { failure: 'Copy failed. Select the text to copy it.', operation: 'roster_export_copy' }))
@@ -116,8 +74,7 @@ function TextExport({ exported, omitted, formatChoice }: { exported: Exported; o
   return (
     <>
       <DialogBody className="grid gap-3">
-        {formatChoice}
-        <Omitted count={omitted} />
+        <Omitted exported={exported} />
         <h3 id="roster-export-text" className="eyebrow">
           Roster text
         </h3>
@@ -262,25 +219,11 @@ const unique = <T,>(values: readonly T[]) => [...new Set(values)]
 const reveal = (answer: HTMLElement | null) => answer?.scrollIntoView({ block: 'nearest' })
 
 /** The file arrives with tokens for each ability's text, so it never carries a source's own wording. */
-function TabletopExport({
-  name,
-  file,
-  failed,
-  onRetry,
-  omitted,
-  formatChoice,
-}: {
-  name: string
-  file: Exported | null
-  failed: boolean
-  onRetry: () => void
-  omitted: number
-  formatChoice: ReactNode
-}) {
-  const parsed = useMemo(() => (file ? new DOMParser().parseFromString(file.text, 'application/xml') : null), [file])
-  const abilities = useMemo(() => (parsed ? describedAbilities(parsed) : []), [parsed])
-  const catalogueId = parsed?.querySelector('force')?.getAttribute('catalogueId') ?? ''
-  const descriptions: readonly RosterFileDescription[] | undefined = file?.descriptions
+function TabletopExport({ file }: { file: Exported }) {
+  const parsed = useMemo(() => new DOMParser().parseFromString(file.text, 'application/xml'), [file])
+  const abilities = useMemo(() => describedAbilities(parsed), [parsed])
+  const catalogueId = parsed.querySelector('force')?.getAttribute('catalogueId') ?? ''
+  const descriptions: readonly RosterFileDescription[] | undefined = file.descriptions
   const records = useMemo(() => recordsOf(abilities, descriptions), [abilities, descriptions])
   // Each unit's records are read in its own book's rules version, as an allied unit's are in its own book.
   const catalogues = unique([...(catalogueId ? [catalogueId] : []), ...(records ?? []).map((ref) => ref.catalogueId)])
@@ -297,14 +240,14 @@ function TabletopExport({
   )
   const current = useQuery({ ...ruleUnitsQuery(null), enabled: unpublished && !answers.some((answer) => answer.isPending) })
   const core = useQuery(ruleAbilitySummariesQuery())
-  const ready = Boolean(parsed) && !answers.some((answer) => answer.isPending) && !(unpublished && current.isPending) && !core.isPending
+  const ready = !answers.some((answer) => answer.isPending) && !(unpublished && current.isPending) && !core.isPending
   const { copy, copied, problem } = useCopyText()
   const [code, setCode] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   const browser = nativeBridgeVersion() === undefined
   /** The file with its summaries in place of the tokens, and how many of its abilities have one. */
   const completed = () => {
-    const described = parsed!.cloneNode(true) as Document
+    const described = parsed.cloneNode(true) as Document
     const summarised = summariseRosterFile(described, descriptions, {
       catalogueId,
       unitsOf,
@@ -315,7 +258,7 @@ function TabletopExport({
   }
   const download = () => {
     const { text, counts } = completed()
-    downloadFile(`${safeFileName(name, 'roster')}.ros`, text, 'application/xml;charset=utf-8')
+    downloadFile(`${safeFileName(file.name, 'roster')}.ros`, text, 'application/xml;charset=utf-8')
     posthog.capture('roster_export_downloaded', { format: 'ros', ...counts })
   }
   /** Asks for a new code each time, as Yellowscribe forgets one after about ten minutes. */
@@ -346,15 +289,11 @@ function TabletopExport({
   return (
     <>
       <DialogBody className="grid gap-3 text-sm">
-        {formatChoice}
-        <Omitted count={omitted} />
-        {file?.leftOutOfFile?.length ? (
+        <Omitted exported={file} />
+        {file.leftOutOfFile?.length ? (
           <p className="text-dim">Not in this file yet, as it can't hold them: {file.leftOutOfFile.join(', ')}.</p>
         ) : null}
-        <h3 id="roster-export-steps" className="eyebrow">
-          Load it in Tabletop Simulator
-        </h3>
-        <ol aria-labelledby="roster-export-steps">
+        <ol aria-label="Load it in Tabletop Simulator">
           <Step number={1} title="Copy your code">
             {code ? (
               <span
@@ -378,14 +317,6 @@ function TabletopExport({
             , then pick a model for each of yours.
           </Step>
         </ol>
-        {failed ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <Problem className="min-w-0 flex-1">The roster file could not be prepared.</Problem>
-            <Button size="sm" variant="outline" onClick={onRetry}>
-              Retry
-            </Button>
-          </div>
-        ) : null}
         {problem ? (
           <div ref={reveal}>
             <Problem>{problem}</Problem>
@@ -407,8 +338,8 @@ function TabletopExport({
           </Button>
         ) : null}
         <Button disabled={!ready || asking} onClick={() => void copyCode()}>
-          {asking || (!ready && !failed) ? <LoaderCircle className="animate-spin" /> : copied ? <Check /> : <Copy />}
-          {asking ? 'Getting code…' : !ready && !failed ? 'Preparing file…' : copied ? 'Copied' : 'Copy code'}
+          {asking || !ready ? <LoaderCircle className="animate-spin" /> : copied ? <Check /> : <Copy />}
+          {asking ? 'Getting code…' : !ready ? 'Preparing file…' : copied ? 'Copied' : 'Copy code'}
         </Button>
       </DialogFooter>
     </>

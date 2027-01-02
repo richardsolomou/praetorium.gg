@@ -9,13 +9,14 @@ import {
   hitRollNeeded,
   type CombatAfterLosses,
   type CombatInput,
+  type CombatOpenings,
   type CombatOptions,
   type CombatResult,
   type CombatPhase,
   type CombatTargetGroup,
   type CombatWorkBudget,
 } from './combat'
-import { uniqueBy } from './collections'
+import { cachedIn, RecentlyUsed, remember, uniqueBy } from './collections'
 import { without as withoutFields } from './combatAdjustmentEffects'
 import {
   adjustCombatTarget,
@@ -28,7 +29,15 @@ import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permut
 import { preferredWeaponOption, SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
 import { combatTextKey } from './combatRuleText'
 import { combatRuleOptions, companionWeaponDefences, ruleInSequence, snapShootingOf, withMemberAttacks } from './combatRules'
-import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
+import {
+  attackerRuleProfiles,
+  combatAttackInput,
+  combatAttacks,
+  sequenceKey,
+  sequencePreference,
+  withoutAttackOrder,
+  type CombatAttacksHeld,
+} from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
 
 export type CombatantSnapshot = CombatMember & { ruleChoices?: Readonly<Record<string, number>> }
@@ -59,11 +68,18 @@ export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & {
   steps?: ReturnType<typeof calculateCombatSteps>
 }
 
-export function combatMatchup(attacker: CombatantSnapshot | null, defender: CombatantSnapshot | null, choices: CombatMatchupChoices) {
-  const { matchup, afterLosses, afterLossesIn } = phasesWithLosses(attacker, defender, choices)
+export function combatMatchup(
+  attacker: CombatantSnapshot | null,
+  defender: CombatantSnapshot | null,
+  choices: CombatMatchupChoices,
+  grounds?: MatchupGrounds,
+) {
+  const { matchup, afterLosses, afterLossesIn } = phasesWithLosses(attacker, defender, choices, grounds)
   // A rule used in one phase of the battle, as a once-per-battle save, holds in that phase alone once shooting leads into melee.
   const sequenced =
-    usedInOnePhase(attacker) || usedInOnePhase(defender) ? phasesWithLosses(inSequence(attacker), inSequence(defender), choices) : null
+    usedInOnePhase(attacker) || usedInOnePhase(defender)
+      ? phasesWithLosses(inSequence(attacker), inSequence(defender), choices, grounds)
+      : null
   const sequenceIn = (adjustments: CombatAdjustments): CombatRequest['sequence'] => {
     if (!sequenced) return undefined
     const ranged = sequenced.matchup.scenario('ranged', adjustments)
@@ -92,7 +108,8 @@ export function combatMatchup(attacker: CombatantSnapshot | null, defender: Comb
   }
 }
 
-type MatchupSides = ReturnType<typeof phaseMatchup> & { afterLosses: { units: string[]; matchup: ReturnType<typeof phaseMatchup> }[] }
+type PhaseMatchup = ReturnType<MatchupGround>
+type MatchupSides = PhaseMatchup & { afterLosses: { units: string[]; matchup: PhaseMatchup }[] }
 
 /** `keywords` are the defender's. */
 export function loadoutSides(
@@ -114,12 +131,17 @@ export function loadoutSides(
 }
 
 /** Adds the defender once each set of its members an earlier phase can destroy is gone. */
-function phasesWithLosses(attacker: CombatantSnapshot | null, defender: CombatantSnapshot | null, choices: CombatMatchupChoices) {
-  const matchup = phaseMatchup(attacker, defender, choices)
+function phasesWithLosses(
+  attacker: CombatantSnapshot | null,
+  defender: CombatantSnapshot | null,
+  choices: CombatMatchupChoices,
+  grounds?: MatchupGrounds,
+) {
+  const matchup = groundOf(attacker, defender, choices, grounds)(choices.preferences)
   const afterLosses = defender
     ? sharedDefenceLosses(defender, matchup.target?.target?.groups).map(({ units, remaining }) => ({
         units,
-        matchup: phaseMatchup(attacker, remaining, choices),
+        matchup: groundOf(attacker, remaining, choices, grounds)(choices.preferences),
       }))
     : []
   const afterLossesIn = (phase: CombatPhase, adjustments: CombatAdjustments) =>
@@ -186,15 +208,17 @@ export async function strongestWeaponPreferences(
   choices: CombatMatchupChoices,
   adjustments: CombatAdjustments,
   calculate: (requests: CombatRequest[]) => Promise<CombatAnswer[]>,
+  grounds?: MatchupGrounds,
 ): Promise<Record<string, string>> {
   const preferences = withoutAttackOrder(choices.preferences)
   const settled = new Set(Object.keys(preferences))
-  let matchup = phaseMatchup(attacker, defender, { ...choices, preferences })
+  const under = groundOf(attacker, defender, choices, grounds)
+  let matchup = under(preferences)
   type Trial = { candidate: Record<string, string>; matchup: typeof matchup }
   type Group = { first: Trial; rest: () => Trial[] }
   const trial = (candidate: Record<string, string>): Trial => ({
     candidate,
-    matchup: phaseMatchup(attacker, defender, { ...choices, preferences: { ...preferences, ...candidate } }),
+    matchup: under({ ...preferences, ...candidate }),
   })
   const inEveryOrder = (phase: CombatPhase, candidate: Record<string, string>, first = trial(candidate)): Group => {
     const keys = first.matchup.attacks?.[phase].sequence ?? []
@@ -343,9 +367,11 @@ export async function settleMatchup(
   adjustments: CombatAdjustments,
   calculate: (requests: CombatRequest[]) => Promise<CombatAnswer[]>,
   compared?: CombatAdjustments,
+  grounds?: MatchupGrounds,
 ) {
-  const preferences = await strongestWeaponPreferences(attacker, defender, choices, adjustments, calculate)
-  const matchup = combatMatchup(attacker, defender, { preferences, excluded: choices.excluded, allocation: choices.allocation })
+  const preferences = await strongestWeaponPreferences(attacker, defender, choices, adjustments, calculate, grounds)
+  const { excluded, allocation } = choices
+  const matchup = combatMatchup(attacker, defender, { preferences, excluded, allocation }, grounds)
   const [answer, without] = await calculate([
     { ...matchup.request(adjustments), breakdown: true },
     ...(compared ? [matchup.request(compared)] : []),
@@ -422,10 +448,29 @@ const withExtraFeelNoPain = (defences: CombatInput['target'], extra: number | nu
   })),
 })
 
-function phaseMatchup(
+/**
+ * What each matchup settles whatever the adjustments and weapon preferences, for a caller asking about the same units again and again;
+ * keyed by everything about the units, so a copy of one asked about before is known.
+ */
+export type MatchupGrounds = Map<string, MatchupGround>
+type MatchupGround = ReturnType<typeof matchupGround>
+export const matchupGrounds = (limit: number): MatchupGrounds => new RecentlyUsed(limit)
+
+function groundOf(
   attacker: CombatantSnapshot | null,
   defender: CombatantSnapshot | null,
-  { preferences, excluded, allocation }: CombatMatchupChoices,
+  { excluded, allocation }: Omit<CombatMatchupChoices, 'preferences'>,
+  grounds?: MatchupGrounds,
+): MatchupGround {
+  const ground = () => matchupGround(attacker, defender, excluded, allocation)
+  return grounds ? remember(grounds, JSON.stringify([attacker, defender, excluded, allocation]), ground) : ground()
+}
+
+function matchupGround(
+  attacker: CombatantSnapshot | null,
+  defender: CombatantSnapshot | null,
+  excluded: CombatMatchupChoices['excluded'],
+  allocation: CombatMatchupChoices['allocation'],
 ) {
   const { order, labels, target } = targetInOrder(defender, allocation)
   const attackRules = attacker?.rules ?? []
@@ -519,49 +564,17 @@ function phaseMatchup(
     }
     return phase === 'ranged' && snapShooting ? asSnapShooting(resolvedOptions, snapShooting) : resolvedOptions
   }
-  const attacks = attacker ? combatAttacks(attacker, { keywords: targetKeywords, rules: defenceRules }, preferences, excluded) : null
+  const opponent = { keywords: targetKeywords, rules: defenceRules }
+  const sheets = attacker ? attackerRuleProfiles(attacker, opponent) : []
+  const held: CombatAttacksHeld = new Map()
+  const sequenceError = defender ? combatUnitSequenceError(defender, target?.target?.groups) : undefined
   const weaponAdjustment = (phase: CombatPhase, adjustments: CombatAdjustments): WeaponAdjustment => {
     const adjustment = combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {})
     if (phase !== 'ranged' || !snapShooting) return adjustment
     return withoutFields(adjustment, ...SNAP_SHOOTING_IGNORES.weapon)
   }
-  const scenario = (phase: CombatPhase, adjustments: CombatAdjustments): CombatInput | null => {
-    const defences = defencesIn(phase, adjustments)
-    if (!attacks || attacker?.allocationRequired || attacker?.companions?.some((member) => member.allocationRequired) || !defences)
-      return null
-    const phaseTarget = withExtraFeelNoPain(defences, adjustments.feelNoPain ?? null)
-    const resolvedOptions = options(phase, adjustments)
-    return (
-      combatAttackInput(attacks[phase], phaseTarget, resolvedOptions, weaponAdjustment(phase, adjustments)) ??
-      (attacks[phase].base?.weapons.length === 0 && attacks[phase].base?.mortalWounds.length === 0
-        ? { target: phaseTarget, weapons: [], options: resolvedOptions }
-        : null)
-    )
-  }
-  /** With and without the -1 a shooting type costs it. */
-  const hitRolls = (phase: CombatPhase, adjustments: CombatAdjustments) => {
-    const input = scenario(phase, adjustments)
-    const profileIds = attacks?.[phase].base?.profileIds ?? []
-    return new Map(
-      (input?.weapons ?? []).map((weapon, index) => [
-        profileIds[index]!,
-        {
-          needed: hitRollNeeded(weapon, input!.options),
-          withoutPenalty: hitRollNeeded({ ...weapon, hitModifier: (weapon.hitModifier ?? 0) + 1 }, input!.options),
-        },
-      ]),
-    )
-  }
-  const weaponNames = (phase: CombatPhase) => {
-    const attack = attacks?.[phase]
-    const members = attacker ? [attacker, ...(attacker.companions ?? [])] : []
-    return (attack?.base?.profileIds ?? []).map((id, index) => ({
-      name: attack!.plan.active.find((entry) => entry.profile.id === id)?.profile.name ?? 'Weapon',
-      count: attack!.base!.weapons[index]!.count,
-      ...(members.length > 1 ? { unit: members[Number(/^attached:(\d+):/.exec(attack!.sequence[index]!)?.[1] ?? 0)]?.sheet.name } : {}),
-    }))
-  }
-  const phaseSetup = (phase: CombatPhase, adjustments: CombatAdjustments) => {
+  const setups = new WeakMap<CombatAdjustments, Map<string, ReturnType<typeof setupIn>>>()
+  const setupIn = (phase: CombatPhase, adjustments: CombatAdjustments) => {
     const defences = defencesIn(phase, adjustments)
     return defences
       ? {
@@ -571,22 +584,61 @@ function phaseMatchup(
         }
       : null
   }
-  return {
-    target,
-    labels,
-    attackRules,
-    defenceRules,
-    defencesIn,
-    inheritedOptions,
-    options,
-    aircraft,
-    attacks,
-    plans: { ranged: attacks?.ranged.plan ?? null, melee: attacks?.melee.plan ?? null },
-    scenario,
-    hitRolls,
-    weaponNames,
-    phaseSetup,
-    sequenceError: defender ? combatUnitSequenceError(defender, target?.target?.groups) : undefined,
+  const phaseSetup = (phase: CombatPhase, adjustments: CombatAdjustments) =>
+    cachedIn(setups, adjustments, phase, () => setupIn(phase, adjustments))
+  const unallocated = attacker?.allocationRequired || attacker?.companions?.some((member) => member.allocationRequired)
+  return (preferences: CombatMatchupChoices['preferences']) => {
+    const attacks = attacker ? combatAttacks(attacker, opponent, preferences, excluded, sheets, held) : null
+    const scenario = (phase: CombatPhase, adjustments: CombatAdjustments): CombatInput | null => {
+      const setup = phaseSetup(phase, adjustments)
+      if (!attacks || unallocated || !setup) return null
+      return (
+        combatAttackInput(attacks[phase], setup.target, setup.options, setup.adjustment) ??
+        (attacks[phase].base?.weapons.length === 0 && attacks[phase].base?.mortalWounds.length === 0
+          ? { target: setup.target, weapons: [], options: setup.options }
+          : null)
+      )
+    }
+    /** With and without the -1 a shooting type costs it. */
+    const hitRolls = (phase: CombatPhase, adjustments: CombatAdjustments) => {
+      const input = scenario(phase, adjustments)
+      const profileIds = attacks?.[phase].base?.profileIds ?? []
+      return new Map(
+        (input?.weapons ?? []).map((weapon, index) => [
+          profileIds[index]!,
+          {
+            needed: hitRollNeeded(weapon, input!.options),
+            withoutPenalty: hitRollNeeded({ ...weapon, hitModifier: (weapon.hitModifier ?? 0) + 1 }, input!.options),
+          },
+        ]),
+      )
+    }
+    const weaponNames = (phase: CombatPhase) => {
+      const attack = attacks?.[phase]
+      const members = attacker ? [attacker, ...(attacker.companions ?? [])] : []
+      return (attack?.base?.profileIds ?? []).map((id, index) => ({
+        name: attack!.plan.active.find((entry) => entry.profile.id === id)?.profile.name ?? 'Weapon',
+        count: attack!.base!.weapons[index]!.count,
+        ...(members.length > 1 ? { unit: members[Number(/^attached:(\d+):/.exec(attack!.sequence[index]!)?.[1] ?? 0)]?.sheet.name } : {}),
+      }))
+    }
+    return {
+      target,
+      labels,
+      attackRules,
+      defenceRules,
+      defencesIn,
+      inheritedOptions,
+      options,
+      aircraft,
+      attacks,
+      plans: { ranged: attacks?.ranged.plan ?? null, melee: attacks?.melee.plan ?? null },
+      scenario,
+      hitRolls,
+      weaponNames,
+      phaseSetup,
+      sequenceError,
+    }
   }
 }
 
@@ -614,19 +666,19 @@ const resolved = (calculate: () => CombatResult) => {
 }
 
 /** Each requested phase alone, then shooting carried into melee when both resolve and the sequence is supported. */
-export function resolveCombatRequest(request: CombatRequest, maxWork?: number | CombatWorkBudget): CombatAnswer {
+export function resolveCombatRequest(request: CombatRequest, maxWork?: number | CombatWorkBudget, openings?: CombatOpenings): CombatAnswer {
   if (request.steps)
     return { ranged: null, melee: null, steps: calculateCombatSteps(request.steps.inputs, maxWork, request.steps.afterLosses) }
   const { breakdown } = request
   const answer: CombatAnswer = {
-    ranged: request.ranged ? resolved(() => calculateCombat(request.ranged!, maxWork, { breakdown })) : null,
-    melee: request.melee ? resolved(() => calculateCombat(request.melee!, maxWork, { breakdown })) : null,
+    ranged: request.ranged ? resolved(() => calculateCombat(request.ranged!, maxWork, { breakdown, openings })) : null,
+    melee: request.melee ? resolved(() => calculateCombat(request.melee!, maxWork, { breakdown, openings })) : null,
   }
   if (request.ranged && request.melee && answer.ranged?.result && answer.melee?.result) {
     const sequence = request.sequence ?? { ranged: request.ranged, melee: request.melee, meleeAfterLosses: request.meleeAfterLosses }
     answer.combined = request.sequenceError
       ? { error: request.sequenceError }
-      : resolved(() => calculateCombatSequence([sequence.ranged, sequence.melee], maxWork, [[], sequence.meleeAfterLosses]))
+      : resolved(() => calculateCombatSequence([sequence.ranged, sequence.melee], maxWork, [[], sequence.meleeAfterLosses], { openings }))
   }
   return answer
 }

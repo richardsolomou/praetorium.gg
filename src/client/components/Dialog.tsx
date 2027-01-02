@@ -10,7 +10,7 @@ import {
   DialogTitle as GeneratedDialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { useBackCloses, type BackCloses } from '../dialogHistory'
+import { useBackCloses, type Actions, type BackCloses, type ChangeDetails } from '../dialogHistory'
 import { useHydrated } from '../useClientValue'
 import { useMediaQuery } from '../useMediaQuery'
 import { Drawer, DrawerContent, DrawerVirtualKeyboardProvider } from './Drawer'
@@ -26,14 +26,38 @@ export const useInSheet = () => useContext(SheetContext) !== null
 /** The width below which `src/styles.css` fills the screen with a dialog that is not a sheet. */
 const PHONE = '(max-width: 859px)'
 
-/** Whether what opens is a sheet. Turning the phone while it is open doesn't change it, which would lose what has been entered. */
-export function useOpensSheet(shown: boolean) {
+/** Whether what opens does so on a phone. Turning the phone while it is open doesn't change it, which would lose what has been entered. */
+export function useOpenedOnPhone(shown: boolean) {
   const compact = useMediaQuery(PHONE)
   const [held, setHeld] = useState<boolean | null>(null)
   const hydrated = useHydrated()
   const holds = shown && hydrated ? (held ?? compact) : null
   if (holds !== held) setHeld(holds)
   return held ?? compact
+}
+
+/** The root props of what opens beside its trigger, which Back closes on a phone. */
+export function useAnchoredRoot<A extends Actions, D extends ChangeDetails>({
+  open,
+  defaultOpen = false,
+  onOpenChange,
+}: {
+  open?: boolean
+  defaultOpen?: boolean
+  onOpenChange?: (open: boolean, details: D) => void
+}) {
+  const [ownOpen, setOwnOpen] = useState(defaultOpen)
+  const shown = open ?? ownOpen
+  const phone = useOpenedOnPhone(shown)
+  const root = useBackCloses<A, D>({
+    open: shown,
+    history: phone,
+    onOpenChange: (next, details) => {
+      onOpenChange?.(next, details)
+      if (!details.isCanceled) setOwnOpen(next)
+    },
+  })
+  return { phone, root }
 }
 
 /** Lifts a sheet over a phone's keyboard and leaves the page showing above it. */
@@ -63,7 +87,7 @@ export function SheetOrDialog({
 }: SheetProps & { plain: (props: ComponentProps<typeof PlainDialog>) => ReactNode }) {
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
   const shown = open ?? ownOpen
-  const opensSheet = useOpensSheet(shown)
+  const opensSheet = useOpenedOnPhone(shown)
   const root = {
     ...props,
     open: shown,
@@ -90,16 +114,8 @@ function SheetRoot({ open, children, ...props }: ComponentProps<typeof Drawer>) 
   )
 }
 
-function PlainDialog({
-  history,
-  onBack,
-  onFinished,
-  open,
-  defaultOpen,
-  onOpenChange,
-  ...props
-}: ComponentProps<typeof GeneratedDialog> & BackCloses) {
-  return <GeneratedDialog {...props} {...useBackCloses({ history, onBack, onFinished, open, defaultOpen, onOpenChange })} />
+function PlainDialog({ history, onBack, open, defaultOpen, onOpenChange, ...props }: ComponentProps<typeof GeneratedDialog> & BackCloses) {
+  return <GeneratedDialog {...props} {...useBackCloses({ history, onBack, open, defaultOpen, onOpenChange })} />
 }
 
 const SIZES = {

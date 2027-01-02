@@ -265,7 +265,7 @@ export function NotificationsButton({
     setOpen(false)
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover sheet open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <Button

@@ -139,7 +139,7 @@ type TableUnit = {
 const isCharacter = (sheet: { keywords: readonly string[] }) => sheet.keywords.some((keyword) => keyword.toLowerCase() === 'character')
 
 /**
- * In the order attacks destroy an attached unit's models, its Characters last (`phaseMatchup`); null when any member is
+ * In the order attacks destroy an attached unit's models, its Characters last (`targetInOrder`); null when any member is
  * unpriced.
  */
 function modelPointsOf(

@@ -93,7 +93,7 @@ test('missed stratagems and scores are recorded late, refused past their limit, 
   await refused.getByRole('button', { name: 'Cancel' }).click()
   await expect(refused).toBeHidden()
 
-  // On a phone the menu it was opened from is still there.
+  await page.getByRole('button', { name: 'Battle options' }).click()
   await page.getByRole('menuitem', { name: 'Record a missed action' }).click()
   const draft = page.getByRole('dialog', { name: 'Record a missed action' })
   await draft.getByRole('button', { name: 'Victory points' }).click()
@@ -102,8 +102,6 @@ test('missed stratagems and scores are recorded late, refused past their limit, 
   await expect(draft.getByLabel('3 VP')).toBeVisible()
   await draft.getByRole('button', { name: 'Cancel' }).click()
   await expect(draft).toBeHidden()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('menu')).toBeHidden()
   await page.setViewportSize(desktopContext.viewport)
 
   const score = await recordMissed(page, async (dialog) => {
