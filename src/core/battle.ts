@@ -46,7 +46,7 @@ import {
   onTheTable,
   embarkedCapacityError,
   unitFormationRefusal,
-  redeploysAboard,
+  movedUnit,
   redeploysToReserves,
   movedReserveError,
   strategicReserveSideError,
@@ -364,6 +364,8 @@ export type UnitState = SubmittedUnit & {
   placed?: true
   /** It entered reserves after deployment, which exempts it from the starting cap. */
   postDeploymentReserve?: boolean
+  /** Who was aboard as a rule redeployed this transport, so a unit that boards it later still counts. By key, as a changed split refields a half. */
+  redeployedWith?: string[]
   /** A rule moved it off the table into reserves during the battle, so round 3 ending never destroys it. */
   repositioned?: true
   /** The rules the player picked this unit for, and whether the pick added the ability it gives. */
@@ -2003,8 +2005,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         for (const candidate of state.players) {
           // One already redeployed was deployed too, so a move back to the battlefield doesn't lose its redeploy.
           for (const unit of candidate.units)
-            unit.deployedAtRollOff =
-              unit.formation === 'battlefield' || (unit.postDeploymentReserve === true && unit.formation !== 'embarked')
+            unit.deployedAtRollOff = unit.formation === 'battlefield' || unit.postDeploymentReserve === true
         }
       }
       state.firstPlayerId = command.firstPlayerId
@@ -2096,11 +2097,10 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const redeployed = redeploysToReserves(state, attached, command.formation, command.redeploys)
       for (const unit of attached) {
         const repositioned = state.status === 'playing' && command.formation === 'strategic-reserves' && onTheTable(unit)
-        Object.assign(unit, changedFormation(unit, command.formation, redeployed, command.transportKey))
+        Object.assign(unit, movedUnit(player.units, unit, command.formation, redeployed, command.transportKey))
         if (repositioned) unit.repositioned = true
         else if (command.formation === 'battlefield') delete unit.repositioned
       }
-      if (redeployed) for (const unit of player.units) if (redeploysAboard(unit, attached)) unit.postDeploymentReserve = true
       return
     }
     case 'use-starting-plan': {

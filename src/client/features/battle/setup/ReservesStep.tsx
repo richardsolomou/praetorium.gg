@@ -364,7 +364,7 @@ function UnitFormationRow({
           </span>
           {joined.length ? <span className="block text-xs text-dim">{joinedWith(joined)}</span> : null}
           {host.splitFrom ? <span className="block text-xs text-dim">{halfModels(host) ?? countLabel(host.models, 'model')}</span> : null}
-          {view.status === 'setup' && ride === undefined && host.postDeploymentReserve ? (
+          {view.status === 'setup' && host.postDeploymentReserve ? (
             <span className="block text-xs text-dim">Redeployed, outside the limit</span>
           ) : null}
           {unit.prebattleRules.length ? (

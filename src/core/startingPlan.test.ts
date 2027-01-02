@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, commandRefusal, type LoggedCommand, reduceBattle, senderRefusal, type SubmittedUnit } from './battle'
-import { plannedPlacements } from './battleUnits'
+import { plannedPlacements, strategicReservePoints } from './battleUnits'
 import { ALICE, append, attachedRoster, BOB, fold, log, NAMES, PLAYERS, roster, text } from './battle.fixtures'
 import { battleDigest } from './battleDigest'
 import { screenChanges } from './battleParts'
@@ -148,6 +148,29 @@ describe('using a starting plan', () => {
     const held = append(history, ALICE, { kind: 'set-unit-formation', unitKey: TERMINATORS, formation: 'deep-strike' })
     const board: Command = { kind: 'set-unit-formation', unitKey: SQUAD, formation: 'embarked', transportKey: RHINO }
     expect(refusalOf(held, board)).toBe('reserves-over-limit')
+  })
+
+  it('keeps both halves of a split unit redeployed when the split changes', () => {
+    const split = (models: number): Command => ({
+      kind: 'split-unit',
+      unitKey: SQUAD,
+      split: { transportKey: VENOM, models: [models], joined: [] },
+    })
+    const redeploy = (unitKey: string): Command => ({
+      kind: 'set-unit-formation',
+      unitKey,
+      formation: 'strategic-reserves',
+      redeploys: true,
+    })
+    const held: Command = { kind: 'set-unit-formation', unitKey: TERMINATORS, formation: 'deep-strike' }
+    const redeployed = [held, split(3), redeploy(VENOM), redeploy('0-half-2')].reduce(
+      (history, command) => append(history, ALICE, command),
+      fielded({}, { limit: 170 }),
+    )
+    expect(refusalOf(redeployed, split(2))).toBeNull()
+    const changed = append(redeployed, ALICE, split(2))
+    expect(standing(changed)).toMatchObject({ [SQUAD]: `in ${VENOM}`, '0-half-2': 'strategic-reserves' })
+    expect(strategicReservePoints(reduceBattle(PLAYERS, changed).players[0]!.units)).toBe(170)
   })
 
   it('counts a unit that was never on the battlefield however it asks to redeploy', () => {
