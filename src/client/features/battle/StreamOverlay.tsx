@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import { useEffect, useMemo, useRef } from 'react'
 import type { BattleView } from '../../../core/battleView'
-import { captureWhenLoaded } from '../../../posthog'
+import { posthog } from 'posthog-js'
 import { battleResult } from '../../battleOutcome'
 import { battleQuery } from '../../queries'
 import { useArmyFaction } from './sideRules'
@@ -30,7 +30,7 @@ function OverlayStrip({ view, missions }: { view: BattleView; missions: readonly
   useEffect(() => {
     if (viewed.current) return
     viewed.current = true
-    captureWhenLoaded('battle_overlay_viewed', {
+    posthog.capture('battle_overlay_viewed', {
       status: view.status,
       format: formatName(table),
       player_count: view.players.length,

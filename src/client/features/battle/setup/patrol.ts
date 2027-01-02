@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { isKotcLimit } from '../../../../core/battle'
+import { isKotcLimit } from '../../../../core/battleFormat'
 import { battleCapacity } from '../../../../core/battleSeats'
 import type { BattleView } from '../../../../core/battleView'
 import { patrolIdOf, patrolVsId } from '../../../../core/combatPatrol'

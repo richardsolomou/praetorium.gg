@@ -8,20 +8,14 @@ import {
   type Secondary,
   type Refusal,
   reduceBattle,
-  commandArmy,
   commandRefusal,
-  missionsOpen,
-  setupOpen,
-  sideDisposition,
-  sideCaptain,
-  scoringTarget,
   pointsRound,
-  isKotcLimit,
-  rosterlessDuel,
   PRIMARY_GUIDE,
   SECONDARY_GUIDE,
 } from '../core/battle'
-import { FIXED_SECONDARIES } from '../core/battlePrep'
+import { commandArmy, sideDisposition, sideCaptain, scoringTarget } from '../core/battleSides'
+import { isKotcLimit, rosterlessDuel, FIXED_SECONDARIES } from '../core/battleFormat'
+import { missionsOpen, setupOpen } from '../core/battleSeats'
 import { battlefieldMatchupIds } from '../contracts/terrainReference'
 import type { MissionAward } from '../core/scoring'
 import type { MissionSelectionKind } from '../core/missionSelections'

@@ -1,4 +1,5 @@
-import type { JoinRole, KindLine } from './battle'
+import type { KindLine } from './battle'
+import type { JoinRole } from './battleLimits'
 import { groupBy } from './collections'
 import { type CustomUnit, isCustomPick } from './customUnits'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind } from './name'

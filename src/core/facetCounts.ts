@@ -1,3 +1,4 @@
+import { remember } from './collections'
 import { facetActive, facetMatches, type Facet } from './listFilter'
 
 /**
@@ -26,6 +27,34 @@ export type FacetCounting<Row, Key extends string> = {
   countedAs?: (row: Row) => string
   /** True when a row carries nothing only because it is unknown, so `countedOutOf` leaves it out. */
   unread?: (row: Row, key: Key) => boolean
+  /** Over the same `keys`, and giving what `valuesOf` would. */
+  numbered?: { named: readonly { at: number; value: string }[]; of: (row: Row) => Pick<Read<Row, Key>, 'values' | 'numbers'> }
+}
+
+/** Each row's values, kept and numbered across every key, so rows counted again and again compare no strings. */
+export class NumberedFacets<Row extends object, Key extends string> {
+  /** What each number stands for, `at` being its key's place in `keys`. */
+  readonly named: { at: number; value: string }[] = []
+  private readonly numbers: Map<string, number>[]
+  private readonly rows = new WeakMap<Row, { values: readonly (readonly string[])[]; numbers: readonly number[] }>()
+
+  constructor(
+    private readonly keys: readonly Key[],
+    private readonly valuesOf: (row: Row, key: Key) => readonly string[],
+  ) {
+    this.numbers = keys.map(() => new Map())
+  }
+
+  of(row: Row) {
+    return remember(this.rows, row, () => {
+      const values = this.keys.map((key) => this.valuesOf(row, key))
+      return { values, numbers: values.flatMap((carried, at) => [...new Set(carried)].map((value) => this.numberOf(at, value))) }
+    })
+  }
+
+  private numberOf(at: number, value: string) {
+    return remember(this.numbers[at]!, value, () => this.named.push({ at, value }) - 1)
+  }
 }
 
 const carriesChosen = (_row: unknown, _key: string, facet: Facet | undefined, values: readonly string[]) => facetMatches(facet, values)
@@ -34,6 +63,7 @@ type Read<Row, Key extends string> = {
   row: Row
   /** In the order of the counting's `keys`. */
   values: readonly (readonly string[] | undefined)[]
+  numbers?: readonly number[]
   failing?: Key
   unknown: readonly Key[]
 }
@@ -45,7 +75,7 @@ function readRows<Row, Key extends string>(rows: readonly Row[], counting: Facet
   const asked = counting.keys.flatMap((key, at) => (facetActive(counting.chosen[key]) ? [{ key, at, chosen: counting.chosen[key] }] : []))
   const read: Read<Row, Key>[] = []
   rows: for (const row of rows) {
-    const values = counting.keys.map((key) => counting.valuesOf(row, key))
+    const { values, numbers } = counting.numbered?.of(row) ?? { values: counting.keys.map((key) => counting.valuesOf(row, key)) }
     let failing: Key | undefined
     const unknown: Key[] = []
     for (const { key, at, chosen } of asked) {
@@ -57,7 +87,7 @@ function readRows<Row, Key extends string>(rows: readonly Row[], counting: Facet
         failing = key
       }
     }
-    read.push({ row, values, failing, unknown })
+    read.push({ row, values, numbers, failing, unknown })
   }
   return read
 }
@@ -72,9 +102,14 @@ function countsOf<Row, Key extends string>(read: readonly Read<Row, Key>[], coun
   const { countedAs } = counting
   const fits = counting.fits ?? carriesChosen
   const counts: FacetCounts<Key> = {}
+  const numbered = counting.numbered && !countedAs ? tallied(read, counting.keys, counting.numbered.named) : null
   facets: for (const [at, key] of counting.keys.entries()) {
     const own = counting.chosen[key]
     const alone = !own?.all && !own?.out.length
+    if (alone && numbered) {
+      counts[key] = numbered[at]
+      continue
+    }
     // `last` is the row a value was last seen in, so one carrying it twice counts once without a set for every row.
     const tallies = new Map<string, { value: string; count: number; last: unknown; candidate: Facet; as?: Set<string> }>()
     const counted: { value: string; count: number }[] = []
@@ -101,6 +136,27 @@ function countsOf<Row, Key extends string>(read: readonly Read<Row, Key>[], coun
     counts[key] = Object.fromEntries(counted.map(({ value, count }) => [value, count]))
   }
   return counts
+}
+
+/** By key, in one walk; for a key no filter asks about, or whose filter takes any of its choices. */
+function tallied<Row, Key extends string>(
+  read: readonly Read<Row, Key>[],
+  keys: readonly Key[],
+  named: NonNullable<FacetCounting<Row, Key>['numbered']>['named'],
+): Record<string, number>[] {
+  const totals = new Uint32Array(named.length)
+  const seen: number[] = []
+  for (const { numbers, failing } of read) {
+    const only = failing === undefined ? -1 : keys.indexOf(failing)
+    for (const number of numbers!) {
+      if (only !== -1 && named[number]!.at !== only) continue
+      if (!totals[number]) seen.push(number)
+      totals[number]! += 1
+    }
+  }
+  const counted = keys.map((): [string, number][] => [])
+  for (const number of seen) counted[named[number]!.at]!.push([named[number]!.value, totals[number]!])
+  return counted.map((tally) => Object.fromEntries(tally))
 }
 
 export function addTallies(tallies: readonly Readonly<Record<string, number>>[]): Record<string, number> {

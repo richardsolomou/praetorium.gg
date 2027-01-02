@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { factionColour } from '../../../core/factionColours'
-import { listSizeLabel, pointsBudgetOf } from '../../../core/battle'
+import { listSizeLabel, pointsBudgetOf } from '../../../core/battleFormat'
 import { isPatrolList, type OfferedPatrol } from '../../../core/combatPatrol'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { TimeAgo } from '../../components/TimeAgo'

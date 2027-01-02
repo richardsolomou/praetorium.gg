@@ -9,7 +9,8 @@ import {
   type FrozenExemptCpGain,
 } from '../core/abilityCp'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
-import { fieldedPicks, type Roster } from '../core/battle'
+import type { Roster } from '../core/battle'
+import { fieldedPicks } from '../core/printedDefaults'
 import { remember } from '../core/collections'
 import { reminderKey } from '../core/reminders'
 import type { VsRecordFacts } from '../core/textFacts'

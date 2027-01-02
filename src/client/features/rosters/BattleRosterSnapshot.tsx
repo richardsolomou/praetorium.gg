@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { builtDetachments, pointsSpent, type Roster, type BuiltRoster } from '../../../core/battle'
+import type { Roster, BuiltRoster } from '../../../core/battle'
+import { pointsSpent, builtDetachments } from '../../../core/battleFormat'
 import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
 import { historyList } from '../../../core/historyIds'

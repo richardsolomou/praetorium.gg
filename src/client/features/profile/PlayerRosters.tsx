@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { listSizeChoices } from '../../../core/battle'
+import { listSizeChoices } from '../../../core/battleFormat'
 import { listSizeKey } from '../../../core/combatPatrol'
 import { facetMatches } from '../../../core/listFilter'
 import { matchesRosterAssessment, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'

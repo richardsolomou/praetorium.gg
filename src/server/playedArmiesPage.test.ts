@@ -33,7 +33,7 @@ const army = (name: string) => ({
   playedAt: 1,
 })
 type Listed = ReturnType<typeof army>
-const summary = (points: number) => ({ points, problem: null, fielded: [] })
+const summary = (points: number, name = '') => ({ points, problem: null, fielded: [{ entryId: `unit ${name}` }] })
 
 beforeEach(() => {
   const listed = ['same', 'changed', 'reopened', 'unstored'].map(army)
@@ -49,7 +49,7 @@ beforeEach(() => {
   ])
   mocks.stored
     .mockReset()
-    .mockImplementation(async (armies: Listed[]) => armies.map(({ name }) => (name === 'unstored' ? undefined : summary(1000))))
+    .mockImplementation(async (armies: Listed[]) => armies.map(({ name }) => (name === 'unstored' ? undefined : summary(1000, name))))
   mocks.picks
     .mockReset()
     .mockImplementation(async (armies: Listed[]) => armies.map(({ name }) => (name === 'reopened' ? null : { picks: [{ entryId: name }] })))
@@ -76,10 +76,10 @@ it('takes a stored summary only for a battle still public and unchanged, and rea
   ])
 })
 
-it('filters by points across stored and freshly priced armies, and reads every log under a Unit filter', async () => {
+it('filters by points and unit across stored and freshly priced armies', async () => {
   expect(await shown({ points: { in: ['1500-1999'], out: [] } })).toEqual([
     ['changed', 1500],
     ['unstored', 1800],
   ])
-  expect(await shown({ unit: { in: ['same'], out: [] } })).toEqual([['same', 1800]])
+  expect(await shown({ unit: { in: ['unit same'], out: [] } })).toEqual([['same', 1000]])
 })

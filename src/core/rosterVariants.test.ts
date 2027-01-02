@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ROSTER_NAME_MAX_LENGTH } from './battle'
+import { ROSTER_NAME_MAX_LENGTH } from './battleFormat'
 import { orderVariantGroup, variantCards, variantGroups, variantName } from './rosterVariants'
 
 const roster = (id: string, baseRosterId: string | null = null, createdAt = 0) => ({ id, baseRosterId, createdAt })

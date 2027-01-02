@@ -1,6 +1,6 @@
 import { currentReference, loadOfflineDatasheets, offlineDatasheets, referenceData } from '../offline/runtime'
 import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'
-import type { FormatRuleId, OptionalRuleId } from '../../core/battle'
+import type { FormatRuleId, OptionalRuleId } from '../../core/battleFormat'
 import { loadoutListRead } from '../../core/loadoutRead'
 import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'

@@ -10,7 +10,7 @@ import {
   ComboboxTrigger,
 } from '../../components/Combobox'
 import { cn } from '@/lib/utils'
-import { type BattleSize, battleSizeName, detachmentPointBudget } from '../../../core/battle'
+import { type BattleSize, battleSizeName, detachmentPointBudget } from '../../../core/battleFormat'
 import { detachmentRefusal } from '../../components/rosterSetup'
 import { matchesSearch } from '../../text'
 import { ControlTooltip } from '../../components/ControlTooltip'

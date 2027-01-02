@@ -23,7 +23,8 @@ const [
   { ProductRepository },
   { noticeRosterPointsChanges },
   { rosterAssessment },
-  { calculateRosterAssessment, savedRosterPriceInput },
+  { calculateRosterAssessment },
+  { savedRosterPriceInput },
   { loadSnapshot },
 ] = await Promise.all([
   import('../src/db/database'),
@@ -34,6 +35,7 @@ const [
   import('../src/server/rosterPointsNotices'),
   import('../src/server/rosterStatus'),
   import('../src/shared/pricing'),
+  import('../src/shared/rosterPriceInput'),
   import('./lib/catalogueSnapshotLoad'),
 ])
 

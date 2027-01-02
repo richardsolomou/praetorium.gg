@@ -17,7 +17,8 @@ import { nameColour } from '../../playerName'
 import { NewBattleButton } from '../battles/NewBattleButton'
 import { BackToFriends } from './BackToFriends'
 import { BattleHistory } from './BattleHistory'
-import { battlesWithQuery, FormDots, recordLabel } from './PlayedWith'
+import { FormDots, recordLabel } from './PlayedWith'
+import { battlesWithQuery } from './playedWithQueries'
 import { refreshFriends } from './refreshFriends'
 
 export function FriendPage({ userId }: { userId: string }) {

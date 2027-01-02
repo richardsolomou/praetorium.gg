@@ -247,11 +247,12 @@ html:has([data-viewing-as]) {
   }
 
   @media (max-height: 480px) {
-    /* On a short screen the minimized prompt takes the disabled turn bar's place. */
-    html:has([data-minimized-battle-prompt]) [data-battle-sticky-header] {
+    /* A phone on its side has no room for the battle between a pinned score and the bars at the foot, so the score scrolls away. */
+    [data-battle-sticky-header] {
       position: static;
     }
 
+    /* The minimized prompt takes the disabled turn bar's place. */
     html:has([data-turn-control]) [data-minimized-battle-prompt] {
       bottom: calc(4.5rem + env(safe-area-inset-bottom));
     }

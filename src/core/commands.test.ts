@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { SECONDARIES_MAX, SETUP_STEP_MAX } from './battle'
-import { FIXED_SECONDARIES } from './battlePrep'
-import { ARMY_CHOICE_ALONGSIDE_MAX, commandSchema, missionAwardSchema, rosterPickSchema } from './commands'
+import { SECONDARIES_MAX, SETUP_STEP_MAX } from './battleLimits'
+import { FIXED_SECONDARIES } from './battleFormat'
+import { ARMY_CHOICE_ALONGSIDE_MAX, commandSchema, missionAwardSchema } from './commands'
+import { rosterPickSchema } from './pickSchemas'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 
 /** What a command or pick holds after it was stored as JSON and read back. */

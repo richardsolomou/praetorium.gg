@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { type Command, commandRefusal, reduceBattle, scoringDue } from './battle'
+import { type Command, commandRefusal, reduceBattle } from './battle'
+import { scoringDue } from './battleSecondaries'
 import { ALICE, BOB, PLAYERS, log, roster } from './battle.fixtures'
 import { cardsDueFromTheirTurn, type MissionAward } from './scoring'
 

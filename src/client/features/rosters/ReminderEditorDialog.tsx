@@ -25,7 +25,7 @@ import {
   type AbilityReminder,
   TURN_LABELS,
 } from '../../../core/reminders'
-import { TURN_SCOPES, type TurnScope } from '../../../core/battle'
+import { TURN_SCOPES, type TurnScope } from '../../../core/battlePhases'
 import { Problem } from '../../components/Problem'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'

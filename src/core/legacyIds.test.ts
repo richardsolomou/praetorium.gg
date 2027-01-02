@@ -1,5 +1,16 @@
 import { expect, it } from 'vitest'
-import { legacyOptionSelections, type LegacyOptions } from './legacyIds'
+import missions from '../../catalogue/legacy-ids/missions.json' with { type: 'json' }
+import rulePages from '../../catalogue/legacy-ids/rule-pages.json' with { type: 'json' }
+import stratagems from '../../catalogue/legacy-ids/stratagems.json' with { type: 'json' }
+import { legacyIdsSchema, legacyOptionSelections, type LegacyOptions } from './legacyIds'
+
+it.each([
+  ['missions', missions],
+  ['rule pages', rulePages],
+  ['stratagems', stratagems],
+])('holds only id pairs for %s', (_kind, raw) => {
+  expect(legacyIdsSchema.safeParse(raw).error).toBeUndefined()
+})
 
 // A Captain's wargear group: the Relic Shield loadout, or the master-crafted power weapon loadout with a melee swap beneath it.
 const captain: LegacyOptions[string] = {

@@ -14,7 +14,7 @@ Dependencies point inward: `routes → client → contracts → core`; `server f
 - After changing `src/db/schema.ts`, `src/db/authSchema.ts` or `src/db/oauthSchema.ts`, run `pnpm db:generate` to add the migration in `drizzle/`. It compares the schema with the newest `drizzle/meta/*_snapshot.json` alone, so delete the one before.
 - Before changing a shared function's arguments or removing an operation, search `src`, `e2e`, `scripts` and the fixtures for it: a callback such as `.map(read)`, or a positional call with an optional argument, still compiles when it is wrong.
 - A change to which battles, lists or players count names every table derived from them and rebuilds it, or rows made before keep the old answer.
-- An answer in `SHARED_READS` is read by the release after the one that stored it, so a field added to one is optional. Work that must see every commit passes `shared = false` to `ProductClient.read`.
+- An answer in `SHARED_READS` is read by the release after the one that stored it, so a field added to one is optional. Work that must see every commit reads a procedure outside it, as `played_battle_cards` is.
 - Valkey holds only answers every visitor shares (`SHARED_READS` in `src/server/productOperator/client.ts`), keyed by the generation of each public signal scope they read. A committed write bumps those generations before its signals go out, so a change that reaches such an answer must signal its public scope; anything else shows up within the answers' 60 s lifetime. Script or test writes that skip the procedures invalidate the scopes themselves, as `e2e/storage.ts` does.
 - Request adapters rebuild foreign `Request` objects from URL, fields, and body instead of `new Request(request)`.
 

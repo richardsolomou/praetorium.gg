@@ -24,33 +24,25 @@ import { randomUUID } from 'node:crypto'
 import { connectedOperationFingerprint } from './connectedOperation'
 import { randomToken } from './random'
 import {
-  actingSeat,
-  battleCapacity,
   type BattleEndReason,
   type Command,
-  commandArmy,
-  factionOnlyFormat,
-  allowsFactionOnly,
-  isGameSize,
-  fieldedPicks,
-  mayRebase,
   reduceBattle,
-  rebasesOver,
   type Roster,
   senderRefusal,
   type SubmitResult,
   type BattleState,
   type PlayerId,
-  undrawnSecondaries,
-  openPlaces,
-  setupOpen,
-  pointsBudgetOf,
-  pointsSpent,
 } from '../core/battle'
+import { fieldedPicks } from '../core/printedDefaults'
+import { mayRebase, rebasesOver } from '../core/battleRebase'
+import { undrawnSecondaries } from '../core/battleSecondaries'
+import { commandArmy } from '../core/battleSides'
+import { factionOnlyFormat, allowsFactionOnly, isGameSize, pointsBudgetOf, pointsSpent } from '../core/battleFormat'
+import { actingSeat, battleCapacity, openPlaces, setupOpen } from '../core/battleSeats'
 import { splitUnitPicks } from '../core/unitSplit'
 import { type BattleView, battleView, saysOffLeaderboard } from '../core/battleView'
 import { battleReport, type ReportEntry } from '../core/battleReport'
-import { type BattleClock } from '../core/battleClock'
+import type { BattleClock } from '../core/battleClock'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { battleLogThroughSeq, battleTimeline, drawMoments, type ReplayPoint } from '../core/battleReplay'
 import { compactSentFrames, type SentFrame, sentFrame } from '../core/replayFrames'
@@ -58,7 +50,7 @@ import type { WebPushSubscription } from '../core/notifications'
 import { refuse } from '../core/battlePrimitives'
 import { planReader } from '../core/startingPlan'
 import { REPLAY_BATCH_SIZE } from '../contracts/battles'
-import { type BattleMissionRules, type BattleReadRules, type LoadedRules } from '../shared/rules'
+import type { BattleMissionRules, BattleReadRules, LoadedRules } from '../shared/rules'
 import type { Mission } from '../shared/rulesCards'
 import { type Notifier, silentNotifier } from './pushNotifier'
 import { SealedEventService } from './services/sealedEventService'

@@ -1,47 +1,14 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 import rawRetired from '../../catalogue/retired-ids.json' with { type: 'json' }
 import rawMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
+import type { retiredIdsSchema, rosterMigrationsSchema } from './retiredIdsSchema'
 import type { RosterPick } from './roster'
 import { catalogueEditionId, editionCatalogueId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
 import { migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
 
-const replacementSchema = z.object({ id: z.string() })
-/**
- * `count` turns a saved single choice into that many of the option, for a group that now holds several; `with` holds the
- * choices its new key sits under, which the saved pick never made.
- */
-const optionSchema = z.object({
-  key: z.string(),
-  id: z.string(),
-  count: z.number().int().positive().optional(),
-  with: z.record(z.string(), z.string()).optional(),
-})
-const retiredSourceSchema = z.object({
-  catalogues: z.record(z.string(), replacementSchema),
-  detachments: z.record(z.string(), replacementSchema),
-  datasheets: z.record(
-    z.string(),
-    replacementSchema.extend({
-      choices: z.record(z.string(), z.record(z.string(), optionSchema)).optional(),
-      toggles: z.record(z.string(), z.string()).optional(),
-      fixedChoices: z.record(z.string(), z.array(z.string())).optional(),
-    }),
-  ),
-})
-
-const retired = Object.values(z.record(z.string(), retiredSourceSchema).parse(rawRetired))
-const migrations = Object.values(
-  z
-    .record(
-      z.string(),
-      retiredSourceSchema.extend({
-        fromSnapshot: z.string().regex(/^[a-f0-9]{64}$/),
-        toSnapshot: z.string().regex(/^[a-f0-9]{64}$/),
-        reason: z.string().min(1),
-      }),
-    )
-    .parse(rawMigrations),
-)
+// Every page reads these at load, so a test checks the files against their schemas rather than this module.
+const retired = Object.values(rawRetired as z.infer<typeof retiredIdsSchema>)
+const migrations = Object.values(rawMigrations as z.infer<typeof rosterMigrationsSchema>)
 const migrationDatasheets = migrations.map((migration) => new Map(Object.entries(migration.datasheets)))
 const migrationCatalogues = migrations.map((migration) => new Map(Object.entries(migration.catalogues)))
 const migrationDetachments = migrations.map((migration) => new Map(Object.entries(migration.detachments)))

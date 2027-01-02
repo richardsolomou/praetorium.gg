@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  type Command,
-  commandRefusal,
-  type LoggedCommand,
-  plannedPlacements,
-  reduceBattle,
-  senderRefusal,
-  type SubmittedUnit,
-} from './battle'
+import { type Command, commandRefusal, type LoggedCommand, reduceBattle, senderRefusal, type SubmittedUnit } from './battle'
+import { plannedPlacements } from './battleUnits'
 import { ALICE, append, attachedRoster, BOB, fold, log, NAMES, PLAYERS, roster, text } from './battle.fixtures'
 import { battleDigest } from './battleDigest'
 import { screenChanges } from './battleParts'

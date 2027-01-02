@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import type { RosterConversionRecord } from '../../../core/rosterConversions'
 import { rosterConversionQuery } from '../../queries'
 import { countLabel } from '../../text'
-import { RETIRED_DATASHEET_NAME } from '../../../shared/pricing'
+import { RETIRED_DATASHEET_NAME } from '../../../shared/retiredDatasheet'
 
 const NAMED = 5
 const RETIRED_UNIT = 'a retired unit'

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { GAME_SIZES, isKotcLimit } from '../../../../core/battle'
+import { GAME_SIZES, isKotcLimit } from '../../../../core/battleFormat'
 import { Choice } from '../../../components/Choice'
 import { Segments } from '../../../components/Segments'
 import { battleSizeOptions, PickRows } from '../../../components/SetupPicker'

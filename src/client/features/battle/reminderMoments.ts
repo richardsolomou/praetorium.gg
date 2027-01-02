@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PHASES, type Phase } from '../../../core/battle'
+import { PHASES, type Phase } from '../../../core/battlePhases'
 import { parseStored } from '../../storedValue'
 import type { ReminderDismissalContext } from './reminderDismissals'
 

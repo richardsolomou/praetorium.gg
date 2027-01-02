@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { battleSizeText } from '../../../core/battle'
+import { battleSizeText } from '../../../core/battleFormat'
 import { deploymentFor } from '../../battleSummary'
 import { Fact } from '../../components/Fact'
 import { deploymentsQuery } from '../../queries'

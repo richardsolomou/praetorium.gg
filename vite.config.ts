@@ -34,7 +34,7 @@ export default defineConfig(({ mode }): UserConfig => {
     resolve: {
       alias: [
         { find: '@', replacement: path.join(import.meta.dirname, 'src') },
-        { find: /^posthog-js$/, replacement: 'posthog-js/dist/module.slim.js' },
+        { find: /^posthog-js$/, replacement: path.join(import.meta.dirname, 'src/client/deferredPostHog.ts') },
         { find: /^@posthog\/react$/, replacement: '@posthog/react/slim' },
       ],
     },

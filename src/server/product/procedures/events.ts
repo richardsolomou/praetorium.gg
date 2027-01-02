@@ -1,7 +1,8 @@
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { detachmentIds } from '../../../core/savedRoster'
-import { pointsBudgetError, pointsSpent, POINTS_BUDGET_MAX, POINTS_BUDGET_MIN, type FormatRuleId, type Roster } from '../../../core/battle'
+import type { Roster } from '../../../core/battle'
+import { pointsBudgetError, pointsSpent, POINTS_BUDGET_MAX, POINTS_BUDGET_MIN, type FormatRuleId } from '../../../core/battleFormat'
 import {
   matchesSealedRoster,
   parseSealedEventAllowances,
@@ -19,7 +20,8 @@ import {
   type SealedEventEntryStatus,
   eventTableSides,
 } from '../../../core/sealedEvent'
-import { clockLimitMinutes, parseRosterSnapshot, rosterPickSchema, rosterSnapshotOrNull } from '../../../core/commands'
+import { clockLimitMinutes, parseRosterSnapshot, rosterSnapshotOrNull } from '../../../core/commands'
+import { rosterPickSchema } from '../../../core/pickSchemas'
 import { LEAGUE_LISTS_MAX } from '../../../core/leagueElimination'
 import {
   GROUP_ADDED_AT_ONCE,

@@ -4,18 +4,48 @@ import {
   borrowedDispositionError,
   customPointsBudget,
   detachmentLimit,
+  detachmentPointBudget,
+  detachmentPointsError,
   enforces,
   isKotcLimit,
   type OptionalRuleId,
   plays,
   pointsBudgetOf,
-} from '../../../core/battle'
+} from '../../../core/battleFormat'
 import { blockingErrors } from '../../../core/rosterLegality'
 import { dispositionsFor } from '../../components/rosterSetup'
 import { countLabel } from '../../text'
-import { detachmentChoice } from './ArmyChoiceFields'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
 import type { RosterSetupReview } from './rosterSetupReview'
+
+/**
+ * A faction's chosen Detachments at a list's size, where a waived restriction still shapes the choice: a size with no
+ * cap on Detachments or their points offers a different set.
+ */
+export function detachmentChoice(
+  faction: RosterSetupFaction | null | undefined,
+  setup: Pick<RosterSetup, 'detachmentIds' | 'limit' | 'waivedRules'>,
+) {
+  const singleDetachment = isKotcLimit(setup.limit) && enforces(setup.waivedRules, 'detachments')
+  const selected = faction?.detachments.filter((detachment) => setup.detachmentIds.includes(detachment.id)) ?? []
+  const allowance = detachmentPointBudget(setup.limit, faction?.battleSizes)
+  const spent = selected.reduce((sum, detachment) => sum + (detachment.points ?? 0), 0)
+  return {
+    singleDetachment,
+    selected,
+    /** What the list holds that the faction no longer offers. */
+    unavailableIds: faction ? setup.detachmentIds.filter((id) => !faction.detachments.some((detachment) => detachment.id === id)) : [],
+    allowance,
+    spent,
+    pointsError: detachmentPointsError(selected, allowance, setup.waivedRules),
+    toggled: (id: string) =>
+      setup.detachmentIds.includes(id)
+        ? setup.detachmentIds.filter((candidate) => candidate !== id)
+        : singleDetachment
+          ? [id]
+          : [...setup.detachmentIds, id].slice(0, detachmentLimit(setup.limit, setup.waivedRules)),
+  }
+}
 
 /**
  * The Force Dispositions a setup can name, with the one it borrows under the King of the Colosseum optional rule: a

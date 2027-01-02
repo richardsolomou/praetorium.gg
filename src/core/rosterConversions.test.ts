@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { rosterPickSchema } from './commands'
+import { rosterPickSchema } from './pickSchemas'
 import { rosterConversionsSchema } from './rosterConversions'
 
 it('sends every entry ID a saved pick can hold, so a long one cannot stop a batch midway', () => {

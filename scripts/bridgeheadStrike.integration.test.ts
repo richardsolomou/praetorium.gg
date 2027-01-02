@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { joinableUnits } from '../src/core/attachmentOptions'
-import { fieldedUnits, plannedStartRefusals } from '../src/core/battle'
+import { fieldedUnits, plannedStartRefusals } from '../src/core/battleUnits'
 import { frozenUnits } from '../src/core/rosterSnapshot'
 import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'

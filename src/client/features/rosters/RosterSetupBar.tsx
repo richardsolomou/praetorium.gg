@@ -14,7 +14,7 @@ import {
   optionalRules,
   pickedOptionalRules,
   pointsBudgetError,
-} from '../../../core/battle'
+} from '../../../core/battleFormat'
 import { COMBAT_PATROL } from '../../../core/combatPatrol'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
@@ -34,14 +34,9 @@ import {
 import { useFavouriteFactions } from '../../favouriteFactions'
 import { factionQuery } from '../../queries'
 import { countLabel } from '../../text'
-import { DETACHMENT_REFERENCE_ID, DetachmentsField, detachmentChoice, FactionRows } from './ArmyChoiceFields'
-import { undoToast } from './builder/offerUndo'
-import { advanceOnboarding } from '../onboarding/onboarding'
-import { OptionalRulesDialog } from './OptionalRulesDialog'
-import type { RosterDraft } from './rosterDraft'
-import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
-import { reviewRosterSetup, type RosterSetupReview } from './rosterSetupReview'
+import { DETACHMENT_REFERENCE_ID, DetachmentsField, FactionRows } from './ArmyChoiceFields'
 import {
+  detachmentChoice,
   atBattleSize,
   detachmentsProblem,
   dispositionChoice,
@@ -50,6 +45,12 @@ import {
   withOfferedDisposition,
   withOptionalRule,
 } from './setupChanges'
+import { undoToast } from './builder/offerUndo'
+import { advanceOnboarding } from '../onboarding/onboarding'
+import { OptionalRulesDialog } from './OptionalRulesDialog'
+import type { RosterDraft } from './rosterDraft'
+import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
+import { reviewRosterSetup, type RosterSetupReview } from './rosterSetupReview'
 import { SetupReviewDialog } from './SetupReviewDialog'
 
 /** The picker a player has open on the bar, with the setup it would save. */

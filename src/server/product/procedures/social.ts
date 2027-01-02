@@ -6,7 +6,8 @@ import {
   withinBattleFreeze,
 } from '../../../shared/frozenCombatBudget'
 import { z } from 'zod'
-import { pointsBudgetError, customPointsBudget, applyEntry, validate, type Command } from '../../../core/battle'
+import { applyEntry, validate, type Command } from '../../../core/battle'
+import { pointsBudgetError, customPointsBudget } from '../../../core/battleFormat'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { currentRosterIds } from '../../../core/retiredCatalogueIds'

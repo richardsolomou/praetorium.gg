@@ -1,5 +1,6 @@
 import { attachedUnitList, type AttachedUnit } from '../../../../core/attachedUnits'
-import { DEPLOY_STEPS, type DeployStep, UNIT_FORMATIONS } from '../../../../core/battle'
+import { DEPLOY_STEPS, type DeployStep } from '../../../../core/battleLimits'
+import { UNIT_FORMATIONS } from '../../../../core/battleUnits'
 import type { BattleView } from '../../../../core/battleView'
 import { type Army, type Side, sideOf } from '../../../sides'
 import { countLabel } from '../../../text'

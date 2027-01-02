@@ -1,4 +1,4 @@
-import { GAME_SIZES } from './battle'
+import { GAME_SIZES } from './battleFormat'
 import { fromBattleBaseText } from './battlebase'
 import { printedNumber } from './text'
 import { defaultListName, type TextRoster, type TextRosterUnit } from './textRoster'

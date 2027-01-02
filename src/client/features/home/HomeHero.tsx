@@ -14,7 +14,7 @@ import { HeaderArt } from '../../components/HeaderArt'
 import { SOURCE } from '../../projectLinks'
 import { AppBand } from './HomeApps'
 import { nameColour } from '../../playerName'
-import { pointsLabel } from '../../../core/battle'
+import { pointsLabel } from '../../../core/battleFormat'
 import { factionColour } from '../../../core/factionColours'
 
 /**

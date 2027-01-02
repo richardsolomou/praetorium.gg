@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Command, fieldedUnits, reduceBattle, startingEmbarks } from './battle'
+import { type Command, reduceBattle } from './battle'
+import { fieldedUnits, startingEmbarks } from './battleUnits'
 import { ALICE, PLAYERS, attachedRoster, builtRoster, log, started } from './battle.fixtures'
 
 type Built = NonNullable<Extract<Command, { kind: 'attach-roster' }>['roster']['built']>

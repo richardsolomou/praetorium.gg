@@ -5,7 +5,7 @@ import { discoveredTournamentListsQuery, factionIndexQuery } from '../../queries
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useDuplicateWinningList } from './duplicateWinningList'
 import { useListFactions } from '../../listFactions'
-import { WinningListCard } from './WinningListsPage'
+import { WinningListCard } from './WinningListCard'
 
 const SHOWN = 3
 
