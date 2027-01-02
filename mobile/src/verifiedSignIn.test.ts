@@ -90,6 +90,12 @@ describe('a verified sign-in in the shell', () => {
       { reason: 'app_check_failed', code: 'invalid_project_number' },
       'Could not open sign-in',
     ],
+    [
+      'the check is not available, which can be our own Play Console',
+      { integrity: integrityError('ERR_APP_INTEGRITY_API_NOT_AVAILABLE') },
+      { reason: 'app_check_failed', code: 'api_not_available' },
+      'Could not open sign-in',
+    ],
     ['the phone fails without a code', { integrity: integrityError('E_OTHER') }, { reason: 'app_check_failed' }, 'Could not open sign-in'],
     [
       'the browser will not open after the proof passed',
@@ -110,7 +116,7 @@ describe('a verified sign-in in the shell', () => {
     expect(seen.exceptions).toBe(reported ? 1 : 0)
   })
 
-  it.each(['API_NOT_AVAILABLE', 'CANNOT_BIND_SERVICE', 'PLAY_STORE_NOT_FOUND', 'PLAY_STORE_OUTDATED'])(
+  it.each(['CANNOT_BIND_SERVICE', 'PLAY_STORE_NOT_FOUND', 'PLAY_STORE_OUTDATED'])(
     'sends a player to the Play Store for %s without reporting an error',
     async (name) => {
       const seen = await run({ integrity: integrityError(`ERR_APP_INTEGRITY_${name}`) })
